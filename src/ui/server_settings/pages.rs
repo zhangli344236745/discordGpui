@@ -1580,7 +1580,36 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 cx,
             ));
         }
-        list = list.child(line);
+        let user_text = row
+            .usage_users
+            .iter()
+            .map(|item| format!("{} {}", item.name, item.count))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let channel_text = row
+            .usage_channels
+            .iter()
+            .map(|item| format!("#{} {}", item.name, item.count))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let mut entry = v_flex().gap_0().child(line);
+        if !user_text.is_empty() || !channel_text.is_empty() {
+            let mut usage_row = h_flex()
+                .px_2()
+                .pb_2()
+                .gap_3()
+                .flex_wrap()
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_dim()));
+            if !user_text.is_empty() {
+                usage_row = usage_row.child(format!("用户：{user_text}"));
+            }
+            if !channel_text.is_empty() {
+                usage_row = usage_row.child(format!("频道：{channel_text}"));
+            }
+            entry = entry.child(usage_row);
+        }
+        list = list.child(entry);
     }
 
     page.child(form).child(list)

@@ -53,4 +53,23 @@ class SlashCommand(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (Index("uq_slash_commands_server_name", "server_id", "name", unique=True),)
 
 
-__all__ = ["BotToken", "SlashCommand", "Webhook"]
+class CommandUsage(Base, IdMixin, CreatedAtMixin):
+    """每次成功执行斜杠命令的明细，用于按用户/频道统计。"""
+
+    __tablename__ = "command_usages"
+
+    server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"), index=True)
+    # 纯内置 help/shrug 没有 slash_commands 行，command_id 为空。
+    command_id: Mapped[str | None] = mapped_column(
+        ForeignKey("slash_commands.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    command_name: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    channel_id: Mapped[str] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), index=True
+    )
+
+    __table_args__ = (Index("ix_command_usages_server_name", "server_id", "command_name"),)
+
+
+__all__ = ["BotToken", "CommandUsage", "SlashCommand", "Webhook"]

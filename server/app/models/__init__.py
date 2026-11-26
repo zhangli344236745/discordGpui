@@ -22,7 +22,7 @@ from app.models.guild import (
     Server,
     ServerMember,
 )
-from app.models.integration import BotToken, SlashCommand, Webhook
+from app.models.integration import BotToken, CommandUsage, SlashCommand, Webhook
 from app.models.interaction import (
     Bookmark,
     Poll,

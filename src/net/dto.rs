@@ -592,6 +592,22 @@ pub struct SlashCommandDto {
     /// 最近一次调用时间（ISO）；未调用为空。
     #[serde(default)]
     pub last_used_at: String,
+    /// 最近调用最多的用户（最多 3 个）。
+    #[serde(default)]
+    pub usage_users: Vec<CommandUsageDto>,
+    /// 最近调用最多的频道（最多 3 个）。
+    #[serde(default)]
+    pub usage_channels: Vec<CommandUsageDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct CommandUsageDto {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub count: u32,
+    #[serde(default)]
+    pub last_used_at: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

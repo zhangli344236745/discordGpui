@@ -24,6 +24,7 @@ from app.ids import new_id, new_tag
 from app.models import (
     BotToken,
     Channel,
+    CommandUsage,
     MemberRole,
     Message,
     Role,
@@ -77,6 +78,19 @@ BUILTIN_COMMANDS: dict[str, str] = {
 
 def _iso(value) -> str | None:  # noqa: ANN001
     return value.isoformat().replace("+00:00", "Z") if value else None
+
+
+def _record_usage(db: AsyncSession, ctx: ChannelContext, command_id: str | None, name: str) -> None:
+    db.add(
+        CommandUsage(
+            id=new_id(),
+            server_id=ctx.server.id,
+            command_id=command_id,
+            command_name=name,
+            user_id=ctx.user.id,
+            channel_id=ctx.channel.id,
+        )
+    )
 
 
 async def _create_bot_user(db: AsyncSession, name: str) -> User:
@@ -501,18 +515,95 @@ async def list_commands(
             select(SlashCommand).where(SlashCommand.server_id == ctx.server.id).order_by(SlashCommand.name)
         )
     ).all()
-    out = [
-        {
-            "id": row.id,
-            "name": row.name,
-            "description": row.description,
-            "kind": row.kind,
-            "response": row.response,
-            "use_count": row.use_count,
-            "last_used_at": _iso(row.last_used_at),
-        }
-        for row in rows
-    ]
+    usage_users: dict[str, list[dict]] = {}
+    usage_channels: dict[str, list[dict]] = {}
+    totals: dict[str, list] = {}
+    user_rows = (
+        await db.execute(
+            select(
+                CommandUsage.command_name,
+                CommandUsage.user_id,
+                func.count(CommandUsage.id),
+                func.max(CommandUsage.created_at),
+            )
+            .where(CommandUsage.server_id == ctx.server.id)
+            .group_by(CommandUsage.command_name, CommandUsage.user_id)
+        )
+    ).all()
+    channel_rows = (
+        await db.execute(
+            select(
+                CommandUsage.command_name,
+                CommandUsage.channel_id,
+                func.count(CommandUsage.id),
+                func.max(CommandUsage.created_at),
+            )
+            .where(CommandUsage.server_id == ctx.server.id)
+            .group_by(CommandUsage.command_name, CommandUsage.channel_id)
+        )
+    ).all()
+    user_ids = {row[1] for row in user_rows}
+    channel_ids = {row[1] for row in channel_rows}
+    user_names = {
+        user.id: user.display_name
+        for user in (
+            await db.scalars(select(User).where(User.id.in_(user_ids or [""])))
+        ).all()
+    }
+    channel_names = {
+        channel.id: channel.name
+        for channel in (
+            await db.scalars(select(Channel).where(Channel.id.in_(channel_ids or [""])))
+        ).all()
+    }
+    for name, user_id, count, last in user_rows:
+        usage_users.setdefault(name, []).append(
+            {
+                "name": user_names.get(user_id, "未知用户"),
+                "count": int(count or 0),
+                "last_used_at": _iso(last),
+            }
+        )
+        total = totals.setdefault(name, [0, None])
+        total[0] += int(count or 0)
+        if last and (total[1] is None or last > total[1]):
+            total[1] = last
+    for name, channel_id, count, last in channel_rows:
+        usage_channels.setdefault(name, []).append(
+            {
+                "name": channel_names.get(channel_id, "未知频道"),
+                "count": int(count or 0),
+                "last_used_at": _iso(last),
+            }
+        )
+        total = totals.setdefault(name, [0, None])
+        if total[0] == 0:
+            total[0] = int(count or 0)
+        if last and (total[1] is None or last > total[1]):
+            total[1] = last
+    for items in list(usage_users.values()) + list(usage_channels.values()):
+        items.sort(key=lambda item: (item["count"], item["last_used_at"] or ""), reverse=True)
+        del items[3:]
+
+    out = []
+    for row in rows:
+        total = totals.get(row.name)
+        last_used = row.last_used_at
+        if total and total[1] and (last_used is None or total[1] > last_used):
+            last_used = total[1]
+        out.append(
+            {
+                "id": row.id,
+                "name": row.name,
+                "description": row.description,
+                "kind": row.kind,
+                "response": row.response,
+                "use_count": row.use_count,
+                "last_used_at": _iso(last_used),
+                "usage_users": usage_users.get(row.name, []),
+                "usage_channels": usage_channels.get(row.name, []),
+            }
+        )
     # 内置命令对所有服务器可见
     out += [
         {
@@ -521,8 +612,10 @@ async def list_commands(
             "description": description,
             "kind": "builtin",
             "response": "",
-            "use_count": 0,
-            "last_used_at": None,
+            "use_count": totals.get(name, [0, None])[0],
+            "last_used_at": _iso(totals[name][1]) if name in totals else None,
+            "usage_users": usage_users.get(name, []),
+            "usage_channels": usage_channels.get(name, []),
         }
         for name, description in BUILTIN_COMMANDS.items()
         if not any(item["name"] == name for item in out)
@@ -580,6 +673,7 @@ async def run_command(
                 user=ctx.user,
             ), db=db)
             listing = "\n".join(f"/{item['name']} — {item['description']}" for item in items)
+            _record_usage(db, ctx, command.id if command is not None else None, "help")
             await db.commit()
             return {"type": "command", "name": "help", "response": listing or "暂无可用命令", "ephemeral": True}
         if key == "shrug":
@@ -592,6 +686,7 @@ async def run_command(
                 msg_type="text",
             )
             db.add(message)
+            _record_usage(db, ctx, command.id if command is not None else None, "shrug")
             await db.commit()
             data = (await _serialize_channel_message(db, message, ctx.user.id)).model_dump()
             data["server_id"] = ctx.server.id
@@ -602,6 +697,7 @@ async def run_command(
     response = command.response.replace("{args}", body.args) if "{args}" in command.response else command.response
     if body.args.strip() and "{args}" not in command.response:
         response = f"{response} {body.args}".strip()
+    _record_usage(db, ctx, command.id, command.name)
     await db.commit()
     return {"type": "command", "name": command.name, "response": response, "ephemeral": True}
 

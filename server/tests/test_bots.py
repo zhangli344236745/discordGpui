@@ -167,6 +167,9 @@ async def test_slash_commands_register_run_and_permissions(client: AsyncClient) 
     deploy = next(item for item in usage if item["name"] == "deploy")
     assert deploy["use_count"] == 1
     assert deploy["last_used_at"]
+    assert deploy["usage_users"][0]["count"] == 1
+    assert deploy["usage_channels"][0]["name"] == channel["name"]
+    assert deploy["usage_channels"][0]["count"] == 1
 
     help_run = await client.post(
         f"/api/v1/channels/{channel['id']}/commands/help", headers=headers, json={"args": ""}
