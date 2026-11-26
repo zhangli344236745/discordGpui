@@ -86,6 +86,8 @@ pub struct Hydrated {
     pub welcomes: Vec<crate::data::ServerWelcome>,
     pub welcome_joined: Vec<String>,
     pub notifications: Vec<Notification>,
+    /// 会话键（`服务器/频道`）→ 最后已读消息 id。
+    pub last_read: HashMap<String, String>,
     pub bookmarks: Vec<crate::data::Bookmark>,
     pub automod_by_server: HashMap<String, Vec<crate::data::AutoModRule>>,
     pub audit_by_server: HashMap<String, Vec<crate::data::AuditEntry>>,
@@ -319,6 +321,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
     let mut roles_by_server = HashMap::new();
     let mut permissions_by_server = HashMap::new();
     let mut servers = Vec::new();
+    let mut last_read: HashMap<String, String> = HashMap::new();
 
     for (position, server_dto) in data.servers.iter().enumerate() {
         index
@@ -423,6 +426,12 @@ pub fn hydrate(data: BootData) -> Hydrated {
                     format!("{}/{}", server_dto.name, channel.name),
                     channel.id.clone(),
                 );
+                if let Some(last) = &channel.last_read_message_id {
+                    last_read.insert(
+                        format!("{}/{}", server_dto.name, channel.name),
+                        last.clone(),
+                    );
+                }
             }
             for category in &tree.categories {
                 index
@@ -961,6 +970,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
         welcomes,
         welcome_joined,
         notifications,
+        last_read,
         bookmarks,
         automod_by_server,
         audit_by_server,

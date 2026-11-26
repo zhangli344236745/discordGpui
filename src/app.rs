@@ -458,6 +458,9 @@ pub struct DiscordApp {
     pub(crate) active_server: usize,
     pub(crate) active_channel: String,
     pub(crate) messages: HashMap<String, Vec<Message>>,
+    /// 各会话最后已读消息 id（频道来自 channel-state，私信来自 DM_READ 事件），
+    /// 用于精确放置未读分隔线。
+    pub(crate) last_read_ids: HashMap<String, String>,
     pub(crate) members: Vec<Member>,
 
     pub(crate) friends: Vec<Friend>,
@@ -1006,6 +1009,33 @@ pub(crate) struct ProfileInfo {
     pub(crate) online: bool,
     pub(crate) activity: &'static str,
     pub(crate) role: &'static str,
+}
+
+/// 计算未读分隔线位置：优先用最后已读消息 id，否则按未读条数从底部推算。
+/// 返回 `(分隔线前的消息数, 显示条数)`；没有可展示的分隔线时返回 None。
+fn divider_position(ids: &[&str], unread: usize, last_read: Option<&str>) -> Option<(usize, usize)> {
+    let total = ids.len();
+    if unread == 0 || total == 0 {
+        return None;
+    }
+    if let Some(last_id) = last_read.filter(|id| !id.is_empty()) {
+        if let Some(position) = ids.iter().position(|id| *id == last_id) {
+            let remaining = total - position - 1;
+            if remaining == 0 {
+                return None;
+            }
+            return Some((position + 1, unread.min(remaining).max(1)));
+        }
+        // 最后已读比当前窗口还早：整个窗口都是新消息。
+        if !ids[0].is_empty() && ids[0] > last_id {
+            return Some((0, unread.min(total).max(1)));
+        }
+        return None;
+    }
+    if unread >= total {
+        return None;
+    }
+    Some((total - unread, unread))
 }
 
 /// 取基础用户名：兼容早期「Nova —— 管理员」这种把角色写进名字的展示格式。
@@ -1654,6 +1684,7 @@ impl DiscordApp {
             automod_by_server: HashMap::new(),
             audit_by_server: HashMap::new(),
             has_more_messages: HashMap::new(),
+            last_read_ids: HashMap::new(),
             loading_older: false,
             loaded_dms: std::collections::HashSet::new(),
             my_status: UserStatus::Online,
@@ -2640,7 +2671,7 @@ impl DiscordApp {
         self.sync_invite_channel();
         self.reset_session(window, cx);
         self.ensure_channel_loaded(cx);
-        self.mark_current_channel_read(cx);
+        self.position_after_open(cx);
     }
 
     /// 切换当前服务器的频道。
@@ -2657,7 +2688,7 @@ impl DiscordApp {
         self.active_channel = name;
         self.reset_session(window, cx);
         self.ensure_channel_loaded(cx);
-        self.mark_current_channel_read(cx);
+        self.position_after_open(cx);
     }
 
     /// 打开与某好友的私信。
@@ -2671,7 +2702,7 @@ impl DiscordApp {
         self.active_dm = Some(friend.clone());
         self.reset_session(window, cx);
         self.ensure_dm_loaded(friend, cx);
-        self.mark_current_dm_read(cx);
+        self.position_after_open(cx);
     }
 
     /// 从好友发起新私信：若还没有会话则补建会话条目与空消息列表，再切入。
@@ -3129,25 +3160,152 @@ impl DiscordApp {
         }
     }
 
-    /// 未读分隔线插入位置：`Some((消息下标, 未读数))`，未读数超过消息条数时不插。
+    /// 未读分隔线插入位置：`Some((消息下标, 未读数))`。
+    /// 优先用最后已读消息 id 精确定位；私信等没有 id 时退回未读条数推算。
     pub(crate) fn unread_divider(&self) -> Option<(usize, usize)> {
+        let messages = self.current_messages();
         let unread = self.current_unread_count();
-        let total = self.current_messages().len();
-        if unread == 0 || unread >= total {
+        if unread == 0 {
             return None;
         }
-        Some((total - unread, unread))
+        let ids: Vec<&str> = messages.iter().map(|message| message.id.as_str()).collect();
+        let key = self.session_key();
+        let last_read = self.last_read_ids.get(&key).map(String::as_str);
+        divider_position(&ids, unread, last_read)
+    }
+
+    /// 滚动容器是否已在底部。
+    pub(crate) fn is_at_bottom(&self) -> bool {
+        let offset: f32 = self.scroll_handle.offset().y.into();
+        let max: f32 = self.scroll_handle.max_offset().y.into();
+        max <= 0.0 || max - offset <= 12.0
+    }
+
+    /// 计算某条消息在滚动容器中的子元素下标（含「加载更早」按钮、分组间距与未读分隔线）。
+    fn scroll_index_for_message(&self, target: usize) -> usize {
+        let query = self.search_query.trim().to_lowercase();
+        let messages = self.current_messages();
+        let divider = self.unread_divider();
+        let mut item = usize::from(self.has_more_messages() && query.is_empty());
+        let mut last_author: Option<&str> = None;
+        for (index, message) in messages.iter().enumerate() {
+            if !query.is_empty() && !message.text.to_lowercase().contains(&query) {
+                last_author = None;
+                continue;
+            }
+            if let Some((at, _)) = divider
+                && at == index
+            {
+                item += 1;
+                last_author = None;
+            }
+            if last_author != Some(message.author) {
+                item += 1;
+            }
+            if index == target {
+                return item;
+            }
+            item += 1;
+            last_author = Some(message.author);
+        }
+        item
+    }
+
+    /// 未读分隔线自身的子元素下标；没有分隔线时返回 None。
+    fn scroll_index_for_divider(&self) -> Option<usize> {
+        if !self.search_query.trim().is_empty() {
+            return None;
+        }
+        let (at, _) = self.unread_divider()?;
+        let mut item = usize::from(self.has_more_messages());
+        let mut last_author: Option<&str> = None;
+        for (index, message) in self.current_messages().iter().enumerate() {
+            if index == at {
+                return Some(item);
+            }
+            if last_author != Some(message.author) {
+                item += 1;
+            }
+            item += 1;
+            last_author = Some(message.author);
+        }
+        None
+    }
+
+    /// 跳到第一条未读：把未读分隔线滚到顶部，不标记已读。
+    pub(crate) fn scroll_to_first_unread(&mut self, cx: &mut Context<Self>) {
+        match self.scroll_index_for_divider() {
+            Some(item) => self.scroll_handle.scroll_to_top_of_item(item),
+            None => self.scroll_handle.scroll_to_bottom(),
+        }
+        cx.notify();
+    }
+
+    /// 打开会话后的滚动位置：有待定位消息 → 定位；有未读 → 分隔线；否则到底。
+    fn position_after_open(&mut self, cx: &mut Context<Self>) {
+        if self.pending_jump.is_some() {
+            self.try_reveal_pending(cx);
+            return;
+        }
+        // 消息还没加载完：先保持未读，加载完成后会再次定位。
+        if self.current_messages().is_empty() {
+            self.scroll_handle.scroll_to_bottom();
+            return;
+        }
+        if self.current_unread_count() == 0 {
+            self.scroll_handle.scroll_to_bottom();
+            return;
+        }
+        match self.scroll_index_for_divider() {
+            Some(item) => {
+                self.scroll_handle.scroll_to_top_of_item(item);
+                cx.notify();
+            }
+            // 未读条数覆盖了整个窗口：没有可展示的分隔线，直接到底并标记已读。
+            None => self.jump_to_latest(cx),
+        }
+    }
+
+    /// 用户滚动到消息底部时，把当前会话标记为已读并同步服务端。
+    pub(crate) fn on_message_scroll(&mut self, cx: &mut Context<Self>) {
+        if self.current_unread_count() == 0 || !self.is_at_bottom() {
+            return;
+        }
+        self.jump_to_latest(cx);
     }
 
     /// 跳到最新：滚到底部并把当前会话标记为已读（分隔线与浮标随之消失）。
     pub(crate) fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
         self.scroll_handle.scroll_to_bottom();
+        if self.current_messages().is_empty() {
+            cx.notify();
+            return;
+        }
         self.mark_current_read();
+        match self.view_mode {
+            ViewMode::Server => self.mark_active_channel_read(cx),
+            ViewMode::DirectMessage => self.mark_current_dm_read(cx),
+            ViewMode::Friends | ViewMode::Discover => {}
+        }
         cx.notify();
     }
 
-    /// 清除当前会话的未读计数，不依赖右键菜单状态。
+    /// 清除当前会话的未读计数并记录最后已读消息 id。
     fn mark_current_read(&mut self) {
+        let key = self.session_key();
+        match self
+            .current_messages()
+            .last()
+            .map(|message| message.id.clone())
+            .filter(|id| !id.is_empty())
+        {
+            Some(id) => {
+                self.last_read_ids.insert(key, id);
+            }
+            None => {
+                self.last_read_ids.remove(&key);
+            }
+        }
         match self.view_mode {
             ViewMode::Server => {
                 if let Some((ci, chi)) = self.channel_position(&self.active_channel) {
@@ -4970,15 +5128,7 @@ impl DiscordApp {
 
     /// 滚动到指定消息并高亮。滚动容器的 item 下标要算上顶栏提示与未读分隔线。
     fn reveal_message(&mut self, index: usize) {
-        let mut item = index;
-        if self.forward_notice.is_some() {
-            item += 1;
-        }
-        if let Some((at, _)) = self.unread_divider() {
-            if at <= index {
-                item += 1;
-            }
-        }
+        let item = self.scroll_index_for_message(index);
         self.scroll_handle.scroll_to_item(item);
         self.reply_highlight = Some(index);
     }
@@ -8590,7 +8740,7 @@ impl DiscordApp {
         else {
             return;
         };
-        self.clear_channel_unread(&key);
+        self.mark_current_read();
         if !self.is_online() {
             return;
         }
@@ -8618,13 +8768,7 @@ impl DiscordApp {
             .get(&friend)
             .and_then(|list| list.last())
             .map(|message| message.id.clone());
-        if let Some(conversation) = self
-            .dm_conversations
-            .iter_mut()
-            .find(|conversation| conversation.friend == friend)
-        {
-            conversation.unread = 0;
-        }
+        self.mark_current_read();
         if !self.is_online() {
             return;
         }
@@ -8651,6 +8795,33 @@ impl DiscordApp {
                 .find(|item| item.name == channel)
         {
             channel.unread = 0;
+        }
+    }
+
+    /// 增加频道未读：当前频道但用户正翻看历史时，新消息不计为已读。
+    fn bump_channel_unread(&mut self, key: &str) {
+        let Some((server, channel)) = key.split_once('/') else {
+            return;
+        };
+        if let Some(server) = self.servers.iter_mut().find(|item| item.name == server)
+            && let Some(channel) = server
+                .categories
+                .iter_mut()
+                .flat_map(|category| category.channels.iter_mut())
+                .find(|item| item.name == channel)
+        {
+            channel.unread += 1;
+        }
+    }
+
+    /// 增加私信未读：没有出现在侧栏的活跃会话也需要角标。
+    fn bump_dm_unread(&mut self, friend: &str) {
+        if let Some(conversation) = self
+            .dm_conversations
+            .iter_mut()
+            .find(|conversation| conversation.friend == friend)
+        {
+            conversation.unread += 1;
         }
     }
 
@@ -11734,8 +11905,7 @@ impl DiscordApp {
                         existing.sort_by(|a, b| a.id.cmp(&b.id));
                         app.has_more_messages.insert(key.clone(), page.has_more);
                         app.messages.insert(key, existing);
-                        app.mark_active_channel_read(cx);
-                        app.try_reveal_pending(cx);
+                        app.position_after_open(cx);
                     }
                     Err(error) => {
                         app.loaded_channels.remove(&key);
@@ -11836,25 +12006,38 @@ impl DiscordApp {
             "MESSAGE_CREATE" => {
                 if let Some(dm_id) = data.get("dm_id").and_then(|value| value.as_str()) {
                     if let Ok(dto) = serde_json::from_value::<crate::net::dto::DmMessageDto>(data.clone()) {
-                        self.insert_dm_message(dm_id, &dto);
-                        if self.view_mode == ViewMode::DirectMessage
+                        let active = self.view_mode == ViewMode::DirectMessage
                             && self
                                 .remote
                                 .dms
                                 .iter()
                                 .any(|(friend, id)| {
                                     id == dm_id && Some(friend.as_str()) == self.active_dm.as_deref()
-                                })
-                        {
-                            self.mark_current_dm_read(cx);
+                                });
+                        let at_bottom = self.is_at_bottom();
+                        self.insert_dm_message(dm_id, &dto);
+                        if active {
+                            if at_bottom {
+                                self.mark_current_dm_read(cx);
+                            } else if let Some(friend) = self.active_dm.clone() {
+                                self.bump_dm_unread(&friend);
+                            }
                         }
                     }
                 } else if let Ok(dto) = serde_json::from_value::<MessageDto>(data.clone())
                     && let Some(key) = self.channel_key_for_id(&dto.channel_id)
                 {
+                    let current = self.view_mode == ViewMode::Server && key == self.session_key();
+                    let at_bottom = self.is_at_bottom();
                     self.insert_message(&key, &dto);
-                    if self.view_mode == ViewMode::Server && key == self.session_key() {
-                        self.mark_current_channel_read(cx);
+                    if current {
+                        if at_bottom {
+                            self.mark_current_channel_read(cx);
+                        } else {
+                            self.bump_channel_unread(&key);
+                        }
+                    } else if self.channel_notify(&key) != NotifyLevel::Nothing {
+                        self.bump_channel_unread(&key);
                     }
                 }
             }
@@ -12053,25 +12236,51 @@ impl DiscordApp {
                 if let Some(channel_id) = data.get("channel_id").and_then(|value| value.as_str())
                     && let Some(key) = self.channel_key_for_id(channel_id)
                 {
+                    if let Some(last) = data.get("last_read_message_id").and_then(|value| value.as_str()) {
+                        self.last_read_ids.insert(key.clone(), last.to_string());
+                    }
                     self.clear_channel_unread(&key);
                     cx.notify();
                 }
             }
             "DM_READ" => {
-                if let Some(dm_id) = data.get("dm_id").and_then(|value| value.as_str())
-                    && let Some(friend) = self
-                        .remote
-                        .dms
-                        .iter()
-                        .find(|(_, id)| id.as_str() == dm_id)
-                        .map(|(name, _)| name.clone())
-                    && let Some(conversation) = self
+                if let Some(dm_id) = data.get("dm_id").and_then(|value| value.as_str()) {
+                    // 优先用会话里的显示名，保证与 session_key（dm:显示名）一致。
+                    let friend = self
                         .dm_conversations
-                        .iter_mut()
-                        .find(|conversation| conversation.friend == friend)
-                {
-                    conversation.unread = 0;
-                    cx.notify();
+                        .iter()
+                        .find(|conversation| {
+                            self.remote
+                                .dms
+                                .get(conversation.friend)
+                                .map(String::as_str)
+                                == Some(dm_id)
+                        })
+                        .map(|conversation| conversation.friend.to_string())
+                        .or_else(|| {
+                            self.remote
+                                .dms
+                                .iter()
+                                .find(|(_, id)| id.as_str() == dm_id)
+                                .map(|(name, _)| name.clone())
+                        });
+                    if let Some(friend) = friend {
+                        if let Some(last) = data
+                            .get("last_read_message_id")
+                            .and_then(|value| value.as_str())
+                        {
+                            self.last_read_ids
+                                .insert(format!("dm:{friend}"), last.to_string());
+                        }
+                        if let Some(conversation) = self
+                            .dm_conversations
+                            .iter_mut()
+                            .find(|conversation| conversation.friend == friend)
+                        {
+                            conversation.unread = 0;
+                        }
+                        cx.notify();
+                    }
                 }
             }
             "DRAFT_UPDATE" => {
@@ -12330,9 +12539,6 @@ impl DiscordApp {
                     true,
                 )
                 .await;
-            if result.is_ok() {
-                let _ = net.execute(api::mark_dm_read(&dm_id, None), true).await;
-            }
             let _ = this.update(cx, |app, cx| match result {
                 Ok(page) => {
                     let mut messages: Vec<Message> = page
@@ -12349,7 +12555,7 @@ impl DiscordApp {
                     messages.sort_by(|a, b| a.id.cmp(&b.id));
                     hydrate::resolve_reply_refs(&mut messages);
                     app.dm_messages.insert(friend.clone(), messages);
-                    app.try_reveal_pending(cx);
+                    app.position_after_open(cx);
                 }
                 Err(error) => {
                     app.loaded_dms.remove(&friend);
@@ -12839,6 +13045,7 @@ impl DiscordApp {
         self.welcome_screens = data.welcomes;
         self.welcome_joined = data.welcome_joined;
         self.backend_notifications = data.notifications;
+        self.last_read_ids = data.last_read;
         self.bookmarks = data.bookmarks;
         self.automod_by_server = data.automod_by_server;
         self.audit_by_server = data.audit_by_server;
@@ -12901,6 +13108,9 @@ impl DiscordApp {
         self.maybe_auto_dm_call(cx);
         if restart_gateway {
             self.start_gateway(cx);
+        }
+        if !keep_view {
+            self.position_after_open(cx);
         }
         self.structure_refreshing = false;
         cx.notify();
@@ -14014,6 +14224,35 @@ mod tests {
 
     fn key(identity: &str, kind: &str) -> (String, String) {
         (identity.to_string(), kind.to_string())
+    }
+
+    #[test]
+    fn divider_uses_last_read_message_id() {
+        use super::divider_position;
+        let ids = ["1", "2", "3", "4", "5"];
+        assert_eq!(divider_position(&ids, 2, Some("3")), Some((3, 2)));
+        assert_eq!(divider_position(&ids, 9, Some("3")), Some((3, 2)));
+        // 最后已读就是最后一条：没有新消息。
+        assert_eq!(divider_position(&ids, 1, Some("5")), None);
+    }
+
+    #[test]
+    fn divider_handles_window_older_than_last_read() {
+        use super::divider_position;
+        let ids = ["100", "101", "102"];
+        // 最后已读比整个窗口都早：窗口全部未读。
+        assert_eq!(divider_position(&ids, 3, Some("099")), Some((0, 3)));
+        // 最后已读比整个窗口都新（已读过）：不插分隔线。
+        assert_eq!(divider_position(&ids, 3, Some("200")), None);
+    }
+
+    #[test]
+    fn divider_falls_back_to_unread_count() {
+        use super::divider_position;
+        let ids = ["1", "2", "3", "4", "5"];
+        assert_eq!(divider_position(&ids, 2, None), Some((3, 2)));
+        assert_eq!(divider_position(&ids, 5, None), None);
+        assert_eq!(divider_position(&ids, 0, None), None);
     }
 
     #[test]

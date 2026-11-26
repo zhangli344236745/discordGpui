@@ -419,7 +419,7 @@ fn unread_divider_row(count: usize, cx: &mut Context<DiscordApp>) -> impl IntoEl
                 .text_color(rgb(palette::WHITE))
                 .text_size(px(10.5))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(format!("{count} 条新消息"))
+                .child(format!("{count} 条新消息 · 跳到最新"))
                 .id("unread-divider-jump")
                 .hover(|el| el.bg(rgb(palette::accent())))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -429,8 +429,8 @@ fn unread_divider_row(count: usize, cx: &mut Context<DiscordApp>) -> impl IntoEl
         .child(line())
 }
 
-/// 右下角「跳到最新」浮标：当前会话有未读时显示。
-fn jump_latest_pill(count: usize, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+/// 右下角「未读定位」浮标：当前会话有未读时显示，点击跳到第一条未读。
+fn unread_pill(count: usize, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     h_flex()
         .absolute()
         .bottom(px(40.))
@@ -446,11 +446,11 @@ fn jump_latest_pill(count: usize, cx: &mut Context<DiscordApp>) -> impl IntoElem
         .font_weight(FontWeight::SEMIBOLD)
         .shadow_lg()
         .hover(|el| el.bg(rgb(palette::accent_hover())))
-        .child(ico(IconName::ArrowDown, Size::XSmall))
-        .child(format!("{count} 条新消息 · 跳到最新"))
-        .id("chat-jump-latest")
+        .child(ico(IconName::Bell, Size::XSmall))
+        .child(format!("{count} 条未读 · 定位"))
+        .id("chat-jump-unread")
         .on_click(cx.listener(|this, _, _, cx| {
-            this.jump_to_latest(cx);
+            this.scroll_to_first_unread(cx);
         }))
 }
 
@@ -705,6 +705,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .id("chat-message-scroll")
         .overflow_y_scroll()
         .track_scroll(&app.scroll_handle)
+        .on_scroll(cx.listener(|this, _, _, cx| {
+            this.on_message_scroll(cx);
+        }))
         .pb_2();
 
     if app.has_more_messages() && query.is_empty() {
@@ -1148,5 +1151,5 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     .child(app.typing_label()),
             )
         })
-        .when(unread > 0, |el| el.child(jump_latest_pill(unread, cx)))
+        .when(unread > 0, |el| el.child(unread_pill(unread, cx)))
 }
