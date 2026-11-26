@@ -516,6 +516,9 @@ pub struct DiscordApp {
     pub(crate) composer: Entity<InputState>,
     pub(crate) search: Entity<InputState>,
     pub(crate) search_query: String,
+    /// 收件箱搜索输入与过滤词。
+    pub(crate) inbox_search: Entity<InputState>,
+    pub(crate) inbox_query: String,
     /// 私信侧栏搜索会话/好友的输入与过滤词。
     pub(crate) dm_search: Entity<InputState>,
     pub(crate) dm_query: String,
@@ -1116,6 +1119,14 @@ fn target_matches_server(target: &NotificationTarget, filter: Option<usize>) -> 
     })
 }
 
+/// 通知搜索：空查询匹配全部；否则标题或正文包含关键词（不区分大小写）。
+pub(crate) fn notification_matches_query(title: &str, body: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || title.to_lowercase().contains(&query)
+        || body.to_lowercase().contains(&query)
+}
+
 /// 把滚动容器的子元素下标换算成消息下标（含加载更早按钮、分组间距与未读分隔线）。
 fn scroll_item_message_index(
     authors: &[&str],
@@ -1382,6 +1393,7 @@ impl DiscordApp {
             InputState::new(window, cx).placeholder("发送消息到 #闲聊  (Enter 发送)")
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索"));
+        let inbox_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索通知"));
         let dm_search = cx.new(|cx| InputState::new(window, cx).placeholder("查找或开始对话"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
         let server_name_input =
@@ -1480,6 +1492,14 @@ impl DiscordApp {
         cx.subscribe_in(&search, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.search_query = this.search.read(cx).value().to_string();
+                cx.notify();
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&inbox_search, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.inbox_query = this.inbox_search.read(cx).value().to_string();
                 cx.notify();
             }
         })
@@ -1764,6 +1784,8 @@ impl DiscordApp {
             composer,
             search,
             search_query: String::new(),
+            inbox_search,
+            inbox_query: String::new(),
             dm_search,
             dm_query: String::new(),
             editor,
@@ -2685,6 +2707,15 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.inbox_filter = filter;
+        cx.notify();
+    }
+
+    /// 清空收件箱搜索（输入框与过滤词同步）。
+    pub(crate) fn clear_inbox_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.inbox_query.clear();
+        self.inbox_search.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+        });
         cx.notify();
     }
 
@@ -14837,6 +14868,15 @@ mod tests {
         assert_eq!(divider_position(&ids, 2, None), Some((3, 2)));
         assert_eq!(divider_position(&ids, 5, None), None);
         assert_eq!(divider_position(&ids, 0, None), None);
+    }
+
+    #[test]
+    fn notification_search_matches_title_body_case_insensitively() {
+        use super::notification_matches_query;
+        assert!(notification_matches_query("阿岚 提到了你", "部署完成", ""));
+        assert!(notification_matches_query("阿岚 提到了你", "部署完成", "部署"));
+        assert!(notification_matches_query("DeployBot", "构建成功", "deploybot"));
+        assert!(!notification_matches_query("小雅 发来私信", "晚点聊", "部署"));
     }
 
     #[test]

@@ -6,7 +6,8 @@ use crate::ui::theme::palette;
 use crate::ui::{avatar, filter_chip, ico};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 /// 通知类型对应的图标与中文标签。
@@ -193,11 +194,23 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         })
     };
     let scoped: Vec<&Notification> = notifications.iter().filter(|n| in_server(n)).collect();
-    let unread_count = scoped
+    let query = app.inbox_query.trim().to_lowercase();
+    let searched: Vec<&Notification> = scoped
+        .iter()
+        .copied()
+        .filter(|notification| {
+            crate::app::notification_matches_query(
+                &notification.title,
+                &notification.body,
+                &query,
+            )
+        })
+        .collect();
+    let unread_count = searched
         .iter()
         .filter(|n| !app.notification_is_read(n))
         .count();
-    let read_count = scoped.len().saturating_sub(unread_count);
+    let read_count = searched.len().saturating_sub(unread_count);
     let active = app.inbox_filter;
 
     // 按服务器聚合（只统计频道通知）；多于一个服务器时显示筛选行。
@@ -269,7 +282,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(format!("{} 未读 · 共 {} 条", unread_count, scoped.len())),
+                        .child(format!("{} 未读 · 共 {} 条", unread_count, searched.len())),
                 ),
         )
         .child(
@@ -336,6 +349,45 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 ),
         );
 
+    // 通知搜索：标题或正文包含关键词即可。
+    let search_row = h_flex()
+        .flex_shrink_0()
+        .px_3()
+        .pt_2()
+        .child(
+            h_flex()
+                .flex_1()
+                .gap_2()
+                .items_center()
+                .h(px(28.))
+                .px_2()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .border_1()
+                .border_color(rgb(palette::border_default()))
+                .child(ico(IconName::Search, Size::XSmall).text_color(rgb(palette::text_dim())))
+                .child(
+                    <Input as Sizable>::with_size(Input::new(&app.inbox_search), Size::XSmall)
+                        .w_full(),
+                )
+                .when(!app.inbox_query.trim().is_empty(), |el| {
+                    el.child(
+                        div()
+                            .px_1()
+                            .py_1()
+                            .rounded(px(3.))
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .hover(|el| el.text_color(rgb(palette::text_primary())))
+                            .child("清除")
+                            .id("inbox-clear-search")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.clear_inbox_search(window, cx);
+                            })),
+                    )
+                }),
+        );
+
     // 筛选标签：全部 / 未读 / 各来源类型，带条数。
     let mut filters = h_flex()
         .flex_shrink_0()
@@ -347,9 +399,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .border_color(rgb(palette::bg_header_border()));
     for filter in NotificationFilter::ALL {
         let count = match filter {
-            NotificationFilter::All => scoped.len(),
+            NotificationFilter::All => searched.len(),
             NotificationFilter::Unread => unread_count,
-            filter => scoped
+            filter => searched
                 .iter()
                 .filter(|n| filter.matches_kind(n.kind))
                 .count(),
@@ -370,6 +422,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .iter()
         .enumerate()
         .filter(|(_, n)| in_server(n))
+        .filter(|(_, n)| {
+            crate::app::notification_matches_query(&n.title, &n.body, &query)
+        })
         .filter(|(_, n)| active.matches_kind(n.kind))
         .filter(|(_, n)| active != NotificationFilter::Unread || !app.notification_is_read(n))
         .collect();
@@ -386,6 +441,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     if visible.is_empty() {
         let (title, hint) = if notifications.is_empty() {
             ("收件箱空空如也", "有新的提及或未读消息时会显示在这里")
+        } else if !query.is_empty() && searched.is_empty() {
+            ("没有匹配的通知", "换个关键词，或清空搜索框")
         } else if server_filter.is_some() {
             ("该服务器没有符合条件的通知", "切换服务器，或点「全部服务器」查看其它通知")
         } else {
@@ -465,6 +522,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .border_color(rgb(palette::border_default()))
         .shadow_lg()
         .child(header)
+        .child(search_row)
         .child(filters)
         .when(show_server_row, |el| el.child(server_row))
         .child(body)
