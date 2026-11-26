@@ -963,8 +963,27 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             )),
     );
 
+    page = page.child(group("浏览位置"))
+        .child(info_row("位置文件", app.scroll_memory_path_display()))
+        .child(info_row(
+            "已记忆会话",
+            format!("{} 个", app.scroll_memory_count()),
+        ))
+        .child(
+            h_flex().w_full().child(action_button(
+                "清除浏览位置",
+                false,
+                "settings-data-clear-scroll",
+                Box::new(|this, _, cx| this.clear_scroll_memory(cx)),
+                cx,
+            )),
+        );
+
     page.child(note_row(
         "恢复示例数据会删除本地快照并清空所有改动（消息、频道、好友、资料），且无法撤销。",
+    ))
+    .child(note_row(
+        "浏览位置只记录每个会话顶部消息的 id，不包含消息正文；清除后下次打开会话会回到最新。",
     ))
     .child(note_row(
         "浮层展开状态、输入框焦点、正在播放的语音连接不做持久化；草稿与通话状态也只在本次运行内有效。",

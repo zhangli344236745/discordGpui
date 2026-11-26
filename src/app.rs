@@ -14038,6 +14038,33 @@ impl DiscordApp {
         persist::state_path().display().to_string()
     }
 
+    /// 数据页展示用：浏览位置文件路径；离线模式不持久化。
+    pub(crate) fn scroll_memory_path_display(&self) -> String {
+        self.scroll_memory_path()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "仅在线模式保存".to_string())
+    }
+
+    /// 数据页展示用：已记忆的会话数。
+    pub(crate) fn scroll_memory_count(&self) -> usize {
+        self.scroll_memory.len()
+    }
+
+    /// 清除浏览位置：内存与磁盘文件一起删除。
+    pub(crate) fn clear_scroll_memory(&mut self, cx: &mut Context<Self>) {
+        self.scroll_memory.clear();
+        let removed = self
+            .scroll_memory_path()
+            .map(|path| std::fs::remove_file(&path).is_ok() || !path.exists())
+            .unwrap_or(false);
+        self.persist_note = Some(if removed {
+            "浏览位置已清除"
+        } else {
+            "浏览位置已清空（文件不存在）"
+        });
+        cx.notify();
+    }
+
     /// 数据页展示用：当前快照包含的消息条数与频道数。
     pub(crate) fn snapshot_size(&self) -> (usize, usize) {
         let messages: usize = self.messages.values().map(Vec::len).sum::<usize>()
