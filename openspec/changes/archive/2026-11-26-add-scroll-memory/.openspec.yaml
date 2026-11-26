@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-26
+goal: 切换会话后恢复上次浏览位置，并提供回到最新入口

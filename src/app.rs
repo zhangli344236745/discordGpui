@@ -504,6 +504,8 @@ pub struct DiscordApp {
     /// 各会话最后已读消息 id（频道来自 channel-state，私信来自 DM_READ 事件），
     /// 用于精确放置未读分隔线。
     pub(crate) last_read_ids: HashMap<String, String>,
+    /// 各会话上次浏览到的消息 id，切回时恢复位置。
+    pub(crate) scroll_memory: HashMap<String, String>,
     pub(crate) members: Vec<Member>,
 
     pub(crate) friends: Vec<Friend>,
@@ -1112,6 +1114,42 @@ fn target_matches_server(target: &NotificationTarget, filter: Option<usize>) -> 
     filter.map_or(true, |index| {
         matches!(target, NotificationTarget::Channel { server, .. } if *server == index)
     })
+}
+
+/// 把滚动容器的子元素下标换算成消息下标（含加载更早按钮、分组间距与未读分隔线）。
+fn scroll_item_message_index(
+    authors: &[&str],
+    has_more: bool,
+    divider_at: Option<usize>,
+    item: usize,
+) -> Option<usize> {
+    let mut child = usize::from(has_more);
+    let mut last_author: Option<&str> = None;
+    let mut last_message = (!authors.is_empty()).then_some(0);
+    for (index, author) in authors.iter().enumerate() {
+        if divider_at == Some(index) {
+            if item == child {
+                return Some(index);
+            }
+            child += 1;
+            last_author = None;
+        }
+        if last_author != Some(*author) {
+            if item == child {
+                return Some(index);
+            }
+            child += 1;
+        }
+        if item == child {
+            return Some(index);
+        }
+        if item >= child {
+            last_message = Some(index);
+        }
+        child += 1;
+        last_author = Some(*author);
+    }
+    last_message
 }
 
 /// 找出消息文本里 @我 / @everyone / @here 的下标，供 Alt+↑/↓ 定位。
@@ -1786,6 +1824,7 @@ impl DiscordApp {
             audit_by_server: HashMap::new(),
             has_more_messages: HashMap::new(),
             last_read_ids: HashMap::new(),
+            scroll_memory: HashMap::new(),
             loading_older: false,
             loaded_dms: std::collections::HashSet::new(),
             my_status: UserStatus::Online,
@@ -3031,6 +3070,7 @@ impl DiscordApp {
     fn reset_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // 先把输入框内容存回旧会话（current_session 仍是旧键），再重置。
         self.save_draft(cx);
+        self.remember_scroll_position();
         self.clear_search(window, cx);
         self.clear_dm_search(window, cx);
         self.emoji_picker_open = false;
@@ -3468,6 +3508,56 @@ impl DiscordApp {
         None
     }
 
+    /// 把当前滚动位置换算成消息下标。
+    fn message_at_scroll_item(&self, item: usize) -> Option<usize> {
+        if !self.search_query.trim().is_empty() {
+            return None;
+        }
+        let messages = self.current_messages();
+        let authors: Vec<&str> = messages.iter().map(|message| message.author).collect();
+        let divider = self.unread_divider().map(|(at, _)| at);
+        scroll_item_message_index(&authors, self.has_more_messages(), divider, item)
+    }
+
+    /// 切换会话前记录当前顶部消息；已在底部则不记，回到最新时清除。
+    fn remember_scroll_position(&mut self) {
+        if !self.search_query.trim().is_empty() {
+            return;
+        }
+        let key = self.current_session.clone();
+        if key.is_empty() {
+            return;
+        }
+        if self.is_at_bottom() {
+            self.scroll_memory.remove(&key);
+            return;
+        }
+        let Some(index) = self.message_at_scroll_item(self.scroll_handle.top_item()) else {
+            return;
+        };
+        let id = self
+            .current_messages()
+            .get(index)
+            .map(|message| message.id.clone())
+            .filter(|id| !id.is_empty());
+        if let Some(id) = id {
+            self.scroll_memory.insert(key, id);
+        }
+    }
+
+    /// 当前会话是否停在「上次浏览位置」而不是最新消息。
+    pub(crate) fn has_remembered_position(&self) -> bool {
+        let key = self.session_key();
+        let Some(id) = self.scroll_memory.get(&key) else {
+            return false;
+        };
+        let messages = self.current_messages();
+        let Some(last) = messages.last() else {
+            return false;
+        };
+        !last.id.is_empty() && &last.id != id
+    }
+
     /// 跳到第一条未读：把未读分隔线滚到顶部，不标记已读。
     pub(crate) fn scroll_to_first_unread(&mut self, cx: &mut Context<Self>) {
         match self.scroll_index_for_divider() {
@@ -3489,6 +3579,21 @@ impl DiscordApp {
             return;
         }
         if self.current_unread_count() == 0 {
+            // 回到上次浏览位置；位置就是最新一条则直接到底。
+            let key = self.session_key();
+            let remembered = self.scroll_memory.get(&key).cloned();
+            if let Some(id) = remembered
+                && let Some(index) = self
+                    .current_messages()
+                    .iter()
+                    .position(|message| message.id == id)
+                && index + 1 < self.current_messages().len()
+            {
+                let item = self.scroll_index_for_message(index);
+                self.scroll_handle.scroll_to_top_of_item(item);
+                cx.notify();
+                return;
+            }
             self.scroll_handle.scroll_to_bottom();
             return;
         }
@@ -3504,7 +3609,15 @@ impl DiscordApp {
 
     /// 用户滚动到消息底部时，把当前会话标记为已读并同步服务端。
     pub(crate) fn on_message_scroll(&mut self, cx: &mut Context<Self>) {
-        if self.current_unread_count() == 0 || !self.is_at_bottom() {
+        if !self.is_at_bottom() {
+            return;
+        }
+        let key = self.session_key();
+        let had_memory = self.scroll_memory.remove(&key).is_some();
+        if self.current_unread_count() == 0 {
+            if had_memory {
+                cx.notify();
+            }
             return;
         }
         self.jump_to_latest(cx);
@@ -3512,6 +3625,7 @@ impl DiscordApp {
 
     /// 跳到最新：滚到底部并把当前会话标记为已读（分隔线与浮标随之消失）。
     pub(crate) fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
+        self.scroll_memory.remove(&self.session_key());
         self.scroll_handle.scroll_to_bottom();
         if self.current_messages().is_empty() {
             cx.notify();
@@ -13512,6 +13626,7 @@ impl DiscordApp {
         self.loaded_channels.clear();
         self.loaded_dms.clear();
         self.has_more_messages.clear();
+        self.scroll_memory.clear();
         self.bookmarks.clear();
         self.notifications_on = true;
         cx.notify();
@@ -14600,6 +14715,25 @@ mod tests {
         assert_eq!(divider_position(&ids, 2, None), Some((3, 2)));
         assert_eq!(divider_position(&ids, 5, None), None);
         assert_eq!(divider_position(&ids, 0, None), None);
+    }
+
+    #[test]
+    fn scroll_item_maps_back_to_message_index() {
+        use super::scroll_item_message_index;
+        let authors = ["a", "a", "b"];
+        assert_eq!(scroll_item_message_index(&authors, false, None, 0), Some(0));
+        assert_eq!(scroll_item_message_index(&authors, false, None, 1), Some(0));
+        assert_eq!(scroll_item_message_index(&authors, false, None, 2), Some(1));
+        assert_eq!(scroll_item_message_index(&authors, false, None, 3), Some(2));
+        assert_eq!(scroll_item_message_index(&authors, false, None, 99), Some(2));
+        // 「加载更早」按钮占第 0 个位置
+        assert_eq!(scroll_item_message_index(&authors, true, None, 0), Some(0));
+        assert_eq!(scroll_item_message_index(&authors, true, None, 2), Some(0));
+        // 分隔线插在首条消息之前
+        assert_eq!(scroll_item_message_index(&authors, false, Some(0), 0), Some(0));
+        assert_eq!(scroll_item_message_index(&authors, false, Some(0), 2), Some(0));
+        // 分隔线插在第 2 条之前
+        assert_eq!(scroll_item_message_index(&authors, false, Some(1), 2), Some(1));
     }
 
     #[test]

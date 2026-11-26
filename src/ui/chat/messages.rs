@@ -454,6 +454,31 @@ fn unread_pill(count: usize, cx: &mut Context<DiscordApp>) -> impl IntoElement {
         }))
 }
 
+/// 右下角「回到最新」浮标：停在历史位置且没有未读时显示。
+fn history_pill(cx: &mut Context<DiscordApp>) -> impl IntoElement {
+    h_flex()
+        .absolute()
+        .bottom(px(40.))
+        .right(px(20.))
+        .h(px(32.))
+        .px_3()
+        .gap_2()
+        .items_center()
+        .rounded_full()
+        .bg(rgb(palette::accent()))
+        .text_color(rgb(palette::WHITE))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .shadow_lg()
+        .hover(|el| el.bg(rgb(palette::accent_hover())))
+        .child(ico(IconName::ArrowDown, Size::XSmall))
+        .child("回到最新")
+        .id("chat-jump-latest")
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.jump_to_latest(cx);
+        }))
+}
+
 /// 转发来源提示：正文上方的小字「转发自 #频道」，点击跳回原会话。
 fn forward_origin_row(
     origin: &ForwardOrigin,
@@ -1215,4 +1240,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             )
         })
         .when(unread > 0, |el| el.child(unread_pill(unread, cx)))
+        .when(unread == 0 && app.has_remembered_position(), |el| {
+            el.child(history_pill(cx))
+        })
 }
