@@ -17,3 +17,4 @@ server/.ruff_cache/
 
 # 备份产物
 /backups/
+.idea/

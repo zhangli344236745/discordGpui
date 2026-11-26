@@ -34,7 +34,7 @@ use crate::net::dto::{
 use crate::net::hydrate::{self, RemoteIndex};
 use crate::net::auth;
 use crate::net::ws::{NetEvent, WsClient};
-use crate::net::{api, NetClient, NetConfig, NetError};
+use crate::net::{api, NetClient, NetConfig, NetError, NetErrorKind};
 use crate::ui::theme::palette;
 use crate::ui::{
     call_history_panel, category_dialog, category_menu, channel_menu, channel_sidebar, chat,
@@ -138,6 +138,11 @@ impl NotificationFilter {
             NotificationFilter::System => kind == NotificationKind::System,
         }
     }
+}
+
+/// 刷新 token 失败时是否应清登录态：只有明确的 401/403 才算，网络/超时/5xx 保留本地会话。
+fn should_logout_on_refresh_error(error: &NetError) -> bool {
+    error.is_unauthorized() || error.kind == NetErrorKind::Forbidden
 }
 
 /// 斜杠命令用量统计范围。
@@ -538,6 +543,8 @@ pub struct DiscordApp {
     pub(crate) last_read_ids: HashMap<String, String>,
     /// 各会话上次浏览到的消息 id，切回时恢复位置。
     pub(crate) scroll_memory: HashMap<String, String>,
+    /// 收件箱静音的来源（`channel:服务器:频道` / `dm:好友` / `friends`）。
+    pub(crate) muted_notification_targets: Vec<String>,
     pub(crate) members: Vec<Member>,
 
     pub(crate) friends: Vec<Friend>,
@@ -1236,6 +1243,40 @@ fn load_scroll_memory_file(
         .unwrap_or_default()
 }
 
+/// 收件箱静音来源文件：与 session 文件同目录，按用户 id 区分。
+fn notification_mutes_file(session_file: &std::path::Path, me_id: &str) -> std::path::PathBuf {
+    let name = if me_id.is_empty() {
+        "anonymous".to_string()
+    } else {
+        me_id.replace(['/', '\\'], "_")
+    };
+    session_file.with_file_name(format!("notification-mutes-{name}.json"))
+}
+
+fn save_notification_mutes_file(path: &std::path::Path, muted: &[String]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_vec(muted)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+    std::fs::write(path, json)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+fn load_notification_mutes_file(path: &std::path::Path) -> Vec<String> {
+    std::fs::read(path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default()
+}
+
 /// 找出消息文本里 @我 / @everyone / @here 的下标，供 Alt+↑/↓ 定位。
 fn mention_positions(texts: &[&str], username: &str, display_name: &str) -> Vec<usize> {
     let handles: Vec<String> = [username, display_name]
@@ -1920,6 +1961,7 @@ impl DiscordApp {
             has_more_messages: HashMap::new(),
             last_read_ids: HashMap::new(),
             scroll_memory: HashMap::new(),
+            muted_notification_targets: Vec::new(),
             loading_older: false,
             loaded_dms: std::collections::HashSet::new(),
             my_status: UserStatus::Online,
@@ -2481,6 +2523,72 @@ impl DiscordApp {
         }
     }
 
+    /// 静音使用的目标 key：频道带上服务器名，避免服务器顺序变化后误静音。
+    fn notification_target_key(&self, notification: &Notification) -> String {
+        match &notification.target {
+            NotificationTarget::Channel { server, channel } => {
+                let server_name = self
+                    .servers
+                    .get(*server)
+                    .map(|item| item.name.clone())
+                    .unwrap_or_else(|| format!("server-{server}"));
+                format!("channel:{server_name}:{channel}")
+            }
+            NotificationTarget::Dm(friend) => format!("dm:{friend}"),
+            NotificationTarget::Friends => "friends".into(),
+        }
+    }
+
+    /// 静音来源的展示名。
+    pub(crate) fn muted_target_label(&self, key: &str) -> String {
+        if key == "friends" {
+            return "好友请求".into();
+        }
+        if let Some(rest) = key.strip_prefix("channel:")
+            && let Some((server, channel)) = rest.split_once(':')
+        {
+            return format!("{server} / #{channel}");
+        }
+        if let Some(friend) = key.strip_prefix("dm:") {
+            return format!("@{friend}");
+        }
+        key.to_string()
+    }
+
+    /// 静音某条通知所属的来源（频道/私信/好友请求）。
+    pub(crate) fn mute_notification(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(notification) = self.notifications().get(index).cloned() else {
+            return;
+        };
+        let key = self.notification_target_key(&notification);
+        let label = self.muted_target_label(&key);
+        if !self.muted_notification_targets.contains(&key) {
+            self.muted_notification_targets.push(key);
+            self.persist_notification_mutes();
+            self.automod_notice = Some(format!("已静音：{label}"));
+        }
+        cx.notify();
+    }
+
+    /// 取消静音某个来源。
+    pub(crate) fn unmute_notification_target(
+        &mut self,
+        key: String,
+        cx: &mut Context<Self>,
+    ) {
+        let label = self.muted_target_label(&key);
+        if let Some(position) = self
+            .muted_notification_targets
+            .iter()
+            .position(|item| *item == key)
+        {
+            self.muted_notification_targets.remove(position);
+            self.persist_notification_mutes();
+            self.automod_notice = Some(format!("已取消静音：{label}"));
+        }
+        cx.notify();
+    }
+
     /// 服务端通知类型字符串 → 本地来源类型。
     fn backend_notification_kind(kind: &str) -> NotificationKind {
         match kind {
@@ -2615,6 +2723,11 @@ impl DiscordApp {
         items
             .into_iter()
             .filter(|n| !self.cleared_notifications.contains(&Self::notification_key(n)))
+            .filter(|n| {
+                !self
+                    .muted_notification_targets
+                    .contains(&self.notification_target_key(n))
+            })
             .collect()
     }
 
@@ -3642,6 +3755,25 @@ impl DiscordApp {
             return;
         };
         self.scroll_memory = load_scroll_memory_file(&path);
+    }
+
+    fn notification_mutes_path(&self) -> Option<std::path::PathBuf> {
+        let net = self.net.as_ref()?;
+        Some(notification_mutes_file(net.session_file(), &self.remote.me_id))
+    }
+
+    fn persist_notification_mutes(&self) {
+        let Some(path) = self.notification_mutes_path() else {
+            return;
+        };
+        let _ = save_notification_mutes_file(&path, &self.muted_notification_targets);
+    }
+
+    fn load_notification_mutes(&mut self) {
+        let Some(path) = self.notification_mutes_path() else {
+            return;
+        };
+        self.muted_notification_targets = load_notification_mutes_file(&path);
     }
 
     /// 切换会话前记录当前顶部消息；已在底部则不记，回到最新时清除。
@@ -12590,10 +12722,19 @@ impl DiscordApp {
         cx.spawn(async move |this, cx| {
             let result = net.refresh().await;
             let _ = this.update(cx, |app, cx| {
-                if result.is_ok() {
-                    app.start_gateway(cx);
-                } else {
-                    app.logout(cx);
+                match result {
+                    Ok(_) => app.start_gateway(cx),
+                    Err(error) if should_logout_on_refresh_error(&error) => {
+                        app.logout(cx);
+                    }
+                    Err(error) => {
+                        // 网络/超时/5xx 只影响实时连接，不能清掉本地登录态。
+                        app.automod_notice = Some(format!(
+                            "实时连接暂不可用：{}",
+                            error.user_message()
+                        ));
+                        cx.notify();
+                    }
                 }
             });
         })
@@ -13746,6 +13887,7 @@ impl DiscordApp {
         }
         if !keep_view {
             self.load_scroll_memory();
+            self.load_notification_mutes();
             self.position_after_open(cx);
         }
         self.structure_refreshing = false;
@@ -13802,6 +13944,7 @@ impl DiscordApp {
         self.loaded_dms.clear();
         self.has_more_messages.clear();
         self.scroll_memory.clear();
+        self.muted_notification_targets.clear();
         self.bookmarks.clear();
         self.notifications_on = true;
         cx.notify();
@@ -14920,12 +15063,56 @@ mod tests {
     }
 
     #[test]
+    fn refresh_errors_only_logout_on_auth_failures() {
+        use super::NetError;
+        use super::should_logout_on_refresh_error;
+
+        assert!(!should_logout_on_refresh_error(&NetError::network("offline")));
+        assert!(!should_logout_on_refresh_error(&NetError::timeout()));
+        assert!(!should_logout_on_refresh_error(&NetError::from_response(
+            500,
+            "{}"
+        )));
+        assert!(should_logout_on_refresh_error(&NetError::from_response(
+            401,
+            "{}"
+        )));
+        assert!(should_logout_on_refresh_error(&NetError::from_response(
+            403,
+            "{}"
+        )));
+    }
+
+    #[test]
     fn notification_search_matches_title_body_case_insensitively() {
         use super::notification_matches_query;
         assert!(notification_matches_query("阿岚 提到了你", "部署完成", ""));
         assert!(notification_matches_query("阿岚 提到了你", "部署完成", "部署"));
         assert!(notification_matches_query("DeployBot", "构建成功", "deploybot"));
         assert!(!notification_matches_query("小雅 发来私信", "晚点聊", "部署"));
+    }
+
+    #[test]
+    fn notification_mutes_file_roundtrip() {
+        use super::load_notification_mutes_file;
+        use super::notification_mutes_file;
+        use super::save_notification_mutes_file;
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default();
+        let dir = std::env::temp_dir().join(format!("dgpui-mutes-{stamp}"));
+        let session = dir.join("session.json");
+        let path = notification_mutes_file(&session, "user-2");
+        assert_eq!(
+            path.file_name().and_then(|name| name.to_str()),
+            Some("notification-mutes-user-2.json")
+        );
+        let muted = vec!["channel:Demo 服务器:一般".to_string(), "dm:阿岚".to_string()];
+        save_notification_mutes_file(&path, &muted).unwrap();
+        assert_eq!(load_notification_mutes_file(&path), muted);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

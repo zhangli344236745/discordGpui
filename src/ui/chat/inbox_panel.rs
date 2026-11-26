@@ -128,26 +128,48 @@ fn notification_row(
                     )
                 }),
         )
-        .when(!unread, |el| {
-            el.child(
-                div()
-                    .flex_shrink_0()
-                    .px_1()
-                    .py_1()
-                    .rounded(px(3.))
-                    .text_size(px(9.))
-                    .text_color(rgb(palette::text_dim()))
-                    .hover(|el| {
-                        el.bg(rgb(palette::bg_toolbar_hover()))
-                            .text_color(rgb(palette::accent()))
-                    })
-                    .child("标为未读")
-                    .id(format!("inbox-mark-unread-{index}"))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.toggle_notification_read(index, cx);
-                    })),
-            )
-        })
+        .child(
+            v_flex()
+                .flex_shrink_0()
+                .gap_1()
+                .items_end()
+                .when(!unread, |el| {
+                    el.child(
+                        div()
+                            .px_1()
+                            .py_1()
+                            .rounded(px(3.))
+                            .text_size(px(9.))
+                            .text_color(rgb(palette::text_dim()))
+                            .hover(|el| {
+                                el.bg(rgb(palette::bg_toolbar_hover()))
+                                    .text_color(rgb(palette::accent()))
+                            })
+                            .child("标为未读")
+                            .id(format!("inbox-mark-unread-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_notification_read(index, cx);
+                            })),
+                    )
+                })
+                .child(
+                    div()
+                        .px_1()
+                        .py_1()
+                        .rounded(px(3.))
+                        .text_size(px(9.))
+                        .text_color(rgb(palette::text_dim()))
+                        .hover(|el| {
+                            el.bg(rgb(palette::bg_toolbar_hover()))
+                                .text_color(rgb(palette::danger()))
+                        })
+                        .child("静音")
+                        .id(format!("inbox-mute-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.mute_notification(index, cx);
+                        })),
+                ),
+        )
 }
 
 /// 日期分组标题：今天 / 昨天 / M月D日，右侧显示该组条数。
@@ -258,6 +280,44 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 cx,
             ));
         }
+    }
+
+    let mut muted_row = h_flex()
+        .flex_shrink_0()
+        .px_3()
+        .pb_2()
+        .gap_1()
+        .flex_wrap()
+        .child(
+            div()
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_dim()))
+                .child("已静音"),
+        );
+    for (index, key) in app.muted_notification_targets.iter().enumerate() {
+        let label = app.muted_target_label(key);
+        let key = key.clone();
+        muted_row = muted_row.child(
+            div()
+                .h(px(20.))
+                .px_2()
+                .flex()
+                .items_center()
+                .gap_1()
+                .rounded(px(10.))
+                .bg(rgb(palette::bg_rail()))
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_secondary()))
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::danger()))
+                })
+                .child(format!("{label} ×"))
+                .id(format!("inbox-unmute-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.unmute_notification_target(key.clone(), cx);
+                })),
+        );
     }
 
     let header = h_flex()
@@ -525,5 +585,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .child(search_row)
         .child(filters)
         .when(show_server_row, |el| el.child(server_row))
+        .when(!app.muted_notification_targets.is_empty(), |el| {
+            el.child(muted_row)
+        })
         .child(body)
 }
