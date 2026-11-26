@@ -326,6 +326,12 @@ pub struct Message {
     pub client_nonce: Option<String>,
     #[serde(with = "crate::data::persist::leaked_str")]
     pub author: &'static str,
+    /// 作者是机器人 / Webhook 消息，用于「BOT」徽标。
+    #[serde(default)]
+    pub is_bot: bool,
+    /// Webhook 名称（payload.webhook_name），非空时显示「via 名称」。
+    #[serde(default)]
+    pub webhook_name: String,
     #[serde(with = "crate::data::persist::leaked_str")]
     pub time: &'static str,
     pub text: String,
@@ -359,6 +365,8 @@ impl Message {
             id: String::new(),
             client_nonce: None,
             author,
+            is_bot: false,
+            webhook_name: String::new(),
             time,
             text: text.into(),
             color: rgb(color),

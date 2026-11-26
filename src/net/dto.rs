@@ -39,6 +39,9 @@ pub struct AuthorDto {
     pub id: String,
     pub name: String,
     pub color: u32,
+    /// 作者是否是机器人 / Webhook（服务端 `author.bot`）。
+    #[serde(default)]
+    pub bot: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

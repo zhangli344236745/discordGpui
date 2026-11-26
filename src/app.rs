@@ -4959,6 +4959,54 @@ impl DiscordApp {
                 }
             }
         }
+        self.flush_reaction_request(request, cx);
+        cx.notify();
+    }
+
+    /// 一键回应（Bot / Webhook 消息的快捷表情）：没有则新增，已有则切换我的状态。
+    pub(crate) fn quick_react(
+        &mut self,
+        index: usize,
+        emoji: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        let mut request = None;
+        if let Some(messages) = self.current_messages_mut()
+            && let Some(message) = messages.get_mut(index)
+        {
+            let mut mine = true;
+            if let Some(reaction) = message.reactions.iter_mut().find(|item| item.emoji == emoji) {
+                reaction.mine = !reaction.mine;
+                reaction.count = if reaction.mine {
+                    reaction.count + 1
+                } else {
+                    reaction.count.saturating_sub(1)
+                };
+                mine = reaction.mine;
+                if reaction.count == 0 {
+                    message.reactions.retain(|item| item.emoji != emoji);
+                }
+            } else {
+                message.reactions.push(Reaction {
+                    emoji,
+                    count: 1,
+                    mine: true,
+                });
+            }
+            if !message.id.is_empty() {
+                request = Some((message.id.clone(), emoji, mine));
+            }
+        }
+        self.flush_reaction_request(request, cx);
+        cx.notify();
+    }
+
+    /// 把回应的增删请求异步发到服务端；失败时提示。
+    fn flush_reaction_request(
+        &self,
+        request: Option<(String, &'static str, bool)>,
+        cx: &mut Context<Self>,
+    ) {
         if let (Some((message_id, emoji, mine)), Some(net)) = (request, self.net.clone()) {
             cx.spawn(async move |this, cx| {
                 let call = if mine {
@@ -4975,7 +5023,6 @@ impl DiscordApp {
             })
             .detach();
         }
-        cx.notify();
     }
 
     /// 打开/关闭表情选择器。target 为 Some 时作用于指定消息，否则作用于输入框。

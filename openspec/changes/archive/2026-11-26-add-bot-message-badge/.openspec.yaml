@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-26
+goal: 在客户端标识 Bot/Webhook 消息，并为一键回应提供快捷入口

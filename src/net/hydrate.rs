@@ -157,6 +157,14 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         dto.author.color,
     );
     message.id = dto.id.clone();
+    message.is_bot = dto.author.bot;
+    message.webhook_name = dto
+        .payload
+        .as_ref()
+        .and_then(|payload| payload.get("webhook_name"))
+        .and_then(|value| value.as_str())
+        .unwrap_or_default()
+        .to_string();
     message.pinned = dto.pinned;
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
@@ -250,6 +258,14 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
         dto.author.color,
     );
     message.id = dto.id.clone();
+    message.is_bot = dto.author.bot;
+    message.webhook_name = dto
+        .payload
+        .as_ref()
+        .and_then(|payload| payload.get("webhook_name"))
+        .and_then(|value| value.as_str())
+        .unwrap_or_default()
+        .to_string();
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
         excerpt: String::new(),
@@ -1144,6 +1160,30 @@ mod tests {
         assert_eq!(resolved.author, "阿岚");
         assert_eq!(resolved.excerpt, "原始消息正文");
         assert_eq!(resolved.message_id.as_deref(), Some("m1"));
+    }
+
+    #[test]
+    fn message_from_marks_bot_and_webhook() {
+        let message: MessageDto = dto(json!({
+            "id":"m1","channel_id":"ch1",
+            "author":{"id":"b1","name":"部署机器人","color":5865,"bot":true},
+            "content":"部署完成",
+            "created_at":"2026-11-26T10:00:00",
+            "payload":{"webhook_id":"w1","webhook_name":"CI Hook"}
+        }));
+        let hydrated = super::message_from(&message);
+        assert!(hydrated.is_bot);
+        assert_eq!(hydrated.webhook_name, "CI Hook");
+
+        let human: MessageDto = dto(json!({
+            "id":"m2","channel_id":"ch1",
+            "author":{"id":"u1","name":"Alice","color":5865},
+            "content":"你好",
+            "created_at":"2026-11-26T10:01:00"
+        }));
+        let hydrated = super::message_from(&human);
+        assert!(!hydrated.is_bot);
+        assert!(hydrated.webhook_name.is_empty());
     }
 
     #[test]

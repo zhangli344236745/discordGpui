@@ -389,6 +389,10 @@ pub struct MessageOwned {
     #[serde(default)]
     pub author: String,
     #[serde(default)]
+    pub is_bot: bool,
+    #[serde(default)]
+    pub webhook_name: String,
+    #[serde(default)]
     pub time: String,
     #[serde(default)]
     pub text: String,
@@ -430,6 +434,8 @@ impl From<MessageOwned> for super::models::Message {
             id: value.id,
             client_nonce: value.client_nonce,
             author: leak(value.author),
+            is_bot: value.is_bot,
+            webhook_name: value.webhook_name,
             time: leak(value.time),
             text: value.text,
             color: rgb(value.color),

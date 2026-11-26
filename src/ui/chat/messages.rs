@@ -846,6 +846,34 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         h_flex()
                             .gap_1()
                             .items_center()
+                            .when(message.is_bot, |el| {
+                                el.child(
+                                    div()
+                                        .px_1()
+                                        .h(px(14.))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(3.))
+                                        .bg(rgb(palette::accent()))
+                                        .text_color(rgb(palette::WHITE))
+                                        .text_size(px(8.5))
+                                        .font_weight(FontWeight::BOLD)
+                                        .child("BOT"),
+                                )
+                            })
+                            .when(!message.webhook_name.is_empty(), |el| {
+                                el.child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(format!("via {}", message.webhook_name)),
+                                )
+                            }),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .items_center()
                             .when(app.show_timestamps, |el| {
                                 el.child(
                                     div()
@@ -995,6 +1023,41 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 );
             }
             content = content.child(row);
+        }
+
+        // Bot / Webhook 消息：给三个常用表情做一键回应，免开选择器。
+        if message.is_bot {
+            let mut quick = h_flex()
+                .gap_1()
+                .mt_1()
+                .items_center()
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child("快捷回应"),
+                );
+            for emoji in ["👍", "🎉", "👀"] {
+                quick = quick.child(
+                    div()
+                        .h(px(22.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .rounded(px(6.))
+                        .bg(rgb(palette::bg_sidebar()))
+                        .border_1()
+                        .border_color(rgb(palette::border_default()))
+                        .text_size(px(12.))
+                        .hover(|el| el.border_color(rgb(palette::accent())))
+                        .child(emoji)
+                        .id(format!("quick-react-{index}-{emoji}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.quick_react(index, emoji, cx);
+                        })),
+                );
+            }
+            content = content.child(quick);
         }
 
         let thread_count = app.thread_count(index);
