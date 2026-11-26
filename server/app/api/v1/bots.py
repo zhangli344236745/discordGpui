@@ -10,7 +10,7 @@
 
 import hashlib
 import secrets
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
@@ -552,6 +552,36 @@ async def list_commands(
     ).all()
     user_ids = {row[1] for row in user_rows}
     channel_ids = {row[1] for row in channel_rows}
+
+    trend_days = range_days or 14
+    today = utcnow().date()
+    dates = [today - timedelta(days=trend_days - 1 - index) for index in range(trend_days)]
+    start_at = datetime.combine(dates[0], time.min, tzinfo=UTC)
+    trend_rows = (
+        await db.execute(
+            select(
+                CommandUsage.command_name,
+                func.date(CommandUsage.created_at),
+                func.count(CommandUsage.id),
+            )
+            .where(
+                CommandUsage.server_id == ctx.server.id,
+                CommandUsage.created_at >= start_at,
+            )
+            .group_by(CommandUsage.command_name, func.date(CommandUsage.created_at))
+        )
+    ).all()
+    trend_counts: dict[str, dict[str, int]] = {}
+    for name, day, count in trend_rows:
+        key = str(day)[:10]
+        trend_counts.setdefault(name, {})[key] = int(count or 0)
+
+    def trend_for(name: str) -> list[dict]:
+        bucket = trend_counts.get(name, {})
+        return [
+            {"date": item.isoformat(), "count": bucket.get(item.isoformat(), 0)}
+            for item in dates
+        ]
     user_names = {
         user.id: user.display_name
         for user in (
@@ -615,6 +645,8 @@ async def list_commands(
                 "last_used_at": _iso(last_used),
                 "usage_users": usage_users.get(row.name, []),
                 "usage_channels": usage_channels.get(row.name, []),
+                "usage_trend": trend_for(row.name),
+                "trend_days": trend_days,
             }
         )
     # 内置命令对所有服务器可见
@@ -629,6 +661,8 @@ async def list_commands(
             "last_used_at": _iso(totals[name][1]) if name in totals else None,
             "usage_users": usage_users.get(name, []),
             "usage_channels": usage_channels.get(name, []),
+            "usage_trend": trend_for(name),
+            "trend_days": trend_days,
         }
         for name, description in BUILTIN_COMMANDS.items()
         if not any(item["name"] == name for item in out)

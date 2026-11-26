@@ -170,6 +170,9 @@ async def test_slash_commands_register_run_and_permissions(client: AsyncClient) 
     assert deploy["usage_users"][0]["count"] == 1
     assert deploy["usage_channels"][0]["name"] == channel["name"]
     assert deploy["usage_channels"][0]["count"] == 1
+    assert deploy["trend_days"] == 14
+    assert len(deploy["usage_trend"]) == 14
+    assert sum(point["count"] for point in deploy["usage_trend"]) == 1
 
     ranged = (
         await client.get(
@@ -179,6 +182,8 @@ async def test_slash_commands_register_run_and_permissions(client: AsyncClient) 
     deploy_recent = next(item for item in ranged if item["name"] == "deploy")
     assert deploy_recent["use_count"] == 1
     assert deploy_recent["usage_users"][0]["count"] == 1
+    assert deploy_recent["trend_days"] == 7
+    assert len(deploy_recent["usage_trend"]) == 7
 
     help_run = await client.post(
         f"/api/v1/channels/{channel['id']}/commands/help", headers=headers, json={"args": ""}

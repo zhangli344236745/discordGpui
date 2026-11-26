@@ -598,6 +598,20 @@ pub struct SlashCommandDto {
     /// 最近调用最多的频道（最多 3 个）。
     #[serde(default)]
     pub usage_channels: Vec<CommandUsageDto>,
+    /// 按天聚合的调用趋势（最后一天为今天）。
+    #[serde(default)]
+    pub usage_trend: Vec<CommandTrendPoint>,
+    /// 趋势覆盖的天数（全部=14，近 7 天=7，近 30 天=30）。
+    #[serde(default)]
+    pub trend_days: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct CommandTrendPoint {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub count: u32,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

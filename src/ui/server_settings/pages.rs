@@ -1629,10 +1629,62 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             }
             entry = entry.child(usage_row);
         }
+        if !row.usage_trend.is_empty() {
+            entry = entry.child(command_trend_row(&row.usage_trend, row.trend_days));
+        }
         list = list.child(entry);
     }
 
     page.child(form).child(list)
+}
+
+/// 命令用量趋势：最多 30 根小柱子，高度按峰值归一。
+fn command_trend_row(
+    trend: &[crate::net::dto::CommandTrendPoint],
+    days: u32,
+) -> Div {
+    let max = trend.iter().map(|point| point.count).max().unwrap_or(0);
+    let mut bars = h_flex().gap(px(1.)).items_end().h(px(18.));
+    for point in trend {
+        let height = if max == 0 {
+            2.0
+        } else {
+            2.0 + point.count as f32 / max as f32 * 16.0
+        };
+        bars = bars.child(
+            div()
+                .w(px(3.))
+                .h(px(height))
+                .rounded(px(1.))
+                .bg(if point.count > 0 {
+                    rgb(palette::accent())
+                } else {
+                    rgb(palette::bg_divider())
+                }),
+        );
+    }
+    h_flex()
+        .px_2()
+        .pb_2()
+        .gap_2()
+        .items_center()
+        .child(
+            div()
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_dim()))
+                .child(format!("近 {days} 天趋势")),
+        )
+        .child(bars)
+        .child(
+            div()
+                .text_size(px(9.))
+                .text_color(rgb(palette::text_muted()))
+                .child(if max == 0 {
+                    "暂无调用".to_string()
+                } else {
+                    format!("峰值 {max}")
+                }),
+        )
 }
 
 /// 小型动作按钮（创建 / 删除）。
