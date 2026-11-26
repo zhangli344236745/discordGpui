@@ -1672,6 +1672,8 @@ pub struct Notification {
     pub title: String,
     pub body: String,
     pub time: &'static str,
+    /// 服务端创建时间（ISO）；本地聚合通知为空，按「最近」分组。
+    pub created_at: String,
     pub color: u32,
     /// 服务端已读状态；本地聚合通知恒为 false，改由已读集合判定。
     pub read: bool,

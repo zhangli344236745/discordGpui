@@ -856,6 +856,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             title: notification.title.clone(),
             body: notification.body.clone(),
             time: short_time(&notification.created_at),
+            created_at: notification.created_at.clone(),
             color: 0x5865f2,
             read: notification.read,
             target,

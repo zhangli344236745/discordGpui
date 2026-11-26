@@ -120,20 +120,8 @@ fn notification_row(
         })
 }
 
-/// 分组顺序：提及 → 私信 → 频道 → 好友请求 → 系统。
-fn kind_rank(kind: NotificationKind) -> usize {
-    match kind {
-        NotificationKind::Mention => 0,
-        NotificationKind::Dm => 1,
-        NotificationKind::UnreadChannel => 2,
-        NotificationKind::FriendRequest => 3,
-        NotificationKind::System => 4,
-    }
-}
-
-/// 分组标题：类型图标 + 名称 + 条数。
-fn group_header(kind: NotificationKind, count: usize) -> impl IntoElement {
-    let (icon, label) = kind_meta(kind);
+/// 日期分组标题：今天 / 昨天 / M月D日，右侧显示该组条数。
+fn date_group_header(label: &str, count: usize) -> impl IntoElement {
     h_flex()
         .w_full()
         .px_2()
@@ -141,13 +129,13 @@ fn group_header(kind: NotificationKind, count: usize) -> impl IntoElement {
         .pb_1()
         .gap_2()
         .items_center()
-        .child(ico(icon, Size::XSmall).text_color(rgb(palette::text_dim())))
+        .child(ico(IconName::CalendarDays, Size::XSmall).text_color(rgb(palette::text_dim())))
         .child(
             div()
                 .text_size(px(10.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(palette::text_dim()))
-                .child(label),
+                .child(label.to_string()),
         )
         .child(
             div()
@@ -356,9 +344,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .filter(|(_, n)| active.matches_kind(n.kind))
         .filter(|(_, n)| active != NotificationFilter::Unread || !app.notification_is_read(n))
         .collect();
-    if active == NotificationFilter::All {
-        visible.sort_by_key(|(_, n)| kind_rank(n.kind));
-    }
+    let today_days = crate::app::current_utc_day();
 
     let mut body = v_flex()
         .flex_1()
@@ -388,16 +374,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(div().text_size(px(11.)).child(hint)),
         );
     } else {
-        let grouped = active == NotificationFilter::All;
-        let mut last_group: Option<NotificationKind> = None;
+        let mut last_day: Option<String> = None;
         for (index, notification) in visible {
-            if grouped && last_group != Some(notification.kind) {
+            let day = crate::app::notification_day_label(&notification.created_at, today_days);
+            if last_day.as_deref() != Some(day.as_str()) {
                 let count = scoped
                     .iter()
-                    .filter(|n| n.kind == notification.kind)
+                    .filter(|n| {
+                        crate::app::notification_day_label(&n.created_at, today_days) == day
+                    })
                     .count();
-                body = body.child(group_header(notification.kind, count));
-                last_group = Some(notification.kind);
+                body = body.child(date_group_header(&day, count));
+                last_day = Some(day);
             }
             let unread = !app.notification_is_read(notification);
             body = body.child(notification_row(notification, unread, index, cx));

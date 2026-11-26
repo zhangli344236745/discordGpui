@@ -189,6 +189,49 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
+/// 当前 UTC 日期对应的「1970-01-01 起的天数」。
+pub(crate) fn current_utc_day() -> i64 {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or_default();
+    seconds.div_euclid(86_400)
+}
+
+/// 通知的日期分组标题：今天 / 昨天 / M月D日 / YYYY年M月D日；没有时间时归为「最近」。
+pub(crate) fn notification_day_label(created_at: &str, today_days: i64) -> String {
+    let Some(date) = created_at.get(0..10) else {
+        return "最近".into();
+    };
+    let mut parts = date.split('-');
+    let (Some(year), Some(month), Some(day)) = (parts.next(), parts.next(), parts.next()) else {
+        return "最近".into();
+    };
+    let (Ok(year), Ok(month), Ok(day)) = (
+        year.parse::<i64>(),
+        month.parse::<u32>(),
+        day.parse::<u32>(),
+    ) else {
+        return "最近".into();
+    };
+    let (today_year, today_month, today_day) = civil_from_days(today_days);
+    let today = format!("{today_year:04}-{today_month:02}-{today_day:02}");
+    if date == today {
+        return "今天".into();
+    }
+    let (yesterday_year, yesterday_month, yesterday_day) = civil_from_days(today_days - 1);
+    let yesterday =
+        format!("{yesterday_year:04}-{yesterday_month:02}-{yesterday_day:02}");
+    if date == yesterday {
+        return "昨天".into();
+    }
+    if year == today_year {
+        format!("{month}月{day}日")
+    } else {
+        format!("{year}年{month}月{day}日")
+    }
+}
+
 fn event_category_key(category: EventCategory) -> &'static str {
     match category {
         EventCategory::Game => "game",
@@ -2354,6 +2397,7 @@ impl DiscordApp {
             title: item.title.clone(),
             body: item.body.clone(),
             time: hydrate::short_time(&item.created_at),
+            created_at: item.created_at.clone(),
             color: 0x5865f2,
             read: item.read,
             target,
@@ -2456,6 +2500,7 @@ impl DiscordApp {
                                 title: format!("{} 在消息中提到了你", message.author),
                                 body: message.text.clone(),
                                 time: message.time,
+                                created_at: String::new(),
                                 color: fallback_color,
                                 read: false,
                                 target: target.clone(),
@@ -2487,6 +2532,7 @@ impl DiscordApp {
                             title: format!("#{} 有 {} 条未读消息", channel.name, channel.unread),
                             body: channel.topic.clone(),
                             time: "最近",
+                            created_at: String::new(),
                             color: server.color,
                             read: false,
                             target: NotificationTarget::Channel {
@@ -2513,6 +2559,7 @@ impl DiscordApp {
                     title: format!("{} 发来 {} 条私信", conversation.friend, conversation.unread),
                     body: conversation.preview.to_string(),
                     time: "最近",
+                    created_at: String::new(),
                     color: conversation.color,
                     read: false,
                     target: NotificationTarget::Dm(conversation.friend.to_string()),
@@ -2527,6 +2574,7 @@ impl DiscordApp {
                 title: format!("{} 想添加你为好友", request.name),
                 body: "前往好友页处理请求".into(),
                 time: "最近",
+                created_at: String::new(),
                 color: request.color,
                 read: false,
                 target: NotificationTarget::Friends,
@@ -14514,6 +14562,28 @@ mod tests {
         assert_eq!(divider_position(&ids, 2, None), Some((3, 2)));
         assert_eq!(divider_position(&ids, 5, None), None);
         assert_eq!(divider_position(&ids, 0, None), None);
+    }
+
+    #[test]
+    fn notification_day_labels_use_today_and_yesterday() {
+        use super::notification_day_label;
+        assert_eq!(
+            notification_day_label("1970-01-01T10:00:00Z", 0),
+            "今天"
+        );
+        assert_eq!(
+            notification_day_label("1969-12-31T23:00:00Z", 0),
+            "昨天"
+        );
+        assert_eq!(
+            notification_day_label("1970-01-02T00:00:00Z", 0),
+            "1月2日"
+        );
+        assert_eq!(
+            notification_day_label("2026-11-26T00:00:00Z", 0),
+            "2026年11月26日"
+        );
+        assert_eq!(notification_day_label("", 0), "最近");
     }
 
     #[test]
