@@ -35,6 +35,12 @@ async def test_bot_lifecycle_and_messages(client: AsyncClient) -> None:
     assert sent.json()["author"]["bot"] is True
     assert sent.json()["author"]["name"] == "EchoBot"
 
+    active = await client.get(f"/api/v1/servers/{server['id']}/bots", headers=headers)
+    active_bot = next(item for item in active.json() if item["id"] == bot["id"])
+    assert active_bot["message_count"] == 1
+    assert active_bot["last_active_at"]
+    assert active_bot["last_active_preview"] == "你好，我是机器人"
+
     # 撤销后 401
     revoked = await client.delete(f"/api/v1/servers/{server['id']}/bots/{bot['id']}", headers=headers)
     assert revoked.status_code == 204

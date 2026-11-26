@@ -515,6 +515,15 @@ pub struct BotDto {
     pub tag: String,
     #[serde(default)]
     pub created_at: String,
+    /// Bot 在本服务器发出的消息数。
+    #[serde(default)]
+    pub message_count: u32,
+    /// 最近一次发言时间（ISO）；未发言为空。
+    #[serde(default)]
+    pub last_active_at: String,
+    /// 最近一次发言内容摘要。
+    #[serde(default)]
+    pub last_active_preview: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

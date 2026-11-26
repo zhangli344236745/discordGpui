@@ -152,12 +152,48 @@ async def list_bots(
             await db.scalars(select(User).where(User.id.in_([t.bot_user_id for t in tokens] or [""])))
         ).all()
     }
+    bot_ids = [token.bot_user_id for token in tokens] or [""]
+    stats: dict[str, tuple[int, str | None, str, str]] = {}
+    grouped = (
+        await db.execute(
+            select(
+                Message.author_id,
+                func.count(Message.id),
+                func.max(Message.created_at),
+                func.max(Message.id),
+            )
+            .join(Channel, Channel.id == Message.channel_id)
+            .where(
+                Channel.server_id == ctx.server.id,
+                Message.author_id.in_(bot_ids),
+                Message.deleted_at.is_(None),
+            )
+            .group_by(Message.author_id)
+        )
+    ).all()
+    latest_ids = [item[3] for item in grouped if item[3]]
+    previews: dict[str, str] = {}
+    if latest_ids:
+        for message in (
+            await db.scalars(select(Message).where(Message.id.in_(latest_ids)))
+        ).all():
+            previews[message.id] = " ".join(message.content.split())[:80]
+    for author_id, count, last, last_id in grouped:
+        stats[author_id] = (
+            int(count or 0),
+            last.isoformat().replace("+00:00", "Z") if last else None,
+            previews.get(last_id or "", ""),
+            last_id or "",
+        )
     return [
         {
             "id": token.bot_user_id,
             "name": users[token.bot_user_id].display_name if token.bot_user_id in users else "已注销",
             "tag": users[token.bot_user_id].tag if token.bot_user_id in users else "",
             "created_at": token.created_at.isoformat(),
+            "message_count": stats.get(token.bot_user_id, (0, None, "", ""))[0],
+            "last_active_at": stats.get(token.bot_user_id, (0, None, "", ""))[1],
+            "last_active_preview": stats.get(token.bot_user_id, (0, None, "", ""))[2],
         }
         for token in tokens
     ]

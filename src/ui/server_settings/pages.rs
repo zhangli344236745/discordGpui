@@ -1183,6 +1183,15 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
     for (index, bot) in bots.into_iter().enumerate() {
         let bot_id = bot.id.clone();
+        let activity = if bot.message_count == 0 || bot.last_active_at.is_empty() {
+            "尚未发消息".to_string()
+        } else {
+            format!(
+                "已发 {} 条 · 最近 {}",
+                bot.message_count,
+                crate::net::hydrate::short_time(&bot.last_active_at)
+            )
+        };
         bot_card = bot_card.child(
             h_flex()
                 .gap_3()
@@ -1192,11 +1201,31 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .rounded(px(6.))
                 .bg(rgb(palette::bg_rail()))
                 .child(
-                    div()
+                    v_flex()
                         .flex_1()
-                        .text_size(px(13.))
-                        .text_color(rgb(palette::text_primary()))
-                        .child(format!("{}#{}", bot.name, bot.tag)),
+                        .min_w_0()
+                        .gap_0()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(format!("{}#{}", bot.name, bot.tag)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(activity),
+                        )
+                        .when(!bot.last_active_preview.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_muted()))
+                                    .child(format!("最近：{}", bot.last_active_preview)),
+                            )
+                        }),
                 )
                 .child(command_action(
                     "撤销",
