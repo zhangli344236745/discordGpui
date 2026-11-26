@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-26
+goal: 记录斜杠命令调用次数与最近时间，并在管理页展示

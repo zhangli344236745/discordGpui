@@ -6,7 +6,7 @@ Webhook 挂到一个频道并拥有自己的 bot 用户作为消息作者。
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import utcnow
@@ -44,6 +44,8 @@ class SlashCommand(Base, IdMixin, CreatedAtMixin):
     kind: Mapped[str] = mapped_column(String(16), default="custom", nullable=False)
     response: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    use_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

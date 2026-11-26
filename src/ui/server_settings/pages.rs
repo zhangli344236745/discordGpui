@@ -1536,6 +1536,32 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .child(kind_label),
             )
             .child(
+                v_flex()
+                    .w(px(120.))
+                    .gap_0()
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(if row.kind == "builtin" {
+                                "内置命令".to_string()
+                            } else {
+                                format!("已调用 {} 次", row.use_count)
+                            }),
+                    )
+                    .when(!row.last_used_at.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_muted()))
+                                .child(format!(
+                                    "最近 {}",
+                                    crate::net::hydrate::short_time(&row.last_used_at)
+                                )),
+                        )
+                    }),
+            )
+            .child(
                 div()
                     .flex_1()
                     .min_w_0()

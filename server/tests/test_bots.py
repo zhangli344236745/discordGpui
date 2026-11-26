@@ -163,6 +163,11 @@ async def test_slash_commands_register_run_and_permissions(client: AsyncClient) 
     assert run.status_code == 200, run.text
     assert run.json()["response"] == "开始部署 prod"
 
+    usage = (await client.get(f"/api/v1/servers/{server['id']}/commands", headers=headers)).json()
+    deploy = next(item for item in usage if item["name"] == "deploy")
+    assert deploy["use_count"] == 1
+    assert deploy["last_used_at"]
+
     help_run = await client.post(
         f"/api/v1/channels/{channel['id']}/commands/help", headers=headers, json={"args": ""}
     )

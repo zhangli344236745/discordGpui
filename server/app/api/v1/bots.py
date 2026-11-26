@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import ChannelContext, ServerContext, channel_context, server_context
 from app.errors import bad_request, conflict, not_found
 from app.ids import new_id, new_tag
@@ -73,6 +73,10 @@ BUILTIN_COMMANDS: dict[str, str] = {
     "help": "列出本服务器可用的斜杠命令",
     "shrug": "在消息末尾追加 ¯\\_(ツ)_/¯",
 }
+
+
+def _iso(value) -> str | None:  # noqa: ANN001
+    return value.isoformat().replace("+00:00", "Z") if value else None
 
 
 async def _create_bot_user(db: AsyncSession, name: str) -> User:
@@ -504,6 +508,8 @@ async def list_commands(
             "description": row.description,
             "kind": row.kind,
             "response": row.response,
+            "use_count": row.use_count,
+            "last_used_at": _iso(row.last_used_at),
         }
         for row in rows
     ]
@@ -515,6 +521,8 @@ async def list_commands(
             "description": description,
             "kind": "builtin",
             "response": "",
+            "use_count": 0,
+            "last_used_at": None,
         }
         for name, description in BUILTIN_COMMANDS.items()
         if not any(item["name"] == name for item in out)
@@ -557,6 +565,11 @@ async def run_command(
     if command is None and not builtin:
         raise not_found("命令")
 
+    # 自定义 / 带 builtin 行的命令记录调用次数；纯内置 help/shrug 没有行可记。
+    if command is not None:
+        command.use_count = (command.use_count or 0) + 1
+        command.last_used_at = utcnow()
+
     if builtin or (command is not None and command.kind == "builtin"):
         key = name.lstrip("/")
         if key == "help":
@@ -567,6 +580,7 @@ async def run_command(
                 user=ctx.user,
             ), db=db)
             listing = "\n".join(f"/{item['name']} — {item['description']}" for item in items)
+            await db.commit()
             return {"type": "command", "name": "help", "response": listing or "暂无可用命令", "ephemeral": True}
         if key == "shrug":
             content = (body.args + " " if body.args.strip() else "") + "¯\\_(ツ)_/¯"
@@ -588,6 +602,7 @@ async def run_command(
     response = command.response.replace("{args}", body.args) if "{args}" in command.response else command.response
     if body.args.strip() and "{args}" not in command.response:
         response = f"{response} {body.args}".strip()
+    await db.commit()
     return {"type": "command", "name": command.name, "response": response, "ephemeral": True}
 
 

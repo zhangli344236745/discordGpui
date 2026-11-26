@@ -586,6 +586,12 @@ pub struct SlashCommandDto {
     pub kind: String,
     #[serde(default)]
     pub response: String,
+    /// 自定义命令累计调用次数。
+    #[serde(default)]
+    pub use_count: u32,
+    /// 最近一次调用时间（ISO）；未调用为空。
+    #[serde(default)]
+    pub last_used_at: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
