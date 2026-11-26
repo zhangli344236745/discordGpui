@@ -90,6 +90,14 @@ async def test_webhook_external_post_and_revoke(client: AsyncClient) -> None:
     assert posted.json()["content"] == "构建成功"
     assert posted.json()["author"]["bot"] is True
 
+    # 列表返回投递统计
+    listed = await client.get(
+        f"/api/v1/servers/{server['id']}/webhooks", headers=headers
+    )
+    hook = next(item for item in listed.json() if item["id"] == webhook["id"])
+    assert hook["delivery_count"] == 1
+    assert hook["last_delivery_at"]
+
     # 错误 token 404，不泄露存在性
     wrong = await client.post(
         f"/api/v1/webhooks/{webhook['id']}/wrong-token",

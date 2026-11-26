@@ -1315,6 +1315,15 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .find(|(_, id)| id.as_str() == hook.channel_id)
             .and_then(|(key, _)| key.split_once('/').map(|(_, name)| name.to_string()))
             .unwrap_or_else(|| "未知频道".into());
+        let delivery = if hook.delivery_count == 0 || hook.last_delivery_at.is_empty() {
+            "尚未投递".to_string()
+        } else {
+            format!(
+                "已投递 {} 条 · 最近 {}",
+                hook.delivery_count,
+                crate::net::hydrate::short_time(&hook.last_delivery_at)
+            )
+        };
         webhook_card = webhook_card.child(
             h_flex()
                 .gap_3()
@@ -1324,11 +1333,21 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .rounded(px(6.))
                 .bg(rgb(palette::bg_rail()))
                 .child(
-                    div()
+                    v_flex()
                         .flex_1()
-                        .text_size(px(13.))
-                        .text_color(rgb(palette::text_primary()))
-                        .child(format!("{} → #{}", hook.name, channel_name)),
+                        .gap_0()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(format!("{} → #{}", hook.name, channel_name)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(delivery),
+                        ),
                 )
                 .child(command_action(
                     "撤销",

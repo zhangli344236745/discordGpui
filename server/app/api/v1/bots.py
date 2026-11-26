@@ -13,7 +13,7 @@ import secrets
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -222,12 +222,33 @@ async def list_webhooks(
     rows = (
         await db.scalars(select(Webhook).where(Webhook.server_id == ctx.server.id, Webhook.revoked.is_(False)))
     ).all()
+    stats: dict[str, tuple[int, str | None]] = {}
+    if rows:
+        hook_expr = Message.payload["webhook_id"].as_string()
+        grouped = (
+            await db.execute(
+                select(hook_expr, func.count(Message.id), func.max(Message.created_at))
+                .where(
+                    Message.deleted_at.is_(None),
+                    hook_expr.in_([row.id for row in rows]),
+                )
+                .group_by(hook_expr)
+            )
+        ).all()
+        for hook_id, count, last in grouped:
+            if hook_id:
+                stats[hook_id] = (
+                    int(count or 0),
+                    last.isoformat().replace("+00:00", "Z") if last else None,
+                )
     return [
         {
             "id": row.id,
             "name": row.name,
             "channel_id": row.channel_id,
             "created_at": row.created_at.isoformat(),
+            "delivery_count": stats.get(row.id, (0, None))[0],
+            "last_delivery_at": stats.get(row.id, (0, None))[1],
         }
         for row in rows
     ]

@@ -533,6 +533,12 @@ pub struct WebhookDto {
     pub channel_id: String,
     #[serde(default)]
     pub created_at: String,
+    /// 该 Webhook 累计投递的消息数。
+    #[serde(default)]
+    pub delivery_count: u32,
+    /// 最近一次投递时间（ISO）；未投递为空。
+    #[serde(default)]
+    pub last_delivery_at: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
