@@ -10,8 +10,10 @@
 
 import hashlib
 import secrets
+from datetime import timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -509,6 +511,7 @@ async def create_command(
 async def list_commands(
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
+    range_days: Annotated[int, Query(ge=0, le=3650)] = 0,
 ) -> list[dict]:
     rows = (
         await db.scalars(
@@ -518,6 +521,11 @@ async def list_commands(
     usage_users: dict[str, list[dict]] = {}
     usage_channels: dict[str, list[dict]] = {}
     totals: dict[str, list] = {}
+    usage_filters = [CommandUsage.server_id == ctx.server.id]
+    if range_days:
+        usage_filters.append(
+            CommandUsage.created_at >= utcnow() - timedelta(days=range_days)
+        )
     user_rows = (
         await db.execute(
             select(
@@ -526,7 +534,7 @@ async def list_commands(
                 func.count(CommandUsage.id),
                 func.max(CommandUsage.created_at),
             )
-            .where(CommandUsage.server_id == ctx.server.id)
+            .where(*usage_filters)
             .group_by(CommandUsage.command_name, CommandUsage.user_id)
         )
     ).all()
@@ -538,7 +546,7 @@ async def list_commands(
                 func.count(CommandUsage.id),
                 func.max(CommandUsage.created_at),
             )
-            .where(CommandUsage.server_id == ctx.server.id)
+            .where(*usage_filters)
             .group_by(CommandUsage.command_name, CommandUsage.channel_id)
         )
     ).all()
@@ -588,9 +596,14 @@ async def list_commands(
     out = []
     for row in rows:
         total = totals.get(row.name)
-        last_used = row.last_used_at
-        if total and total[1] and (last_used is None or total[1] > last_used):
-            last_used = total[1]
+        if range_days:
+            use_count = total[0] if total else 0
+            last_used = total[1] if total else None
+        else:
+            use_count = row.use_count
+            last_used = row.last_used_at
+            if total and total[1] and (last_used is None or total[1] > last_used):
+                last_used = total[1]
         out.append(
             {
                 "id": row.id,
@@ -598,7 +611,7 @@ async def list_commands(
                 "description": row.description,
                 "kind": row.kind,
                 "response": row.response,
-                "use_count": row.use_count,
+                "use_count": use_count,
                 "last_used_at": _iso(last_used),
                 "usage_users": usage_users.get(row.name, []),
                 "usage_channels": usage_channels.get(row.name, []),

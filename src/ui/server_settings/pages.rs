@@ -6,7 +6,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{DiscordApp, MemberFilter, ROLE_COLORS, ServerSettingsSection};
+use crate::app::{CommandUsageRange, DiscordApp, MemberFilter, ROLE_COLORS, ServerSettingsSection};
 use crate::data::{
     AuditKind, AutoModAction, InviteExpiry, PermissionGroup, PermissionState, BOOST_TIERS,
     PERMISSIONS,
@@ -1459,6 +1459,26 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(note.clone()),
         );
     }
+
+    // 统计范围只影响用量数字，不影响命令本身。
+    let mut range_row = h_flex().gap_1().flex_wrap().items_center().child(
+        div()
+            .text_size(px(11.))
+            .text_color(rgb(palette::text_dim()))
+            .child("统计范围"),
+    );
+    for range in CommandUsageRange::ALL {
+        range_row = range_row.child(filter_chip(
+            range.label(),
+            app.command_usage_range == range,
+            format!("command-range-{}", range.label()),
+            Box::new(move |this, _, cx| {
+                this.set_command_usage_range(range, cx);
+            }),
+            cx,
+        ));
+    }
+    page = page.child(range_row);
 
     let form = card()
         .child(field_label("新建命令"))

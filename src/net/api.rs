@@ -312,11 +312,13 @@ pub fn revoke_webhook(server_id: &str, webhook_id: &str) -> ApiRequest {
     )
 }
 
-pub fn server_commands(server_id: &str) -> ApiRequest {
-    ApiRequest::new(
-        Method::Get,
-        format!("/api/v1/servers/{server_id}/commands"),
-    )
+pub fn server_commands(server_id: &str, range_days: u32) -> ApiRequest {
+    let path = if range_days == 0 {
+        format!("/api/v1/servers/{server_id}/commands")
+    } else {
+        format!("/api/v1/servers/{server_id}/commands?range_days={range_days}")
+    };
+    ApiRequest::new(Method::Get, path)
 }
 
 pub fn create_server_command(server_id: &str, name: &str, response: &str) -> ApiRequest {

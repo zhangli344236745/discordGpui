@@ -140,6 +140,38 @@ impl NotificationFilter {
     }
 }
 
+/// 斜杠命令用量统计范围。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CommandUsageRange {
+    All,
+    Days7,
+    Days30,
+}
+
+impl CommandUsageRange {
+    pub(crate) const ALL: [CommandUsageRange; 3] = [
+        CommandUsageRange::All,
+        CommandUsageRange::Days7,
+        CommandUsageRange::Days30,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            CommandUsageRange::All => "全部",
+            CommandUsageRange::Days7 => "近 7 天",
+            CommandUsageRange::Days30 => "近 30 天",
+        }
+    }
+
+    pub(crate) fn days(self) -> u32 {
+        match self {
+            CommandUsageRange::All => 0,
+            CommandUsageRange::Days7 => 7,
+            CommandUsageRange::Days30 => 30,
+        }
+    }
+}
+
 /// 消息请求面板的处理状态筛选。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MessageRequestFilter {
@@ -865,6 +897,8 @@ pub struct DiscordApp {
     pub(crate) show_call_history: bool,
     /// 服务器斜杠命令缓存（服务器名 → 命令列表）。
     pub(crate) commands_by_server: HashMap<String, Vec<crate::net::dto::SlashCommandDto>>,
+    /// 斜杠命令统计范围（全部 / 近 7 天 / 近 30 天）。
+    pub(crate) command_usage_range: CommandUsageRange,
     /// 输入框里的斜杠命令前缀（不含 `/`）；None 表示不显示候选。
     pub(crate) command_query: Option<String>,
     /// 来电铃声句柄：Some 时循环播放，问答/挂断时丢弃。
@@ -2029,6 +2063,7 @@ impl DiscordApp {
             call_history: Vec::new(),
             show_call_history: false,
             commands_by_server: HashMap::new(),
+            command_usage_range: CommandUsageRange::All,
             command_query: None,
             call_ring: None,
             voice_camera_on: false,
@@ -5442,10 +5477,11 @@ impl DiscordApp {
         let (Some(server_id), Some(net)) = (self.remote.servers.get(&server).cloned(), self.net.clone()) else {
             return;
         };
+        let range_days = self.command_usage_range.days();
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<Vec<crate::net::dto::SlashCommandDto>>(
-                    api::server_commands(&server_id),
+                    api::server_commands(&server_id, range_days),
                     true,
                 )
                 .await;
@@ -10202,6 +10238,19 @@ impl DiscordApp {
         self.commands_by_server.remove(&server);
         self.ensure_commands(cx);
         cx.notify();
+    }
+
+    /// 切换命令用量统计范围：清缓存并按天数重新拉取。
+    pub(crate) fn set_command_usage_range(
+        &mut self,
+        range: CommandUsageRange,
+        cx: &mut Context<Self>,
+    ) {
+        if self.command_usage_range == range {
+            return;
+        }
+        self.command_usage_range = range;
+        self.refresh_server_commands(cx);
     }
 
     /// 创建自定义斜杠命令。
