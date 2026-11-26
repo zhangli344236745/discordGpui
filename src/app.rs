@@ -883,6 +883,8 @@ pub struct DiscordApp {
     pub(crate) quick_query: String,
     /// 当前高亮的目标下标（上下键移动）。
     pub(crate) quick_selected: usize,
+    /// 上一次跳转到的提及消息 id，用于 Alt+↑/↓ 循环定位（加载更早消息后仍稳定）。
+    pub(crate) mention_cursor: Option<String>,
     /// 顶层键盘监听所需的焦点句柄，启动后聚焦，使 Ctrl/⌘+K 与 Esc 可捕获。
     pub(crate) root_focus: FocusHandle,
 
@@ -1039,6 +1041,47 @@ fn divider_position(ids: &[&str], unread: usize, last_read: Option<&str>) -> Opt
         return None;
     }
     Some((total - unread, unread))
+}
+
+/// 文本是否包含 `handle`（如 `@demo`），且后面不是 ASCII 用户名允许字符。
+fn contains_mention_handle(text: &str, handle: &str) -> bool {
+    let mut start = 0;
+    while let Some(position) = text[start..].find(handle) {
+        let end = start + position + handle.len();
+        let boundary = text[end..]
+            .chars()
+            .next()
+            .map_or(true, |next| {
+                !(next.is_ascii_alphanumeric() || next == '_' || next == '-')
+            });
+        if boundary {
+            return true;
+        }
+        start = start + position + 1;
+    }
+    false
+}
+
+/// 找出消息文本里 @我 / @everyone / @here 的下标，供 Alt+↑/↓ 定位。
+fn mention_positions(texts: &[&str], username: &str, display_name: &str) -> Vec<usize> {
+    let handles: Vec<String> = [username, display_name]
+        .into_iter()
+        .filter(|name| !name.trim().is_empty())
+        .map(|name| format!("@{}", name.to_lowercase()))
+        .collect();
+    texts
+        .iter()
+        .enumerate()
+        .filter(|(_, text)| {
+            let text = text.to_lowercase();
+            text.contains("@everyone")
+                || text.contains("@here")
+                || handles
+                    .iter()
+                    .any(|handle| contains_mention_handle(&text, handle))
+        })
+        .map(|(index, _)| index)
+        .collect()
 }
 
 /// 取基础用户名：兼容早期「Nova —— 管理员」这种把角色写进名字的展示格式。
@@ -1878,6 +1921,7 @@ impl DiscordApp {
             quick_search,
             quick_query: String::new(),
             quick_selected: 0,
+            mention_cursor: None,
             root_focus,
             drafts: HashMap::new(),
             current_session: String::new(),
@@ -2865,6 +2909,7 @@ impl DiscordApp {
         self.emoji_target = None;
         self.reply_to = None;
         self.reply_highlight = None;
+        self.mention_cursor = None;
         self.mention_prefix = None;
         self.mention_candidates.clear();
         self.profile_target = None;
@@ -4657,6 +4702,12 @@ impl DiscordApp {
             return;
         }
 
+        if !self.show_quick_switcher && modifiers.alt && (key == "down" || key == "up") {
+            let direction = if key == "down" { 1 } else { -1 };
+            self.jump_mention(direction, cx);
+            return;
+        }
+
         if key == "escape" {
             self.close_top_overlay(window, cx);
             return;
@@ -5205,6 +5256,61 @@ impl DiscordApp {
         if let Some(index) = target {
             self.reveal_message(index);
         }
+        cx.notify();
+    }
+
+    /// 当前会话中包含 @我 / @everyone / @here 的消息下标。
+    fn mention_indices(&self) -> Vec<usize> {
+        let messages = self.current_messages();
+        let texts: Vec<&str> = messages
+            .iter()
+            .map(|message| message.text.as_str())
+            .collect();
+        mention_positions(&texts, &self.me.username, &self.me.display_name)
+    }
+
+    /// 当前会话的提及消息条数，用于标题栏角标。
+    pub(crate) fn mention_count(&self) -> usize {
+        self.mention_indices().len()
+    }
+
+    /// Alt+↓/↑：循环跳到下一条 / 上一条提及并高亮。
+    pub(crate) fn jump_mention(&mut self, direction: isize, cx: &mut Context<Self>) {
+        let positions = self.mention_indices();
+        if positions.is_empty() {
+            self.automod_notice = Some("当前会话没有 @你、@everyone 或 @here 的消息".into());
+            cx.notify();
+            return;
+        }
+        let len = positions.len();
+        let messages = self.current_messages();
+        let current = self
+            .mention_cursor
+            .as_ref()
+            .and_then(|id| messages.iter().position(|message| &message.id == id))
+            .and_then(|message_index| {
+                positions
+                    .iter()
+                    .position(|&index| index == message_index)
+            });
+        let next = match current {
+            Some(position) => {
+                (position as isize + direction).rem_euclid(len as isize) as usize
+            }
+            None if direction >= 0 => 0,
+            None => len - 1,
+        };
+        let index = positions[next];
+        self.mention_cursor = messages
+            .get(index)
+            .map(|message| message.id.clone())
+            .filter(|id| !id.is_empty());
+        self.reveal_message(index);
+        let author = messages
+            .get(index)
+            .map(|message| message.author)
+            .unwrap_or("消息");
+        self.automod_notice = Some(format!("提及 {}/{} · {}", next + 1, len, author));
         cx.notify();
     }
 
@@ -14319,6 +14425,22 @@ mod tests {
         assert_eq!(divider_position(&ids, 2, None), Some((3, 2)));
         assert_eq!(divider_position(&ids, 5, None), None);
         assert_eq!(divider_position(&ids, 0, None), None);
+    }
+
+    #[test]
+    fn mention_positions_match_handles_and_broadcast() {
+        use super::mention_positions;
+        let texts = [
+            "普通消息",
+            "@Demo 看这里",
+            "@everyone 开会",
+            "@demo，谢谢",
+            "@demolition 不是提及",
+            "@demo你好",
+        ];
+        assert_eq!(mention_positions(&texts, "demo", "Demo"), vec![1, 2, 3, 5]);
+        assert!(mention_positions(&["@here 集合"], "", "").contains(&0));
+        assert!(mention_positions(&["普通消息"], "demo", "Demo").is_empty());
     }
 
     #[test]

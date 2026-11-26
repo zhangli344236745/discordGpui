@@ -215,6 +215,30 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         ),
                     )
                 })
+                // 提及定位：Alt+↓/↑ 的可见入口，显示当前会话提及条数。
+                .when(app.mention_count() > 0, |el| {
+                    el.child(
+                        h_flex()
+                            .h(px(22.))
+                            .px_2()
+                            .gap_1()
+                            .items_center()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_rail()))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .hover(|el| {
+                                el.bg(rgb(palette::bg_toolbar_hover()))
+                                    .text_color(rgb(palette::text_primary()))
+                            })
+                            .child(ico(IconName::AtSign, Size::XSmall))
+                            .child(app.mention_count().to_string())
+                            .id("chat-jump-mention")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.jump_mention(1, cx);
+                            })),
+                    )
+                })
                 .child(
                     crate::ui::icon_button(
                         IconName::Inbox, Size::Small, px(24.), "chat-open-inbox",

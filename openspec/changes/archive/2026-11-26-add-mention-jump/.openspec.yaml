@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-26
+goal: 在频道内一键循环跳到上一条/下一条 @我 或 @everyone 的消息
