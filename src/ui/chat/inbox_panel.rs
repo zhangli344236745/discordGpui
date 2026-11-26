@@ -166,12 +166,69 @@ fn group_header(kind: NotificationKind, count: usize) -> impl IntoElement {
 /// 收件箱面板：覆盖聊天区右侧，聚合提及/未读/私信/好友请求，点击跳转。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     let notifications = app.notifications();
-    let unread_count = notifications
+    let server_filter = app.inbox_server_filter;
+    let in_server = |notification: &Notification| {
+        server_filter.map_or(true, |index| {
+            matches!(
+                notification.target,
+                crate::data::NotificationTarget::Channel { server, .. } if server == index
+            )
+        })
+    };
+    let scoped: Vec<&Notification> = notifications.iter().filter(|n| in_server(n)).collect();
+    let unread_count = scoped
         .iter()
         .filter(|n| !app.notification_is_read(n))
         .count();
-    let read_count = notifications.len().saturating_sub(unread_count);
+    let read_count = scoped.len().saturating_sub(unread_count);
     let active = app.inbox_filter;
+
+    // 按服务器聚合（只统计频道通知）；多于一个服务器时显示筛选行。
+    let mut server_counts: Vec<(usize, usize)> = Vec::new();
+    for notification in &notifications {
+        if let crate::data::NotificationTarget::Channel { server, .. } = notification.target {
+            if let Some(entry) = server_counts.iter_mut().find(|(index, _)| *index == server) {
+                entry.1 += 1;
+            } else {
+                server_counts.push((server, 1));
+            }
+        }
+    }
+    server_counts.sort_by_key(|(server, _)| *server);
+    let show_server_row = server_counts.len() > 1 || server_filter.is_some();
+    let mut server_row = h_flex()
+        .flex_shrink_0()
+        .px_3()
+        .pb_2()
+        .gap_1()
+        .flex_wrap();
+    if show_server_row {
+        server_row = server_row.child(filter_chip(
+            format!("全部服务器 {}", notifications.len()),
+            server_filter.is_none(),
+            "inbox-server-all",
+            Box::new(|this, _, cx| {
+                this.set_inbox_server_filter(None, cx);
+            }),
+            cx,
+        ));
+        for (server, count) in server_counts {
+            let name = app
+                .servers
+                .get(server)
+                .map(|item| item.name.clone())
+                .unwrap_or_else(|| format!("服务器 {}", server + 1));
+            server_row = server_row.child(filter_chip(
+                format!("{name} {count}"),
+                server_filter == Some(server),
+                format!("inbox-server-{server}"),
+                Box::new(move |this, _, cx| {
+                    this.set_inbox_server_filter(Some(server), cx);
+                }),
+                cx,
+            ));
+        }
+    }
 
     let header = h_flex()
         .h(px(48.))
@@ -195,7 +252,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(format!("{} 未读 · 共 {} 条", unread_count, notifications.len())),
+                        .child(format!("{} 未读 · 共 {} 条", unread_count, scoped.len())),
                 ),
         )
         .child(
@@ -273,9 +330,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .border_color(rgb(palette::bg_header_border()));
     for filter in NotificationFilter::ALL {
         let count = match filter {
-            NotificationFilter::All => notifications.len(),
+            NotificationFilter::All => scoped.len(),
             NotificationFilter::Unread => unread_count,
-            filter => notifications
+            filter => scoped
                 .iter()
                 .filter(|n| filter.matches_kind(n.kind))
                 .count(),
@@ -295,6 +352,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     let mut visible: Vec<(usize, &Notification)> = notifications
         .iter()
         .enumerate()
+        .filter(|(_, n)| in_server(n))
         .filter(|(_, n)| active.matches_kind(n.kind))
         .filter(|(_, n)| active != NotificationFilter::Unread || !app.notification_is_read(n))
         .collect();
@@ -313,6 +371,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     if visible.is_empty() {
         let (title, hint) = if notifications.is_empty() {
             ("收件箱空空如也", "有新的提及或未读消息时会显示在这里")
+        } else if server_filter.is_some() {
+            ("该服务器没有符合条件的通知", "切换服务器，或点「全部服务器」查看其它通知")
         } else {
             ("没有符合条件的通知", "换个筛选条件，或点「全部已读」后再清除")
         };
@@ -332,7 +392,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         let mut last_group: Option<NotificationKind> = None;
         for (index, notification) in visible {
             if grouped && last_group != Some(notification.kind) {
-                let count = notifications
+                let count = scoped
                     .iter()
                     .filter(|n| n.kind == notification.kind)
                     .count();
@@ -389,5 +449,6 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .shadow_lg()
         .child(header)
         .child(filters)
+        .when(show_server_row, |el| el.child(server_row))
         .child(body)
 }

@@ -485,6 +485,8 @@ pub struct DiscordApp {
     pub(crate) read_notifications: Vec<String>,
     /// 当前收件箱筛选。
     pub(crate) inbox_filter: NotificationFilter,
+    /// 收件箱的服务器筛选：Some(服务器下标) 只显示该服务器的频道通知。
+    pub(crate) inbox_server_filter: Option<usize>,
     /// 「清除已读」移除的通知 key，仅本次会话生效。
     pub(crate) cleared_notifications: Vec<String>,
     pub(crate) mic_on: bool,
@@ -1060,6 +1062,13 @@ fn contains_mention_handle(text: &str, handle: &str) -> bool {
         start = start + position + 1;
     }
     false
+}
+
+/// 通知目标是否落在服务器筛选内；私信/好友只在「全部服务器」时命中。
+fn target_matches_server(target: &NotificationTarget, filter: Option<usize>) -> bool {
+    filter.map_or(true, |index| {
+        matches!(target, NotificationTarget::Channel { server, .. } if *server == index)
+    })
 }
 
 /// 找出消息文本里 @我 / @everyone / @here 的下标，供 Alt+↑/↓ 定位。
@@ -1645,6 +1654,7 @@ impl DiscordApp {
             show_inbox: false,
             read_notifications: Vec::new(),
             inbox_filter: NotificationFilter::All,
+            inbox_server_filter: None,
             cleared_notifications: Vec::new(),
             mic_on: true,
             headphones_on: true,
@@ -2552,10 +2562,26 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 切换收件箱的服务器筛选（None 表示所有服务器）。
+    pub(crate) fn set_inbox_server_filter(
+        &mut self,
+        server: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        self.inbox_server_filter = server;
+        cx.notify();
+    }
+
+    /// 通知是否落在当前服务器筛选内；私信/好友通知只在「全部服务器」时显示。
+    fn notification_in_server(&self, notification: &Notification) -> bool {
+        target_matches_server(&notification.target, self.inbox_server_filter)
+    }
+
     /// 打开/关闭收件箱面板。
     pub(crate) fn toggle_inbox(&mut self, cx: &mut Context<Self>) {
         self.show_inbox = !self.show_inbox;
         if self.show_inbox {
+            self.inbox_server_filter = None;
             self.show_pins = false;
             self.show_events = false;
             self.show_message_requests = false;
@@ -2630,18 +2656,34 @@ impl DiscordApp {
 
     /// 将全部当前通知标记为已读，并同步到服务端。
     pub(crate) fn mark_all_notifications_read(&mut self, cx: &mut Context<Self>) {
-        let items = self.notifications();
+        let items: Vec<Notification> = self
+            .notifications()
+            .into_iter()
+            .filter(|notification| self.notification_in_server(notification))
+            .collect();
+        let unread_backend_ids: Vec<String> = items
+            .iter()
+            .filter(|notification| !notification.read && !notification.id.is_empty())
+            .map(|notification| notification.id.clone())
+            .collect();
         for notification in &items {
             self.mark_notification_read(notification);
         }
-        if !self.backend_notifications.is_empty()
-            && let Some(net) = self.net.clone()
-        {
-            cx.spawn(async move |this, cx| {
-                let _ = net.execute(api::mark_all_notifications(), true).await;
-                let _ = this.update(cx, |_, cx| cx.notify());
-            })
-            .detach();
+        if let Some(net) = self.net.clone() {
+            let mark_all = self.inbox_server_filter.is_none();
+            if mark_all && !self.backend_notifications.is_empty() {
+                cx.spawn(async move |this, cx| {
+                    let _ = net.execute(api::mark_all_notifications(), true).await;
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                })
+                .detach();
+            } else if !unread_backend_ids.is_empty() {
+                cx.spawn(async move |this, cx| {
+                    let _ = net.execute(api::mark_notifications(&unread_backend_ids), true).await;
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                })
+                .detach();
+            }
         }
         cx.notify();
     }
@@ -2651,7 +2693,7 @@ impl DiscordApp {
         let items = self.notifications();
         let read_keys: Vec<String> = items
             .iter()
-            .filter(|n| self.notification_is_read(n))
+            .filter(|n| self.notification_is_read(n) && self.notification_in_server(n))
             .map(Self::notification_key)
             .collect();
         for key in read_keys {
@@ -14472,6 +14514,26 @@ mod tests {
         assert_eq!(divider_position(&ids, 2, None), Some((3, 2)));
         assert_eq!(divider_position(&ids, 5, None), None);
         assert_eq!(divider_position(&ids, 0, None), None);
+    }
+
+    #[test]
+    fn notification_server_filter_matches_channels_only() {
+        use super::NotificationTarget;
+        use super::target_matches_server;
+
+        let channel = NotificationTarget::Channel {
+            server: 1,
+            channel: "一般".into(),
+        };
+        assert!(target_matches_server(&channel, None));
+        assert!(target_matches_server(&channel, Some(1)));
+        assert!(!target_matches_server(&channel, Some(0)));
+        assert!(!target_matches_server(&NotificationTarget::Friends, Some(1)));
+        assert!(target_matches_server(&NotificationTarget::Friends, None));
+        assert!(!target_matches_server(
+            &NotificationTarget::Dm("阿岚".into()),
+            Some(1)
+        ));
     }
 
     #[test]

@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-26
+goal: 收件箱支持按服务器筛选，并让已读/清除只作用于当前视图
