@@ -222,12 +222,17 @@ async def list_webhooks(
     rows = (
         await db.scalars(select(Webhook).where(Webhook.server_id == ctx.server.id, Webhook.revoked.is_(False)))
     ).all()
-    stats: dict[str, tuple[int, str | None]] = {}
+    stats: dict[str, tuple[int, str | None, str]] = {}
     if rows:
         hook_expr = Message.payload["webhook_id"].as_string()
         grouped = (
             await db.execute(
-                select(hook_expr, func.count(Message.id), func.max(Message.created_at))
+                select(
+                    hook_expr,
+                    func.count(Message.id),
+                    func.max(Message.created_at),
+                    func.max(Message.id),
+                )
                 .where(
                     Message.deleted_at.is_(None),
                     hook_expr.in_([row.id for row in rows]),
@@ -235,11 +240,21 @@ async def list_webhooks(
                 .group_by(hook_expr)
             )
         ).all()
-        for hook_id, count, last in grouped:
+        latest_ids = [item[3] for item in grouped if item[3]]
+        previews: dict[str, str] = {}
+        if latest_ids:
+            latest_rows = (
+                await db.scalars(select(Message).where(Message.id.in_(latest_ids)))
+            ).all()
+            for message in latest_rows:
+                preview = " ".join(message.content.split())[:80]
+                previews[message.id] = preview
+        for hook_id, count, last, last_id in grouped:
             if hook_id:
                 stats[hook_id] = (
                     int(count or 0),
                     last.isoformat().replace("+00:00", "Z") if last else None,
+                    previews.get(last_id or "", ""),
                 )
     return [
         {
@@ -247,8 +262,9 @@ async def list_webhooks(
             "name": row.name,
             "channel_id": row.channel_id,
             "created_at": row.created_at.isoformat(),
-            "delivery_count": stats.get(row.id, (0, None))[0],
-            "last_delivery_at": stats.get(row.id, (0, None))[1],
+            "delivery_count": stats.get(row.id, (0, None, ""))[0],
+            "last_delivery_at": stats.get(row.id, (0, None, ""))[1],
+            "last_delivery_preview": stats.get(row.id, (0, None, ""))[2],
         }
         for row in rows
     ]

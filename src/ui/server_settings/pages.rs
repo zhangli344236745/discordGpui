@@ -4,6 +4,7 @@ use gpui_kit::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
+use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{DiscordApp, MemberFilter, ROLE_COLORS, ServerSettingsSection};
 use crate::data::{
@@ -1347,7 +1348,16 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
                                 .child(delivery),
-                        ),
+                        )
+                        .when(!hook.last_delivery_preview.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_muted()))
+                                    .child(format!("最近：{}", hook.last_delivery_preview)),
+                            )
+                        }),
                 )
                 .child(command_action(
                     "撤销",

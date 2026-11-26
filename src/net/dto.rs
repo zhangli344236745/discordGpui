@@ -539,6 +539,9 @@ pub struct WebhookDto {
     /// 最近一次投递时间（ISO）；未投递为空。
     #[serde(default)]
     pub last_delivery_at: String,
+    /// 最近一次投递内容摘要（去换行、截断 80 字）；未投递为空。
+    #[serde(default)]
+    pub last_delivery_preview: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
