@@ -145,6 +145,11 @@ fn should_logout_on_refresh_error(error: &NetError) -> bool {
     error.is_unauthorized() || error.kind == NetErrorKind::Forbidden
 }
 
+/// Gateway 刷新失败后的退避秒数：2/4/8/16/30，之后固定 30 秒。
+fn gateway_retry_delay_secs(attempt: u32) -> u64 {
+    2u64.saturating_pow(attempt.min(5)).min(30)
+}
+
 /// 斜杠命令用量统计范围。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CommandUsageRange {
@@ -674,6 +679,9 @@ pub struct DiscordApp {
     pub(crate) gateway: Option<WsClient>,
     pub(crate) gateway_tx: async_channel::Sender<NetEvent>,
     pub(crate) gateway_connected: bool,
+    /// Gateway 刷新失败后的退避重试状态。
+    pub(crate) gateway_retry_attempt: u32,
+    pub(crate) gateway_retry_scheduled: bool,
     pub(crate) last_event_id: Option<String>,
     pub(crate) loaded_channels: std::collections::HashSet<String>,
     pub(crate) typing_until: Option<std::time::Instant>,
@@ -1944,6 +1952,8 @@ impl DiscordApp {
             gateway: None,
             gateway_tx,
             gateway_connected: false,
+            gateway_retry_attempt: 0,
+            gateway_retry_scheduled: false,
             last_event_id: None,
             loaded_channels: std::collections::HashSet::new(),
             typing_until: None,
@@ -12716,6 +12726,9 @@ impl DiscordApp {
     }
 
     fn refresh_for_gateway(&mut self, cx: &mut Context<Self>) {
+        if self.auth_status != AuthStatus::Ready {
+            return;
+        }
         let Some(net) = self.net.clone() else {
             return;
         };
@@ -12723,8 +12736,14 @@ impl DiscordApp {
             let result = net.refresh().await;
             let _ = this.update(cx, |app, cx| {
                 match result {
-                    Ok(_) => app.start_gateway(cx),
+                    Ok(_) => {
+                        app.gateway_retry_attempt = 0;
+                        app.gateway_retry_scheduled = false;
+                        app.start_gateway(cx);
+                    }
                     Err(error) if should_logout_on_refresh_error(&error) => {
+                        app.gateway_retry_attempt = 0;
+                        app.gateway_retry_scheduled = false;
                         app.logout(cx);
                     }
                     Err(error) => {
@@ -12733,7 +12752,7 @@ impl DiscordApp {
                             "实时连接暂不可用：{}",
                             error.user_message()
                         ));
-                        cx.notify();
+                        app.schedule_gateway_retry(cx);
                     }
                 }
             });
@@ -12741,10 +12760,39 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 刷新失败后的退避重试：2s → 4s → 8s → 16s → 30s（封顶）。
+    fn schedule_gateway_retry(&mut self, cx: &mut Context<Self>) {
+        if self.gateway_retry_scheduled || self.auth_status != AuthStatus::Ready {
+            return;
+        }
+        self.gateway_retry_scheduled = true;
+        self.gateway_retry_attempt = self.gateway_retry_attempt.saturating_add(1);
+        let delay = std::time::Duration::from_secs(gateway_retry_delay_secs(
+            self.gateway_retry_attempt,
+        ));
+        self.automod_notice = Some(format!(
+            "实时连接暂不可用，{} 秒后重试",
+            delay.as_secs()
+        ));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let _ = this.update(cx, |app, cx| {
+                app.gateway_retry_scheduled = false;
+                if app.auth_status == AuthStatus::Ready {
+                    app.refresh_for_gateway(cx);
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     fn handle_net_event(&mut self, event: NetEvent, cx: &mut Context<Self>) {
         match event {
             NetEvent::Connected => {
                 self.gateway_connected = true;
+                self.gateway_retry_attempt = 0;
+                self.gateway_retry_scheduled = false;
                 cx.notify();
             }
             NetEvent::Disconnected { reason } => {
@@ -13923,6 +13971,8 @@ impl DiscordApp {
 
     pub(crate) fn logout(&mut self, cx: &mut Context<Self>) {
         self.stop_gateway();
+        self.gateway_retry_attempt = 0;
+        self.gateway_retry_scheduled = false;
         let net = self.net.clone();
         self.auth_status = AuthStatus::Login;
         self.login_busy = false;
@@ -15060,6 +15110,18 @@ mod tests {
         assert_eq!(divider_position(&ids, 2, None), Some((3, 2)));
         assert_eq!(divider_position(&ids, 5, None), None);
         assert_eq!(divider_position(&ids, 0, None), None);
+    }
+
+    #[test]
+    fn gateway_retry_backoff_caps_at_thirty_seconds() {
+        use super::gateway_retry_delay_secs;
+        assert_eq!(gateway_retry_delay_secs(0), 1);
+        assert_eq!(gateway_retry_delay_secs(1), 2);
+        assert_eq!(gateway_retry_delay_secs(2), 4);
+        assert_eq!(gateway_retry_delay_secs(3), 8);
+        assert_eq!(gateway_retry_delay_secs(4), 16);
+        assert_eq!(gateway_retry_delay_secs(5), 30);
+        assert_eq!(gateway_retry_delay_secs(9), 30);
     }
 
     #[test]

@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-26
+goal: Gateway 刷新失败后自动退避重连，网络恢复即恢复实时通道
