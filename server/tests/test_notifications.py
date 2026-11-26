@@ -33,6 +33,15 @@ async def test_dm_and_mention_notifications(client: AsyncClient, world: dict) ->
     assert marked.status_code == 200 and marked.json()["updated"] >= 2
     assert (await _counts(client, bob))["mentions"] == 0
 
+    mention_id = mention["items"][0]["id"]
+    unread = await client.post(
+        "/api/v1/notifications/unread", headers=bob, json={"ids": [mention_id]}
+    )
+    assert unread.status_code == 200 and unread.json()["updated"] == 1
+    again = (await client.get("/api/v1/notifications?kind=mention", headers=bob)).json()["items"][0]
+    assert again["read"] is False
+    assert (await _counts(client, bob))["mentions"] == 1
+
 
 async def test_friend_and_message_request_notifications(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]

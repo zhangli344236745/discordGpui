@@ -19,6 +19,8 @@ from app.models import (
     User,
     UserSettings,
 )
+from app.realtime import outbox
+from app.realtime.events import Event
 from app.schemas.me import NotificationReadIn, PushSubscribeIn
 from app.services import dm as dm_service
 from app.services import search
@@ -80,6 +82,31 @@ async def read_notifications(
     else:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "需要 ids 或 all=true", "ids")
     result = await db.execute(stmt.values(read=True))
+    await db.commit()
+    return {"updated": result.rowcount or 0}
+
+
+@router.post("/notifications/unread")
+async def unread_notifications(
+    body: NotificationReadIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    if not body.ids:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "需要 ids", "ids")
+    result = await db.execute(
+        update(Notification)
+        .where(Notification.user_id == user.id, Notification.id.in_(body.ids))
+        .values(read=False)
+    )
+    for notification_id in body.ids:
+        outbox.queue(
+            db,
+            "user",
+            user.id,
+            Event.NOTIFICATION_UPDATE,
+            {"id": notification_id},
+        )
     await db.commit()
     return {"updated": result.rowcount or 0}
 

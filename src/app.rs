@@ -2672,14 +2672,52 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 单条通知切换已读：已读 → 标为未读；未读 → 标为已读。
+    pub(crate) fn toggle_notification_read(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(notification) = self.notifications().get(index).cloned() else {
+            return;
+        };
+        if self.notification_is_read(&notification) {
+            let key = Self::notification_key(&notification);
+            self.read_notifications.retain(|item| item != &key);
+            if !notification.id.is_empty()
+                && let Some(item) = self
+                    .backend_notifications
+                    .iter_mut()
+                    .find(|item| item.id == notification.id)
+            {
+                item.read = false;
+            }
+            if !notification.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                let ids = vec![notification.id.clone()];
+                cx.spawn(async move |this, cx| {
+                    let _ = net
+                        .execute(api::mark_notifications_unread(&ids), true)
+                        .await;
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                })
+                .detach();
+            }
+        } else {
+            self.mark_notification_read(&notification);
+            self.sync_notification_read(&notification, cx);
+        }
+        cx.notify();
+    }
+
     /// 点击通知：按目标跳转会话并标记已读。
     pub(crate) fn open_notification(
         &mut self,
         index: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        let Some(notification) = self.notifications().get(index).cloned() else {
+    ) {        let Some(notification) = self.notifications().get(index).cloned() else {
             return;
         };
         self.mark_notification_read(&notification);
@@ -12494,7 +12532,7 @@ impl DiscordApp {
                     self.dm_call = None;
                 }
             }
-            "NOTIFICATION_CREATE" => {
+            "NOTIFICATION_CREATE" | "NOTIFICATION_UPDATE" => {
                 if let Some(net) = self.net.clone() {
                     cx.spawn(async move |this, cx| {
                         let result = net

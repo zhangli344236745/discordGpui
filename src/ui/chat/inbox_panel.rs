@@ -20,7 +20,7 @@ fn kind_meta(kind: NotificationKind) -> (IconName, &'static str) {
     }
 }
 
-/// 单条通知：左侧类型图标 + 标题/正文 + 未读圆点，点击跳转。
+/// 单条通知：左侧类型图标 + 标题/正文 + 未读圆点，点击跳转；已读条目可「标为未读」。
 fn notification_row(
     notification: &Notification,
     unread: bool,
@@ -39,6 +39,7 @@ fn notification_row(
         .w_full()
         .p_3()
         .gap_3()
+        .items_start()
         .rounded(px(6.))
         .bg(if unread {
             rgb(palette::bg_rail())
@@ -53,69 +54,97 @@ fn notification_row(
         })
         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
         .id(format!("inbox-item-{index}"))
-        .on_click(cx.listener(move |this, _, window, cx| {
-            this.open_notification(index, window, cx);
-            cx.notify();
-        }))
-        .child(avatar(author_letter, notification.color, px(36.), false))
         .child(
-            v_flex()
+            h_flex()
                 .flex_1()
                 .min_w_0()
-                .gap_1()
+                .gap_3()
+                .items_start()
+                .id(format!("inbox-open-{index}"))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_notification(index, window, cx);
+                    cx.notify();
+                }))
+                .child(avatar(author_letter, notification.color, px(36.), false))
                 .child(
-                    h_flex()
-                        .gap_2()
-                        .items_center()
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_1()
                         .child(
-                            div()
-                                .text_size(px(10.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(notification.color))
-                                .child(kind_label),
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(notification.color))
+                                        .child(kind_label),
+                                )
+                                .child(ico(icon, Size::XSmall).text_color(rgb(palette::text_dim())))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .text_right()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(notification.time),
+                                ),
                         )
-                        .child(ico(icon, Size::XSmall).text_color(rgb(palette::text_dim())))
                         .child(
                             div()
-                                .flex_1()
-                                .text_right()
-                                .text_size(px(10.))
+                                .truncate()
+                                .text_size(px(13.))
+                                .font_weight(if unread {
+                                    FontWeight::SEMIBOLD
+                                } else {
+                                    FontWeight::MEDIUM
+                                })
+                                .text_color(if unread {
+                                    rgb(palette::text_primary())
+                                } else {
+                                    rgb(palette::text_secondary())
+                                })
+                                .child(notification.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .line_height(px(16.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(notification.time),
+                                .child(notification.body.clone()),
                         ),
                 )
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(13.))
-                        .font_weight(if unread {
-                            FontWeight::SEMIBOLD
-                        } else {
-                            FontWeight::MEDIUM
-                        })
-                        .text_color(if unread {
-                            rgb(palette::text_primary())
-                        } else {
-                            rgb(palette::text_secondary())
-                        })
-                        .child(notification.title.clone()),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .line_height(px(16.))
-                        .text_color(rgb(palette::text_dim()))
-                        .child(notification.body.clone()),
-                ),
+                .when(unread, |el| {
+                    el.child(
+                        div()
+                            .w(px(8.))
+                            .h(px(8.))
+                            .mt_1()
+                            .rounded_full()
+                            .bg(rgb(palette::danger())),
+                    )
+                }),
         )
-        .when(unread, |el| {
+        .when(!unread, |el| {
             el.child(
                 div()
-                    .w(px(8.))
-                    .h(px(8.))
-                    .mt_1()
-                    .rounded_full()
-                    .bg(rgb(palette::danger())),
+                    .flex_shrink_0()
+                    .px_1()
+                    .py_1()
+                    .rounded(px(3.))
+                    .text_size(px(9.))
+                    .text_color(rgb(palette::text_dim()))
+                    .hover(|el| {
+                        el.bg(rgb(palette::bg_toolbar_hover()))
+                            .text_color(rgb(palette::accent()))
+                    })
+                    .child("标为未读")
+                    .id(format!("inbox-mark-unread-{index}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_notification_read(index, cx);
+                    })),
             )
         })
 }

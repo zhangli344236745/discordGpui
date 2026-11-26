@@ -192,6 +192,12 @@ pub fn mark_notifications(ids: &[String]) -> ApiRequest {
         .with_body(json!({ "ids": ids }))
 }
 
+/// 把指定通知重新标为未读（单条「标为未读」）。
+pub fn mark_notifications_unread(ids: &[String]) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/notifications/unread")
+        .with_body(json!({ "ids": ids }))
+}
+
 pub fn mark_all_notifications() -> ApiRequest {
     ApiRequest::new(Method::Post, "/api/v1/notifications/read").with_body(json!({ "all": true }))
 }
