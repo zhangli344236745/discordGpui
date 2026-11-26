@@ -98,6 +98,7 @@ async def test_webhook_external_post_and_revoke(client: AsyncClient) -> None:
     assert hook["delivery_count"] == 1
     assert hook["last_delivery_at"]
     assert hook["last_delivery_preview"] == "构建成功"
+    assert hook["recent_deliveries"][0]["content"] == "构建成功"
 
     # 错误 token 404，不泄露存在性
     wrong = await client.post(

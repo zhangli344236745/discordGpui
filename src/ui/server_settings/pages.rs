@@ -1349,14 +1349,45 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_color(rgb(palette::text_dim()))
                                 .child(delivery),
                         )
-                        .when(!hook.last_delivery_preview.is_empty(), |el| {
-                            el.child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(10.))
-                                    .text_color(rgb(palette::text_muted()))
-                                    .child(format!("最近：{}", hook.last_delivery_preview)),
-                            )
+                        .when(!hook.recent_deliveries.is_empty(), |el| {
+                            let mut list = v_flex()
+                                .mt_1()
+                                .gap_0()
+                                .child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child("最近投递"),
+                                );
+                            for delivery in &hook.recent_deliveries {
+                                list = list.child(
+                                    h_flex()
+                                        .gap_2()
+                                        .items_center()
+                                        .child(
+                                            div()
+                                                .flex_shrink_0()
+                                                .text_size(px(10.))
+                                                .text_color(rgb(palette::text_dim()))
+                                                .child(
+                                                    crate::net::hydrate::short_time(
+                                                        &delivery.created_at,
+                                                    )
+                                                    .to_string(),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(px(10.))
+                                                .text_color(rgb(palette::text_muted()))
+                                                .child(delivery.content.clone()),
+                                        ),
+                                );
+                            }
+                            el.child(list)
                         }),
                 )
                 .child(command_action(

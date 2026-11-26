@@ -223,8 +223,10 @@ async def list_webhooks(
         await db.scalars(select(Webhook).where(Webhook.server_id == ctx.server.id, Webhook.revoked.is_(False)))
     ).all()
     stats: dict[str, tuple[int, str | None, str]] = {}
+    recent: dict[str, list[dict]] = {}
     if rows:
         hook_expr = Message.payload["webhook_id"].as_string()
+        hook_ids = [row.id for row in rows]
         grouped = (
             await db.execute(
                 select(
@@ -235,7 +237,7 @@ async def list_webhooks(
                 )
                 .where(
                     Message.deleted_at.is_(None),
-                    hook_expr.in_([row.id for row in rows]),
+                    hook_expr.in_(hook_ids),
                 )
                 .group_by(hook_expr)
             )
@@ -256,6 +258,33 @@ async def list_webhooks(
                     last.isoformat().replace("+00:00", "Z") if last else None,
                     previews.get(last_id or "", ""),
                 )
+
+        ranked = (
+            select(
+                hook_expr.label("hook"),
+                Message.id.label("id"),
+                Message.content.label("content"),
+                Message.created_at.label("created_at"),
+                func.row_number()
+                .over(partition_by=hook_expr, order_by=Message.id.desc())
+                .label("rn"),
+            )
+            .where(Message.deleted_at.is_(None), hook_expr.in_(hook_ids))
+            .subquery()
+        )
+        recent_rows = (
+            await db.execute(select(ranked).where(ranked.c.rn <= 5))
+        ).all()
+        for item in sorted(recent_rows, key=lambda row: (row.hook, row.rn)):
+            if not item.hook:
+                continue
+            recent.setdefault(item.hook, []).append(
+                {
+                    "id": item.id,
+                    "content": " ".join(item.content.split())[:80],
+                    "created_at": item.created_at.isoformat().replace("+00:00", "Z"),
+                }
+            )
     return [
         {
             "id": row.id,
@@ -265,6 +294,7 @@ async def list_webhooks(
             "delivery_count": stats.get(row.id, (0, None, ""))[0],
             "last_delivery_at": stats.get(row.id, (0, None, ""))[1],
             "last_delivery_preview": stats.get(row.id, (0, None, ""))[2],
+            "recent_deliveries": recent.get(row.id, []),
         }
         for row in rows
     ]

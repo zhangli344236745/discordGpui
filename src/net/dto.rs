@@ -542,6 +542,18 @@ pub struct WebhookDto {
     /// 最近一次投递内容摘要（去换行、截断 80 字）；未投递为空。
     #[serde(default)]
     pub last_delivery_preview: String,
+    /// 最近 5 条投递，新到旧。
+    #[serde(default)]
+    pub recent_deliveries: Vec<WebhookDeliveryDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct WebhookDeliveryDto {
+    pub id: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub created_at: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
