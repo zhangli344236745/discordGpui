@@ -10450,6 +10450,33 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 管理页「测试」：让 Webhook 向绑定频道发一条示例消息，并刷新统计。
+    pub(crate) fn test_webhook(&mut self, webhook_id: String, cx: &mut Context<Self>) {
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            self.integrations_notice = Some("离线模式无法测试 Webhook".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::test_webhook(&server_id, &webhook_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.integrations_notice = Some(match result {
+                    Ok(_) => "测试消息已发送，稍后刷新统计".into(),
+                    Err(error) => format!("测试失败：{}", error.user_message()),
+                });
+                app.refresh_integrations(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn revoke_webhook(&mut self, webhook_id: String, cx: &mut Context<Self>) {
         let (Some(server_id), Some(net)) = (
             self.remote.servers.get(&self.active_server_name()).cloned(),

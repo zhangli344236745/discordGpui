@@ -87,6 +87,13 @@ async def test_webhook_external_post_and_revoke(client: AsyncClient) -> None:
     webhook = created.json()
     assert webhook["url"].endswith(webhook["token"])
 
+    tested = await client.post(
+        f"/api/v1/servers/{server['id']}/webhooks/{webhook['id']}/test", headers=headers
+    )
+    assert tested.status_code == 201, tested.text
+    assert tested.json()["author"]["bot"] is True
+    assert "Webhook 测试消息" in tested.json()["content"]
+
     # 无需登录即可投递
     posted = await client.post(
         f"/api/v1/webhooks/{webhook['id']}/{webhook['token']}",
@@ -101,7 +108,7 @@ async def test_webhook_external_post_and_revoke(client: AsyncClient) -> None:
         f"/api/v1/servers/{server['id']}/webhooks", headers=headers
     )
     hook = next(item for item in listed.json() if item["id"] == webhook["id"])
-    assert hook["delivery_count"] == 1
+    assert hook["delivery_count"] == 2
     assert hook["last_delivery_at"]
     assert hook["last_delivery_preview"] == "构建成功"
     assert hook["recent_deliveries"][0]["content"] == "构建成功"

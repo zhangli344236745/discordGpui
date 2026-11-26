@@ -289,6 +289,14 @@ pub fn server_webhooks(server_id: &str) -> ApiRequest {
     )
 }
 
+/// 用指定 Webhook 的身份发送一条测试消息（需要 MANAGE_SERVER）。
+pub fn test_webhook(server_id: &str, webhook_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/webhooks/{webhook_id}/test"),
+    )
+}
+
 pub fn create_webhook(server_id: &str, name: &str, channel_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

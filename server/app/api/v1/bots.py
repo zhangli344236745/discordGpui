@@ -336,6 +336,44 @@ async def list_webhooks(
     ]
 
 
+@router.post("/servers/{server_id}/webhooks/{webhook_id}/test", status_code=status.HTTP_201_CREATED)
+async def test_webhook(
+    webhook_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """管理页「测试」按钮：用该 Webhook 的身份向绑定频道发一条示例消息。"""
+    ctx.require("MANAGE_SERVER")
+    webhook = await db.get(Webhook, webhook_id)
+    if webhook is None or webhook.server_id != ctx.server.id or webhook.revoked:
+        raise not_found("Webhook")
+    channel = await db.get(Channel, webhook.channel_id)
+    if channel is None:
+        raise not_found("频道")
+    bot_user = await db.get(User, webhook.bot_user_id)
+    if bot_user is None:  # pragma: no cover - 级联删除保护
+        raise not_found("Webhook")
+    ratelimit.check(
+        f"webhook:{webhook.id}",
+        settings.rate_limit_messages,
+        settings.rate_limit_window_seconds,
+    )
+    message = Message(
+        id=new_id(),
+        channel_id=channel.id,
+        author_id=bot_user.id,
+        content="这是一条 Webhook 测试消息：配置成功 ✅",
+        msg_type="text",
+        payload={"webhook_id": webhook.id, "webhook_name": webhook.name},
+    )
+    db.add(message)
+    await db.commit()
+    data = (await _serialize_channel_message(db, message, viewer_id=ctx.user.id)).model_dump()
+    data["server_id"] = channel.server_id
+    await bus.to_server(channel.server_id, Event.MESSAGE_CREATE, data)
+    return data
+
+
 @router.delete("/servers/{server_id}/webhooks/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_webhook(
     webhook_id: str,

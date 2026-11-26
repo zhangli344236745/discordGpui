@@ -1420,6 +1420,16 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         }),
                 )
                 .child(command_action(
+                    "测试",
+                    format!("server-webhook-test-{index}"),
+                    false,
+                    Box::new({
+                        let hook_id = hook_id.clone();
+                        move |this, _, cx| this.test_webhook(hook_id.clone(), cx)
+                    }),
+                    cx,
+                ))
+                .child(command_action(
                     "撤销",
                     format!("server-webhook-revoke-{index}"),
                     true,
