@@ -820,50 +820,73 @@ fn text_image(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     page
 }
 
+/// 键盘快捷键速查：与 `DiscordApp::handle_shortcut` / 输入框行为保持一致。
+const KEYBOARD_SHORTCUTS: &[(&str, &str)] = &[
+    ("Enter", "发送消息 / 保存编辑 / 发送话题回复 / 选择搜索结果"),
+    ("Shift + Enter", "输入框内换行"),
+    ("Ctrl/⌘ + K", "打开或关闭频道 / 私信快速切换器"),
+    ("↑ / ↓", "快速切换器里循环选择目标"),
+    ("Alt + ↓ / Alt + ↑", "跳到下一条 / 上一条 @提及"),
+    ("Esc", "按最上层优先关闭浮层或整屏页面"),
+];
+
+/// 鼠标与触控操作速查。
+const POINTER_ACTIONS: &[(&str, &str)] = &[
+    ("点击作者名", "打开用户资料卡"),
+    ("点击齿轮", "打开用户设置"),
+    ("点击标题栏 ⌘K", "打开快速切换器"),
+    ("点击标题栏 @N", "跳到下一条提及"),
+    ("点击 ⋯ 或右键消息", "打开消息操作菜单"),
+    ("点击「N 条未读 · 定位」", "回到第一条未读"),
+    ("点击「N 条新消息 · 跳到最新」", "跳到会话底部并标记已读"),
+    ("点击 GIF 图标", "搜索并发送 GIF"),
+    ("点击标题栏 ?", "打开帮助中心"),
+];
+
+fn shortcut_row(keys: &str, description: &str) -> Div {
+    h_flex()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .px(px(16.))
+        .py(px(12.))
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(14.))
+                .text_color(rgb(palette::text_message()))
+                .child(description.to_string()),
+        )
+        .child(
+            div()
+                .flex_shrink_0()
+                .px(px(8.))
+                .py(px(4.))
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_channel_hover()))
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_primary()))
+                .child(keys.to_string()),
+        )
+}
+
 fn keybinds() -> Div {
-    let rows: [(&str, &str); 11] = [
-        ("Enter", "发送消息 / 保存消息编辑 / 发送话题回复 / 发送首个搜索结果"),
-        ("Shift + Enter", "输入框内换行"),
-        ("Ctrl/⌘ + K", "打开频道 / 私信快速切换器"),
-        ("↑ / ↓", "在快速切换器里循环选择目标"),
-        ("Esc", "按最上层优先关闭浮层或页面"),
-        ("点击作者名", "打开用户资料卡"),
-        ("点击齿轮", "打开用户设置"),
-        ("点击 ⋯", "打开消息操作菜单"),
-        ("右键消息", "打开消息菜单 / 创建话题"),
-        ("点击 GIF 图标", "搜索并发送 GIF"),
-        ("点击标题栏 ?", "打开帮助中心"),
-    ];
-    let mut page = shell("快捷键", "常用操作对应的键盘快捷键。").child(group("键盘"));
-    for (keys, desc) in rows {
-        page = page.child(
-            h_flex()
-                .w_full()
-                .items_center()
-                .justify_between()
-                .px(px(16.))
-                .py(px(12.))
-                .rounded(px(8.))
-                .bg(rgb(palette::bg_sidebar()))
-                .child(
-                    div()
-                        .text_size(px(14.))
-                        .text_color(rgb(palette::text_message()))
-                        .child(desc),
-                )
-                .child(
-                    div()
-                        .px(px(8.))
-                        .py(px(4.))
-                        .rounded(px(4.))
-                        .bg(rgb(palette::bg_channel_hover()))
-                        .text_size(px(12.))
-                        .text_color(rgb(palette::text_primary()))
-                        .child(keys),
-                ),
-        );
+    let mut page = shell(
+        "快捷键",
+        "常用操作的键盘与鼠标入口。macOS 使用 ⌘，Windows / Linux 使用 Ctrl。",
+    )
+    .child(group("键盘"));
+    for (keys, description) in KEYBOARD_SHORTCUTS {
+        page = page.child(shortcut_row(keys, description));
     }
-    page
+    page = page.child(group("鼠标与触控"));
+    for (keys, description) in POINTER_ACTIONS {
+        page = page.child(shortcut_row(keys, description));
+    }
+    page.child(note_row("快捷键与鼠标操作会随新功能持续补充。"))
 }
 
 fn language() -> Div {
@@ -1014,4 +1037,29 @@ fn action_button(
             handler(this, window, cx);
             cx.notify();
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KEYBOARD_SHORTCUTS, POINTER_ACTIONS};
+
+    #[test]
+    fn shortcuts_page_covers_keyboard_handlers() {
+        for expected in ["Ctrl/⌘ + K", "Alt + ↓ / Alt + ↑", "Esc", "Enter"] {
+            assert!(
+                KEYBOARD_SHORTCUTS.iter().any(|(keys, _)| *keys == expected),
+                "缺少快捷键说明：{expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn shortcuts_page_covers_new_navigation_entries() {
+        for expected in ["点击标题栏 @N", "点击「N 条未读 · 定位」"] {
+            assert!(
+                POINTER_ACTIONS.iter().any(|(action, _)| *action == expected),
+                "缺少操作说明：{expected}"
+            );
+        }
+    }
 }
