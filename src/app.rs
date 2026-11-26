@@ -1152,6 +1152,45 @@ fn scroll_item_message_index(
     last_message
 }
 
+/// 浏览位置文件：与 session 文件同目录，按用户 id 区分账号。
+fn scroll_memory_file(session_file: &std::path::Path, me_id: &str) -> std::path::PathBuf {
+    let name = if me_id.is_empty() {
+        "anonymous".to_string()
+    } else {
+        me_id.replace(['/', '\\'], "_")
+    };
+    session_file.with_file_name(format!("scroll-memory-{name}.json"))
+}
+
+fn save_scroll_memory_file(
+    path: &std::path::Path,
+    memory: &std::collections::HashMap<String, String>,
+) -> std::io::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_vec(memory)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+    std::fs::write(path, json)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+fn load_scroll_memory_file(
+    path: &std::path::Path,
+) -> std::collections::HashMap<String, String> {
+    std::fs::read(path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default()
+}
+
 /// 找出消息文本里 @我 / @everyone / @here 的下标，供 Alt+↑/↓ 定位。
 fn mention_positions(texts: &[&str], username: &str, display_name: &str) -> Vec<usize> {
     let handles: Vec<String> = [username, display_name]
@@ -3519,6 +3558,26 @@ impl DiscordApp {
         scroll_item_message_index(&authors, self.has_more_messages(), divider, item)
     }
 
+    /// 浏览位置持久化文件路径（按账号区分）。
+    fn scroll_memory_path(&self) -> Option<std::path::PathBuf> {
+        let net = self.net.as_ref()?;
+        Some(scroll_memory_file(net.session_file(), &self.remote.me_id))
+    }
+
+    fn persist_scroll_memory(&self) {
+        let Some(path) = self.scroll_memory_path() else {
+            return;
+        };
+        let _ = save_scroll_memory_file(&path, &self.scroll_memory);
+    }
+
+    fn load_scroll_memory(&mut self) {
+        let Some(path) = self.scroll_memory_path() else {
+            return;
+        };
+        self.scroll_memory = load_scroll_memory_file(&path);
+    }
+
     /// 切换会话前记录当前顶部消息；已在底部则不记，回到最新时清除。
     fn remember_scroll_position(&mut self) {
         if !self.search_query.trim().is_empty() {
@@ -3529,7 +3588,9 @@ impl DiscordApp {
             return;
         }
         if self.is_at_bottom() {
-            self.scroll_memory.remove(&key);
+            if self.scroll_memory.remove(&key).is_some() {
+                self.persist_scroll_memory();
+            }
             return;
         }
         let Some(index) = self.message_at_scroll_item(self.scroll_handle.top_item()) else {
@@ -3542,6 +3603,7 @@ impl DiscordApp {
             .filter(|id| !id.is_empty());
         if let Some(id) = id {
             self.scroll_memory.insert(key, id);
+            self.persist_scroll_memory();
         }
     }
 
@@ -3614,6 +3676,9 @@ impl DiscordApp {
         }
         let key = self.session_key();
         let had_memory = self.scroll_memory.remove(&key).is_some();
+        if had_memory {
+            self.persist_scroll_memory();
+        }
         if self.current_unread_count() == 0 {
             if had_memory {
                 cx.notify();
@@ -3625,7 +3690,9 @@ impl DiscordApp {
 
     /// 跳到最新：滚到底部并把当前会话标记为已读（分隔线与浮标随之消失）。
     pub(crate) fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
-        self.scroll_memory.remove(&self.session_key());
+        if self.scroll_memory.remove(&self.session_key()).is_some() {
+            self.persist_scroll_memory();
+        }
         self.scroll_handle.scroll_to_bottom();
         if self.current_messages().is_empty() {
             cx.notify();
@@ -13571,6 +13638,7 @@ impl DiscordApp {
             self.start_gateway(cx);
         }
         if !keep_view {
+            self.load_scroll_memory();
             self.position_after_open(cx);
         }
         self.structure_refreshing = false;
@@ -14715,6 +14783,31 @@ mod tests {
         assert_eq!(divider_position(&ids, 2, None), Some((3, 2)));
         assert_eq!(divider_position(&ids, 5, None), None);
         assert_eq!(divider_position(&ids, 0, None), None);
+    }
+
+    #[test]
+    fn scroll_memory_file_roundtrip() {
+        use super::load_scroll_memory_file;
+        use super::save_scroll_memory_file;
+        use super::scroll_memory_file;
+        use std::collections::HashMap;
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default();
+        let dir = std::env::temp_dir().join(format!("dgpui-scroll-{stamp}"));
+        let session = dir.join("session.json");
+        let path = scroll_memory_file(&session, "user/1");
+        assert_eq!(
+            path.file_name().and_then(|name| name.to_str()),
+            Some("scroll-memory-user_1.json")
+        );
+        let mut memory = HashMap::new();
+        memory.insert("通话测试/一般".to_string(), "m1".to_string());
+        save_scroll_memory_file(&path, &memory).unwrap();
+        assert_eq!(load_scroll_memory_file(&path), memory);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

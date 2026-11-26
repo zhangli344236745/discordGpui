@@ -64,6 +64,11 @@ pub struct NetClient {
 }
 
 impl NetClient {
+    /// 当前会话文件路径；浏览位置等本地状态与它放在同一目录。
+    pub fn session_file(&self) -> &std::path::Path {
+        &self.config.session_file
+    }
+
     pub fn spawn(config: NetConfig) -> Self {
         let transport: Box<dyn Transport> = Box::new(UreqTransport::new(config.timeout));
         Self::spawn_with_transport(config, transport)
