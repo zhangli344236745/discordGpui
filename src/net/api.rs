@@ -179,6 +179,14 @@ pub fn notifications() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/notifications")
 }
 
+/// 按游标（上一页最后一条 id）继续加载通知。
+pub fn notifications_before(before: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/notifications?before={before}&limit=30"),
+    )
+}
+
 pub fn mark_notifications(ids: &[String]) -> ApiRequest {
     ApiRequest::new(Method::Post, "/api/v1/notifications/read")
         .with_body(json!({ "ids": ids }))

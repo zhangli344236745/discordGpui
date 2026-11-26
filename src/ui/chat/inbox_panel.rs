@@ -344,6 +344,37 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         }
     }
 
+    if app.notification_has_more {
+        body = body.child(
+            h_flex()
+                .w_full()
+                .justify_center()
+                .py_2()
+                .child(
+                    div()
+                        .px_3()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_channel_selected()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| {
+                            el.bg(rgb(palette::bg_channel_hover()))
+                                .text_color(rgb(palette::text_primary()))
+                        })
+                        .child(if app.notification_loading_more {
+                            "加载中…"
+                        } else {
+                            "加载更早的通知"
+                        })
+                        .id("inbox-load-more")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.load_more_notifications(cx);
+                        })),
+                ),
+        );
+    }
+
     div()
         .absolute()
         .right(px(0.))

@@ -595,6 +595,9 @@ pub struct DiscordApp {
     pub(crate) pending_channel: Option<String>,
     pub(crate) pending_forum_post: Option<String>,
     pub(crate) backend_notifications: Vec<Notification>,
+    /// 服务端是否还有更早的通知可以继续加载。
+    pub(crate) notification_has_more: bool,
+    pub(crate) notification_loading_more: bool,
     pub(crate) automod_by_server: HashMap<String, Vec<AutoModRule>>,
     pub(crate) audit_by_server: HashMap<String, Vec<AuditEntry>>,
     pub(crate) has_more_messages: HashMap<String, bool>,
@@ -1681,6 +1684,8 @@ impl DiscordApp {
             pending_channel: None,
             pending_forum_post: None,
             backend_notifications: Vec::new(),
+            notification_has_more: false,
+            notification_loading_more: false,
             automod_by_server: HashMap::new(),
             audit_by_server: HashMap::new(),
             has_more_messages: HashMap::new(),
@@ -2285,28 +2290,86 @@ impl DiscordApp {
         }
     }
 
+    /// 单条服务端通知 → 本地通知（含目标解析与时间展示）。
+    fn notification_from_dto(&self, item: &crate::net::dto::NotificationDto) -> Notification {
+        let target =
+            self.backend_notification_target(&item.target_kind, &item.target_id, &item.title);
+        Notification {
+            id: item.id.clone(),
+            kind: Self::backend_notification_kind(&item.kind),
+            title: item.title.clone(),
+            body: item.body.clone(),
+            time: hydrate::short_time(&item.created_at),
+            color: 0x5865f2,
+            read: item.read,
+            target,
+        }
+    }
+
     /// 用服务端返回的通知重建收件箱（启动同步与实时刷新共用）。
     pub(crate) fn ingest_backend_notifications(
         &mut self,
         items: Vec<crate::net::dto::NotificationDto>,
     ) {
-        self.backend_notifications = items
-            .into_iter()
-            .map(|item| {
-                let target =
-                    self.backend_notification_target(&item.target_kind, &item.target_id, &item.title);
-                Notification {
-                    id: item.id,
-                    kind: Self::backend_notification_kind(&item.kind),
-                    title: item.title,
-                    body: item.body,
-                    time: hydrate::short_time(&item.created_at),
-                    color: 0x5865f2,
-                    read: item.read,
-                    target,
-                }
-            })
+        let mapped: Vec<Notification> = items
+            .iter()
+            .map(|item| self.notification_from_dto(item))
             .collect();
+        self.backend_notifications = mapped;
+    }
+
+    /// 加载更早的通知（游标为当前列表最后一条的服务端 id）。
+    pub(crate) fn load_more_notifications(&mut self, cx: &mut Context<Self>) {
+        if !self.notification_has_more
+            || self.notification_loading_more
+            || !self.is_online()
+        {
+            return;
+        }
+        let Some(before) = self
+            .backend_notifications
+            .last()
+            .map(|notification| notification.id.clone())
+            .filter(|id| !id.is_empty())
+        else {
+            self.notification_has_more = false;
+            cx.notify();
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.notification_loading_more = true;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::NotificationPageDto>(
+                    api::notifications_before(&before),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.notification_loading_more = false;
+                if let Ok(page) = result {
+                    app.notification_has_more = page.has_more;
+                    let mut seen: std::collections::HashSet<String> = app
+                        .backend_notifications
+                        .iter()
+                        .map(|notification| notification.id.clone())
+                        .collect();
+                    let mut additions = Vec::new();
+                    for item in &page.items {
+                        if item.id.is_empty() || !seen.insert(item.id.clone()) {
+                            continue;
+                        }
+                        additions.push(app.notification_from_dto(item));
+                    }
+                    app.backend_notifications.extend(additions);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     /// 从未读频道、未读私信、收到的好友请求与 @提及 聚合通知列表。
@@ -12196,6 +12259,7 @@ impl DiscordApp {
                             .await;
                         let _ = this.update(cx, |app, cx| {
                             if let Ok(page) = result {
+                                app.notification_has_more = page.has_more;
                                 app.ingest_backend_notifications(page.items);
                                 cx.notify();
                             }
@@ -13045,6 +13109,8 @@ impl DiscordApp {
         self.welcome_screens = data.welcomes;
         self.welcome_joined = data.welcome_joined;
         self.backend_notifications = data.notifications;
+        self.notification_has_more = self.backend_notifications.len() >= 30;
+        self.notification_loading_more = false;
         self.last_read_ids = data.last_read;
         self.bookmarks = data.bookmarks;
         self.automod_by_server = data.automod_by_server;

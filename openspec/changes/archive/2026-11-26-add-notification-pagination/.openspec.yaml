@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-26
+goal: 收件箱支持按游标加载更早的通知，并正确去重与隐藏已到底的按钮
