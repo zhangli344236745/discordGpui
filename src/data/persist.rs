@@ -138,6 +138,8 @@ pub struct Preferences {
     #[serde(default)]
     pub mention_pings: Option<bool>,
     #[serde(default)]
+    pub dnd_schedule: Option<String>,
+    #[serde(default)]
     pub mic_on: Option<bool>,
     #[serde(default)]
     pub headphones_on: Option<bool>,

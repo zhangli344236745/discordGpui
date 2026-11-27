@@ -6,8 +6,8 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{DiscordApp, SettingsSection, ThemeChoice};
-use crate::ui::{avatar, toggle_row};
+use crate::app::{DiscordApp, DndSchedule, SettingsSection, ThemeChoice};
+use crate::ui::{avatar, filter_chip, toggle_row};
 use crate::ui::ico;
 use crate::ui::theme::palette;
 
@@ -793,6 +793,31 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         Box::new(|this, _, _| this.toggle_mention_pings()),
         cx,
     ));
+    page = page
+        .child(group("免打扰时段"))
+        .child(info_row(
+            "当前状态",
+            if app.dnd_active() {
+                "免打扰中（不播放消息提示音）"
+            } else {
+                "未生效"
+            },
+        ));
+    let mut chips = h_flex().gap_1().flex_wrap();
+    for schedule in DndSchedule::ALL {
+        chips = chips.child(filter_chip(
+            schedule.label(),
+            app.dnd_schedule == schedule,
+            format!("settings-dnd-{}", schedule.key()),
+            Box::new(move |this, _, cx| this.set_dnd_schedule(schedule, cx)),
+            cx,
+        ));
+    }
+    page = page
+        .child(chips)
+        .child(note_row(
+            "免打扰只抑制消息提示音；未读、收件箱、频道角标与来电铃声不受影响。",
+        ));
     page
 }
 

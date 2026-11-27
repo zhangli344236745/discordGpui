@@ -150,6 +150,92 @@ fn gateway_retry_delay_secs(attempt: u32) -> u64 {
     2u64.saturating_pow(attempt.min(5)).min(30)
 }
 
+/// 免打扰时段预设（按本地时间）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DndSchedule {
+    Off,
+    Night2208,
+    Night2307,
+    Midnight09,
+}
+
+impl DndSchedule {
+    pub(crate) const ALL: [DndSchedule; 4] = [
+        DndSchedule::Off,
+        DndSchedule::Night2208,
+        DndSchedule::Night2307,
+        DndSchedule::Midnight09,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            DndSchedule::Off => "关闭",
+            DndSchedule::Night2208 => "22:00–08:00",
+            DndSchedule::Night2307 => "23:00–07:00",
+            DndSchedule::Midnight09 => "00:00–09:00",
+        }
+    }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            DndSchedule::Off => "off",
+            DndSchedule::Night2208 => "22-8",
+            DndSchedule::Night2307 => "23-7",
+            DndSchedule::Midnight09 => "0-9",
+        }
+    }
+
+    pub(crate) fn from_key(key: &str) -> Self {
+        match key {
+            "22-8" => DndSchedule::Night2208,
+            "23-7" => DndSchedule::Night2307,
+            "0-9" => DndSchedule::Midnight09,
+            _ => DndSchedule::Off,
+        }
+    }
+
+    fn hours(self) -> Option<(u32, u32)> {
+        match self {
+            DndSchedule::Off => None,
+            DndSchedule::Night2208 => Some((22, 8)),
+            DndSchedule::Night2307 => Some((23, 7)),
+            DndSchedule::Midnight09 => Some((0, 9)),
+        }
+    }
+
+    /// 当前小时是否落在免打扰内；支持跨午夜。
+    pub(crate) fn is_active(self, hour: u32) -> bool {
+        let Some((start, end)) = self.hours() else {
+            return false;
+        };
+        let hour = hour % 24;
+        if start < end {
+            hour >= start && hour < end
+        } else {
+            hour >= start || hour < end
+        }
+    }
+}
+
+/// 本地时区当前小时（0–23）；非 Unix 退回 UTC。
+pub(crate) fn local_hour() -> u32 {
+    #[cfg(unix)]
+    unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut local: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&now, &mut local);
+        return local.tm_hour.clamp(0, 23) as u32;
+    }
+    #[cfg(not(unix))]
+    {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or_default();
+        ((seconds / 3600) % 24) as u32
+    }
+}
+
 /// 斜杠命令用量统计范围。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CommandUsageRange {
@@ -721,6 +807,8 @@ pub struct DiscordApp {
     pub(crate) show_timestamps: bool,
     pub(crate) notification_sound: bool,
     pub(crate) mention_pings: bool,
+    /// 免打扰时段（只抑制消息提示音）。
+    pub(crate) dnd_schedule: DndSchedule,
     pub(crate) show_emoji: bool,
     pub(crate) input_volume: u8,
     pub(crate) output_volume: u8,
@@ -2032,6 +2120,7 @@ impl DiscordApp {
             show_timestamps: true,
             notification_sound: true,
             mention_pings: true,
+            dnd_schedule: DndSchedule::Off,
             show_emoji: true,
             input_volume: 80,
             output_volume: 100,
@@ -3864,6 +3953,10 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.mention_pings {
             self.mention_pings = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.dnd_schedule.as_deref() {
+            self.dnd_schedule = DndSchedule::from_key(value);
             applied += 1;
         }
         if let Some(value) = prefs.mic_on {
@@ -13382,6 +13475,9 @@ impl DiscordApp {
         if !self.notification_sound {
             return false;
         }
+        if self.dnd_active() {
+            return false;
+        }
         if let Some(friend) = dm_friend {
             return !(self.view_mode == ViewMode::DirectMessage
                 && self.active_dm.as_deref() == Some(friend));
@@ -14496,6 +14592,7 @@ impl DiscordApp {
             notifications_on: Some(self.notifications_on),
             notification_sound: Some(self.notification_sound),
             mention_pings: Some(self.mention_pings),
+            dnd_schedule: Some(self.dnd_schedule.key().to_string()),
             mic_on: Some(self.mic_on),
             headphones_on: Some(self.headphones_on),
             show_members: Some(self.show_members),
@@ -14627,6 +14724,20 @@ impl DiscordApp {
 
     pub(crate) fn toggle_mention_pings(&mut self) {
         self.mention_pings = !self.mention_pings;
+    }
+
+    /// 当前是否处于免打扰时段。
+    pub(crate) fn dnd_active(&self) -> bool {
+        self.dnd_schedule.is_active(local_hour())
+    }
+
+    pub(crate) fn set_dnd_schedule(
+        &mut self,
+        schedule: DndSchedule,
+        cx: &mut Context<Self>,
+    ) {
+        self.dnd_schedule = schedule;
+        cx.notify();
     }
 
     pub(crate) fn toggle_show_emoji(&mut self) {
@@ -15389,6 +15500,26 @@ mod tests {
     }
 
     #[test]
+    fn dnd_schedule_crosses_midnight() {
+        use super::DndSchedule;
+
+        assert!(!DndSchedule::Off.is_active(23));
+        assert!(DndSchedule::Night2208.is_active(22));
+        assert!(DndSchedule::Night2208.is_active(4));
+        assert!(!DndSchedule::Night2208.is_active(8));
+        assert!(!DndSchedule::Night2208.is_active(12));
+
+        assert!(DndSchedule::Night2307.is_active(23));
+        assert!(DndSchedule::Night2307.is_active(0));
+        assert!(DndSchedule::Night2307.is_active(6));
+        assert!(!DndSchedule::Night2307.is_active(7));
+
+        assert!(DndSchedule::Midnight09.is_active(0));
+        assert!(DndSchedule::Midnight09.is_active(8));
+        assert!(!DndSchedule::Midnight09.is_active(9));
+    }
+
+    #[test]
     fn preferences_file_roundtrip() {
         use super::load_preferences_file;
         use super::preferences_file;
@@ -15407,6 +15538,7 @@ mod tests {
             theme: Some("light".into()),
             input_volume: Some(80),
             notification_sound: Some(false),
+            dnd_schedule: Some("23-7".into()),
             ..Default::default()
         };
         save_preferences_file(&path, &prefs).unwrap();

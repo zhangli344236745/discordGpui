@@ -1497,6 +1497,7 @@ dependencies = [
  "futures-util",
  "gpui-kit",
  "image",
+ "libc",
  "livekit",
  "pollster",
  "rfd",

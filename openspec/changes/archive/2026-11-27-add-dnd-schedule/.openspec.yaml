@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-27
+goal: 通知设置支持夜间免打扰时段，只抑制消息提示音
