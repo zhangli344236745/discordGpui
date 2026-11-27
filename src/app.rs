@@ -996,6 +996,8 @@ pub struct DiscordApp {
     // 本地持久化：上次落盘的快照 JSON（内容不变就不重复写盘）+ 数据页提示。
     pub(crate) saved_json: String,
     pub(crate) persist_note: Option<&'static str>,
+    /// 偏好导出/导入结果（含文件路径）。
+    pub(crate) preferences_notice: Option<String>,
 }
 
 /// 自定义命令名规则：小写字母/数字/连字符，1–32 位。
@@ -2167,6 +2169,7 @@ impl DiscordApp {
             current_session: String::new(),
             saved_json: String::new(),
             persist_note: None,
+            preferences_notice: None,
         };
         // 让输入框在首个会话就归属正确的键，默认频道草稿也能被保存。
         this.current_session = this.session_key();
@@ -14336,6 +14339,132 @@ impl DiscordApp {
     /// 数据页展示用：快照文件路径（找不到 HOME 时退化为相对路径）。
     pub(crate) fn snapshot_path(&self) -> String {
         persist::state_path().display().to_string()
+    }
+
+    /// 当前可导出的偏好快照。
+    fn current_preferences(&self) -> persist::Preferences {
+        persist::Preferences {
+            version: 1,
+            theme: Some(self.theme_choice.key().to_string()),
+            compact_messages: Some(self.compact_messages),
+            show_timestamps: Some(self.show_timestamps),
+            show_emoji: Some(self.show_emoji),
+            notifications_on: Some(self.notifications_on),
+            notification_sound: Some(self.notification_sound),
+            mention_pings: Some(self.mention_pings),
+            mic_on: Some(self.mic_on),
+            headphones_on: Some(self.headphones_on),
+            show_members: Some(self.show_members),
+            input_volume: Some(self.input_volume),
+            output_volume: Some(self.output_volume),
+        }
+    }
+
+    /// 导出偏好到用户选择的 JSON 文件（不含消息/服务器内容）。
+    pub(crate) fn export_preferences(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("JSON", &["json"])
+            .set_file_name("discord-gpui-preferences.json")
+            .save_file()
+        else {
+            return;
+        };
+        let json = match serde_json::to_string_pretty(&self.current_preferences()) {
+            Ok(json) => json,
+            Err(error) => {
+                self.preferences_notice = Some(format!("导出失败：{error}"));
+                cx.notify();
+                return;
+            }
+        };
+        self.preferences_notice = Some(match std::fs::write(&path, json) {
+            Ok(_) => format!("已导出偏好：{}", path.display()),
+            Err(error) => format!("导出失败：{error}"),
+        });
+        cx.notify();
+    }
+
+    /// 从 JSON 文件导入偏好；只覆盖文件里出现的字段。
+    pub(crate) fn import_preferences(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("JSON", &["json"])
+            .pick_file()
+        else {
+            return;
+        };
+        let prefs = match std::fs::read(&path)
+            .map_err(|error| error.to_string())
+            .and_then(|raw| serde_json::from_slice::<persist::Preferences>(&raw).map_err(|error| error.to_string()))
+        {
+            Ok(prefs) => prefs,
+            Err(error) => {
+                self.preferences_notice = Some(format!("导入失败：{error}"));
+                cx.notify();
+                return;
+            }
+        };
+        let mut applied = 0;
+        if let Some(value) = prefs.compact_messages {
+            self.compact_messages = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.show_timestamps {
+            self.show_timestamps = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.show_emoji {
+            self.show_emoji = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.notifications_on {
+            self.notifications_on = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.notification_sound {
+            self.notification_sound = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.mention_pings {
+            self.mention_pings = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.mic_on {
+            self.mic_on = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.headphones_on {
+            self.headphones_on = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.show_members {
+            self.show_members = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.input_volume {
+            self.input_volume = Self::clamp_volume(value as i16);
+            applied += 1;
+        }
+        if let Some(value) = prefs.output_volume {
+            self.output_volume = Self::clamp_volume(value as i16);
+            applied += 1;
+        }
+        if let Some(theme) = prefs.theme {
+            let choice = ThemeChoice::from_key(&theme);
+            if choice != self.theme_choice {
+                self.set_theme(choice, window, cx);
+            }
+            applied += 1;
+        }
+        self.preferences_notice = Some(format!(
+            "已导入 {applied} 项偏好（版本 {}）：{}",
+            prefs.version,
+            path.display()
+        ));
+        cx.notify();
     }
 
     /// 数据页展示用：浏览位置文件路径；离线模式不持久化。

@@ -118,6 +118,37 @@ pub struct Snapshot {
     pub read_notifications: Vec<String>,
 }
 
+/// 可导出的用户偏好（只含界面/通知/音量，不含消息与服务器内容）。
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Preferences {
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub theme: Option<String>,
+    #[serde(default)]
+    pub compact_messages: Option<bool>,
+    #[serde(default)]
+    pub show_timestamps: Option<bool>,
+    #[serde(default)]
+    pub show_emoji: Option<bool>,
+    #[serde(default)]
+    pub notifications_on: Option<bool>,
+    #[serde(default)]
+    pub notification_sound: Option<bool>,
+    #[serde(default)]
+    pub mention_pings: Option<bool>,
+    #[serde(default)]
+    pub mic_on: Option<bool>,
+    #[serde(default)]
+    pub headphones_on: Option<bool>,
+    #[serde(default)]
+    pub show_members: Option<bool>,
+    #[serde(default)]
+    pub input_volume: Option<u8>,
+    #[serde(default)]
+    pub output_volume: Option<u8>,
+}
+
 /// `&'static str` 的序列化适配器：直接写成普通字符串。
 /// 反序列化不走这里——静态字符串字段由下方 `*Owned` 镜像统一处理。
 pub mod leaked_str {
@@ -773,5 +804,18 @@ mod tests {
         assert_eq!(after_bans[0].reason, before_bans[0].reason);
         assert_eq!(after_bans[0].by, before_bans[0].by);
         assert_eq!(after_bans[0].minutes, before_bans[0].minutes);
+    }
+
+    #[test]
+    fn preferences_import_allows_partial_files() {
+        let raw = r#"{"version":1,"theme":"light","input_volume":120,"unknown":true}"#;
+        let prefs: Preferences = serde_json::from_str(raw).unwrap();
+        assert_eq!(prefs.version, 1);
+        assert_eq!(prefs.theme.as_deref(), Some("light"));
+        assert_eq!(prefs.input_volume, Some(120));
+        assert_eq!(prefs.compact_messages, None);
+        assert_eq!(prefs.output_volume, None);
+        // 未知字段被忽略，缺省字段保持 None，导入时不会覆盖现有设置。
+        assert_eq!(prefs.show_timestamps, None);
     }
 }

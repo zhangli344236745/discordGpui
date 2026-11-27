@@ -979,6 +979,44 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             )),
         );
 
+    page = page.child(group("偏好设置"))
+        .child(info_row(
+            "导出内容",
+            "主题 / 通知 / 音量 / 显示选项（不含消息与服务器内容）",
+        ))
+        .child(
+            h_flex()
+                .w_full()
+                .gap(px(12.))
+                .child(action_button(
+                    "导出偏好",
+                    true,
+                    "settings-preferences-export",
+                    Box::new(|this, _, cx| this.export_preferences(cx)),
+                    cx,
+                ))
+                .child(action_button(
+                    "导入偏好",
+                    false,
+                    "settings-preferences-import",
+                    Box::new(|this, window, cx| this.import_preferences(window, cx)),
+                    cx,
+                )),
+        );
+    if let Some(notice) = &app.preferences_notice {
+        page = page.child(
+            div()
+                .w_full()
+                .px(px(16.))
+                .py(px(12.))
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(notice.clone()),
+        );
+    }
+
     page.child(note_row(
         "恢复示例数据会删除本地快照并清空所有改动（消息、频道、好友、资料），且无法撤销。",
     ))
