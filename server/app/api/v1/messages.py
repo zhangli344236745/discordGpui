@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db import get_db, utcnow
+from app.db import SessionLocal, get_db, utcnow
 from app.deps import current_user, principal
 from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
 from app.ids import new_id
@@ -34,12 +35,17 @@ from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.message import MessageCreate, MessageOut, MessagePatch, ReactionIn
-from app.services import automod, catalog, notifications, ratelimit, social
+from app.services import automod, catalog, link_preview, notifications, ratelimit, social
 from app.services import dm as dm_service
 from app.services.permissions import effective_permissions
 from app.services.storage import storage
 
 router = APIRouter(tags=["messages"])
+log = logging.getLogger("server.link_preview")
+
+
+def _can_embed(perms: set[str]) -> bool:
+    return "EMBED_LINKS" in perms or "ADMINISTRATOR" in perms
 
 
 @dataclass
@@ -363,6 +369,8 @@ async def send_message(
     data = out.model_dump()
     data["server_id"] = channel.server_id
     await bus.to_server(channel.server_id, Event.MESSAGE_CREATE, data)
+    if settings.link_preview_enabled and _can_embed(perms):
+        asyncio.create_task(_apply_link_preview(message.id))
     return out
 
 
@@ -398,7 +406,8 @@ async def edit_message(
             extra={"rule_id": scan.blocked.rule_id, "matched_keyword": scan.blocked.keyword},
         )
 
-    if body.content != ctx.message.content:
+    changed = body.content != ctx.message.content
+    if changed:
         db.add(
             MessageEdit(
                 id=new_id(),
@@ -410,6 +419,10 @@ async def edit_message(
         ctx.message.content = body.content
         ctx.message.edited_at = utcnow()
         ctx.message.version += 1
+        if ctx.message.payload and "embeds" in ctx.message.payload:
+            payload = dict(ctx.message.payload)
+            payload.pop("embeds", None)
+            ctx.message.payload = payload or None
         await db.commit()
 
     out = (await serialize(db, [ctx.message], user.id))[0]
@@ -422,6 +435,8 @@ async def edit_message(
         Event.MESSAGE_UPDATE,
         {"message": out.model_dump(), "channel_id": ctx.channel.id},
     )
+    if changed and settings.link_preview_enabled and _can_embed(ctx.perms):
+        asyncio.create_task(_apply_link_preview(ctx.message.id))
     return out
 
 
@@ -608,6 +623,41 @@ async def _copy_forward_poll(
         db.add(PollOption(poll_id=copy.id, label=option.label, position=option.position))
     await db.flush()
     return copy.id
+
+
+async def _apply_link_preview(message_id: str) -> None:
+    """消息提交后异步抓取链接预览，成功后用 MESSAGE_UPDATE 推送。"""
+    try:
+        async with SessionLocal() as db:
+            message = await db.get(Message, message_id)
+            if message is None or message.deleted_at is not None or not message.content:
+                return
+            payload = dict(message.payload or {})
+            if payload.get("embeds"):
+                return
+            url = link_preview.first_url(message.content)
+            if url is None:
+                return
+            embed = await link_preview.fetch(db, url)
+            if embed is None:
+                return
+            payload["embeds"] = [embed]
+            message.payload = payload
+            message.version += 1
+            await db.commit()
+            channel = await db.get(Channel, message.channel_id)
+            if channel is None:
+                return
+            out = (await serialize(db, [message], message.author_id))[0]
+            data = out.model_dump()
+            data["server_id"] = channel.server_id
+            await bus.to_server(
+                channel.server_id,
+                Event.MESSAGE_UPDATE,
+                {"message": data, "channel_id": channel.id},
+            )
+    except Exception as error:  # pragma: no cover - 外部站点不可控
+        log.info("link preview failed for %s: %s", message_id, error)
 
 
 @router.post("/messages/{message_id}/forward", status_code=201)

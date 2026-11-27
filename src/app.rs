@@ -14078,7 +14078,7 @@ impl DiscordApp {
 
     /// 用服务端最近一页替换本地「最近窗口」，保留更早历史与未确认的乐观消息。
     fn apply_recent_page(&mut self, key: &str, page: PageDto<MessageDto>) {
-        let mut incoming: Vec<Message> = page
+        let incoming: Vec<Message> = page
             .items
             .iter()
             .map(|dto| {
@@ -14096,7 +14096,7 @@ impl DiscordApp {
     }
 
     fn apply_recent_dm_page(&mut self, friend: &str, page: PageDto<crate::net::dto::DmMessageDto>) {
-        let mut incoming: Vec<Message> = page
+        let incoming: Vec<Message> = page
             .items
             .iter()
             .map(|dto| {
@@ -14350,13 +14350,21 @@ impl DiscordApp {
                 }
             }
             "MESSAGE_UPDATE" => {
-                if let Some(message) = data.get("message")
-                    && let Ok(dto) = serde_json::from_value::<MessageDto>(message.clone())
-                {
-                    if let Some(key) = self.channel_key_for_id(&dto.channel_id) {
-                        self.insert_message(&key, &dto);
-                    } else {
-                        self.replace_message(&dto);
+                if let Some(message) = data.get("message") {
+                    if message.get("dm_id").is_some() {
+                        if let Ok(dto) = serde_json::from_value::<crate::net::dto::DmMessageDto>(
+                            message.clone(),
+                        ) {
+                            self.update_dm_message(&dto);
+                        }
+                    } else if let Ok(dto) =
+                        serde_json::from_value::<MessageDto>(message.clone())
+                    {
+                        if let Some(key) = self.channel_key_for_id(&dto.channel_id) {
+                            self.insert_message(&key, &dto);
+                        } else {
+                            self.replace_message(&dto);
+                        }
                     }
                 }
             }
@@ -14848,6 +14856,27 @@ impl DiscordApp {
                 return;
             }
         }
+    }
+
+    /// 私信消息更新（编辑 / 链接预览）：只替换已有列表项，不增加未读。
+    fn update_dm_message(&mut self, dto: &crate::net::dto::DmMessageDto) {
+        let Some(friend) = self
+            .remote
+            .dms
+            .iter()
+            .find(|(_, id)| id.as_str() == dto.dm_id)
+            .map(|(name, _)| name.clone())
+        else {
+            return;
+        };
+        let Some(list) = self.dm_messages.get_mut(&friend) else {
+            return;
+        };
+        let mut message = hydrate::dm_message_from(dto);
+        if dto.author.id == self.remote.me_id {
+            message.author = "你";
+        }
+        merge_message(list, message);
     }
 
     fn insert_dm_message(&mut self, dm_id: &str, dto: &crate::net::dto::DmMessageDto) {

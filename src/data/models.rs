@@ -78,6 +78,19 @@ impl Attachment {
     }
 }
 
+/// 链接预览（服务端抓取的 OpenGraph 元数据）。
+#[derive(Clone, Serialize)]
+#[serde(from = "crate::data::persist::LinkPreviewOwned")]
+pub struct LinkPreview {
+    pub url: String,
+    pub title: String,
+    pub description: String,
+    /// 预览图 URL；为空表示无图。
+    pub image: String,
+    pub site_name: String,
+    pub color: u32,
+}
+
 /// 贴纸：emoji 字形作为降级占位，`url` 指向真实贴纸图片，按 pack 分组展示。
 #[derive(Clone, Serialize)]
 #[serde(from = "crate::data::persist::StickerOwned")]
@@ -409,6 +422,8 @@ pub struct Message {
     pub sticker: Option<Sticker>,
     /// GIF 消息：正文通常为空，只渲染 GIF 卡（Demo 为色块占位）。
     pub gif: Option<Gif>,
+    /// 链接预览；服务端异步抓取后通过 MESSAGE_UPDATE 补上。
+    pub link_preview: Option<LinkPreview>,
     /// 编辑历史：每次成功编辑前把旧正文存一份；非空即显示「已编辑」。
     pub edit_history: Vec<EditRevision>,
     /// 转发来源；Some 时正文上方显示「转发自 …」。
@@ -441,6 +456,7 @@ impl Message {
             attachments: Vec::new(),
             sticker: None,
             gif: None,
+            link_preview: None,
             edit_history: Vec::new(),
             forwarded: None,
             reply_to: None,

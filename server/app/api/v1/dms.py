@@ -1,24 +1,29 @@
 """私信会话、私信消息与消息请求。"""
 
+import asyncio
+import logging
+
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db import get_db
+from app.db import SessionLocal, get_db
 from app.deps import current_user
 from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
 from app.ids import new_id
 from app.models import Attachment, DmChannel, DmMessage, MessageRequest, User
 from app.ops import MESSAGES_TOTAL
 from app.realtime import outbox
+from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.dm import DmCreate, DmMessageCreate, DmPatch, DmReadIn
-from app.services import catalog, notifications, ratelimit, social
+from app.services import catalog, link_preview, notifications, ratelimit, social
 from app.services import dm as dm_service
 
 router = APIRouter(tags=["dms"])
+log = logging.getLogger("server.link_preview")
 
 
 @router.get("/dms")
@@ -143,6 +148,35 @@ async def dm_read_states(
         }
         for user_id, last_read in ((dm.user_a, dm.last_read_a), (dm.user_b, dm.last_read_b))
     ]
+
+
+async def _apply_dm_link_preview(message_id: str) -> None:
+    try:
+        async with SessionLocal() as db:
+            message = await db.get(DmMessage, message_id)
+            if message is None or message.deleted_at is not None or not message.content:
+                return
+            payload = dict(message.payload or {})
+            if payload.get("embeds"):
+                return
+            url = link_preview.first_url(message.content)
+            if url is None:
+                return
+            embed = await link_preview.fetch(db, url)
+            if embed is None:
+                return
+            payload["embeds"] = [embed]
+            message.payload = payload
+            message.version += 1
+            await db.commit()
+            dm = await db.get(DmChannel, message.dm_id)
+            if dm is None:
+                return
+            data = await dm_service.message_out(db, message)
+            for user_id in (dm.user_a, dm.user_b):
+                await bus.to_user(user_id, Event.MESSAGE_UPDATE, {"message": data})
+    except Exception as error:  # pragma: no cover - 外部站点不可控
+        log.info("dm link preview failed for %s: %s", message_id, error)
 
 
 @router.get("/dms/{dm_id}/messages")
@@ -283,6 +317,8 @@ async def send_dm_message(
         if existing is None:
             raise
         return await dm_service.message_out(db, existing)
+    if settings.link_preview_enabled and message.content:
+        asyncio.create_task(_apply_dm_link_preview(message.id))
     return payload
 
 

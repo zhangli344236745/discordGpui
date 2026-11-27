@@ -40,7 +40,7 @@ from app.models.message import (
     Reaction,
     ReadState,
 )
-from app.models.misc import CallSession, Draft, MessageRequest, Notification
+from app.models.misc import CallSession, Draft, LinkPreview, MessageRequest, Notification
 from app.models.moderation import (
     AuditEntry,
     AutoModKeyword,
@@ -87,6 +87,7 @@ __all__ = [
     "GatewayEvent",
     "Invite",
     "LegalHold",
+    "LinkPreview",
     "MemberRole",
     "Message",
     "MessageEdit",

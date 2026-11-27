@@ -130,7 +130,17 @@ scripts/dev-voice.sh --client     # LiveKit + 后端 + 客户端
 后端（ruff + pytest + 迁移回滚）、客户端（cargo check + test，macOS）、
 Compose 与对象存储 override 配置校验。
 
-## 7. 桌面系统通知（macOS）
+## 7. 链接预览
+
+消息中的 http(s) 链接会异步抓取 OpenGraph 元数据并缓存：
+
+- `LINK_PREVIEW_ENABLED=0` 可完全关闭（不发起任何外部请求）。
+- 仅允许 80/443；拒绝私有/回环/链路本地/保留地址；最多 3 次重定向；3 秒超时、512KB 上限。
+- 成功缓存 7 天、失败 1 小时；缓存表 `link_previews`。
+- 频道需要 `EMBED_LINKS` 或 `ADMINISTRATOR`，私信不校验。
+- 预览任务在进程内异步执行，重启会丢失未完成的抓取（消息编辑可重新触发）。
+
+## 8. 桌面系统通知（macOS）
 
 客户端通过 `osascript display notification` 调用通知中心，无需额外依赖：
 

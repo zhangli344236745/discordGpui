@@ -362,6 +362,35 @@ impl From<GifOwned> for super::models::Gif {
 }
 
 #[derive(Deserialize)]
+pub struct LinkPreviewOwned {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub image: String,
+    #[serde(default)]
+    pub site_name: String,
+    #[serde(default)]
+    pub color: u32,
+}
+
+impl From<LinkPreviewOwned> for super::models::LinkPreview {
+    fn from(value: LinkPreviewOwned) -> Self {
+        Self {
+            url: value.url,
+            title: value.title,
+            description: value.description,
+            image: value.image,
+            site_name: value.site_name,
+            color: value.color,
+        }
+    }
+}
+
+#[derive(Deserialize)]
 pub struct EditRevisionOwned {
     #[serde(default)]
     pub text: String,
@@ -474,6 +503,8 @@ pub struct MessageOwned {
     #[serde(default)]
     pub gif: Option<GifOwned>,
     #[serde(default)]
+    pub link_preview: Option<LinkPreviewOwned>,
+    #[serde(default)]
     pub edit_history: Vec<EditRevisionOwned>,
     #[serde(default)]
     pub forwarded: Option<super::models::ForwardOrigin>,
@@ -509,6 +540,7 @@ impl From<MessageOwned> for super::models::Message {
             attachments: value.attachments.into_iter().map(Into::into).collect(),
             sticker: value.sticker.map(Into::into),
             gif: value.gif.map(Into::into),
+            link_preview: value.link_preview.map(Into::into),
             edit_history: value.edit_history.into_iter().map(Into::into).collect(),
             forwarded: value.forwarded,
             reply_to: value.reply_to.map(Into::into),

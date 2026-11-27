@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import utcnow
@@ -56,3 +56,30 @@ class Draft(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
+
+
+class LinkPreview(Base, IdMixin, CreatedAtMixin):
+    """链接预览缓存：同一 URL 只抓取一次，失败也短期缓存避免重试风暴。"""
+
+    __tablename__ = "link_previews"
+
+    url: Mapped[str] = mapped_column(String(512), nullable=False, unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    image: Mapped[str] = mapped_column(String(512), default="", nullable=False)
+    site_name: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    color: Mapped[int] = mapped_column(Integer, default=0x5865F2, nullable=False)
+    ok: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    def payload(self) -> dict:
+        return {
+            "url": self.url,
+            "title": self.title,
+            "description": self.description,
+            "image": self.image,
+            "site_name": self.site_name,
+            "color": self.color,
+        }

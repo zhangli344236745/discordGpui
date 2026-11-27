@@ -231,6 +231,43 @@ fn apply_payload_media(message: &mut Message, payload: Option<&serde_json::Value
             );
         }
     }
+    if message.link_preview.is_none()
+        && let Some(embed) = payload
+            .get("embeds")
+            .and_then(|value| value.as_array())
+            .and_then(|items| items.first())
+    {
+        let url = embed.get("url").and_then(|value| value.as_str()).unwrap_or("");
+        if !url.is_empty() {
+            message.link_preview = Some(crate::data::LinkPreview {
+                url: url.to_string(),
+                title: embed
+                    .get("title")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                description: embed
+                    .get("description")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                image: embed
+                    .get("image")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                site_name: embed
+                    .get("site_name")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                color: embed
+                    .get("color")
+                    .and_then(|value| value.as_u64())
+                    .unwrap_or(0x5865F2) as u32,
+            });
+        }
+    }
 }
 
 pub(crate) fn message_from(dto: &MessageDto) -> Message {
@@ -1104,6 +1141,21 @@ mod tests {
 
     fn dto<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> T {
         serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn hydrates_link_preview_from_payload() {
+        let message = message_from(&dto(json!({
+            "id":"m1","channel_id":"ch1","author":{"id":"u1","name":"Alice","color":5865},
+            "content":"https://example.com","type":"text","pinned":false,
+            "created_at":"2026-11-24T10:30:00Z","reactions":[],"attachments":[],
+            "payload":{"embeds":[{"url":"https://example.com","title":"标题","description":"摘要",
+                "image":"https://example.com/cover.png","site_name":"示例","color":5865}]}
+        })));
+        let preview = message.link_preview.expect("preview");
+        assert_eq!(preview.title, "标题");
+        assert_eq!(preview.image, "https://example.com/cover.png");
+        assert_eq!(preview.color, 5865);
     }
 
     #[test]

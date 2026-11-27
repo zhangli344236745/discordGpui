@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     media_base_url: str = "http://127.0.0.1:8080/media"
     # 贴纸 / GIF 目录资源（静态挂载 /catalog）
     catalog_base_url: str = "http://127.0.0.1:8080/catalog"
+    # 链接预览（OpenGraph）：关闭后不抓取任何外部页面
+    link_preview_enabled: bool = True
+    link_preview_timeout: float = 3.0
+    link_preview_max_bytes: int = 512 * 1024
     # 服务器自定义表情：单文件大小与数量上限
     emoji_max_bytes: int = 512 * 1024
     emoji_limit: int = 50

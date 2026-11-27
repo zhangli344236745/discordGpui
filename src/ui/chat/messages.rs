@@ -96,6 +96,91 @@ fn render_text(
     flush(line, &mut plain)
 }
 
+/// 链接预览卡：站点名 + 标题 + 摘要 + 可选预览图；点击用系统浏览器打开。
+fn link_preview_card(
+    app: &DiscordApp,
+    embed: &crate::data::LinkPreview,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    let url = embed.url.clone();
+    let mut card = v_flex()
+        .mt_1()
+        .w(px(320.))
+        .rounded(px(8.))
+        .overflow_hidden()
+        .border_1()
+        .border_color(rgb(embed.color))
+        .bg(rgb(palette::bg_sidebar()));
+    if let Some(render) = app.ensure_image(&embed.image, cx) {
+        card = card.child(
+            img(ImageSource::Render(render))
+                .w_full()
+                .h(px(150.))
+                .object_fit(ObjectFit::Cover),
+        );
+    }
+    let title = if embed.title.is_empty() {
+        embed.url.clone()
+    } else {
+        embed.title.clone()
+    };
+    let mut meta = v_flex()
+        .p_3()
+        .gap_1()
+        .child(
+            div()
+                .text_size(px(10.5))
+                .text_color(rgb(palette::text_dim()))
+                .child(embed.site_name.clone()),
+        )
+        .child(
+            div()
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(palette::text_primary()))
+                .truncate()
+                .child(title),
+        );
+    if !embed.description.is_empty() {
+        meta = meta.child(
+            div()
+                .text_size(px(12.))
+                .line_height(px(17.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(embed.description.clone()),
+        );
+    }
+    meta = meta.child(
+        div()
+            .text_size(px(10.))
+            .text_color(rgb(palette::text_dim()))
+            .truncate()
+            .child(embed.url.clone()),
+    );
+    card.child(meta)
+        .id(format!("link-preview-{}", embed.url))
+        .on_click(cx.listener(move |_, _, _, _| {
+            open_external(&url);
+        }))
+}
+
+/// 仅允许 http(s) 交给系统浏览器打开，避免把任意字符串当命令参数。
+fn open_external(url: &str) {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let opener = "open";
+    #[cfg(target_os = "linux")]
+    let opener = "xdg-open";
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let opener = "";
+    if opener.is_empty() {
+        return;
+    }
+    let _ = std::process::Command::new(opener).arg(url).spawn();
+}
+
 /// 贴纸卡片：Demo 用大号 emoji 字形代替真实贴纸图，底部带名称。
 fn sticker_card(app: &DiscordApp, sticker: &Sticker) -> Div {
     let preview: AnyElement = if let Some(render) = app.emoji_images.get(&sticker.url) {
@@ -1045,6 +1130,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::text_message()))
                         .child(render_text(&message.text, app, cx, index)),
                 );
+            }
+            if let Some(embed) = &message.link_preview {
+                content = content.child(link_preview_card(app, embed, cx));
             }
             let attachments: Vec<&Attachment> = if message.attachments.is_empty() {
                 message.attachment.iter().collect()

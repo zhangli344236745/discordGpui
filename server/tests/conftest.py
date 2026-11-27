@@ -9,6 +9,7 @@ _TMP = Path(tempfile.mkdtemp(prefix="dgpui-test-"))
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_TMP / 'test.db'}"
 os.environ["UPLOAD_DIR"] = str(_TMP / "uploads")
 os.environ["JWT_SECRET"] = "test-secret-key-0123456789abcdef"
+os.environ["LINK_PREVIEW_ENABLED"] = "0"
 
 from sqlalchemy import select  # noqa: E402
 
