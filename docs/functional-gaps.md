@@ -24,8 +24,10 @@
 | 桌面系统通知 | ✅ | macOS 通知中心横幅，受开关/免打扰/频道级别过滤；未知会话首条私信改为缓冲补入 |
 | 通知点击跳转 | ✅ | terminal-notifier 深链点击后切到频道/私信；未安装时回退普通通知（真实点击待人工授权） |
 | 消息回显去重 | ✅ | 水合保留 `client_nonce`，乐观消息/回显/响应按 id 或 nonce 合并；投票幂等；旧快照自动去重 |
+| Gateway 缺口恢复 | ✅ | READY 告知 `gap`；客户端重拉结构与当前会话最近窗口，缺失消息补齐且不误删历史 |
+| 搜索分页 | ✅ | 服务端单/多来源正确返回 `has_more`；客户端按 `before` 游标加载更多并去重 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`。
 
 ## 仍待完善
 

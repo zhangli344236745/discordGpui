@@ -10,6 +10,30 @@ async def _say(client: AsyncClient, headers: dict, channel_id: str, content: str
     return resp.json()
 
 
+async def test_search_pagination_before_cursor(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    channel_id = world["channel"]["id"]
+
+    sent = []
+    for index in range(5):
+        sent.append(await _say(client, alice, channel_id, f"分页关键词第{index}条"))
+
+    seen: list[str] = []
+    before: str | None = None
+    for _ in range(5):
+        path = "/api/v1/search?q=分页关键词&limit=2"
+        if before:
+            path += f"&before={before}"
+        page = (await client.get(path, headers=alice)).json()
+        seen.extend(item["message_id"] for item in page["items"])
+        if not page["has_more"]:
+            break
+        before = page["items"][-1]["message_id"]
+
+    assert len(seen) == len(set(seen)) == 5
+    assert set(seen) == {message["id"] for message in sent}
+
+
 async def test_global_search_scope_operators_and_permission(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     channel_id = world["channel"]["id"]

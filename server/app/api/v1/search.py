@@ -42,11 +42,14 @@ async def global_search(
         ids = set().union(*visible.values()) if visible else set()
 
     items: list[dict] = []
+    fetch = limit + 1
     if ids:
-        items += await search.search_messages(db, user, q, channel_ids=ids, before=before, limit=limit)
+        items += await search.search_messages(
+            db, user, q, channel_ids=ids, before=before, limit=fetch
+        )
     if scope in ("dm", "everywhere"):
         dm_ids = await search.dm_ids_for(db, user.id)
-        items += await search.search_dms(db, user, q, dm_ids=dm_ids, before=before, limit=limit)
+        items += await search.search_dms(db, user, q, dm_ids=dm_ids, before=before, limit=fetch)
 
     items.sort(key=lambda item: item["created_at"], reverse=True)
     return {"items": items[:limit], "has_more": len(items) > limit}

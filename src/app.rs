@@ -1085,6 +1085,9 @@ pub struct DiscordApp {
     pub(crate) search_center_query: String,
     pub(crate) search_scope: SearchScope,
     pub(crate) search_results: Vec<SearchHit>,
+    /// 搜索结果是否还有下一页（服务端 has_more）。
+    pub(crate) search_has_more: bool,
+    pub(crate) search_loading_more: bool,
     /// 当前搜索的高级过滤条件（由 search_center_query 解析而来）。
     pub(crate) search_filters: SearchFilters,
 
@@ -1359,6 +1362,70 @@ fn dedupe_messages(list: &mut Vec<Message>) {
             index += 1;
         }
     }
+}
+
+/// 服务端搜索命中 → 客户端结果行；服务器名/私信好友名按本地索引补全。
+fn search_hit_from(app: &DiscordApp, hit: crate::net::dto::SearchHitDto) -> SearchHit {
+    let server = if hit.dm_id.is_some() {
+        "私信".to_string()
+    } else {
+        app.remote
+            .servers
+            .iter()
+            .find(|(_, id)| id.as_str() == hit.server_id)
+            .map(|(name, _)| name.clone())
+            .unwrap_or_default()
+    };
+    let channel = if server == "私信" {
+        hit.dm_id
+            .as_deref()
+            .and_then(|dm_id| {
+                app.remote
+                    .dms
+                    .iter()
+                    .find(|(_, id)| id.as_str() == dm_id)
+                    .map(|(name, _)| name.clone())
+            })
+            .unwrap_or_default()
+    } else {
+        hit.channel_name.clone()
+    };
+    SearchHit {
+        message_id: hit.message_id,
+        server,
+        channel,
+        is_dm: hit.dm_id.is_some(),
+        author: crate::data::persist::leak(hit.author.name),
+        time: hydrate::short_time(&hit.created_at),
+        text: hit.content,
+        color: rgb(hit.author.color),
+    }
+}
+
+/// 用服务端最近窗口合并本地列表：窗口覆盖到的旧消息以服务端为准（可删除已删消息），
+/// 更早历史与未确认的乐观消息保留。
+fn merge_recent_messages(list: &mut Vec<Message>, mut incoming: Vec<Message>) {
+    let cutoff = incoming
+        .first()
+        .map(|message| message.id.clone())
+        .filter(|id| !id.is_empty());
+    if let Some(cutoff) = cutoff {
+        list.retain(|message| message.id.is_empty() || message.id < cutoff);
+    }
+    for message in incoming.drain(..) {
+        merge_message(list, message);
+    }
+    sort_messages_by_id(list);
+}
+
+/// 按消息 id 排序；未拿到服务端 id 的乐观消息保持在末尾。
+fn sort_messages_by_id(list: &mut [Message]) {
+    list.sort_by(|left, right| match (left.id.is_empty(), right.id.is_empty()) {
+        (true, true) => std::cmp::Ordering::Equal,
+        (true, false) => std::cmp::Ordering::Greater,
+        (false, true) => std::cmp::Ordering::Less,
+        (false, false) => left.id.cmp(&right.id),
+    });
 }
 
 /// 消息合并：同 id 或同 client_nonce 视为同一条，覆盖而不是追加。
@@ -2575,6 +2642,8 @@ impl DiscordApp {
             search_center_query: String::new(),
             search_scope: SearchScope::CurrentServer,
             search_results: Vec::new(),
+            search_has_more: false,
+            search_loading_more: false,
             search_filters: SearchFilters::default(),
             show_help_center: false,
             help_input,
@@ -10898,10 +10967,77 @@ impl DiscordApp {
     }
 
     /// 按当前关键词、高级过滤条件与范围重算结果；无任何约束时结果直接清空。
+    fn search_scope_params(&self) -> (&'static str, Option<String>) {
+        match self.search_scope {
+            SearchScope::CurrentServer => (
+                "server",
+                self.remote.servers.get(&self.active_server_name()).cloned(),
+            ),
+            SearchScope::AllServers => ("all", None),
+            SearchScope::Dm => ("dm", None),
+            SearchScope::Everything => ("everywhere", None),
+        }
+    }
+
+    /// 搜索结果分页：用最后一条命中的 message_id 作为 before 游标。
+    pub(crate) fn load_more_search(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() || !self.search_has_more || self.search_loading_more {
+            return;
+        }
+        let Some(before) = self
+            .search_results
+            .last()
+            .map(|hit| hit.message_id.clone())
+            .filter(|id| !id.is_empty())
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let (scope, server_id) = self.search_scope_params();
+        let query = self.search_center_query.clone();
+        self.search_loading_more = true;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::SearchPageDto>(
+                    api::search(&query, scope, server_id.as_deref(), Some(&before), 50),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(page) => {
+                        for hit in page.items {
+                            if app
+                                .search_results
+                                .iter()
+                                .any(|existing| existing.message_id == hit.message_id)
+                            {
+                                continue;
+                            }
+                            app.search_results.push(search_hit_from(app, hit));
+                        }
+                        app.search_has_more = page.has_more;
+                    }
+                    Err(error) => {
+                        app.automod_notice = Some(format!("加载更多失败：{}", error.user_message()));
+                    }
+                }
+                app.search_loading_more = false;
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     fn run_search(&mut self, cx: &mut Context<Self>) {
         let filters = SearchFilters::parse(&self.search_center_query);
         self.search_filters = filters.clone();
         self.search_results.clear();
+        self.search_has_more = false;
+        self.search_loading_more = false;
         if filters.is_empty() {
             return;
         }
@@ -10909,20 +11045,12 @@ impl DiscordApp {
         if self.is_online()
             && let Some(net) = self.net.clone()
         {
-            let (scope, server_id) = match self.search_scope {
-                SearchScope::CurrentServer => (
-                    "server",
-                    self.remote.servers.get(&self.active_server_name()).cloned(),
-                ),
-                SearchScope::AllServers => ("all", None),
-                SearchScope::Dm => ("dm", None),
-                SearchScope::Everything => ("everywhere", None),
-            };
+            let (scope, server_id) = self.search_scope_params();
             let query = self.search_center_query.clone();
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute_as::<crate::net::dto::SearchPageDto>(
-                        api::search(&query, scope, server_id.as_deref(), 50),
+                        api::search(&query, scope, server_id.as_deref(), None, 50),
                         true,
                     )
                     .await;
@@ -10932,43 +11060,9 @@ impl DiscordApp {
                             app.search_results = page
                                 .items
                                 .into_iter()
-                                .map(|hit| {
-                                    let server = if hit.dm_id.is_some() {
-                                        "私信".to_string()
-                                    } else {
-                                        app.remote
-                                            .servers
-                                            .iter()
-                                            .find(|(_, id)| id.as_str() == hit.server_id)
-                                            .map(|(name, _)| name.clone())
-                                            .unwrap_or_default()
-                                    };
-                                    let channel = if server == "私信" {
-                                        hit.dm_id
-                                            .as_deref()
-                                            .and_then(|dm_id| {
-                                                app.remote
-                                                    .dms
-                                                    .iter()
-                                                    .find(|(_, id)| id.as_str() == dm_id)
-                                                    .map(|(name, _)| name.clone())
-                                            })
-                                            .unwrap_or_default()
-                                    } else {
-                                        hit.channel_name.clone()
-                                    };
-                                    SearchHit {
-                                        message_id: hit.message_id.clone(),
-                                        server,
-                                        channel,
-                                        is_dm: hit.dm_id.is_some(),
-                                        author: Box::leak(hit.author.name.clone().into_boxed_str()),
-                                        time: hydrate::short_time(&hit.created_at),
-                                        text: hit.content,
-                                        color: rgb(hit.author.color),
-                                    }
-                                })
+                                .map(|hit| search_hit_from(app, hit))
                                 .collect();
+                            app.search_has_more = page.has_more;
                         }
                         Err(error) => {
                             app.automod_notice = Some(format!("搜索失败：{}", error.user_message()));
@@ -13924,6 +14018,100 @@ impl DiscordApp {
         .detach();
     }
 
+    /// READY 表明存在无法补发的事件缺口：刷新结构，并重新拉取当前会话最近一页消息。
+    fn resync_after_gap(&mut self, cx: &mut Context<Self>) {
+        self.refresh_structure(cx);
+        match self.view_mode {
+            ViewMode::Server => {
+                let key = self.active_key();
+                let Some(channel_id) = self.remote.channels.get(&key).cloned() else {
+                    return;
+                };
+                let Some(net) = self.net.clone() else {
+                    return;
+                };
+                cx.spawn(async move |this, cx| {
+                    let result = net
+                        .execute_as::<PageDto<MessageDto>>(
+                            api::messages(&channel_id, None, 50),
+                            true,
+                        )
+                        .await;
+                    let _ = this.update(cx, |app, cx| {
+                        if let Ok(page) = result {
+                            app.apply_recent_page(&key, page);
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+            ViewMode::DirectMessage => {
+                let Some(friend) = self.active_dm.clone() else {
+                    return;
+                };
+                let Some(dm_id) = self.remote.dms.get(&friend).cloned() else {
+                    return;
+                };
+                let Some(net) = self.net.clone() else {
+                    return;
+                };
+                cx.spawn(async move |this, cx| {
+                    let result = net
+                        .execute_as::<PageDto<crate::net::dto::DmMessageDto>>(
+                            api::dm_messages(&dm_id, None, 50),
+                            true,
+                        )
+                        .await;
+                    let _ = this.update(cx, |app, cx| {
+                        if let Ok(page) = result {
+                            app.apply_recent_dm_page(&friend, page);
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+            _ => {}
+        }
+    }
+
+    /// 用服务端最近一页替换本地「最近窗口」，保留更早历史与未确认的乐观消息。
+    fn apply_recent_page(&mut self, key: &str, page: PageDto<MessageDto>) {
+        let mut incoming: Vec<Message> = page
+            .items
+            .iter()
+            .map(|dto| {
+                let mut message = hydrate::message_from(dto);
+                if dto.author.id == self.remote.me_id {
+                    message.author = "你";
+                }
+                message
+            })
+            .collect();
+        let mut existing = self.messages.remove(key).unwrap_or_default();
+        merge_recent_messages(&mut existing, incoming);
+        self.messages.insert(key.to_string(), existing);
+        self.has_more_messages.insert(key.to_string(), page.has_more);
+    }
+
+    fn apply_recent_dm_page(&mut self, friend: &str, page: PageDto<crate::net::dto::DmMessageDto>) {
+        let mut incoming: Vec<Message> = page
+            .items
+            .iter()
+            .map(|dto| {
+                let mut message = hydrate::dm_message_from(dto);
+                if dto.author.id == self.remote.me_id {
+                    message.author = "你";
+                }
+                message
+            })
+            .collect();
+        let mut existing = self.dm_messages.remove(friend).unwrap_or_default();
+        merge_recent_messages(&mut existing, incoming);
+        self.dm_messages.insert(friend.to_string(), existing);
+    }
+
     fn ensure_channel_loaded(&mut self, cx: &mut Context<Self>) {
         if !self.is_online() || self.view_mode != ViewMode::Server {
             return;
@@ -14107,6 +14295,12 @@ impl DiscordApp {
                     self.gateway_connected = true;
                     // 断线重连后校准语音房间：在线成员可能已变化，必要时重新加入
                     self.resync_voice(cx);
+                    // 服务端无法用事件补齐（游标过期 / 积压过多）时，主动重拉结构与会话消息。
+                    if data.get("gap").and_then(|value| value.as_bool()) == Some(true)
+                        && self.is_online()
+                    {
+                        self.resync_after_gap(cx);
+                    }
                     cx.notify();
                     return;
                 }
@@ -16669,6 +16863,25 @@ mod tests {
 
     fn key(identity: &str, kind: &str) -> (String, String) {
         (identity.to_string(), kind.to_string())
+    }
+
+    #[test]
+    fn merge_recent_window_replaces_deleted_and_keeps_optimistic() {
+        use crate::data::Message;
+
+        let make = |id: &str| {
+            let mut message = Message::new("你", "刚刚", id, 0x5865f2);
+            message.id = id.into();
+            message
+        };
+        let mut list = vec![make("1"), make("105")];
+        let mut optimistic = Message::new("你", "刚刚", "sending", 0x5865f2);
+        optimistic.client_nonce = Some("c1".into());
+        list.push(optimistic);
+        super::merge_recent_messages(&mut list, vec![make("100"), make("101")]);
+
+        let ids: Vec<&str> = list.iter().map(|message| message.id.as_str()).collect();
+        assert_eq!(ids, vec!["1", "100", "101", ""]);
     }
 
     #[test]

@@ -47,7 +47,13 @@ fn encode_component(value: &str) -> String {
     out
 }
 
-pub fn search(q: &str, scope: &str, server_id: Option<&str>, limit: u32) -> ApiRequest {
+pub fn search(
+    q: &str,
+    scope: &str,
+    server_id: Option<&str>,
+    before: Option<&str>,
+    limit: u32,
+) -> ApiRequest {
     let mut path = format!(
         "/api/v1/search?q={}&scope={}&limit={limit}",
         encode_component(q),
@@ -56,6 +62,10 @@ pub fn search(q: &str, scope: &str, server_id: Option<&str>, limit: u32) -> ApiR
     if let Some(server_id) = server_id {
         path.push_str("&server_id=");
         path.push_str(server_id);
+    }
+    if let Some(before) = before {
+        path.push_str("&before=");
+        path.push_str(before);
     }
     ApiRequest::new(Method::Get, path)
 }

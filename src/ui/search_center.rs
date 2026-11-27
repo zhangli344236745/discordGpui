@@ -280,6 +280,29 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     })),
             );
         }
+        if app.search_has_more {
+            body = body.child(
+                h_flex().mx_3().my_2().justify_center().child(
+                    div()
+                        .px_3()
+                        .py_1()
+                        .rounded(px(6.))
+                        .bg(rgb(palette::bg_channel_selected()))
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| el.text_color(rgb(palette::text_primary())))
+                        .id("search-load-more")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.load_more_search(cx);
+                        }))
+                        .child(if app.search_loading_more {
+                            "加载中…"
+                        } else {
+                            "加载更多"
+                        }),
+                ),
+            );
+        }
     }
 
     v_flex()

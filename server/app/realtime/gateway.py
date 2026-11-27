@@ -121,6 +121,9 @@ async def gateway(
                 "dms": sorted(dms),
                 "heartbeat_interval": settings.gateway_heartbeat_timeout_seconds * 1000,
                 "event_cursor": await _event_cursor(),
+                # 携带 since 但无法补发（游标过期 / 积压超过 500）时，客户端需要重新拉取会话。
+                "replayed": replayed,
+                "gap": bool(since) and not replayed,
             },
         )
 
