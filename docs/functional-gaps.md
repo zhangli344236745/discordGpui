@@ -35,8 +35,9 @@
 | 自定义表情选择器 | ✅ | 表情面板展示服务器表情，点击插入 `:name:`，图片未就绪回退名称 |
 | 隐私数据导出/删号 | ✅ | 设置数据页可导出账号 JSON；密码确认后软删账号、清空快照并登出 |
 | 私信正在输入 | ✅ | 私信 typing 接口与事件，仅双方可见，当前会话展示、忽略自己 |
+| 举报与审核队列 | ✅ | 消息菜单举报弹层；服务器设置新增举报页，支持筛选与解决/删除/驳回/升级 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`、`link-previews`、`upload-progress-cancel`、`chat-history-cap`、`dm-history-pagination`、`clickable-links`、`virtual-message-list`、`attachment-preview-real`、`custom-emoji-picker`、`privacy-data-export-delete`、`dm-typing`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`、`link-previews`、`upload-progress-cancel`、`chat-history-cap`、`dm-history-pagination`、`clickable-links`、`virtual-message-list`、`attachment-preview-real`、`custom-emoji-picker`、`privacy-data-export-delete`、`dm-typing`、`report-moderation`。
 
 ## 仍待完善
 

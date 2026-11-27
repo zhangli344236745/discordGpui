@@ -26,6 +26,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ServerSettingsSection::Roles => roles(app, cx),
         ServerSettingsSection::Permissions => permissions(app, cx),
         ServerSettingsSection::AutoMod => automod(app, cx),
+        ServerSettingsSection::Reports => reports(app, cx),
         ServerSettingsSection::Emoji => emoji(app, cx),
         ServerSettingsSection::Invites => invites(app, cx),
         ServerSettingsSection::Members => members(app, cx),
@@ -3071,4 +3072,176 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(people)
             .child(hint("Demo 里只有你能加成或撤销，其他人是种子数据。")),
     )
+}
+
+
+fn reports(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell("举报", "成员提交的举报会进入这里，处置结果会通知举报人。");
+    page = page.child(
+        h_flex()
+            .w_full()
+            .gap_2()
+            .child(filter_chip(
+                "待处理",
+                app.reports_filter == "pending",
+                "reports-filter-pending",
+                Box::new(|this, _, cx| this.set_reports_filter("pending", cx)),
+                cx,
+            ))
+            .child(filter_chip(
+                "全部",
+                app.reports_filter == "all",
+                "reports-filter-all",
+                Box::new(|this, _, cx| this.set_reports_filter("all", cx)),
+                cx,
+            )),
+    );
+    if let Some(notice) = &app.reports_notice {
+        page = page.child(
+            div()
+                .w_full()
+                .px(px(16.))
+                .py(px(12.))
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(notice.clone()),
+        );
+    }
+    if app.server_reports.is_empty() {
+        page = page.child(card().child(hint("没有符合条件的举报")));
+        return page;
+    }
+    for (index, report) in app.server_reports.iter().enumerate() {
+        let id = report.id.clone();
+        let pending = report.status == "pending";
+        let is_message = report.target_kind == "message";
+        let mut card_body = v_flex()
+            .gap_1()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_primary()))
+                            .child(format!(
+                                "{} · {}",
+                                match report.target_kind.as_str() {
+                                    "message" => "消息",
+                                    "user" => "用户",
+                                    _ => "服务器",
+                                },
+                                report.status
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(format!("举报人 {} · {} 次", report.reporter, report.count)),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.5))
+                    .text_color(rgb(palette::text_primary()))
+                    .child(format!("原因：{}", report.reason)),
+            );
+        if !report.detail.is_empty() {
+            card_body = card_body.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(report.detail.clone()),
+            );
+        }
+        if pending {
+            let resolve_id = id.clone();
+            let delete_id = id.clone();
+            let reject_id = id.clone();
+            let escalate_id = id.clone();
+            card_body = card_body.child(
+                h_flex()
+                    .gap_2()
+                    .child(report_action_button(
+                        "解决",
+                        true,
+                        "report-resolve",
+                        Box::new(move |this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                            this.act_on_report(resolve_id.clone(), "resolve", false, cx);
+                        }),
+                        cx,
+                    ))
+                    .when(is_message, |el| {
+                        el.child(report_action_button(
+                            "解决并删除消息",
+                            false,
+                            "report-resolve-delete",
+                            Box::new(move |this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                                this.act_on_report(delete_id.clone(), "resolve", true, cx);
+                            }),
+                            cx,
+                        ))
+                    })
+                    .child(report_action_button(
+                        "驳回",
+                        false,
+                        "report-reject",
+                        Box::new(move |this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                            this.act_on_report(reject_id.clone(), "reject", false, cx);
+                        }),
+                        cx,
+                    ))
+                    .child(report_action_button(
+                        "升级",
+                        false,
+                        "report-escalate",
+                        Box::new(move |this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                            this.act_on_report(escalate_id.clone(), "escalate", false, cx);
+                        }),
+                        cx,
+                    )),
+            );
+        }
+        let _ = index;
+        page = page.child(card().child(card_body));
+    }
+    page
+}
+
+
+fn report_action_button(
+    label: &'static str,
+    primary: bool,
+    id: &'static str,
+    handler: Box<crate::ui::widgets::ClickHandler>,
+    cx: &mut Context<DiscordApp>,
+) -> Stateful<Div> {
+    div()
+        .h(px(30.))
+        .px_3()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .bg(rgb(if primary {
+            palette::accent()
+        } else {
+            palette::bg_channel_hover()
+        }))
+        .text_color(rgb(if primary {
+            palette::WHITE
+        } else {
+            palette::text_secondary()
+        }))
+        .hover(|el| el.opacity(0.9))
+        .id(id)
+        .on_click(cx.listener(move |this, _, window, cx| handler(this, window, cx)))
+        .child(label)
 }

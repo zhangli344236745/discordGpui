@@ -180,6 +180,16 @@ fn menu_items(index: usize, app: &DiscordApp, cx: &mut Context<DiscordApp>) -> i
             cx,
             move |this, _, cx| this.toggle_bookmark(index, cx),
         ))
+        .when(!app.is_dm(), |el| {
+            el.child(menu_row(
+                IconName::TriangleAlert,
+                "举报消息",
+                format!("msg-menu-report-{index}"),
+                false,
+                cx,
+                move |this, window, cx| this.open_report_message(index, window, cx),
+            ))
+        })
         .child(div().h(px(1.)).my(px(2.)).bg(rgb(palette::bg_divider())))
         .child(menu_row(
             IconName::Trash,

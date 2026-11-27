@@ -25,6 +25,7 @@ pub(crate) const SECTIONS: &[(ServerSettingsSection, &str, IconName)] = &[
         "自动审核",
         IconName::ShieldAlert,
     ),
+    (ServerSettingsSection::Reports, "举报", IconName::TriangleAlert),
     (
         ServerSettingsSection::Emoji,
         "表情",

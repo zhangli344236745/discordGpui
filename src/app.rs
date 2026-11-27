@@ -622,6 +622,7 @@ pub(crate) enum ServerSettingsSection {
     Roles,
     Permissions,
     AutoMod,
+    Reports,
     Emoji,
     Invites,
     Members,
@@ -841,6 +842,17 @@ pub struct DiscordApp {
     pub(crate) delete_password_input: Entity<InputState>,
     pub(crate) show_delete_account: bool,
     pub(crate) privacy_notice: Option<String>,
+    /// 举报消息弹层：目标、输入与提示。
+    pub(crate) show_report_message: bool,
+    pub(crate) report_message_id: String,
+    pub(crate) report_server_id: Option<String>,
+    pub(crate) report_reason_input: Entity<InputState>,
+    pub(crate) report_detail_input: Entity<InputState>,
+    pub(crate) report_notice: Option<String>,
+    /// 服务器举报队列与筛选。
+    pub(crate) server_reports: Vec<crate::net::dto::ReportDto>,
+    pub(crate) reports_filter: String,
+    pub(crate) reports_notice: Option<String>,
     /// 账户页的保存结果提示（打开设置 / 再次保存时刷新）。
     pub(crate) account_notice: Option<&'static str>,
     /// 正在编辑的消息索引；编辑输入复用独立 InputState。
@@ -2056,6 +2068,10 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("一句话介绍自己"));
         let delete_password_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入当前密码以确认"));
+        let report_reason_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("举报原因（至少 2 个字）"));
+        let report_detail_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("补充说明（可选）"));
         let login_email = cx.new(|cx| InputState::new(window, cx).placeholder("you@example.com"));
         let login_password = cx.new(|cx| InputState::new(window, cx).placeholder("密码（至少 8 位）"));
         let login_username = cx.new(|cx| InputState::new(window, cx).placeholder("用户名（注册时使用）"));
@@ -2551,6 +2567,15 @@ impl DiscordApp {
             delete_password_input,
             show_delete_account: false,
             privacy_notice: None,
+            show_report_message: false,
+            report_message_id: String::new(),
+            report_server_id: None,
+            report_reason_input,
+            report_detail_input,
+            report_notice: None,
+            server_reports: Vec::new(),
+            reports_filter: "pending".into(),
+            reports_notice: None,
             account_notice: None,
             editing_message: None,
             show_settings: false,
@@ -11524,6 +11549,9 @@ impl DiscordApp {
         if section == ServerSettingsSection::Emoji {
             self.refresh_server_emojis(cx);
         }
+        if section == ServerSettingsSection::Reports {
+            self.refresh_server_reports(cx);
+        }
         // 进自动审核页时默认选中第一条规则。
         if section == ServerSettingsSection::AutoMod
             && self.selected_automod.is_none()
@@ -16359,6 +16387,154 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 打开举报消息弹层；只允许对已有服务端 id 的消息举报。
+    pub(crate) fn open_report_message(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(message) = self.current_messages_slice().get(index) else {
+            return;
+        };
+        if message.id.is_empty() {
+            return;
+        }
+        self.report_message_id = message.id.clone();
+        self.report_server_id = self.remote.servers.get(&self.active_server_name()).cloned();
+        self.report_notice = None;
+        self.show_report_message = true;
+        self.report_reason_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.report_detail_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.close_message_menu();
+        cx.notify();
+    }
+
+    pub(crate) fn close_report_message(&mut self, cx: &mut Context<Self>) {
+        self.show_report_message = false;
+        self.report_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn submit_report(&mut self, cx: &mut Context<Self>) {
+        let reason = self.report_reason_input.read(cx).value().trim().to_string();
+        if reason.chars().count() < 2 {
+            self.report_notice = Some("举报原因至少需要 2 个字".into());
+            cx.notify();
+            return;
+        }
+        let detail = self.report_detail_input.read(cx).value().trim().to_string();
+        let message_id = self.report_message_id.clone();
+        if message_id.is_empty() {
+            return;
+        }
+        let server_id = self.report_server_id.clone();
+        let Some(net) = self.net.clone() else {
+            self.report_notice = Some("离线模式无法提交举报".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::create_report(
+                        "message",
+                        &message_id,
+                        &reason,
+                        &detail,
+                        server_id.as_deref(),
+                    ),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.show_report_message = false;
+                    app.report_notice = None;
+                    app.automod_notice = Some("举报已提交，管理员会尽快处理".into());
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.report_notice = Some(format!("提交失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// 拉取当前服务器的举报队列。
+    pub(crate) fn refresh_server_reports(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() || self.view_mode != ViewMode::Server {
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let filter = self.reports_filter.clone();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ReportDto>>(
+                    api::server_reports(&server_id, &filter),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(rows) => {
+                        app.server_reports = rows;
+                        app.reports_notice = None;
+                    }
+                    Err(error) => {
+                        app.reports_notice = Some(format!("加载举报失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn set_reports_filter(&mut self, filter: &str, cx: &mut Context<Self>) {
+        self.reports_filter = filter.to_string();
+        self.refresh_server_reports(cx);
+    }
+
+    /// 处置举报：resolve / reject / escalate；消息举报可选择同时删除内容。
+    pub(crate) fn act_on_report(
+        &mut self,
+        report_id: String,
+        action: &'static str,
+        delete_content: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::report_action(&report_id, action, "", delete_content), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.reports_notice = Some(match result {
+                    Ok(_) => "举报已处置".into(),
+                    Err(error) => format!("处置失败：{}", error.user_message()),
+                });
+                app.refresh_server_reports(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// 打开/关闭删除账号确认。
     pub(crate) fn toggle_delete_account(&mut self, cx: &mut Context<Self>) {
         self.show_delete_account = !self.show_delete_account;
@@ -17200,6 +17376,7 @@ impl DiscordApp {
             })
             .when(self.attachment_preview.is_some(), |el| {
                 el.child(chat::attachment_preview::render(self, cx))
+                    .child(chat::report_dialog::render(self, cx))
             })
             .when(self.show_voice_room && self.voice_channel.is_some(), |el| {
                 el.child(voice_room::render(self, cx))

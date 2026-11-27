@@ -652,6 +652,28 @@ pub struct ServerEmojiDto {
     pub url: String,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct ReportDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub target_kind: String,
+    #[serde(default)]
+    pub target_id: String,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub count: u32,
+    #[serde(default)]
+    pub reporter: String,
+    #[serde(default)]
+    pub created_at: String,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct StickerDto {
     #[serde(default)]

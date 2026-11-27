@@ -414,6 +414,37 @@ pub fn save_draft(scope: &str, content: &str) -> ApiRequest {
     .with_body(json!({ "content": content, "attachments": [] }))
 }
 
+pub fn create_report(
+    target_kind: &str,
+    target_id: &str,
+    reason: &str,
+    detail: &str,
+    server_id: Option<&str>,
+) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/reports").with_body(json!({
+        "target_kind": target_kind,
+        "target_id": target_id,
+        "reason": reason,
+        "detail": detail,
+        "server_id": server_id,
+    }))
+}
+
+pub fn server_reports(server_id: &str, status: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/reports?status={status}"),
+    )
+}
+
+pub fn report_action(report_id: &str, action: &str, note: &str, delete_content: bool) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/reports/{report_id}/actions")).with_body(json!({
+        "action": action,
+        "note": note,
+        "delete_content": delete_content,
+    }))
+}
+
 pub fn data_export() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/me/data-export")
 }
