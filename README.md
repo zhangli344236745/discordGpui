@@ -165,6 +165,32 @@ cargo build   # 完整构建
 
 > 本机 `rustfmt` 未安装，`cargo fmt` 会报 `cargo-fmt is not installed`；需要格式化先 `rustup component add rustfmt`。
 
+### macOS 打包
+
+```bash
+# 默认：真实音视频 + strip + zip
+scripts/release-macos.sh
+
+# 同时生成 DMG
+DMG=1 scripts/release-macos.sh
+
+# 不打包语音（体积更小）
+VOICE=0 scripts/release-macos.sh
+
+# 正式签名（Developer ID）
+SIGN_IDENTITY="Developer ID Application: Example (TEAMID)" scripts/release-macos.sh
+```
+
+产物在 `dist/`：
+
+- `Discord GPUI.app`
+- `discord-gpui-macos-<arch>-voice-<stamp>.zip`
+- 可选 `.dmg`
+
+实测 x86_64：`.app` 约 **51 MB**（strip 后），zip 约 **21 MB**，DMG 约 **24 MB**。
+带语音的包会静态链接 libwebrtc，首次构建需要 `~/Library/Caches/dgpui-webrtc/mac-x64-release`；
+缺失时用 `AUTO_DOWNLOAD=1 scripts/release-macos.sh` 自动下载。
+
 ---
 
 ## 交互速查

@@ -69,4 +69,6 @@ done
 echo "==> 构建（feature = voice-livekit）"
 cd "$ROOT"
 LK_CUSTOM_WEBRTC="$WEBRTC" cargo build --features voice-livekit "$@"
-echo "==> 完成：target/debug/discord-gpui（含真实音视频）"
+PROFILE=debug
+case " $* " in *" --release "*) PROFILE=release ;; esac
+echo "==> 完成：target/$PROFILE/discord-gpui（含真实音视频）"
