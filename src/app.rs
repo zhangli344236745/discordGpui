@@ -194,7 +194,7 @@ impl DndSchedule {
         }
     }
 
-    fn hours(self) -> Option<(u32, u32)> {
+    pub(crate) fn hours(self) -> Option<(u8, u8)> {
         match self {
             DndSchedule::Off => None,
             DndSchedule::Night2208 => Some((22, 8)),
@@ -202,19 +202,22 @@ impl DndSchedule {
             DndSchedule::Midnight09 => Some((0, 9)),
         }
     }
+}
 
-    /// 当前小时是否落在免打扰内；支持跨午夜。
-    pub(crate) fn is_active(self, hour: u32) -> bool {
-        let Some((start, end)) = self.hours() else {
-            return false;
-        };
-        let hour = hour % 24;
-        if start < end {
-            hour >= start && hour < end
-        } else {
-            hour >= start || hour < end
-        }
+/// 免打扰区间是否命中；start == end 表示全天，跨午夜按两段计算。
+pub(crate) fn dnd_active_at(start: u8, end: u8, hour: u32) -> bool {
+    let hour = (hour % 24) as u8;
+    if start == end {
+        true
+    } else if start < end {
+        hour >= start && hour < end
+    } else {
+        hour >= start || hour < end
     }
+}
+
+fn shift_hour(hour: u8, delta: i16) -> u8 {
+    (hour as i16 + delta).rem_euclid(24) as u8
 }
 
 /// 本地时区当前小时（0–23）；非 Unix 退回 UTC。
@@ -808,7 +811,9 @@ pub struct DiscordApp {
     pub(crate) notification_sound: bool,
     pub(crate) mention_pings: bool,
     /// 免打扰时段（只抑制消息提示音）。
-    pub(crate) dnd_schedule: DndSchedule,
+    pub(crate) dnd_enabled: bool,
+    pub(crate) dnd_start_hour: u8,
+    pub(crate) dnd_end_hour: u8,
     pub(crate) show_emoji: bool,
     pub(crate) input_volume: u8,
     pub(crate) output_volume: u8,
@@ -2120,7 +2125,9 @@ impl DiscordApp {
             show_timestamps: true,
             notification_sound: true,
             mention_pings: true,
-            dnd_schedule: DndSchedule::Off,
+            dnd_enabled: false,
+            dnd_start_hour: 22,
+            dnd_end_hour: 8,
             show_emoji: true,
             input_volume: 80,
             output_volume: 100,
@@ -3955,8 +3962,32 @@ impl DiscordApp {
             self.mention_pings = value;
             applied += 1;
         }
-        if let Some(value) = prefs.dnd_schedule.as_deref() {
-            self.dnd_schedule = DndSchedule::from_key(value);
+        if let Some(value) = prefs.dnd_enabled {
+            self.dnd_enabled = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.dnd_start_hour {
+            self.dnd_start_hour = value % 24;
+            applied += 1;
+        }
+        if let Some(value) = prefs.dnd_end_hour {
+            self.dnd_end_hour = value % 24;
+            applied += 1;
+        }
+        let has_new_dnd = prefs.dnd_enabled.is_some()
+            || prefs.dnd_start_hour.is_some()
+            || prefs.dnd_end_hour.is_some();
+        if !has_new_dnd
+            && let Some(key) = prefs.dnd_schedule.as_deref()
+        {
+            match DndSchedule::from_key(key).hours() {
+                Some((start, end)) => {
+                    self.dnd_enabled = true;
+                    self.dnd_start_hour = start;
+                    self.dnd_end_hour = end;
+                }
+                None => self.dnd_enabled = false,
+            }
             applied += 1;
         }
         if let Some(value) = prefs.mic_on {
@@ -14592,7 +14623,10 @@ impl DiscordApp {
             notifications_on: Some(self.notifications_on),
             notification_sound: Some(self.notification_sound),
             mention_pings: Some(self.mention_pings),
-            dnd_schedule: Some(self.dnd_schedule.key().to_string()),
+            dnd_schedule: None,
+            dnd_enabled: Some(self.dnd_enabled),
+            dnd_start_hour: Some(self.dnd_start_hour),
+            dnd_end_hour: Some(self.dnd_end_hour),
             mic_on: Some(self.mic_on),
             headphones_on: Some(self.headphones_on),
             show_members: Some(self.show_members),
@@ -14728,16 +14762,43 @@ impl DiscordApp {
 
     /// 当前是否处于免打扰时段。
     pub(crate) fn dnd_active(&self) -> bool {
-        self.dnd_schedule.is_active(local_hour())
+        self.dnd_enabled
+            && dnd_active_at(self.dnd_start_hour, self.dnd_end_hour, local_hour())
     }
 
-    pub(crate) fn set_dnd_schedule(
-        &mut self,
-        schedule: DndSchedule,
-        cx: &mut Context<Self>,
-    ) {
-        self.dnd_schedule = schedule;
-        cx.notify();
+    pub(crate) fn dnd_range_label(&self) -> String {
+        format!("{:02}:00–{:02}:00", self.dnd_start_hour, self.dnd_end_hour)
+    }
+
+    /// 预设按钮是否对应当前设置（关闭只看 enabled）。
+    pub(crate) fn dnd_preset_active(&self, preset: DndSchedule) -> bool {
+        match preset.hours() {
+            None => !self.dnd_enabled,
+            Some((start, end)) => {
+                self.dnd_enabled && self.dnd_start_hour == start && self.dnd_end_hour == end
+            }
+        }
+    }
+
+    pub(crate) fn set_dnd_preset(&mut self, preset: DndSchedule) {
+        match preset.hours() {
+            Some((start, end)) => {
+                self.dnd_enabled = true;
+                self.dnd_start_hour = start;
+                self.dnd_end_hour = end;
+            }
+            None => self.dnd_enabled = false,
+        }
+    }
+
+    pub(crate) fn adjust_dnd_start(&mut self, delta: i16) {
+        self.dnd_start_hour = shift_hour(self.dnd_start_hour, delta);
+        self.dnd_enabled = true;
+    }
+
+    pub(crate) fn adjust_dnd_end(&mut self, delta: i16) {
+        self.dnd_end_hour = shift_hour(self.dnd_end_hour, delta);
+        self.dnd_enabled = true;
     }
 
     pub(crate) fn toggle_show_emoji(&mut self) {
@@ -15501,22 +15562,32 @@ mod tests {
 
     #[test]
     fn dnd_schedule_crosses_midnight() {
-        use super::DndSchedule;
+        use super::dnd_active_at;
 
-        assert!(!DndSchedule::Off.is_active(23));
-        assert!(DndSchedule::Night2208.is_active(22));
-        assert!(DndSchedule::Night2208.is_active(4));
-        assert!(!DndSchedule::Night2208.is_active(8));
-        assert!(!DndSchedule::Night2208.is_active(12));
+        assert!(dnd_active_at(22, 8, 22));
+        assert!(dnd_active_at(22, 8, 4));
+        assert!(!dnd_active_at(22, 8, 8));
+        assert!(!dnd_active_at(22, 8, 12));
 
-        assert!(DndSchedule::Night2307.is_active(23));
-        assert!(DndSchedule::Night2307.is_active(0));
-        assert!(DndSchedule::Night2307.is_active(6));
-        assert!(!DndSchedule::Night2307.is_active(7));
+        assert!(dnd_active_at(23, 7, 23));
+        assert!(dnd_active_at(23, 7, 0));
+        assert!(dnd_active_at(23, 7, 6));
+        assert!(!dnd_active_at(23, 7, 7));
 
-        assert!(DndSchedule::Midnight09.is_active(0));
-        assert!(DndSchedule::Midnight09.is_active(8));
-        assert!(!DndSchedule::Midnight09.is_active(9));
+        assert!(dnd_active_at(0, 9, 0));
+        assert!(dnd_active_at(0, 9, 8));
+        assert!(!dnd_active_at(0, 9, 9));
+
+        // 开始与结束相同表示全天
+        assert!(dnd_active_at(10, 10, 3));
+        assert!(dnd_active_at(10, 10, 15));
+
+        // 旧偏好 key → 起止
+        assert_eq!(
+            super::DndSchedule::from_key("23-7").hours(),
+            Some((23, 7))
+        );
+        assert_eq!(super::DndSchedule::Off.hours(), None);
     }
 
     #[test]

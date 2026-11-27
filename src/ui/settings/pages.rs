@@ -798,27 +798,88 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(info_row(
             "当前状态",
             if app.dnd_active() {
-                "免打扰中（不播放消息提示音）"
+                format!("免打扰中：{}", app.dnd_range_label())
+            } else if app.dnd_enabled {
+                format!("未生效：{}", app.dnd_range_label())
             } else {
-                "未生效"
+                "关闭".to_string()
             },
         ));
     let mut chips = h_flex().gap_1().flex_wrap();
     for schedule in DndSchedule::ALL {
         chips = chips.child(filter_chip(
             schedule.label(),
-            app.dnd_schedule == schedule,
+            app.dnd_preset_active(schedule),
             format!("settings-dnd-{}", schedule.key()),
-            Box::new(move |this, _, cx| this.set_dnd_schedule(schedule, cx)),
+            Box::new(move |this, _, _| this.set_dnd_preset(schedule)),
             cx,
         ));
     }
     page = page
         .child(chips)
+        .child(hour_row(
+            "开始时间",
+            app.dnd_start_hour,
+            "settings-dnd-start-dec".into(),
+            "settings-dnd-start-inc".into(),
+            Box::new(|this, _, _| this.adjust_dnd_start(-1)),
+            Box::new(|this, _, _| this.adjust_dnd_start(1)),
+            cx,
+        ))
+        .child(hour_row(
+            "结束时间",
+            app.dnd_end_hour,
+            "settings-dnd-end-dec".into(),
+            "settings-dnd-end-inc".into(),
+            Box::new(|this, _, _| this.adjust_dnd_end(-1)),
+            Box::new(|this, _, _| this.adjust_dnd_end(1)),
+            cx,
+        ))
         .child(note_row(
-            "免打扰只抑制消息提示音；未读、收件箱、频道角标与来电铃声不受影响。",
+            "开始与结束相同表示全天免打扰；免打扰只抑制消息提示音，未读、收件箱、角标与来电铃声不受影响。",
         ));
     page
+}
+
+/// 整点时间行：− / 22:00 / +，每次调整 1 小时。
+fn hour_row(
+    label: &'static str,
+    hour: u8,
+    dec_id: String,
+    inc_id: String,
+    dec: Box<ClickHandler>,
+    inc: Box<ClickHandler>,
+    cx: &mut Context<DiscordApp>,
+) -> Div {
+    h_flex()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .px(px(16.))
+        .py(px(12.))
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .child(
+            div()
+                .text_size(px(14.))
+                .text_color(rgb(palette::text_primary()))
+                .child(label),
+        )
+        .child(
+            h_flex()
+                .items_center()
+                .gap(px(8.))
+                .child(small_button("−", dec_id, dec, cx))
+                .child(
+                    div()
+                        .w(px(64.))
+                        .text_center()
+                        .text_size(px(14.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(format!("{hour:02}:00")),
+                )
+                .child(small_button("+", inc_id, inc, cx)),
+        )
 }
 
 fn text_image(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {

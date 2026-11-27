@@ -478,7 +478,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     }
 
     // 应用筛选；「全部」按来源分组展示。
-    let mut visible: Vec<(usize, &Notification)> = notifications
+    let visible: Vec<(usize, &Notification)> = notifications
         .iter()
         .enumerate()
         .filter(|(_, n)| in_server(n))

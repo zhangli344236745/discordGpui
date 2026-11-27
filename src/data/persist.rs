@@ -140,6 +140,12 @@ pub struct Preferences {
     #[serde(default)]
     pub dnd_schedule: Option<String>,
     #[serde(default)]
+    pub dnd_enabled: Option<bool>,
+    #[serde(default)]
+    pub dnd_start_hour: Option<u8>,
+    #[serde(default)]
+    pub dnd_end_hour: Option<u8>,
+    #[serde(default)]
     pub mic_on: Option<bool>,
     #[serde(default)]
     pub headphones_on: Option<bool>,
