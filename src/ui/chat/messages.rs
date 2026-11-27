@@ -833,7 +833,7 @@ fn automod_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> impl Into
 
 /// 消息列表：搜索过滤、频道欢迎页、消息分组与表情回应。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
-    let messages = app.current_messages();
+    let messages = app.current_messages_slice();
     let divider = app.unread_divider();
     let unread = app.current_unread_count();
     let query = app.search_query.trim().to_lowercase();

@@ -1339,6 +1339,19 @@ osascript -e 'tell application \"System Events\" to set frontmost of (first proc
     Some(script)
 }
 
+/// 单会话常驻消息上限：超过后从最旧开始裁掉，仍可通过「加载更早」重新拉取。
+const MESSAGE_HISTORY_CAP: usize = 600;
+
+/// 裁剪到上限，返回是否发生裁剪。
+fn trim_history(list: &mut Vec<Message>, cap: usize) -> bool {
+    if list.len() <= cap {
+        return false;
+    }
+    let overflow = list.len() - cap;
+    list.drain(..overflow);
+    true
+}
+
 /// 清理历史快照里已经重复的消息：同 id / 同 nonce 只保留一条，优先保留有服务端 id 的。
 fn dedupe_messages(list: &mut Vec<Message>) {
     let mut index = 0;
@@ -2959,6 +2972,24 @@ impl DiscordApp {
         }
     }
 
+    /// 当前会话消息的只读切片：渲染与滚动定位每帧都要用，避免复制整个列表。
+    pub(crate) fn current_messages_slice(&self) -> &[Message] {
+        match self.view_mode {
+            ViewMode::Server => self
+                .messages
+                .get(&self.active_key())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
+            ViewMode::DirectMessage => self
+                .active_dm
+                .as_ref()
+                .and_then(|name| self.dm_messages.get(name))
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
+            ViewMode::Friends | ViewMode::Discover => &[],
+        }
+    }
+
     /// 当前会话消息的可变引用。
     fn current_messages_mut(&mut self) -> Option<&mut Vec<Message>> {
         match self.view_mode {
@@ -4345,7 +4376,7 @@ impl DiscordApp {
     /// 计算某条消息在滚动容器中的子元素下标（含「加载更早」按钮、分组间距与未读分隔线）。
     fn scroll_index_for_message(&self, target: usize) -> usize {
         let query = self.search_query.trim().to_lowercase();
-        let messages = self.current_messages();
+        let messages = self.current_messages_slice();
         let divider = self.unread_divider();
         let mut item = usize::from(self.has_more_messages() && query.is_empty());
         let mut last_author: Option<&str> = None;
@@ -14925,8 +14956,13 @@ impl DiscordApp {
     }
 
     fn upsert_message(&mut self, key: &str, message: Message) {
+        let at_bottom = self.is_at_bottom();
         let list = self.messages.entry(key.to_string()).or_default();
         merge_message(list, message);
+        if trim_history(list, MESSAGE_HISTORY_CAP) && at_bottom {
+            self.has_more_messages.insert(key.to_string(), true);
+            self.scroll_handle.scroll_to_bottom();
+        }
     }
 
     fn replace_message(&mut self, dto: &MessageDto) {
@@ -16987,6 +17023,23 @@ mod tests {
 
     fn key(identity: &str, kind: &str) -> (String, String) {
         (identity.to_string(), kind.to_string())
+    }
+
+    #[test]
+    fn trim_history_drops_oldest_only() {
+        use crate::data::Message;
+
+        let mut list: Vec<Message> = (0..5)
+            .map(|index| {
+                let mut message = Message::new("你", "刚刚", "hi", 0x5865f2);
+                message.id = index.to_string();
+                message
+            })
+            .collect();
+        assert!(super::trim_history(&mut list, 3));
+        let ids: Vec<&str> = list.iter().map(|message| message.id.as_str()).collect();
+        assert_eq!(ids, vec!["2", "3", "4"]);
+        assert!(!super::trim_history(&mut list, 3));
     }
 
     #[test]
