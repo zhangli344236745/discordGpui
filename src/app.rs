@@ -820,6 +820,8 @@ pub struct DiscordApp {
     pub(crate) automod_by_server: HashMap<String, Vec<AutoModRule>>,
     pub(crate) audit_by_server: HashMap<String, Vec<AuditEntry>>,
     pub(crate) has_more_messages: HashMap<String, bool>,
+    /// 私信是否还有更早历史（好友名 → has_more）。
+    pub(crate) dm_has_more: HashMap<String, bool>,
     pub(crate) loading_older: bool,
     pub(crate) loaded_dms: std::collections::HashSet<String>,
 
@@ -2508,6 +2510,7 @@ impl DiscordApp {
             automod_by_server: HashMap::new(),
             audit_by_server: HashMap::new(),
             has_more_messages: HashMap::new(),
+            dm_has_more: HashMap::new(),
             last_read_ids: HashMap::new(),
             scroll_memory: HashMap::new(),
             muted_notification_targets: Vec::new(),
@@ -13909,14 +13912,94 @@ impl DiscordApp {
     }
 
     pub(crate) fn has_more_messages(&self) -> bool {
+        if self.view_mode == ViewMode::DirectMessage {
+            return self
+                .active_dm
+                .as_ref()
+                .and_then(|friend| self.dm_has_more.get(friend))
+                .copied()
+                .unwrap_or(false);
+        }
         self.has_more_messages
             .get(&self.session_key())
             .copied()
             .unwrap_or(false)
     }
 
+    /// 私信向上分页：以当前最早消息 id 为 before 游标。
+    fn load_older_dm_messages(&mut self, cx: &mut Context<Self>) {
+        let Some(friend) = self.active_dm.clone() else {
+            return;
+        };
+        let Some(dm_id) = self.remote.dms.get(&friend).cloned() else {
+            return;
+        };
+        let Some(before) = self
+            .dm_messages
+            .get(&friend)
+            .and_then(|messages| messages.first())
+            .map(|message| message.id.clone())
+            .filter(|id| !id.is_empty())
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.loading_older = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<PageDto<crate::net::dto::DmMessageDto>>(
+                    api::dm_messages(&dm_id, Some(&before), 50),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.loading_older = false;
+                match result {
+                    Ok(page) => {
+                        let mut older: Vec<Message> = page
+                            .items
+                            .iter()
+                            .map(|dto| {
+                                let mut message = hydrate::dm_message_from(dto);
+                                if dto.author.id == app.remote.me_id {
+                                    message.author = "你";
+                                }
+                                message
+                            })
+                            .collect();
+                        let existing = app.dm_messages.entry(friend.clone()).or_default();
+                        older.retain(|message| {
+                            !existing.iter().any(|item| {
+                                (!message.id.is_empty() && item.id == message.id)
+                                    || (message.client_nonce.is_some()
+                                        && item.client_nonce == message.client_nonce)
+                            })
+                        });
+                        older.append(existing);
+                        *existing = older;
+                        app.dm_has_more.insert(friend.clone(), page.has_more);
+                        hydrate::resolve_reply_refs(existing);
+                    }
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("加载更早私信失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn load_older_messages(&mut self, cx: &mut Context<Self>) {
         if !self.is_online() || self.loading_older || !self.has_more_messages() {
+            return;
+        }
+        if self.view_mode == ViewMode::DirectMessage {
+            self.load_older_dm_messages(cx);
             return;
         }
         let key = self.session_key();
@@ -15027,8 +15110,13 @@ impl DiscordApp {
                 Some(&format!("dm:{dm_id}")),
             );
         }
+        let at_bottom = self.is_at_bottom();
         let list = self.dm_messages.entry(friend.clone()).or_default();
         merge_message(list, message);
+        if trim_history(list, MESSAGE_HISTORY_CAP) && at_bottom {
+            self.dm_has_more.insert(friend.clone(), true);
+            self.scroll_handle.scroll_to_bottom();
+        }
         hydrate::resolve_reply_refs(list);
         if let Some(conversation) = self
             .dm_conversations
@@ -15077,6 +15165,7 @@ impl DiscordApp {
                         .collect();
                     messages.sort_by(|a, b| a.id.cmp(&b.id));
                     hydrate::resolve_reply_refs(&mut messages);
+                    app.dm_has_more.insert(friend.clone(), page.has_more);
                     app.dm_messages.insert(friend.clone(), messages);
                     app.position_after_open(cx);
                     app.refresh_dm_read_states(cx);

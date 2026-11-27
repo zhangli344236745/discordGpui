@@ -29,8 +29,9 @@
 | 链接预览 | ✅ | OpenGraph 抓取 + 缓存 + SSRF 防护；频道/私信消息渲染预览卡，点击系统浏览器打开 |
 | 上传进度与取消 | ✅ | 256KB 分片上传，输入区显示真实字节进度与取消；服务端分片临时文件、complete 校验 |
 | 长会话性能 | ✅ | 渲染改为消息切片零拷贝；频道常驻上限 600 条，贴底裁剪且可重新加载历史（完整虚拟滚动待后续） |
+| 私信历史分页 | ✅ | 私信支持向上分页、去重前插，并按频道同策略贴底裁剪与恢复 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`、`link-previews`、`upload-progress-cancel`、`chat-history-cap`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`、`link-previews`、`upload-progress-cancel`、`chat-history-cap`、`dm-history-pagination`。
 
 ## 仍待完善
 

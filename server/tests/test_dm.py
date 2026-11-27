@@ -322,3 +322,32 @@ async def test_dm_read_broadcasts_event(client: AsyncClient, world: dict) -> Non
             )
         ).all()
     assert any(row.payload.get("dm_id") == dm_id for row in rows)
+
+
+async def test_dm_history_pagination(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    dm_id = world["dm_id"]
+
+    sent = []
+    for index in range(5):
+        resp = await client.post(
+            f"/api/v1/dms/{dm_id}/messages",
+            headers=alice,
+            json={"content": f"历史消息 {index}"},
+        )
+        assert resp.status_code == 201, resp.text
+        sent.append(resp.json()["id"])
+
+    seen: list[str] = []
+    before: str | None = None
+    for _ in range(5):
+        path = f"/api/v1/dms/{dm_id}/messages?limit=2"
+        if before:
+            path += f"&before={before}"
+        page = (await client.get(path, headers=alice)).json()
+        seen = [item["id"] for item in page["items"]] + seen
+        if not page["has_more"]:
+            break
+        before = page["items"][0]["id"]
+
+    assert seen == sent
