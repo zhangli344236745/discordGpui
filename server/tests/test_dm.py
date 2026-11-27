@@ -160,6 +160,39 @@ async def test_dm_read_states_include_member_names(client: AsyncClient, world: d
     assert bob_state["updated_at"]
 
 
+async def test_dm_read_receipt_broadcasts_event(client: AsyncClient, world: dict) -> None:
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import GatewayEvent
+
+    sent = await client.post(
+        f"/api/v1/dms/{world['dm_id']}/messages",
+        headers=world["alice"],
+        json={"content": "私信回执"},
+    )
+    assert sent.status_code == 201, sent.text
+    read = await client.patch(
+        f"/api/v1/dms/{world['dm_id']}/read",
+        headers=world["bob"],
+        json={"last_read_message_id": sent.json()["id"]},
+    )
+    assert read.status_code == 200
+
+    async with SessionLocal() as db:
+        rows = (
+            await db.scalars(
+                select(GatewayEvent).where(GatewayEvent.event == "DM_READ_RECEIPT")
+            )
+        ).all()
+    assert any(
+        row.payload.get("dm_id") == world["dm_id"]
+        and row.payload.get("user_id") == world["bob_user"]["id"]
+        and row.payload.get("last_read_message_id") == sent.json()["id"]
+        for row in rows
+    )
+
+
 async def test_dm_read_broadcasts_event(client: AsyncClient, world: dict) -> None:
     from sqlalchemy import select
 

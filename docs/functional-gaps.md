@@ -12,8 +12,9 @@
 | 频道已读回执 | ✅ | 打开频道拉取 `/channels/{id}/read-states`，显示真实读者 |
 | 私信已读回执 | ✅ | `GET /dms/{id}/read-states`，打开私信时刷新读者 |
 | WebPush 投递 | ✅ | VAPID 配置后通知提交即异步投递，404/410 自动清理端点；未配置时保持 demo |
+| 已读回执实时刷新 | ✅ | `READ_RECEIPT` / `DM_READ_RECEIPT` 事件，当前会话收到他人阅读即刷新 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`。
 
 ## 仍待完善
 
@@ -30,13 +31,6 @@
 - 影响：视觉上仍是演示；无法与真实资源服务对接。
 - 需要：贴纸包/GIF 提供方接口、图片缓存、失败占位与尺寸约束。
 - 规格方向：`client-server-content` 内容工具扩展。
-
-### P2：已读回执实时刷新
-
-- 现状：打开频道/私信时拉取一次；其他成员随后阅读不会主动更新。
-- 影响：回执可能滞后，直到重新进入会话。
-- 需要：服务端在 mark-read 时广播 `READ_RECEIPT`（频道/DM），客户端只刷新当前会话。
-- 规格方向：`client-realtime` 实时回执事件。
 
 ### P2：转发内容完整性
 
@@ -60,9 +54,8 @@
 ## 建议实施顺序
 
 1. 自定义表情上传与消息解析（P1，内容生态）
-2. 已读回执实时刷新（P2，补齐刚接入的回执）
-3. 转发附件完整性（P2）
-4. 贴纸/GIF 真实资源（P2，工作量大）
-5. 订阅计费（P3，依赖商业决策）
+2. 转发附件完整性（P2）
+3. 贴纸/GIF 真实资源（P2，工作量大）
+4. 订阅计费（P3，依赖商业决策）
 
 每项开始前先建 OpenSpec change，完成后归档并更新本文件。

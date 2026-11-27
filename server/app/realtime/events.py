@@ -72,6 +72,8 @@ class Event:
     DRAFT_UPDATE = "DRAFT_UPDATE"
     CHANNEL_READ = "CHANNEL_READ"
     DM_READ = "DM_READ"
+    READ_RECEIPT = "READ_RECEIPT"
+    DM_READ_RECEIPT = "DM_READ_RECEIPT"
     PONG = "PONG"
     ERROR = "ERROR"
 
@@ -142,6 +144,8 @@ DOWNLINK_EVENTS: tuple[str, ...] = (
     Event.DRAFT_UPDATE,
     Event.CHANNEL_READ,
     Event.DM_READ,
+    Event.READ_RECEIPT,
+    Event.DM_READ_RECEIPT,
 )
 
 

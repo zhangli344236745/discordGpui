@@ -309,6 +309,17 @@ async def send_message(
         Event.CHANNEL_READ,
         {"channel_id": channel.id, "last_read_message_id": message.id},
     )
+    outbox.queue(
+        db,
+        "server",
+        channel.server_id,
+        Event.READ_RECEIPT,
+        {
+            "channel_id": channel.id,
+            "user_id": user.id,
+            "last_read_message_id": message.id,
+        },
+    )
 
     await notifications.channel_mentions(
         db, message, channel, user, can_everyone="MENTION_EVERYONE" in perms

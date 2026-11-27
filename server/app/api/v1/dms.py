@@ -211,6 +211,19 @@ async def send_dm_message(
         Event.DM_READ,
         {"dm_id": dm.id, "last_read_message_id": message.id},
     )
+    partner = dm_service.partner_id(dm, user.id)
+    for recipient in (user.id, partner):
+        outbox.queue(
+            db,
+            "user",
+            recipient,
+            Event.DM_READ_RECEIPT,
+            {
+                "dm_id": dm.id,
+                "user_id": user.id,
+                "last_read_message_id": message.id,
+            },
+        )
     try:
         await db.flush()
     except IntegrityError:
@@ -286,6 +299,15 @@ async def mark_dm_read(
             Event.DM_READ,
             {"dm_id": dm.id, "last_read_message_id": latest},
         )
+        partner = dm_service.partner_id(dm, user.id)
+        for recipient in (user.id, partner):
+            outbox.queue(
+                db,
+                "user",
+                recipient,
+                Event.DM_READ_RECEIPT,
+                {"dm_id": dm.id, "user_id": user.id, "last_read_message_id": latest},
+            )
         await db.commit()
     return {"dm_id": dm.id, "last_read_message_id": dm_service.last_read_of(dm, user.id), "unread": 0}
 

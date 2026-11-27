@@ -13542,6 +13542,38 @@ impl DiscordApp {
                     cx.notify();
                 }
             }
+            "READ_RECEIPT" => {
+                if let (Some(channel_id), Some(user_id)) = (
+                    data.get("channel_id").and_then(|value| value.as_str()),
+                    data.get("user_id").and_then(|value| value.as_str()),
+                ) && user_id != self.remote.me_id
+                    && self.view_mode == ViewMode::Server
+                    && self
+                        .remote
+                        .channels
+                        .get(&self.active_key())
+                        .map(String::as_str)
+                        == Some(channel_id)
+                {
+                    self.refresh_channel_read_states(cx);
+                }
+            }
+            "DM_READ_RECEIPT" => {
+                if let (Some(dm_id), Some(user_id)) = (
+                    data.get("dm_id").and_then(|value| value.as_str()),
+                    data.get("user_id").and_then(|value| value.as_str()),
+                ) && user_id != self.remote.me_id
+                    && self.view_mode == ViewMode::DirectMessage
+                    && self
+                        .active_dm
+                        .as_ref()
+                        .and_then(|friend| self.remote.dms.get(friend))
+                        .map(String::as_str)
+                        == Some(dm_id)
+                {
+                    self.refresh_dm_read_states(cx);
+                }
+            }
             "DM_READ" => {
                 if let Some(dm_id) = data.get("dm_id").and_then(|value| value.as_str()) {
                     // 优先用会话里的显示名，保证与 session_key（dm:显示名）一致。

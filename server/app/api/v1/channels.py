@@ -315,6 +315,17 @@ async def mark_read(
         Event.CHANNEL_READ,
         {"channel_id": ctx.channel.id, "last_read_message_id": message_id},
     )
+    outbox.queue(
+        db,
+        "server",
+        ctx.channel.server_id,
+        Event.READ_RECEIPT,
+        {
+            "channel_id": ctx.channel.id,
+            "user_id": ctx.user.id,
+            "last_read_message_id": message_id,
+        },
+    )
     await db.commit()
 
 

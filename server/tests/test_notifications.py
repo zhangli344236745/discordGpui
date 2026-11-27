@@ -155,6 +155,42 @@ async def test_push_subscribe_requires_keys_when_enabled(
     assert invalid.status_code == 400
 
 
+async def test_read_receipts_broadcast_event(client: AsyncClient, world: dict) -> None:
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import GatewayEvent
+
+    bob = world["bob"]
+    channel_id = world["channel"]["id"]
+    await add_member(world["server"]["id"], world["bob_user"]["id"])
+    message = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=bob,
+        json={"content": "回执事件"},
+    )
+    assert message.status_code == 201, message.text
+    read = await client.post(
+        f"/api/v1/channels/{channel_id}/read",
+        headers=bob,
+        json={"message_id": message.json()["id"]},
+    )
+    assert read.status_code == 204
+
+    async with SessionLocal() as db:
+        rows = (
+            await db.scalars(
+                select(GatewayEvent).where(GatewayEvent.event == "READ_RECEIPT")
+            )
+        ).all()
+    assert any(
+        row.payload.get("channel_id") == channel_id
+        and row.payload.get("user_id") == world["bob_user"]["id"]
+        and row.payload.get("last_read_message_id") == message.json()["id"]
+        for row in rows
+    )
+
+
 async def test_channel_read_clears_unread(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     channel_id = world["channel"]["id"]
