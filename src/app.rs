@@ -952,6 +952,10 @@ pub struct DiscordApp {
     /// 服务器自定义表情（Demo：可移除与恢复，不做上传）。
     pub(crate) server_emojis: Vec<&'static str>,
     pub(crate) removed_server_emojis: Vec<&'static str>,
+    /// 在线服务器自定义表情与已解码图片缓存。
+    pub(crate) server_emoji_cache: HashMap<String, Vec<crate::net::dto::ServerEmojiDto>>,
+    pub(crate) emoji_images: HashMap<String, std::sync::Arc<gpui_kit::RenderImage>>,
+    pub(crate) emoji_notice: Option<String>,
     // 角色管理：角色表（顺序即展示顺序）+ 选中的角色 + 名称输入 + 保存提示。
     pub(crate) roles: Vec<Role>,
     pub(crate) selected_role: Option<String>,
@@ -1201,6 +1205,20 @@ fn mime_for_path(path: &std::path::Path) -> &'static str {
         "mp3" => "audio/mpeg",
         _ => "application/octet-stream",
     }
+}
+
+/// 解码自定义表情图片为 GPUI 可渲染的 BGRA 帧。
+fn decode_emoji_render(bytes: &[u8]) -> Option<std::sync::Arc<gpui_kit::RenderImage>> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = image.dimensions();
+    let mut data = image.into_raw();
+    for pixel in data.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    let buffer = image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(width, height, data)?;
+    Some(std::sync::Arc::new(gpui_kit::RenderImage::new([
+        image::Frame::new(buffer),
+    ])))
 }
 
 fn human_size(bytes: u64) -> String {
@@ -2289,6 +2307,9 @@ impl DiscordApp {
                 "🎨", "🚀", "🔥", "✅", "👀", "🦀", "🎧", "🎮", "🍜", "🌙", "💡", "🐧",
             ],
             removed_server_emojis: Vec::new(),
+            server_emoji_cache: HashMap::new(),
+            emoji_images: HashMap::new(),
+            emoji_notice: None,
             roles: seed_roles(),
             selected_role: None,
             role_name_edit,
@@ -3394,6 +3415,7 @@ impl DiscordApp {
         self.ensure_channel_loaded(cx);
         self.position_after_open(cx);
         self.refresh_channel_read_states(cx);
+        self.refresh_server_emojis(cx);
     }
 
     /// 切换当前服务器的频道。
@@ -10766,6 +10788,9 @@ impl DiscordApp {
         if section == ServerSettingsSection::Integrations {
             self.refresh_integrations(cx);
         }
+        if section == ServerSettingsSection::Emoji {
+            self.refresh_server_emojis(cx);
+        }
         // 进自动审核页时默认选中第一条规则。
         if section == ServerSettingsSection::AutoMod
             && self.selected_automod.is_none()
@@ -10795,6 +10820,189 @@ impl DiscordApp {
         }
         self.command_usage_range = range;
         self.refresh_server_commands(cx);
+    }
+
+    /// 拉取当前服务器自定义表情并为缺失的图片做解码缓存。
+    pub(crate) fn refresh_server_emojis(&mut self, cx: &mut Context<Self>) {
+        if self.view_mode != ViewMode::Server {
+            return;
+        }
+        let server = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ServerEmojiDto>>(
+                    api::server_emojis(&server_id),
+                    true,
+                )
+                .await;
+            let Ok(rows) = result else {
+                return;
+            };
+            let urls: Vec<String> = rows
+                .iter()
+                .map(|emoji| emoji.url.clone())
+                .filter(|url| !url.is_empty())
+                .collect();
+            let _ = this.update(cx, |app, cx| {
+                app.server_emoji_cache.insert(server.clone(), rows);
+                cx.notify();
+            });
+            for url in urls {
+                let fetch_url = url.clone();
+                let bytes = cx
+                    .background_executor()
+                    .spawn(async move {
+                        use std::io::Read;
+                        let response = ureq::get(&fetch_url).call().ok()?;
+                        let mut data = Vec::new();
+                        response.into_reader().read_to_end(&mut data).ok()?;
+                        Some(data)
+                    })
+                    .await;
+                if let Some(bytes) = bytes
+                    && let Some(render) = decode_emoji_render(&bytes)
+                {
+                    let _ = this.update(cx, |app, cx| {
+                        app.emoji_images.insert(url, render);
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// 选择本地图片并上传为服务器自定义表情（名字取文件名）。
+    pub(crate) fn upload_server_emoji(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("图片", &["png", "jpg", "jpeg", "gif", "webp"])
+            .pick_file()
+        else {
+            return;
+        };
+        let name: String = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("emoji")
+            .to_lowercase()
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || ch == '_' {
+                    ch
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let name = name.trim_matches('_').to_string();
+        if name.len() < 2 {
+            self.emoji_notice = Some("文件名至少需要 2 个字母/数字".into());
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            self.emoji_notice = Some("离线模式无法上传自定义表情".into());
+            cx.notify();
+            return;
+        };
+        let filename = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("emoji.png")
+            .to_string();
+        let mime = mime_for_path(&path).to_string();
+        self.emoji_notice = Some("正在上传表情…".into());
+        cx.spawn(async move |this, cx| {
+            let result = net.upload_attachment(path, filename, mime).await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(file_id) => {
+                        let request = api::create_server_emoji(&server_id, &name, &file_id);
+                        let net = app.net.clone();
+                        if let Some(net) = net {
+                            cx.spawn(async move |this, cx| {
+                                let created = net.execute(request, true).await;
+                                let _ = this.update(cx, |app, cx| {
+                                    app.emoji_notice = Some(match created {
+                                        Ok(_) => "表情已上传".into(),
+                                        Err(error) => format!("上传失败：{}", error.user_message()),
+                                    });
+                                    app.refresh_server_emojis(cx);
+                                    cx.notify();
+                                });
+                            })
+                            .detach();
+                        }
+                    }
+                    Err(error) => {
+                        app.emoji_notice = Some(format!("上传失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn delete_server_emoji(
+        &mut self,
+        emoji_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::delete_server_emoji(&server_id, &emoji_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.emoji_notice = Some(match result {
+                    Ok(_) => "表情已删除".into(),
+                    Err(error) => format!("删除失败：{}", error.user_message()),
+                });
+                app.refresh_server_emojis(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn active_server_emojis(&self) -> &[crate::net::dto::ServerEmojiDto] {
+        self.server_emoji_cache
+            .get(&self.active_server_name())
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// 把 `:name:` 替换成已缓存的表情图片；未加载/未知表情保留原文。
+    /// 已加载图片的服务器自定义表情（`name` 不含冒号）。
+    pub(crate) fn custom_emoji_image(
+        &self,
+        name: &str,
+    ) -> Option<std::sync::Arc<gpui_kit::RenderImage>> {
+        let rows = self.server_emoji_cache.get(&self.active_server_name())?;
+        let emoji = rows.iter().find(|emoji| emoji.name == name)?;
+        self.emoji_images.get(&emoji.url).cloned()
     }
 
     /// 创建自定义斜杠命令。
@@ -14450,6 +14658,7 @@ impl DiscordApp {
             self.load_scroll_memory();
             self.load_notification_mutes();
             self.load_preferences();
+            self.refresh_server_emojis(cx);
             self.position_after_open(cx);
         }
         self.structure_refreshing = false;

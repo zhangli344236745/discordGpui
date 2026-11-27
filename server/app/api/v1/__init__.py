@@ -9,6 +9,7 @@ from app.api.v1 import (
     compliance,
     content,
     dms,
+    emojis,
     events,
     forums,
     invites,
@@ -37,6 +38,7 @@ api_router.include_router(servers.discover_router)
 api_router.include_router(channels.router)
 api_router.include_router(messages.router)
 api_router.include_router(uploads.router)
+api_router.include_router(emojis.router)
 api_router.include_router(voice.router)
 api_router.include_router(social.router)
 api_router.include_router(dms.router)

@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # 单用户附件总量配额；0 = 不限制
     upload_user_quota_bytes: int = 512 * 1024 * 1024
     media_base_url: str = "http://127.0.0.1:8080/media"
+    # 服务器自定义表情：单文件大小与数量上限
+    emoji_max_bytes: int = 512 * 1024
+    emoji_limit: int = 50
     # 为空 = 本地磁盘；配置后使用 S3/MinIO 兼容对象存储
     s3_endpoint: str = ""
     # 预签名 URL 的对外地址（浏览器/客户端可达）；为空则用 s3_endpoint

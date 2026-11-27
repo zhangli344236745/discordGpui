@@ -6,7 +6,7 @@ Webhook 挂到一个频道并拥有自己的 bot 用户作为消息作者。
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import utcnow
@@ -72,4 +72,19 @@ class CommandUsage(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (Index("ix_command_usages_server_name", "server_id", "command_name"),)
 
 
-__all__ = ["BotToken", "CommandUsage", "SlashCommand", "Webhook"]
+class ServerEmoji(Base, IdMixin, CreatedAtMixin):
+    """服务器自定义表情：图片存对象存储，消息用 `:name:` 引用。"""
+
+    __tablename__ = "server_emojis"
+
+    server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(32), nullable=False)
+    uploader_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime: Mapped[str] = mapped_column(String(120), default="image/png", nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+
+    __table_args__ = (Index("uq_server_emojis_server_name", "server_id", "name", unique=True),)
+
+
+__all__ = ["BotToken", "CommandUsage", "ServerEmoji", "SlashCommand", "Webhook"]

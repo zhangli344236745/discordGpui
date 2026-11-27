@@ -22,7 +22,7 @@ from app.models.guild import (
     Server,
     ServerMember,
 )
-from app.models.integration import BotToken, CommandUsage, SlashCommand, Webhook
+from app.models.integration import BotToken, CommandUsage, ServerEmoji, SlashCommand, Webhook
 from app.models.interaction import (
     Bookmark,
     Poll,
@@ -73,6 +73,7 @@ __all__ = [
     "Channel",
     "ChannelOverride",
     "ChannelUserState",
+    "CommandUsage",
     "DmChannel",
     "DmMessage",
     "Draft",
@@ -103,6 +104,7 @@ __all__ = [
     "Role",
     "Server",
     "SecurityAudit",
+    "ServerEmoji",
     "ServerEvent",
     "ServerMember",
     "SlashCommand",

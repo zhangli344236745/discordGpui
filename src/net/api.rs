@@ -321,6 +321,22 @@ pub fn server_commands(server_id: &str, range_days: u32) -> ApiRequest {
     ApiRequest::new(Method::Get, path)
 }
 
+pub fn server_emojis(server_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/emojis"))
+}
+
+pub fn create_server_emoji(server_id: &str, name: &str, attachment_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/servers/{server_id}/emojis"))
+        .with_body(json!({ "name": name, "attachment_id": attachment_id }))
+}
+
+pub fn delete_server_emoji(server_id: &str, emoji_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/emojis/{emoji_id}"),
+    )
+}
+
 pub fn create_server_command(server_id: &str, name: &str, response: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/servers/{server_id}/commands")).with_body(
         json!({

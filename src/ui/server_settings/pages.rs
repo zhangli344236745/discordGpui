@@ -1766,6 +1766,104 @@ fn action_button(
 // ---------------------------------------------------------------------------
 
 fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    if app.is_online() {
+        let rows = app.active_server_emojis();
+        let mut grid = h_flex().flex_wrap().gap_2();
+        if rows.is_empty() {
+            grid = grid.child(hint("还没有自定义表情，上传一张图片后可在消息里用 :name: 引用。"));
+        }
+        for (index, item) in rows.iter().enumerate() {
+            let id = item.id.clone();
+            let name = item.name.clone();
+            let preview: AnyElement = if let Some(render) = app.emoji_images.get(&item.url) {
+                img(ImageSource::Render(render.clone()))
+                    .w(px(48.))
+                    .h(px(48.))
+                    .rounded(px(6.))
+                    .into_any_element()
+            } else {
+                div()
+                    .w(px(48.))
+                    .h(px(48.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.))
+                    .bg(rgb(palette::bg_rail()))
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child("加载中")
+                    .into_any_element()
+            };
+            grid = grid.child(
+                v_flex()
+                    .w(px(72.))
+                    .items_center()
+                    .gap_1()
+                    .child(preview)
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(format!(":{name}:")),
+                    )
+                    .child(
+                        div()
+                            .px_1()
+                            .rounded(px(3.))
+                            .text_size(px(9.))
+                            .text_color(rgb(palette::text_dim()))
+                            .hover(|el| el.text_color(rgb(palette::danger())))
+                            .child("删除")
+                            .id(format!("server-emoji-delete-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.delete_server_emoji(id.clone(), cx);
+                            })),
+                    ),
+            );
+        }
+
+        let mut page = shell(
+            "表情",
+            "服务器自定义表情：消息里输入 :name: 引用。上传需要 MANAGE_SERVER。",
+        )
+        .child(
+            card()
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(format!("自定义表情 ({})", rows.len())),
+                        )
+                        .child(command_action(
+                            "上传表情",
+                            "server-emoji-upload".to_string(),
+                            false,
+                            Box::new(|this, window, cx| {
+                                this.upload_server_emoji(window, cx);
+                            }),
+                            cx,
+                        )),
+                )
+                .child(grid),
+        );
+        if let Some(notice) = &app.emoji_notice {
+            page = page.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(notice.clone()),
+            );
+        }
+        return page;
+    }
+
     let mut grid = v_flex().gap_2();
     for row in app.server_emojis.chunks(8) {
         let mut line = h_flex().gap_2();
@@ -1831,7 +1929,7 @@ fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         }
     }
 
-    shell("表情", "服务器自定义表情，点右上角 X 移除，可在下方恢复。")
+    shell("表情", "离线演示：自定义表情可移除与恢复。登录后可真实上传。")
         .child(card().child(grid))
         .child(
             card()

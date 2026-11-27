@@ -67,6 +67,28 @@ fn render_text(
                 continue;
             }
         }
+        if chars[i] == ':' {
+            let mut j = i + 1;
+            while j < chars.len()
+                && (chars[j].is_ascii_lowercase() || chars[j].is_ascii_digit() || chars[j] == '_')
+            {
+                j += 1;
+            }
+            if j > i + 1 && j < chars.len() && chars[j] == ':' {
+                let name: String = chars[i + 1..j].iter().collect();
+                if let Some(image) = app.custom_emoji_image(&name) {
+                    line = flush(line, &mut plain);
+                    line = line.child(
+                        img(ImageSource::Render(image))
+                            .w(px(22.))
+                            .h(px(22.))
+                            .rounded(px(3.)),
+                    );
+                    i = j + 1;
+                    continue;
+                }
+            }
+        }
         plain.push(chars[i]);
         i += 1;
     }

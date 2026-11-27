@@ -13,17 +13,11 @@
 | 私信已读回执 | ✅ | `GET /dms/{id}/read-states`，打开私信时刷新读者 |
 | WebPush 投递 | ✅ | VAPID 配置后通知提交即异步投递，404/410 自动清理端点；未配置时保持 demo |
 | 已读回执实时刷新 | ✅ | `READ_RECEIPT` / `DM_READ_RECEIPT` 事件，当前会话收到他人阅读即刷新 |
+| 服务器自定义表情 | ✅ | 新增 `server_emojis` 表与 `/servers/{id}/emojis` 增删查；设置页真实上传/删除，消息 `:name:` 行内渲染 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`。
 
 ## 仍待完善
-
-### P1：服务器自定义表情
-
-- 现状：服务器设置里的自定义表情是本地种子，可移除/恢复；无上传、无服务端存储。
-- 影响：消息里不能使用真正的服务器表情，重启/换端丢失。
-- 需要：`emoji` 上传端点（存储/配额/MIME）、服务器表情列表接口、消息 `:name:` 解析与渲染。
-- 规格方向：`client-server-content` 或新增 `commercial-media` 扩展。
 
 ### P2：贴纸与 GIF 真实资源
 
@@ -53,9 +47,8 @@
 
 ## 建议实施顺序
 
-1. 自定义表情上传与消息解析（P1，内容生态）
-2. 转发附件完整性（P2）
-3. 贴纸/GIF 真实资源（P2，工作量大）
-4. 订阅计费（P3，依赖商业决策）
+1. 转发附件完整性（P2）
+2. 贴纸/GIF 真实资源（P2，工作量大）
+3. 订阅计费（P3，依赖商业决策）
 
 每项开始前先建 OpenSpec change，完成后归档并更新本文件。
