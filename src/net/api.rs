@@ -821,8 +821,31 @@ pub fn pin_message(message_id: &str, pinned: bool) -> ApiRequest {
         .with_body(json!({ "pinned": pinned }))
 }
 
+pub fn read_states(channel_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/channels/{channel_id}/read-states"),
+    )
+}
+
 pub fn delete_message(message_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/messages/{message_id}"))
+}
+
+/// 转发消息到频道或私信；两者传一个。
+pub fn forward_message(
+    message_id: &str,
+    target_channel_id: Option<&str>,
+    target_dm_id: Option<&str>,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/messages/{message_id}/forward"),
+    )
+    .with_body(json!({
+        "target_channel_id": target_channel_id,
+        "target_dm_id": target_dm_id,
+    }))
 }
 
 pub fn add_reaction(message_id: &str, emoji: &str) -> ApiRequest {

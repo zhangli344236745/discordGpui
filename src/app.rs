@@ -3350,6 +3350,7 @@ impl DiscordApp {
         self.reset_session(window, cx);
         self.ensure_channel_loaded(cx);
         self.position_after_open(cx);
+        self.refresh_channel_read_states(cx);
     }
 
     /// 切换当前服务器的频道。
@@ -3367,6 +3368,7 @@ impl DiscordApp {
         self.reset_session(window, cx);
         self.ensure_channel_loaded(cx);
         self.position_after_open(cx);
+        self.refresh_channel_read_states(cx);
     }
 
     /// 打开与某好友的私信。
@@ -8440,6 +8442,57 @@ impl DiscordApp {
             return;
         };
 
+        let label = target.label();
+        let is_dm = target.is_dm;
+        let target_id = if is_dm {
+            self.remote.dms.get(&target.channel).cloned()
+        } else {
+            self.remote
+                .channels
+                .get(&format!("{}/{}", target.server, target.channel))
+                .cloned()
+        };
+
+        // 在线：走服务端转发，由 Gateway 广播给目标会话（含双方私信）。
+        if self.is_online() {
+            let source_id = source.id.clone();
+            if source_id.is_empty() {
+                self.forward_notice = Some("消息尚未同步，暂不能转发".into());
+                self.close_forward();
+                cx.notify();
+                return;
+            }
+            let Some(target_id) = target_id else {
+                self.forward_notice = Some("目标会话尚未同步，暂不能转发".into());
+                self.close_forward();
+                cx.notify();
+                return;
+            };
+            let Some(net) = self.net.clone() else {
+                return;
+            };
+            self.forward_notice = Some(format!("正在转发到 {label}…"));
+            self.close_forward();
+            cx.spawn(async move |this, cx| {
+                let request = if is_dm {
+                    api::forward_message(&source_id, None, Some(&target_id))
+                } else {
+                    api::forward_message(&source_id, Some(&target_id), None)
+                };
+                let result = net.execute(request, true).await;
+                let _ = this.update(cx, |app, cx| {
+                    app.forward_notice = Some(match result {
+                        Ok(_) => format!("已转发到 {label}"),
+                        Err(error) => format!("转发失败：{}", error.user_message()),
+                    });
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
+
+        // 离线/演示：保留本地插入。
         let origin = if self.is_dm() {
             ForwardOrigin::dm(self.active_dm.clone().unwrap_or_default())
         } else {
@@ -8448,7 +8501,6 @@ impl DiscordApp {
                 self.active_channel.clone(),
             )
         };
-
         let mut message =
             Message::new(source.author, "刚刚", source.text.clone(), palette::accent())
                 .forwarded(origin);
@@ -8457,21 +8509,19 @@ impl DiscordApp {
         message.sticker = source.sticker;
         message.gif = source.gif;
         message.reply_to = source.reply_to;
-
         let same_session = match self.view_mode {
             ViewMode::DirectMessage => {
-                target.is_dm && self.active_dm.as_deref() == Some(target.channel.as_str())
+                is_dm && self.active_dm.as_deref() == Some(target.channel.as_str())
             }
             ViewMode::Server => {
-                !target.is_dm
+                !is_dm
                     && self.active_server_ref().name == target.server
                     && self.active_channel == target.channel
             }
             ViewMode::Friends | ViewMode::Discover => false,
         };
-        let label = target.label();
 
-        if target.is_dm {
+        if is_dm {
             self.dm_messages
                 .entry(target.channel.clone())
                 .or_default()
@@ -12940,8 +12990,76 @@ impl DiscordApp {
         .detach();
     }
 
-    fn ensure_channel_loaded(&mut self, cx: &mut Context<Self>) {
-        if !self.is_online() || self.view_mode != ViewMode::Server {
+    /// 拉取当前频道各成员的已读位置，填充自己消息的读者列表。
+    pub(crate) fn refresh_channel_read_states(&mut self, cx: &mut Context<Self>) {
+        if self.view_mode != ViewMode::Server {
+            return;
+        }
+        let key = self.active_key();
+        let Some(channel_id) = self.remote.channels.get(&key).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ReadStateDto>>(
+                    api::read_states(&channel_id),
+                    true,
+                )
+                .await;
+            if let Ok(rows) = result {
+                let _ = this.update(cx, |app, cx| {
+                    app.apply_read_states(&key, rows);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn apply_read_states(&mut self, key: &str, rows: Vec<crate::net::dto::ReadStateDto>) {
+        let me = self.remote.me_id.clone();
+        let entries: Vec<(&'static str, &'static str, u32, String)> = rows
+            .into_iter()
+            .filter(|row| row.user_id != me && !row.last_read_message_id.is_empty())
+            .map(|row| {
+                (
+                    persist::leak(row.name),
+                    hydrate::short_time(&row.updated_at),
+                    row.color,
+                    row.last_read_message_id,
+                )
+            })
+            .collect();
+        let Some(messages) = self.messages.get_mut(key) else {
+            return;
+        };
+        for message in messages.iter_mut() {
+            if message.author != "你" || message.id.is_empty() {
+                continue;
+            }
+            let readers: Vec<ReadReceipt> = entries
+                .iter()
+                .filter(|(_, _, _, last_read)| {
+                    last_read.as_str() >= message.id.as_str()
+                })
+                .map(|(name, time, color, _)| ReadReceipt::new(*name, *time, *color))
+                .collect();
+            if readers.is_empty() {
+                message.readers.clear();
+                if message.delivery == DeliveryStatus::Read {
+                    message.delivery = DeliveryStatus::Delivered;
+                }
+            } else {
+                message.readers = readers;
+                message.delivery = DeliveryStatus::Read;
+            }
+        }
+    }
+
+    fn ensure_channel_loaded(&mut self, cx: &mut Context<Self>) {        if !self.is_online() || self.view_mode != ViewMode::Server {
             return;
         }
         let key = self.active_key();
@@ -12988,6 +13106,7 @@ impl DiscordApp {
                         app.has_more_messages.insert(key.clone(), page.has_more);
                         app.messages.insert(key, existing);
                         app.position_after_open(cx);
+                        app.refresh_channel_read_states(cx);
                     }
                     Err(error) => {
                         app.loaded_channels.remove(&key);

@@ -134,6 +134,72 @@ async def test_bookmarks_channel_dm_and_tombstone(client: AsyncClient, world: di
     )
 
 
+async def test_read_states_include_member_names(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    bob = world["bob"]
+    channel_id = world["channel"]["id"]
+    await add_member(world["server"]["id"], world["bob_user"]["id"])
+    message = await _message(client, alice, channel_id, "读我一下")
+
+    read = await client.post(
+        f"/api/v1/channels/{channel_id}/read",
+        headers=bob,
+        json={"message_id": message["id"]},
+    )
+    assert read.status_code == 204, read.text
+
+    states = await client.get(
+        f"/api/v1/channels/{channel_id}/read-states", headers=alice
+    )
+    assert states.status_code == 200, states.text
+    bob_state = next(item for item in states.json() if item["user_id"] == world["bob_user"]["id"])
+    assert bob_state["name"] == world["bob_user"]["display_name"]
+    assert bob_state["last_read_message_id"] == message["id"]
+    assert bob_state["color"] == world["bob_user"]["avatar_color"]
+
+
+async def test_forward_channel_dm_and_dm_source(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    channel = world["channel"]
+    target = await create_channel(client, alice, world["server"]["id"], "转发目标")
+    source = await _message(client, alice, channel["id"], "需要转发的正文")
+
+    to_channel = await client.post(
+        f"/api/v1/messages/{source['id']}/forward",
+        headers=alice,
+        json={"target_channel_id": target["id"]},
+    )
+    assert to_channel.status_code == 201, to_channel.text
+    forwarded = to_channel.json()
+    assert forwarded["type"] == "forward"
+    assert forwarded["payload"]["forward_from"]["label"] == f"#{channel['name']}"
+    assert forwarded["payload"]["forward_from"]["is_dm"] is False
+
+    to_dm = await client.post(
+        f"/api/v1/messages/{source['id']}/forward",
+        headers=alice,
+        json={"target_dm_id": world["dm_id"]},
+    )
+    assert to_dm.status_code == 201, to_dm.text
+    dm_forwarded = to_dm.json()
+    assert dm_forwarded["dm_id"] == world["dm_id"]
+    assert dm_forwarded["type"] == "forward"
+
+    dm_message = await client.post(
+        f"/api/v1/dms/{world['dm_id']}/messages",
+        headers=alice,
+        json={"content": "从私信转出去"},
+    )
+    assert dm_message.status_code == 201, dm_message.text
+    from_dm = await client.post(
+        f"/api/v1/messages/{dm_message.json()['id']}/forward",
+        headers=alice,
+        json={"target_channel_id": target["id"]},
+    )
+    assert from_dm.status_code == 201, from_dm.text
+    assert from_dm.json()["payload"]["forward_from"]["is_dm"] is True
+
+
 async def test_forum_posts_sort_lock_and_tags(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

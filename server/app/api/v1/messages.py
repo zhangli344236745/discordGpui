@@ -15,6 +15,7 @@ from app.models import (
     Channel,
     ChannelUserState,
     DmChannel,
+    DmMessage,
     Message,
     MessageEdit,
     Poll,
@@ -22,6 +23,7 @@ from app.models import (
     PollVote,
     Reaction,
     ReadState,
+    Server,
     ServerMember,
     User,
 )
@@ -30,7 +32,8 @@ from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.message import MessageCreate, MessageOut, MessagePatch, ReactionIn
-from app.services import automod, notifications, ratelimit
+from app.services import automod, notifications, ratelimit, social
+from app.services import dm as dm_service
 from app.services.permissions import effective_permissions
 from app.services.storage import storage
 
@@ -504,26 +507,46 @@ async def remove_reaction(
         )
 
 
-@router.post("/messages/{message_id}/forward", response_model=MessageOut, status_code=201)
+@router.post("/messages/{message_id}/forward", status_code=201)
 async def forward_message(
     message_id: str,
     body: dict,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
-) -> MessageOut:
-    ctx = await _load_message(db, message_id, user)
+) -> dict:
     target_id = body.get("target_channel_id") or body.get("target_dm_id")
     if not target_id:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "缺少目标会话", "target_channel_id")
 
-    origin = {
-        "channel_id": ctx.channel.id,
-        "channel_name": ctx.channel.name,
-        "server_id": ctx.channel.server_id,
-        "author": (await db.get(User, ctx.message.author_id)).display_name
-        if await db.get(User, ctx.message.author_id)
-        else "",
-    }
+    # 来源既可以是频道消息，也可以是私信消息。
+    channel_message = await db.get(Message, message_id)
+    dm_message = None
+    if channel_message is None:
+        dm_message = await db.get(DmMessage, message_id)
+        if dm_message is None:
+            raise not_found("消息")
+        source_dm = await db.get(DmChannel, dm_message.dm_id)
+        if source_dm is None or user.id not in (source_dm.user_a, source_dm.user_b):
+            raise not_found("消息")
+        partner = await db.get(User, dm_service.partner_id(source_dm, user.id))
+        partner_name = partner.display_name if partner else "私信"
+        origin = {
+            "label": f"@{partner_name}",
+            "is_dm": True,
+            "server": None,
+            "channel": partner_name,
+        }
+        content = dm_message.content
+    else:
+        ctx = await _load_message(db, channel_message.id, user)
+        server = await db.get(Server, ctx.channel.server_id)
+        origin = {
+            "label": f"#{ctx.channel.name}",
+            "is_dm": False,
+            "server": server.name if server else "",
+            "channel": ctx.channel.name,
+        }
+        content = channel_message.content
 
     target_channel = await db.get(Channel, target_id)
     dm = None if target_channel else await db.get(DmChannel, target_id)
@@ -538,7 +561,7 @@ async def forward_message(
             id=new_id(),
             channel_id=target_channel.id,
             author_id=user.id,
-            content=ctx.message.content,
+            content=content,
             msg_type="forward",
             payload={"forward_from": origin},
         )
@@ -548,10 +571,39 @@ async def forward_message(
         data = out.model_dump()
         data["server_id"] = target_channel.server_id
         await bus.to_server(target_channel.server_id, Event.MESSAGE_CREATE, data)
-        return out
+        return data
 
-    # 私信转发：Demo 阶段先拒绝，DM 消息表结构不同，留给 P1 的 dms 路由
-    raise ApiError(501, ErrorCode.NOT_IMPLEMENTED, "私信转发尚未接入（P1）", "target_dm_id")
+    # 私信目标：校验成员关系/屏蔽，写入私信表并给双方推送。
+    if user.id not in (dm.user_a, dm.user_b):
+        raise not_found("目标会话")
+    partner_id = dm_service.partner_id(dm, user.id)
+    if await social.blocked(db, user.id, partner_id):
+        raise forbidden("DIRECT_MESSAGE")
+    forwarded_dm = DmMessage(
+        id=new_id(),
+        dm_id=dm.id,
+        author_id=user.id,
+        content=content,
+        msg_type="forward",
+        payload={"forward_from": origin},
+    )
+    db.add(forwarded_dm)
+    dm.last_message_id = forwarded_dm.id
+    dm_service.set_last_read(dm, user.id, forwarded_dm.id)
+    outbox.queue(
+        db,
+        "user",
+        user.id,
+        Event.DM_READ,
+        {"dm_id": dm.id, "last_read_message_id": forwarded_dm.id},
+    )
+    await db.flush()
+    payload = await dm_service.message_out(db, forwarded_dm)
+    await notifications.dm_message(db, forwarded_dm, dm, user)
+    outbox.queue(db, "user", dm.user_a, Event.MESSAGE_CREATE, payload)
+    outbox.queue(db, "user", dm.user_b, Event.MESSAGE_CREATE, payload)
+    await db.commit()
+    return payload
 
 
 @router.get("/channels/{channel_id}/read-states")
@@ -565,9 +617,17 @@ async def read_states(
     if "VIEW_CHANNEL" not in perms:
         raise not_found("频道")
     rows = (await db.scalars(select(ReadState).where(ReadState.channel_id == channel_id))).all()
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(select(User).where(User.id.in_([r.user_id for r in rows] or [""])))
+        ).all()
+    }
     return [
         {
             "user_id": r.user_id,
+            "name": users[r.user_id].display_name if r.user_id in users else "已注销用户",
+            "color": users[r.user_id].avatar_color if r.user_id in users else 0x99AAB5,
             "last_read_message_id": r.last_read_message_id,
             "updated_at": r.updated_at.isoformat(),
         }

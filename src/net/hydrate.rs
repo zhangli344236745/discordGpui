@@ -149,6 +149,14 @@ fn size_label(size: u64) -> &'static str {
     leak(text)
 }
 
+/// 从消息 payload 解析转发来源（兼容旧版本缺字段时返回 None）。
+fn forward_origin_from_payload(
+    payload: Option<&serde_json::Value>,
+) -> Option<crate::data::ForwardOrigin> {
+    let value = payload?.get("forward_from")?.clone();
+    serde_json::from_value(value).ok()
+}
+
 pub(crate) fn message_from(dto: &MessageDto) -> Message {
     let mut message = Message::new(
         leak(dto.author.name.clone()),
@@ -165,6 +173,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         .and_then(|value| value.as_str())
         .unwrap_or_default()
         .to_string();
+    message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     message.pinned = dto.pinned;
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
@@ -266,6 +275,7 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
         .and_then(|value| value.as_str())
         .unwrap_or_default()
         .to_string();
+    message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
         excerpt: String::new(),

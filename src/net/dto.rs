@@ -126,6 +126,19 @@ pub struct AttachmentDto {
     pub url: String,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct ReadStateDto {
+    pub user_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+    #[serde(default)]
+    pub last_read_message_id: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct MessageDto {
     pub id: String,
