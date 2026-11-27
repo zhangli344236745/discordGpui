@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.ids import new_id
 from app.models import GatewayEvent
 from app.realtime.bus import bus
+from app.services import push
 
 try:
     from app.ops import EVENTS_PUBLISHED as _EVENTS_METRIC
@@ -74,6 +75,8 @@ def _after_commit(session: Session) -> None:
         return
     for event_id, scope_kind, scope_id, name, data in pending:
         loop.create_task(bus.dispatch(scope_kind, scope_id, name, data, event_id))
+        if name == "NOTIFICATION_CREATE" and scope_kind == SCOPE_USER:
+            loop.create_task(push.deliver(scope_id, data))
 
 
 def _after_rollback(session: Session) -> None:

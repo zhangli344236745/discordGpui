@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-27
+goal: 通知提交后向已注册 WebPush 端点真实投递并清理失效订阅

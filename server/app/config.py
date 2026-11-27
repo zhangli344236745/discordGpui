@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     # 2FA
     totp_issuer: str = "Discord GPUI"
 
+    # WebPush / VAPID：私钥为空时只保存端点、不实际投递
+    push_vapid_private_key: str = ""
+    push_vapid_public_key: str = ""
+    push_vapid_subject: str = "mailto:admin@example.com"
+
     # LiveKit
     # 本地开发默认连本机 LiveKit（ws）；生产用 LIVEKIT_URL=wss://... 覆盖
     livekit_url: str = "ws://127.0.0.1:7880"

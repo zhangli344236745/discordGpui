@@ -23,6 +23,7 @@ dependencies = [
     "pyotp>=2.9",
     "pillow>=11.0",
     "prometheus-client>=0.21",
+    "pywebpush>=2.5.0",
 ]
 
 [dependency-groups]

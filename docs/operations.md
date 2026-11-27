@@ -42,7 +42,24 @@ docker compose -f docker-compose.yml \
 | `S3_ENDPOINT` / `S3_PUBLIC_ENDPOINT` | 对象存储内网 / 外网地址 |
 | `MAIL_BACKEND` | `log`（默认，写日志+进程 outbox）或 `smtp` |
 | `UPLOAD_USER_QUOTA_BYTES` | 单用户附件配额，0=不限 |
+| `PUSH_VAPID_PRIVATE_KEY` | WebPush 私钥路径/PEM；为空=只保存端点不投递 |
+| `PUSH_VAPID_PUBLIC_KEY` | 浏览器订阅用的 Application Server Key |
 | `JWT_SECRET` | 生产必须替换 |
+
+### 推送（WebPush）
+
+```bash
+cd server
+uv run vapid --gen                          # 生成 private_key.pem / public_key.pem
+uv run vapid --applicationServerKey -k private_key.pem   # 得到客户端订阅用的公钥
+```
+
+- `PUSH_VAPID_PRIVATE_KEY` 指向私钥文件（或直接粘贴 PEM），`PUSH_VAPID_PUBLIC_KEY` 填上面的
+  Application Server Key，`PUSH_VAPID_SUBJECT` 用 `mailto:`。
+- 未配置私钥时 `POST /push/subscribe` 仍可保存端点，但返回 `delivery=demo`，不会投递。
+- 配置后：通知落库提交后异步发送；端点返回 404/410 会自动从订阅列表删除，其它错误保留重试。
+- 当前客户端是 GPUI 桌面应用，未内置 WebPush 订阅；该投递面向浏览器/中继服务。桌面端系统通知
+  需要后续接 macOS UNUserNotificationCenter 或 APNs。
 
 ## 2. 水平扩展
 

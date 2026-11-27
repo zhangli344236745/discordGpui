@@ -23,7 +23,7 @@ from app.realtime import outbox
 from app.realtime.events import Event
 from app.schemas.me import NotificationReadIn, PushSubscribeIn
 from app.services import dm as dm_service
-from app.services import search
+from app.services import push, search
 
 router = APIRouter(tags=["notifications"])
 
@@ -210,6 +210,15 @@ async def subscribe_push(
     parsed = urlparse(body.endpoint)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "endpoint 必须是 http(s) URL", "endpoint")
+    if push.enabled():
+        keys = body.keys or {}
+        if not keys.get("p256dh") or not keys.get("auth"):
+            raise ApiError(
+                400,
+                ErrorCode.VALIDATION_ERROR,
+                "缺少 p256dh / auth 密钥",
+                "keys",
+            )
 
     settings = await db.get(UserSettings, user.id)
     if settings is None:
@@ -226,4 +235,8 @@ async def subscribe_push(
         )
         settings.push_endpoints = endpoints
         await db.commit()
-    return {"subscribed": True, "delivery": "demo", "count": len(endpoints)}
+    return {
+        "subscribed": True,
+        "delivery": "webpush" if push.enabled() else "demo",
+        "count": len(endpoints),
+    }

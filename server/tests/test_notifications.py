@@ -103,6 +103,58 @@ async def test_mark_read_specific_and_push_subscribe(client: AsyncClient, world:
     assert invalid.status_code == 400
 
 
+async def test_push_delivery_cleans_gone_endpoints(client: AsyncClient, world: dict) -> None:
+    from app.db import SessionLocal
+    from app.models import UserSettings
+    from app.services import push
+
+    user_id = world["bob_user"]["id"]
+    async with SessionLocal() as db:
+        row = await db.get(UserSettings, user_id)
+        if row is None:
+            row = UserSettings(user_id=user_id)
+            db.add(row)
+        row.push_endpoints = [
+            {"endpoint": "https://ok.example/1", "keys": {"p256dh": "a", "auth": "b"}},
+            {"endpoint": "https://gone.example/2", "keys": {"p256dh": "a", "auth": "b"}},
+        ]
+        await db.commit()
+
+    calls: list[str] = []
+
+    def sender(endpoint: str, _keys: dict, _data: str) -> None:
+        calls.append(endpoint)
+        if endpoint.endswith("/2"):
+            raise push.PushGone()
+
+    result = await push.deliver(
+        user_id, {"title": "测试", "body": "推送内容", "id": "n1"}, sender=sender
+    )
+    assert calls == ["https://ok.example/1", "https://gone.example/2"]
+    assert result == {"sent": 1, "removed": 1}
+
+    async with SessionLocal() as db:
+        row = await db.get(UserSettings, user_id)
+        assert row is not None
+        assert [item["endpoint"] for item in row.push_endpoints] == ["https://ok.example/1"]
+
+
+async def test_push_subscribe_requires_keys_when_enabled(
+    client: AsyncClient, world: dict, monkeypatch
+) -> None:
+    from app.config import settings
+    from app.services import push
+
+    monkeypatch.setattr(settings, "push_vapid_private_key", "test-key")
+    monkeypatch.setattr(push, "webpush", object())
+    invalid = await client.post(
+        "/api/v1/push/subscribe",
+        headers=world["alice"],
+        json={"endpoint": "https://push.example.com/sub/2", "keys": {"p256dh": "x"}},
+    )
+    assert invalid.status_code == 400
+
+
 async def test_channel_read_clears_unread(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     channel_id = world["channel"]["id"]
