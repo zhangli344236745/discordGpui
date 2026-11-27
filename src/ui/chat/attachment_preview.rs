@@ -9,6 +9,7 @@ use crate::ui::ico;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::prelude::FluentBuilder as _;
 
 /// 弹层主体：遮罩 + 居中卡片（头部 / 预览区 / 底部操作）。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
@@ -18,6 +19,65 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     let name = attachment.name.clone();
     let size = attachment.size;
     let is_image = attachment.is_image();
+    let url = attachment.url.clone();
+    let image = if is_image && !url.is_empty() {
+        app.ensure_image(&url, cx)
+    } else {
+        None
+    };
+    let preview: AnyElement = if let Some(render) = image {
+        img(ImageSource::Render(render))
+            .max_w_full()
+            .max_h(px(320.))
+            .object_fit(ObjectFit::Contain)
+            .into_any_element()
+    } else if is_image && !url.is_empty() {
+        v_flex()
+            .gap_2()
+            .items_center()
+            .child(ico(IconName::Image, Size::Size(px(64.))))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child("正在加载图片…"),
+            )
+            .into_any_element()
+    } else {
+        v_flex()
+            .gap_2()
+            .items_center()
+            .child(
+                div()
+                    .w(px(132.))
+                    .h(px(132.))
+                    .rounded_full()
+                    .bg(rgb(palette::bg_rail()))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(rgb(palette::text_dim()))
+                    .child(ico(
+                        if is_image {
+                            IconName::Image
+                        } else {
+                            IconName::FileText
+                        },
+                        Size::Size(px(72.)),
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(if url.is_empty() {
+                        "这是本地演示附件，没有可访问的文件地址"
+                    } else {
+                        "该文件没有内嵌预览，可在浏览器打开"
+                    }),
+            )
+            .into_any_element()
+    };
 
     div()
         .absolute()
@@ -116,36 +176,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .items_center()
                         .justify_center()
                         .gap_3()
+                        .overflow_hidden()
                         .bg(rgb(palette::bg_attachment_preview()))
-                        .child(
-                            div()
-                                .w(px(132.))
-                                .h(px(132.))
-                                .rounded_full()
-                                .bg(rgb(palette::bg_rail()))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_color(rgb(palette::text_dim()))
-                                .child(ico(
-                                    if is_image {
-                                        IconName::Image
-                                    } else {
-                                        IconName::FileText
-                                    },
-                                    Size::Size(px(72.)),
-                                )),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .text_color(rgb(palette::text_secondary()))
-                                .child(if is_image {
-                                    "图片预览（演示数据：这里是占位图）"
-                                } else {
-                                    "文件预览（演示数据：不读取磁盘内容）"
-                                }),
-                        )
+                        .child(preview)
                         .child(
                             div()
                                 .text_size(px(11.))
@@ -168,22 +201,67 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         )
                         .child(
                             h_flex()
-                                .h(px(34.))
-                                .px_4()
                                 .gap_2()
-                                .items_center()
-                                .rounded(px(4.))
-                                .bg(rgb(palette::accent()))
-                                .text_color(rgb(palette::WHITE))
-                                .text_size(px(12.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .hover(|el| el.bg(rgb(palette::accent_hover())))
-                                .child(ico(IconName::Download, Size::XSmall))
-                                .child("复制文件名（演示下载）")
-                                .id("attachment-preview-download")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.copy_attachment_name(cx);
-                                })),
+                                .when(!url.is_empty(), |el| {
+                                    el.child(
+                                        div()
+                                            .h(px(34.))
+                                            .px_3()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .rounded(px(4.))
+                                            .border_1()
+                                            .border_color(rgb(palette::border_default()))
+                                            .text_size(px(12.))
+                                            .text_color(rgb(palette::text_secondary()))
+                                            .hover(|el| {
+                                                el.text_color(rgb(palette::text_primary()))
+                                            })
+                                            .id("attachment-preview-copy")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.copy_attachment_link(cx);
+                                            }))
+                                            .child("复制链接"),
+                                    )
+                                })
+                                .child({
+                                    let url = url.clone();
+                                    div()
+                                        .h(px(34.))
+                                        .px_4()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .rounded(px(4.))
+                                        .bg(rgb(palette::accent()))
+                                        .text_color(rgb(palette::WHITE))
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .hover(|el| el.bg(rgb(palette::accent_hover())))
+                                        .id("attachment-preview-download")
+                                        .child(ico(
+                                            if url.is_empty() {
+                                                IconName::Copy
+                                            } else {
+                                                IconName::ExternalLink
+                                            },
+                                            Size::XSmall,
+                                        ))
+                                        .child(if url.is_empty() {
+                                            "复制文件名"
+                                        } else {
+                                            "打开原文件"
+                                        })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if url.is_empty() {
+                                                this.copy_attachment_name(cx);
+                                            } else {
+                                                super::messages::open_external(&url);
+                                                this.close_attachment_preview(cx);
+                                            }
+                                        }))
+                                }),
                         ),
                 ),
         )

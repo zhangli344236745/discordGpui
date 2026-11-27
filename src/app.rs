@@ -6223,6 +6223,20 @@ impl DiscordApp {
     }
 
     /// 演示「下载」：把文件名复制到剪贴板，弹层关闭。
+    /// 复制附件的公开访问地址（本地演示附件为空时回退文件名）。
+    pub(crate) fn copy_attachment_link(&mut self, cx: &mut Context<Self>) {
+        if let Some(attachment) = &self.attachment_preview {
+            let value = if attachment.url.is_empty() {
+                attachment.name.clone()
+            } else {
+                attachment.url.clone()
+            };
+            cx.write_to_clipboard(ClipboardItem::new_string(value));
+        }
+        self.attachment_preview = None;
+        cx.notify();
+    }
+
     pub(crate) fn copy_attachment_name(&mut self, cx: &mut Context<Self>) {
         if let Some(attachment) = &self.attachment_preview {
             cx.write_to_clipboard(ClipboardItem::new_string(attachment.name.clone()));
@@ -6628,6 +6642,21 @@ impl DiscordApp {
             self.composer
                 .update(cx, |input, cx| input.set_value(&next, window, cx));
         }
+        self.close_emoji_picker();
+        cx.notify();
+    }
+
+    /// 插入服务器自定义表情（`:name:`）到输入框。
+    pub(crate) fn insert_custom_emoji(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self.composer.read(cx).value().to_string();
+        let next = format!("{current}:{name}:");
+        self.composer
+            .update(cx, |input, cx| input.set_value(&next, window, cx));
         self.close_emoji_picker();
         cx.notify();
     }

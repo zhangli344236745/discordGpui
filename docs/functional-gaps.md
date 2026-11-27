@@ -31,8 +31,10 @@
 | 长会话性能 | ✅ | 聊天区切换为测高虚拟列表，只构建可见行；增删/裁剪用 splice 保持锚点，频道上限 600 条且可恢复历史 |
 | 私信历史分页 | ✅ | 私信支持向上分页、去重前插，并按频道同策略贴底裁剪与恢复 |
 | 正文链接可点击 | ✅ | http(s) 链接识别、中文/尾部标点边界处理，点击用系统浏览器打开 |
+| 附件真实预览 | ✅ | 预览弹层加载原图，支持打开原文件与复制链接；无 URL 明确提示 |
+| 自定义表情选择器 | ✅ | 表情面板展示服务器表情，点击插入 `:name:`，图片未就绪回退名称 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`、`link-previews`、`upload-progress-cancel`、`chat-history-cap`、`dm-history-pagination`、`clickable-links`、`virtual-message-list`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`、`link-previews`、`upload-progress-cancel`、`chat-history-cap`、`dm-history-pagination`、`clickable-links`、`virtual-message-list`、`attachment-preview-real`、`custom-emoji-picker`。
 
 ## 仍待完善
 

@@ -218,7 +218,7 @@ fn link_preview_card(
 }
 
 /// 仅允许 http(s) 交给系统浏览器打开，避免把任意字符串当命令参数。
-fn open_external(url: &str) {
+pub(crate) fn open_external(url: &str) {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return;
     }
