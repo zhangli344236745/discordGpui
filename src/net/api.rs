@@ -93,11 +93,18 @@ pub fn patch_forum_post(post_id: &str, pinned: Option<bool>, locked: Option<bool
         .with_body(Value::Object(payload))
 }
 
-pub fn create_poll(channel_id: &str, question: &str, options: &[String], multi: bool) -> ApiRequest {
+pub fn create_poll(
+    channel_id: &str,
+    question: &str,
+    options: &[String],
+    multi: bool,
+    client_nonce: &str,
+) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/channels/{channel_id}/polls")).with_body(json!({
         "question": question,
         "options": options,
         "multi": multi,
+        "client_nonce": client_nonce,
     }))
 }
 

@@ -51,6 +51,12 @@ async def create_poll(
     ctx.require("SEND_MESSAGES")
     if ctx.channel.kind != "text":
         raise conflict("该频道不接受投票", "kind")
+    if body.client_nonce:
+        existing = await db.scalar(
+            select(Message).where(Message.client_nonce == body.client_nonce)
+        )
+        if existing is not None:
+            return (await serialize(db, [existing], user.id))[0]
     labels: list[str] = []
     for raw in body.options:
         label = raw.strip()
@@ -66,6 +72,7 @@ async def create_poll(
         author_id=user.id,
         content=body.question.strip(),
         msg_type="poll",
+        client_nonce=body.client_nonce,
     )
     db.add(message)
     await db.flush()

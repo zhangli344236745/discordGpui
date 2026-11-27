@@ -7,6 +7,7 @@ class PollCreate(BaseModel):
     question: str = Field(min_length=1, max_length=300)
     options: list[str] = Field(min_length=2, max_length=10)
     multi: bool = False
+    client_nonce: str | None = Field(default=None, max_length=64)
 
 
 class PollVoteIn(BaseModel):

@@ -1333,6 +1333,54 @@ osascript -e 'tell application \"System Events\" to set frontmost of (first proc
     Some(script)
 }
 
+/// 清理历史快照里已经重复的消息：同 id / 同 nonce 只保留一条，优先保留有服务端 id 的。
+fn dedupe_messages(list: &mut Vec<Message>) {
+    let mut index = 0;
+    while index < list.len() {
+        let mut duplicate = None;
+        for earlier in 0..index {
+            let same_id =
+                !list[index].id.is_empty() && list[earlier].id == list[index].id;
+            let same_nonce = list[index].client_nonce.is_some()
+                && list[earlier].client_nonce == list[index].client_nonce;
+            if same_id || same_nonce {
+                duplicate = Some(earlier);
+                break;
+            }
+        }
+        if let Some(earlier) = duplicate {
+            if list[earlier].id.is_empty() && !list[index].id.is_empty() {
+                let keep = list.remove(index);
+                list[earlier] = keep;
+            } else {
+                list.remove(index);
+            }
+        } else {
+            index += 1;
+        }
+    }
+}
+
+/// 消息合并：同 id 或同 client_nonce 视为同一条，覆盖而不是追加。
+/// 服务端回显可能先于 HTTP 响应到达，必须先按 nonce 命中本地乐观消息。
+fn merge_message(list: &mut Vec<Message>, message: Message) {
+    if !message.id.is_empty()
+        && let Some(existing) = list.iter_mut().find(|item| item.id == message.id)
+    {
+        *existing = message;
+        return;
+    }
+    if let Some(nonce) = message.client_nonce.clone()
+        && let Some(existing) = list
+            .iter_mut()
+            .find(|item| item.client_nonce.as_deref() == Some(nonce.as_str()))
+    {
+        *existing = message;
+        return;
+    }
+    list.push(message);
+}
+
 /// 生成客户端幂等 nonce（前缀区分贴纸 / GIF / 文本）。
 fn next_nonce(prefix: &str, len: usize) -> String {
     let stamp = std::time::SystemTime::now()
@@ -6824,6 +6872,8 @@ impl DiscordApp {
         }
         let sent_session = self.current_session.clone();
         self.drafts.remove(&sent_session);
+        let nonce = next_nonce("p", self.messages.get(&sent_session).map_or(0, Vec::len));
+        message.client_nonce = Some(nonce.clone());
         if let Some(messages) = self.current_messages_mut() {
             messages.push(message);
         }
@@ -6839,7 +6889,13 @@ impl DiscordApp {
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute(
-                        api::create_poll(&channel_id, &question_for_poll, &labels_owned, multi),
+                        api::create_poll(
+                            &channel_id,
+                            &question_for_poll,
+                            &labels_owned,
+                            multi,
+                            &nonce,
+                        ),
                         true,
                     )
                     .await;
@@ -6850,7 +6906,14 @@ impl DiscordApp {
                                 && let Some(list) = app.messages.get_mut(&sent_session)
                                 && let Some(index) = list
                                     .iter()
-                                    .rposition(|message| message.id.is_empty() && message.poll.is_some())
+                                    .position(|message| {
+                                        message.client_nonce.as_deref() == Some(nonce.as_str())
+                                    })
+                                    .or_else(|| {
+                                        list.iter().rposition(|message| {
+                                            message.id.is_empty() && message.poll.is_some()
+                                        })
+                                    })
                             {
                                 let mut converted = hydrate::message_from(&dto);
                                 if dto.author.id == app.remote.me_id {
@@ -14577,21 +14640,7 @@ impl DiscordApp {
 
     fn upsert_message(&mut self, key: &str, message: Message) {
         let list = self.messages.entry(key.to_string()).or_default();
-        if !message.id.is_empty()
-            && let Some(existing) = list.iter_mut().find(|item| item.id == message.id)
-        {
-            *existing = message;
-            return;
-        }
-        if let Some(nonce) = message.client_nonce.clone()
-            && let Some(existing) = list
-                .iter_mut()
-                .find(|item| item.client_nonce.as_deref() == Some(nonce.as_str()))
-        {
-            *existing = message;
-            return;
-        }
-        list.push(message);
+        merge_message(list, message);
     }
 
     fn replace_message(&mut self, dto: &MessageDto) {
@@ -14636,11 +14685,7 @@ impl DiscordApp {
             );
         }
         let list = self.dm_messages.entry(friend.clone()).or_default();
-        if let Some(existing) = list.iter_mut().find(|item| item.id == message.id) {
-            *existing = message;
-        } else {
-            list.push(message);
-        }
+        merge_message(list, message);
         hydrate::resolve_reply_refs(list);
         if let Some(conversation) = self
             .dm_conversations
@@ -15277,6 +15322,14 @@ impl DiscordApp {
             self.position_after_open(cx);
         }
         self.flush_pending_dm_messages();
+        if keep_view {
+            for list in self.messages.values_mut() {
+                dedupe_messages(list);
+            }
+            for list in self.dm_messages.values_mut() {
+                dedupe_messages(list);
+            }
+        }
         self.structure_refreshing = false;
         cx.notify();
     }
@@ -15425,8 +15478,14 @@ impl DiscordApp {
         };
 
         self.messages = saved.messages;
+        for list in self.messages.values_mut() {
+            dedupe_messages(list);
+        }
         self.dm_conversations = saved.dm_conversations;
         self.dm_messages = saved.dm_messages;
+        for list in self.dm_messages.values_mut() {
+            dedupe_messages(list);
+        }
         self.active_dm = saved
             .active_dm
             .filter(|name| self.dm_conversations.iter().any(|c| c.friend == name.as_str()))
@@ -16610,6 +16669,44 @@ mod tests {
 
     fn key(identity: &str, kind: &str) -> (String, String) {
         (identity.to_string(), kind.to_string())
+    }
+
+    #[test]
+    fn dedupe_prefers_message_with_server_id() {
+        use crate::data::Message;
+
+        let mut optimistic = Message::new("你", "刚刚", "hi", 0x5865f2);
+        optimistic.client_nonce = Some("c1".into());
+        let mut server = Message::new("你", "刚刚", "hi", 0x5865f2);
+        server.id = "m1".into();
+        server.client_nonce = Some("c1".into());
+        let mut list = vec![optimistic, server];
+        super::dedupe_messages(&mut list);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "m1");
+    }
+
+    #[test]
+    fn merge_message_dedupes_optimistic_and_echo() {
+        use crate::data::Message;
+
+        let mut list = Vec::new();
+        let mut optimistic = Message::new("你", "刚刚", "hi", 0x5865f2);
+        optimistic.client_nonce = Some("c1".into());
+        super::merge_message(&mut list, optimistic);
+
+        let mut echo = Message::new("你", "刚刚", "hi", 0x5865f2);
+        echo.id = "m1".into();
+        echo.client_nonce = Some("c1".into());
+        super::merge_message(&mut list, echo);
+
+        let mut response = Message::new("你", "刚刚", "hi", 0x5865f2);
+        response.id = "m1".into();
+        response.client_nonce = Some("c1".into());
+        super::merge_message(&mut list, response);
+
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "m1");
     }
 
     #[test]

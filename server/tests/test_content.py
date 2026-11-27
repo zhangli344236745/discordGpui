@@ -29,9 +29,27 @@ async def test_poll_single_multi_and_close(client: AsyncClient, world: dict) -> 
     created = await client.post(
         f"/api/v1/channels/{channel_id}/polls",
         headers=alice,
-        json={"question": "今晚做什么", "options": ["写代码", "看电影", "写代码"], "multi": False},
+        json={
+            "question": "今晚做什么",
+            "options": ["写代码", "看电影", "写代码"],
+            "multi": False,
+            "client_nonce": "poll-1",
+        },
     )
     assert created.status_code == 201, created.text
+    retry = await client.post(
+        f"/api/v1/channels/{channel_id}/polls",
+        headers=alice,
+        json={
+            "question": "今晚做什么",
+            "options": ["写代码", "看电影"],
+            "multi": False,
+            "client_nonce": "poll-1",
+        },
+    )
+    assert retry.status_code == 201, retry.text
+    assert retry.json()["id"] == created.json()["id"]
+    assert retry.json()["client_nonce"] == "poll-1"
     body = created.json()
     poll_id = body["poll"]["id"]
     assert [o["label"] for o in body["poll"]["options"]] == ["写代码", "看电影"]

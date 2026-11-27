@@ -25,6 +25,8 @@ async def test_dm_message_nonce_unread_and_patch(client: AsyncClient, world: dic
         json={"content": "在吗", "client_nonce": "nonce-1"},
     )
     assert retry.status_code == 201 and retry.json()["id"] == first.json()["id"]
+    assert first.json()["client_nonce"] == "nonce-1"
+    assert retry.json()["client_nonce"] == "nonce-1"
 
     history = (await client.get(f"/api/v1/dms/{dm_id}/messages", headers=bob)).json()
     assert [m["id"] for m in history["items"]] == [first.json()["id"]]

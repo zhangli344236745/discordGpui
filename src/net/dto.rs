@@ -899,6 +899,8 @@ pub struct DmMessageDto {
     #[serde(default)]
     pub reply_to: Option<String>,
     #[serde(default)]
+    pub client_nonce: Option<String>,
+    #[serde(default)]
     pub edited_at: Option<String>,
     pub created_at: String,
     #[serde(default)]

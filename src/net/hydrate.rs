@@ -241,6 +241,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         dto.author.color,
     );
     message.id = dto.id.clone();
+    message.client_nonce = dto.client_nonce.clone();
     message.is_bot = dto.author.bot;
     message.webhook_name = dto
         .payload
@@ -333,6 +334,7 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
         dto.author.color,
     );
     message.id = dto.id.clone();
+    message.client_nonce = dto.client_nonce.clone();
     message.is_bot = dto.author.bot;
     message.webhook_name = dto
         .payload
@@ -1102,6 +1104,23 @@ mod tests {
 
     fn dto<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> T {
         serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn preserves_client_nonce_for_dedupe() {
+        let message = message_from(&dto(json!({
+            "id":"m1","channel_id":"ch1","author":{"id":"u1","name":"Alice","color":5865},
+            "content":"hi","type":"text","pinned":false,"created_at":"2026-11-24T10:30:00Z",
+            "reactions":[],"attachments":[],"client_nonce":"c1"
+        })));
+        assert_eq!(message.client_nonce.as_deref(), Some("c1"));
+
+        let dm = dm_message_from(&dto(json!({
+            "id":"d1","dm_id":"dm1","author":{"id":"u1","name":"Alice","color":5865},
+            "content":"hi","type":"text","created_at":"2026-11-24T10:30:00Z",
+            "attachments":[],"client_nonce":"c2"
+        })));
+        assert_eq!(dm.client_nonce.as_deref(), Some("c2"));
     }
 
     #[test]
