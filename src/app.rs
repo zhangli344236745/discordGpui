@@ -1454,6 +1454,49 @@ fn load_preferences_file(path: &std::path::Path) -> Option<persist::Preferences>
         .and_then(|raw| serde_json::from_slice(&raw).ok())
 }
 
+fn apply_read_receipts(
+    messages: &mut [Message],
+    me_id: &str,
+    rows: Vec<crate::net::dto::ReadStateDto>,
+) {
+    let entries: Vec<(&'static str, &'static str, u32, String)> = rows
+        .into_iter()
+        .filter(|row| row.user_id != me_id && !row.last_read_message_id.is_empty())
+        .map(|row| {
+            let time = if row.updated_at.is_empty() {
+                "—"
+            } else {
+                hydrate::short_time(&row.updated_at)
+            };
+            (
+                persist::leak(row.name),
+                time,
+                row.color,
+                row.last_read_message_id,
+            )
+        })
+        .collect();
+    for message in messages.iter_mut() {
+        if message.author != "你" || message.id.is_empty() {
+            continue;
+        }
+        let readers: Vec<ReadReceipt> = entries
+            .iter()
+            .filter(|(_, _, _, last_read)| last_read.as_str() >= message.id.as_str())
+            .map(|(name, time, color, _)| ReadReceipt::new(*name, *time, *color))
+            .collect();
+        if readers.is_empty() {
+            message.readers.clear();
+            if message.delivery == DeliveryStatus::Read {
+                message.delivery = DeliveryStatus::Delivered;
+            }
+        } else {
+            message.readers = readers;
+            message.delivery = DeliveryStatus::Read;
+        }
+    }
+}
+
 /// 找出消息文本里 @我 / @everyone / @here 的下标，供 Alt+↑/↓ 定位。
 fn mention_positions(texts: &[&str], username: &str, display_name: &str) -> Vec<usize> {
     let handles: Vec<String> = [username, display_name]
@@ -3383,6 +3426,7 @@ impl DiscordApp {
         self.reset_session(window, cx);
         self.ensure_dm_loaded(friend, cx);
         self.position_after_open(cx);
+        self.refresh_dm_read_states(cx);
     }
 
     /// 从好友发起新私信：若还没有会话则补建会话条目与空消息列表，再切入。
@@ -13021,45 +13065,51 @@ impl DiscordApp {
 
     fn apply_read_states(&mut self, key: &str, rows: Vec<crate::net::dto::ReadStateDto>) {
         let me = self.remote.me_id.clone();
-        let entries: Vec<(&'static str, &'static str, u32, String)> = rows
-            .into_iter()
-            .filter(|row| row.user_id != me && !row.last_read_message_id.is_empty())
-            .map(|row| {
-                (
-                    persist::leak(row.name),
-                    hydrate::short_time(&row.updated_at),
-                    row.color,
-                    row.last_read_message_id,
-                )
-            })
-            .collect();
-        let Some(messages) = self.messages.get_mut(key) else {
-            return;
-        };
-        for message in messages.iter_mut() {
-            if message.author != "你" || message.id.is_empty() {
-                continue;
-            }
-            let readers: Vec<ReadReceipt> = entries
-                .iter()
-                .filter(|(_, _, _, last_read)| {
-                    last_read.as_str() >= message.id.as_str()
-                })
-                .map(|(name, time, color, _)| ReadReceipt::new(*name, *time, *color))
-                .collect();
-            if readers.is_empty() {
-                message.readers.clear();
-                if message.delivery == DeliveryStatus::Read {
-                    message.delivery = DeliveryStatus::Delivered;
-                }
-            } else {
-                message.readers = readers;
-                message.delivery = DeliveryStatus::Read;
-            }
+        if let Some(messages) = self.messages.get_mut(key) {
+            apply_read_receipts(messages, &me, rows);
         }
     }
 
-    fn ensure_channel_loaded(&mut self, cx: &mut Context<Self>) {        if !self.is_online() || self.view_mode != ViewMode::Server {
+    fn apply_dm_read_states(&mut self, friend: &str, rows: Vec<crate::net::dto::ReadStateDto>) {
+        let me = self.remote.me_id.clone();
+        if let Some(messages) = self.dm_messages.get_mut(friend) {
+            apply_read_receipts(messages, &me, rows);
+        }
+    }
+
+    /// 拉取当前私信对方的已读位置，填充自己消息的读者列表。
+    pub(crate) fn refresh_dm_read_states(&mut self, cx: &mut Context<Self>) {
+        if self.view_mode != ViewMode::DirectMessage {
+            return;
+        }
+        let Some(friend) = self.active_dm.clone() else {
+            return;
+        };
+        let Some(dm_id) = self.remote.dms.get(&friend).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ReadStateDto>>(
+                    api::dm_read_states(&dm_id),
+                    true,
+                )
+                .await;
+            if let Ok(rows) = result {
+                let _ = this.update(cx, |app, cx| {
+                    app.apply_dm_read_states(&friend, rows);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn ensure_channel_loaded(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() || self.view_mode != ViewMode::Server {
             return;
         }
         let key = self.active_key();
@@ -13808,6 +13858,7 @@ impl DiscordApp {
                     hydrate::resolve_reply_refs(&mut messages);
                     app.dm_messages.insert(friend.clone(), messages);
                     app.position_after_open(cx);
+                    app.refresh_dm_read_states(cx);
                 }
                 Err(error) => {
                     app.loaded_dms.remove(&friend);

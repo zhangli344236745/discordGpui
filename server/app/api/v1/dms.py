@@ -113,6 +113,38 @@ async def open_dm(
     return {"kind": "request", "request": payload}
 
 
+@router.get("/dms/{dm_id}/read-states")
+async def dm_read_states(
+    dm_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> list[dict]:
+    dm = await dm_service.require_dm(db, dm_id, user.id)
+    users = {
+        row.id: row
+        for row in (await db.scalars(select(User).where(User.id.in_([dm.user_a, dm.user_b])))).all()
+    }
+    last_ids = [value for value in (dm.last_read_a, dm.last_read_b) if value]
+    times = {
+        message.id: message.created_at
+        for message in (
+            await db.scalars(select(DmMessage).where(DmMessage.id.in_(last_ids or [""])))
+        ).all()
+    }
+    return [
+        {
+            "user_id": user_id,
+            "name": users[user_id].display_name if user_id in users else "已注销用户",
+            "color": users[user_id].avatar_color if user_id in users else 0x99AAB5,
+            "last_read_message_id": last_read or "",
+            "updated_at": (
+                times[last_read].isoformat() if last_read and last_read in times else ""
+            ),
+        }
+        for user_id, last_read in ((dm.user_a, dm.last_read_a), (dm.user_b, dm.last_read_b))
+    ]
+
+
 @router.get("/dms/{dm_id}/messages")
 async def list_dm_messages(
     dm_id: str,

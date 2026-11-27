@@ -828,6 +828,10 @@ pub fn read_states(channel_id: &str) -> ApiRequest {
     )
 }
 
+pub fn dm_read_states(dm_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/dms/{dm_id}/read-states"))
+}
+
 pub fn delete_message(message_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/messages/{message_id}"))
 }

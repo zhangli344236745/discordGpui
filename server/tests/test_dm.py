@@ -136,6 +136,30 @@ async def test_message_request_ignore_and_delete(client: AsyncClient, world: dic
 
 
 
+async def test_dm_read_states_include_member_names(client: AsyncClient, world: dict) -> None:
+    alice, bob = world["alice"], world["bob"]
+    dm_id = world["dm_id"]
+    sent = await client.post(
+        f"/api/v1/dms/{dm_id}/messages", headers=alice, json={"content": "看看已读"}
+    )
+    assert sent.status_code == 201, sent.text
+    message_id = sent.json()["id"]
+
+    read = await client.patch(
+        f"/api/v1/dms/{dm_id}/read",
+        headers=bob,
+        json={"last_read_message_id": message_id},
+    )
+    assert read.status_code == 200, read.text
+
+    states = await client.get(f"/api/v1/dms/{dm_id}/read-states", headers=alice)
+    assert states.status_code == 200, states.text
+    bob_state = next(item for item in states.json() if item["user_id"] == world["bob_user"]["id"])
+    assert bob_state["name"] == world["bob_user"]["display_name"]
+    assert bob_state["last_read_message_id"] == message_id
+    assert bob_state["updated_at"]
+
+
 async def test_dm_read_broadcasts_event(client: AsyncClient, world: dict) -> None:
     from sqlalchemy import select
 
