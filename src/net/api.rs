@@ -930,6 +930,10 @@ pub fn mark_channel_read(channel_id: &str, message_id: &str) -> ApiRequest {
         .with_body(json!({ "message_id": message_id }))
 }
 
+pub fn dm_typing(dm_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/dms/{dm_id}/typing"))
+}
+
 pub fn typing(channel_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/channels/{channel_id}/typing"))
 }

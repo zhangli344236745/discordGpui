@@ -351,3 +351,16 @@ async def test_dm_history_pagination(client: AsyncClient, world: dict) -> None:
         before = page["items"][0]["id"]
 
     assert seen == sent
+
+
+async def test_dm_typing_endpoint(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    dm_id = world["dm_id"]
+
+    ok = await client.post(f"/api/v1/dms/{dm_id}/typing", headers=alice)
+    assert ok.status_code == 202
+    assert ok.json()["ok"] is True
+
+    stranger_headers, _ = await _new_user(client, "stranger-typing@example.com")
+    denied = await client.post(f"/api/v1/dms/{dm_id}/typing", headers=stranger_headers)
+    assert denied.status_code == 404

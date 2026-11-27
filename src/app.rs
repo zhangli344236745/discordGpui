@@ -14137,7 +14137,7 @@ impl DiscordApp {
     }
 
     fn maybe_send_typing(&mut self, cx: &mut Context<Self>) {
-        if !self.is_online() || self.view_mode != ViewMode::Server {
+        if !self.is_online() {
             return;
         }
         if self
@@ -14146,7 +14146,22 @@ impl DiscordApp {
         {
             return;
         }
-        let Some(channel_id) = self.remote.channels.get(&self.active_key()).cloned() else {
+        let request = match self.view_mode {
+            ViewMode::Server => self
+                .remote
+                .channels
+                .get(&self.active_key())
+                .cloned()
+                .map(|channel_id| api::typing(&channel_id)),
+            ViewMode::DirectMessage => self
+                .active_dm
+                .as_ref()
+                .and_then(|friend| self.remote.dms.get(friend))
+                .cloned()
+                .map(|dm_id| api::dm_typing(&dm_id)),
+            _ => None,
+        };
+        let Some(request) = request else {
             return;
         };
         let Some(net) = self.net.clone() else {
@@ -14154,7 +14169,7 @@ impl DiscordApp {
         };
         self.last_typing_sent = Some(std::time::Instant::now());
         cx.spawn(async move |_this, _cx| {
-            let _ = net.execute(api::typing(&channel_id), true).await;
+            let _ = net.execute(request, true).await;
         })
         .detach();
     }
@@ -14660,9 +14675,20 @@ impl DiscordApp {
             }
             "TYPING_START" => {
                 let channel_id = data.get("channel_id").and_then(|value| value.as_str());
+                let dm_id = data.get("dm_id").and_then(|value| value.as_str());
                 let active = self.remote.channels.get(&self.active_key()).map(String::as_str);
-                if channel_id.is_some() && channel_id == active {
+                let active_dm = self
+                    .active_dm
+                    .as_ref()
+                    .and_then(|friend| self.remote.dms.get(friend))
+                    .map(String::as_str);
+                let in_channel = channel_id.is_some() && channel_id == active;
+                let in_dm = dm_id.is_some() && dm_id == active_dm;
+                if in_channel || in_dm {
                     let user_id = data.get("user_id").and_then(|value| value.as_str()).unwrap_or("");
+                    if user_id == self.remote.me_id {
+                        return;
+                    }
                     let name = self
                         .members
                         .iter()
@@ -14677,6 +14703,11 @@ impl DiscordApp {
                                 == Some(user_id)
                         })
                         .map(|member| member.display().to_string())
+                        .or_else(|| {
+                            data.get("name")
+                                .and_then(|value| value.as_str())
+                                .map(str::to_string)
+                        })
                         .unwrap_or_else(|| "有人".into());
                     self.show_typing(name, cx);
                 }

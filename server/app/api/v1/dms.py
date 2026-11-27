@@ -179,6 +179,25 @@ async def _apply_dm_link_preview(message_id: str) -> None:
         log.info("dm link preview failed for %s: %s", message_id, error)
 
 
+@router.post("/dms/{dm_id}/typing", status_code=status.HTTP_202_ACCEPTED)
+async def dm_typing(
+    dm_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    dm = await dm_service.require_dm(db, dm_id, user.id)
+    partner = dm_service.partner_id(dm, user.id)
+    if await social.blocked(db, user.id, partner):
+        raise forbidden("DIRECT_MESSAGE")
+    for recipient in (dm.user_a, dm.user_b):
+        await bus.to_user(
+            recipient,
+            Event.TYPING_START,
+            {"dm_id": dm_id, "user_id": user.id, "name": user.display_name},
+        )
+    return {"ok": True}
+
+
 @router.get("/dms/{dm_id}/messages")
 async def list_dm_messages(
     dm_id: str,
