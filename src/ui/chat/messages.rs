@@ -12,6 +12,43 @@ use gpui_kit::prelude::FluentBuilder as _;
 
 /// 把消息文本渲染为可高亮 @提及的行内片段。
 /// 已知用户的 `@名字` 显示为可点击链接，点击弹出资料卡；其余按普通文本渲染。
+/// 从字符位置识别 http(s) 链接，返回链接与结束下标（不含尾部标点）。
+fn url_at(chars: &[char], start: usize) -> Option<(String, usize)> {
+    let window = &chars[start..];
+    let prefix = if window.starts_with(&['h', 't', 't', 'p', 's', ':', '/', '/']) {
+        8
+    } else if window.starts_with(&['h', 't', 't', 'p', ':', '/', '/']) {
+        7
+    } else {
+        return None;
+    };
+    let mut end = prefix;
+    while end < window.len() {
+        let ch = window[end];
+        if ch.is_whitespace()
+            || matches!(
+                ch,
+                '<' | '>' | '"' | '\'' | '，' | '。' | '；' | '！' | '？' | '）' | '】' | '、'
+            )
+        {
+            break;
+        }
+        end += 1;
+    }
+    while end > prefix
+        && matches!(
+            window[end - 1],
+            '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '，' | '。' | '；' | '！' | '？' | '）' | '】'
+        )
+    {
+        end -= 1;
+    }
+    if end <= prefix + 2 {
+        return None;
+    }
+    Some((window[..end].iter().collect(), start + end))
+}
+
 fn render_text(
     text: &str,
     app: &DiscordApp,
@@ -66,6 +103,22 @@ fn render_text(
                 i = j;
                 continue;
             }
+        }
+        if let Some((url, end)) = url_at(&chars, i) {
+            line = flush(line, &mut plain);
+            let target = url.clone();
+            line = line.child(
+                div()
+                    .text_color(rgb(palette::text_link()))
+                    .underline()
+                    .child(url)
+                    .id(format!("text-link-{index}-{i}"))
+                    .on_click(move |_, _, _| {
+                        open_external(&target);
+                    }),
+            );
+            i = end;
+            continue;
         }
         if chars[i] == ':' {
             let mut j = i + 1;
@@ -1394,4 +1447,29 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .when(unread == 0 && app.has_remembered_position(), |el| {
             el.child(history_pill(cx))
         })
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::url_at;
+
+    fn chars(text: &str) -> Vec<char> {
+        text.chars().collect()
+    }
+
+    #[test]
+    fn urls_stop_at_punctuation_and_whitespace() {
+        let text = chars("看 https://example.com/a?b=1。然后 https://b.com/x");
+        let (url, end) = url_at(&text, 2).expect("url");
+        assert_eq!(url, "https://example.com/a?b=1");
+        assert_eq!(end, 2 + "https://example.com/a?b=1".chars().count());
+        assert!(url_at(&text, 0).is_none());
+    }
+
+    #[test]
+    fn rejects_incomplete_scheme() {
+        let text = chars("http:// x");
+        assert!(url_at(&text, 0).is_none());
+    }
 }
