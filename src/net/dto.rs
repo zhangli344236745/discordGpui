@@ -124,6 +124,8 @@ pub struct AttachmentDto {
     pub size: u64,
     #[serde(default)]
     pub url: String,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

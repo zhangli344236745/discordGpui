@@ -337,6 +337,7 @@ fn poll_card(
 
 /// 消息附件卡片：图片给缩略图占位块，其他文件给文件行；整卡点击打开大图/文件预览。
 fn attachment_card(
+    app: &DiscordApp,
     attachment: &Attachment,
     index: usize,
     cx: &mut Context<DiscordApp>,
@@ -351,6 +352,20 @@ fn attachment_card(
         .text_color(rgb(palette::text_muted()))
         .child(ico(IconName::Download, Size::XSmall))
         .child(size);
+    let inline_preview: AnyElement = match attachment
+        .preview_url()
+        .and_then(|url| app.ensure_image(url, cx))
+    {
+        Some(render) => img(ImageSource::Render(render))
+            .w_full()
+            .h_full()
+            .object_fit(ObjectFit::Cover)
+            .into_any_element(),
+        None => div()
+            .text_color(rgb(palette::text_dim()))
+            .child(ico(IconName::Image, Size::Large))
+            .into_any_element(),
+    };
 
     if attachment.is_image() {
         v_flex()
@@ -368,9 +383,9 @@ fn attachment_card(
                     .flex()
                     .items_center()
                     .justify_center()
+                    .overflow_hidden()
                     .bg(rgb(palette::bg_attachment_preview()))
-                    .text_color(rgb(palette::text_dim()))
-                    .child(ico(IconName::Image, Size::Large)),
+                    .child(inline_preview),
             )
             .child(
                 h_flex()
@@ -1031,8 +1046,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .child(render_text(&message.text, app, cx, index)),
                 );
             }
-            if let Some(attachment) = &message.attachment {
-                content = content.child(attachment_card(attachment, index, cx));
+            let attachments: Vec<&Attachment> = if message.attachments.is_empty() {
+                message.attachment.iter().collect()
+            } else {
+                message.attachments.iter().collect()
+            };
+            for (offset, attachment) in attachments.iter().enumerate() {
+                content = content.child(attachment_card(
+                    app,
+                    attachment,
+                    index * 10 + offset,
+                    cx,
+                ));
             }
             if let Some(sticker) = &message.sticker {
                 content = content.child(sticker_card(app, sticker));

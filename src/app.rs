@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -955,6 +956,8 @@ pub struct DiscordApp {
     /// 在线服务器自定义表情与已解码图片缓存。
     pub(crate) server_emoji_cache: HashMap<String, Vec<crate::net::dto::ServerEmojiDto>>,
     pub(crate) emoji_images: HashMap<String, std::sync::Arc<gpui_kit::RenderImage>>,
+    /// 正在下载的图片 URL，避免每帧重复发起请求。
+    image_loading: RefCell<std::collections::HashSet<String>>,
     pub(crate) emoji_notice: Option<String>,
     /// 贴纸 / GIF 目录是否已从服务端加载。
     pub(crate) catalog_loaded: bool,
@@ -2349,6 +2352,7 @@ impl DiscordApp {
             removed_server_emojis: Vec::new(),
             server_emoji_cache: HashMap::new(),
             emoji_images: HashMap::new(),
+            image_loading: RefCell::new(std::collections::HashSet::new()),
             emoji_notice: None,
             catalog_loaded: false,
             roles: seed_roles(),
@@ -11227,9 +11231,53 @@ impl DiscordApp {
             .unwrap_or(&[])
     }
 
-    /// 已加载图片的服务器自定义表情（`name` 不含冒号）。
-    pub(crate) fn custom_emoji_image(
+    /// 取缓存的图片；未缓存时在后台下载并解码，下一帧可用。
+    pub(crate) fn ensure_image(
         &self,
+        url: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<std::sync::Arc<gpui_kit::RenderImage>> {
+        if url.is_empty() {
+            return None;
+        }
+        if let Some(render) = self.emoji_images.get(url) {
+            return Some(render.clone());
+        }
+        {
+            let mut loading = self.image_loading.borrow_mut();
+            if !loading.insert(url.to_string()) {
+                return None;
+            }
+        }
+        let fetch_url = url.to_string();
+        let cache_key = url.to_string();
+        cx.spawn(async move |this, cx| {
+            let target = fetch_url.clone();
+            let bytes = cx
+                .background_executor()
+                .spawn(async move {
+                    use std::io::Read;
+                    let response = ureq::get(&target).call().ok()?;
+                    let mut data = Vec::new();
+                    response.into_reader().read_to_end(&mut data).ok()?;
+                    Some(data)
+                })
+                .await;
+            let render = bytes.and_then(|bytes| decode_image_render(&bytes));
+            let _ = this.update(cx, |app, cx| {
+                app.image_loading.borrow_mut().remove(&cache_key);
+                if let Some(render) = render {
+                    app.emoji_images.insert(cache_key, render);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        None
+    }
+
+    /// 已加载图片的服务器自定义表情（`name` 不含冒号）。
+    pub(crate) fn custom_emoji_image(        &self,
         name: &str,
     ) -> Option<std::sync::Arc<gpui_kit::RenderImage>> {
         let rows = self.server_emoji_cache.get(&self.active_server_name())?;

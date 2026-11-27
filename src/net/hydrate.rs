@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use crate::data::{
-    Attachment, AttachmentKind, Category, Channel, ChannelKind, DmConversation, Friend,
+    AttachmentKind, Category, Channel, ChannelKind, DmConversation, Friend,
     FriendRequest, Member, Message, MessageRequest, MyProfile, Notification, NotificationKind,
     NotificationTarget, NotifyLevel, PermissionGrant, PermissionState, ReplyRef, Role, Server,
 };
@@ -158,17 +158,23 @@ fn forward_origin_from_payload(
 }
 
 fn apply_attachment(message: &mut Message, attachments: &[AttachmentDto]) {
-    if let Some(attachment) = attachments.first() {
+    for attachment in attachments {
         let kind = if attachment.mime.starts_with("image/") {
             AttachmentKind::Image
         } else {
             AttachmentKind::File
         };
-        message.attachment = Some(Attachment {
-            name: attachment.filename.clone(),
-            size: size_label(attachment.size),
-            kind,
-        });
+        let size = size_label(attachment.size);
+        let base = match kind {
+            AttachmentKind::Image => crate::data::Attachment::image(attachment.filename.clone(), size),
+            AttachmentKind::File => crate::data::Attachment::file(attachment.filename.clone(), size),
+        };
+        message.attachments.push(
+            base.with_url(attachment.url.clone(), attachment.thumbnail_url.clone()),
+        );
+    }
+    if message.attachment.is_none() {
+        message.attachment = message.attachments.first().cloned();
     }
 }
 

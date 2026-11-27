@@ -279,6 +279,10 @@ pub struct AttachmentOwned {
     pub size: String,
     #[serde(default = "default_attachment_kind")]
     pub kind: super::models::AttachmentKind,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
 }
 
 fn default_attachment_kind() -> super::models::AttachmentKind {
@@ -291,6 +295,8 @@ impl From<AttachmentOwned> for super::models::Attachment {
             name: value.name,
             size: leak(value.size),
             kind: value.kind,
+            url: value.url,
+            thumbnail_url: value.thumbnail_url,
         }
     }
 }
@@ -460,6 +466,8 @@ pub struct MessageOwned {
     #[serde(default)]
     pub attachment: Option<AttachmentOwned>,
     #[serde(default)]
+    pub attachments: Vec<AttachmentOwned>,
+    #[serde(default)]
     pub sticker: Option<StickerOwned>,
     #[serde(default)]
     pub gif: Option<GifOwned>,
@@ -496,6 +504,7 @@ impl From<MessageOwned> for super::models::Message {
             reactions: value.reactions.into_iter().map(Into::into).collect(),
             pinned: value.pinned,
             attachment: value.attachment.map(Into::into),
+            attachments: value.attachments.into_iter().map(Into::into).collect(),
             sticker: value.sticker.map(Into::into),
             gif: value.gif.map(Into::into),
             edit_history: value.edit_history.into_iter().map(Into::into).collect(),

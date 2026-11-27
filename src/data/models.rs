@@ -18,7 +18,7 @@ pub enum AttachmentKind {
     File,
 }
 
-/// 消息附件（纯 Demo：只保存文件名与大小文案，不做真实上传）。
+/// 消息附件：文件名、大小文案与真实图片地址（图片附件可直接预览）。
 #[derive(Clone, Serialize)]
 #[serde(from = "crate::data::persist::AttachmentOwned")]
 pub struct Attachment {
@@ -26,6 +26,12 @@ pub struct Attachment {
     #[serde(with = "crate::data::persist::leaked_str")]
     pub size: &'static str,
     pub kind: AttachmentKind,
+    /// 服务端原始文件 URL；本地草稿为空。
+    #[serde(default)]
+    pub url: String,
+    /// 图片缩略图 URL；非图片为空。
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
 }
 
 impl Attachment {
@@ -34,6 +40,8 @@ impl Attachment {
             name: name.into(),
             size,
             kind: AttachmentKind::Image,
+            url: String::new(),
+            thumbnail_url: None,
         }
     }
 
@@ -42,7 +50,27 @@ impl Attachment {
             name: name.into(),
             size,
             kind: AttachmentKind::File,
+            url: String::new(),
+            thumbnail_url: None,
         }
+    }
+
+    /// 绑定服务端地址；图片优先使用缩略图。
+    pub fn with_url(mut self, url: String, thumbnail_url: Option<String>) -> Self {
+        self.url = url;
+        self.thumbnail_url = thumbnail_url;
+        self
+    }
+
+    /// 卡片应加载的图片地址：图片附件优先缩略图。
+    pub fn preview_url(&self) -> Option<&str> {
+        if !self.is_image() {
+            return None;
+        }
+        self.thumbnail_url
+            .as_deref()
+            .filter(|url| !url.is_empty())
+            .or_else(|| (!self.url.is_empty()).then_some(self.url.as_str()))
     }
 
     pub fn is_image(&self) -> bool {
@@ -375,6 +403,8 @@ pub struct Message {
     pub reactions: Vec<Reaction>,
     pub pinned: bool,
     pub attachment: Option<Attachment>,
+    /// 全部附件（服务端可能一条消息带多个）；旧快照为空时回退到 `attachment`。
+    pub attachments: Vec<Attachment>,
     /// 贴纸消息：正文通常为空，只渲染贴纸卡。
     pub sticker: Option<Sticker>,
     /// GIF 消息：正文通常为空，只渲染 GIF 卡（Demo 为色块占位）。
@@ -408,6 +438,7 @@ impl Message {
             reactions: Vec::new(),
             pinned: false,
             attachment: None,
+            attachments: Vec::new(),
             sticker: None,
             gif: None,
             edit_history: Vec::new(),
@@ -471,6 +502,7 @@ impl Message {
     }
 
     pub fn attachment(mut self, attachment: Attachment) -> Self {
+        self.attachments = vec![attachment.clone()];
         self.attachment = Some(attachment);
         self
     }
