@@ -778,6 +778,14 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         cx,
     ));
     page = page.child(toggle_row(
+        "系统通知",
+        "在 macOS 通知中心显示提及与私信提醒。",
+        app.desktop_notifications,
+        "settings-notify-system",
+        Box::new(|this, _, _| this.toggle_desktop_notifications()),
+        cx,
+    ));
+    page = page.child(toggle_row(
         "通知音效",
         "播放提示音前检查系统音量。",
         app.notification_sound,

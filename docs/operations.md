@@ -129,3 +129,13 @@ scripts/dev-voice.sh --client     # LiveKit + 后端 + 客户端
 [.github/workflows/ci.yml](../.github/workflows/ci.yml)：
 后端（ruff + pytest + 迁移回滚）、客户端（cargo check + test，macOS）、
 Compose 与对象存储 override 配置校验。
+
+## 7. 桌面系统通知（macOS）
+
+客户端通过 `osascript display notification` 调用通知中心，无需额外依赖：
+
+- 首次触发时如系统询问，需在「系统设置 → 通知」中允许 `osascript` / 终端所在应用。
+- 通知受「设置 → 通知」里的「桌面通知」「系统通知」开关与免打扰时段控制。
+- 当前会话不提醒；频道按「全部 / 仅提及 / 静音」过滤。
+- 非 macOS 客户端为空实现，不发起任何调用。
+

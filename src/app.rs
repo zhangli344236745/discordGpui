@@ -842,6 +842,8 @@ pub struct DiscordApp {
     pub(crate) compact_messages: bool,
     pub(crate) show_timestamps: bool,
     pub(crate) notification_sound: bool,
+    /// 是否在 macOS 通知中心弹出系统通知。
+    pub(crate) desktop_notifications: bool,
     pub(crate) mention_pings: bool,
     /// 免打扰时段（只抑制消息提示音）。
     pub(crate) dnd_enabled: bool,
@@ -909,6 +911,8 @@ pub struct DiscordApp {
     pub(crate) upload_error: Option<String>,
     /// 发送失败待重试的附件：nonce → 待上传文件列表。
     pub(crate) failed_uploads: HashMap<String, Vec<PendingUpload>>,
+    /// 收到但还不认识 dm_id 的私信消息（DM_CREATE 刷新前到达），刷新后补入。
+    pending_dm_messages: Vec<(String, crate::net::dto::DmMessageDto)>,
 
     // 贴纸弹层：全部贴纸 + 包顺序 + 当前包 + 显隐。
     pub(crate) stickers: Vec<Sticker>,
@@ -1254,6 +1258,47 @@ fn decode_image_render(bytes: &[u8]) -> Option<std::sync::Arc<gpui_kit::RenderIm
     }
     Some(std::sync::Arc::new(gpui_kit::RenderImage::new(rendered)))
 }
+
+/// 系统通知正文：空正文按消息类型给出占位，并限制长度。
+fn notification_preview(msg_type: &str, content: &str) -> String {
+    let text = content.trim();
+    if !text.is_empty() {
+        let short: String = text.chars().take(120).collect();
+        return if text.chars().count() > 120 {
+            format!("{short}…")
+        } else {
+            short
+        };
+    }
+    match msg_type {
+        "sticker" => "[贴纸]".into(),
+        "gif" => "[GIF]".into(),
+        "attachment" => "[附件]".into(),
+        "poll" => "[投票]".into(),
+        "forward" => "[转发消息]".into(),
+        _ => "新消息".into(),
+    }
+}
+
+/// macOS 通知中心；其它平台暂不实现（无系统通知后端）。
+#[cfg(target_os = "macos")]
+fn send_desktop_notification(title: &str, body: &str) {
+    fn escape(value: &str) -> String {
+        value.replace('\\', "\\\\").replace('"', "\\\"")
+    }
+    let script = format!(
+        "display notification \"{}\" with title \"{}\"",
+        escape(body),
+        escape(title)
+    );
+    let _ = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(script)
+        .spawn();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn send_desktop_notification(_title: &str, _body: &str) {}
 
 /// 生成客户端幂等 nonce（前缀区分贴纸 / GIF / 文本）。
 fn next_nonce(prefix: &str, len: usize) -> String {
@@ -2281,6 +2326,7 @@ impl DiscordApp {
             compact_messages: false,
             show_timestamps: true,
             notification_sound: true,
+            desktop_notifications: true,
             mention_pings: true,
             dnd_enabled: false,
             dnd_start_hour: 22,
@@ -2326,6 +2372,7 @@ impl DiscordApp {
             pending_uploads: Vec::new(),
             upload_error: None,
             failed_uploads: HashMap::new(),
+            pending_dm_messages: Vec::new(),
             stickers: seed_stickers(),
             sticker_pack: sticker_packs().first().copied().unwrap_or("日常"),
             sticker_packs: sticker_packs(),
@@ -4141,6 +4188,10 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.mention_pings {
             self.mention_pings = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.desktop_notifications {
+            self.desktop_notifications = value;
             applied += 1;
         }
         if let Some(value) = prefs.dnd_enabled {
@@ -14300,22 +14351,17 @@ impl DiscordApp {
         if mine {
             message.author = "你";
         }
-        if !mine && self.should_play_message_sound(key, &dto.content, None) {
-            crate::ui::sound::play_message(self.output_volume as f32 / 100.0 * 0.7);
+        if !mine && self.should_alert(key, &dto.content, None) {
+            if self.notification_sound {
+                crate::ui::sound::play_message(self.output_volume as f32 / 100.0 * 0.7);
+            }
+            self.maybe_desktop_notify(&key.replace('/', " · "), &dto.msg_type, &dto.content);
         }
         self.upsert_message(key, message);
     }
 
-    /// 是否会为这条消息播放提示音：受「通知音效」开关、频道级别与当前会话影响。
-    fn should_play_message_sound(
-        &self,
-        key: &str,
-        content: &str,
-        dm_friend: Option<&str>,
-    ) -> bool {
-        if !self.notification_sound {
-            return false;
-        }
+    /// 是否应该提醒这条消息：受免打扰、频道级别、当前会话影响（与音效开关无关）。
+    fn should_alert(&self, key: &str, content: &str, dm_friend: Option<&str>) -> bool {
         if self.dnd_active() {
             return false;
         }
@@ -14333,6 +14379,14 @@ impl DiscordApp {
             NotifyLevel::Mentions => mentioned,
             NotifyLevel::All | NotifyLevel::Inherit => true,
         }
+    }
+
+    /// 系统通知：受「系统通知」「桌面通知」开关与免打扰控制。
+    fn maybe_desktop_notify(&self, title: &str, msg_type: &str, content: &str) {
+        if !self.desktop_notifications || !self.notifications_on {
+            return;
+        }
+        send_desktop_notification(title, &notification_preview(msg_type, content));
     }
 
     /// 频道通知级别（找不到时按 All）。
@@ -14394,14 +14448,24 @@ impl DiscordApp {
             .find(|(_, id)| id.as_str() == dm_id)
             .map(|(name, _)| name.clone())
         else {
+            if self.pending_dm_messages.len() < 50 {
+                self.pending_dm_messages.push((dm_id.to_string(), dto.clone()));
+            }
             return;
         };
         let mut message = hydrate::dm_message_from(dto);
         let mine = dto.author.id == self.remote.me_id;
         if mine {
             message.author = "你";
-        } else if self.should_play_message_sound("", &dto.content, Some(friend.as_str())) {
-            crate::ui::sound::play_message(self.output_volume as f32 / 100.0 * 0.7);
+        } else if self.should_alert("", &dto.content, Some(friend.as_str())) {
+            if self.notification_sound {
+                crate::ui::sound::play_message(self.output_volume as f32 / 100.0 * 0.7);
+            }
+            self.maybe_desktop_notify(
+                &format!("@{friend}"),
+                &dto.msg_type,
+                &dto.content,
+            );
         }
         let list = self.dm_messages.entry(friend.clone()).or_default();
         if let Some(existing) = list.iter_mut().find(|item| item.id == message.id) {
@@ -15044,8 +15108,17 @@ impl DiscordApp {
             self.refresh_catalog(cx);
             self.position_after_open(cx);
         }
+        self.flush_pending_dm_messages();
         self.structure_refreshing = false;
         cx.notify();
+    }
+
+    /// 刷新会话结构后，把之前不认识 dm_id 的消息补入。
+    fn flush_pending_dm_messages(&mut self) {
+        let pending = std::mem::take(&mut self.pending_dm_messages);
+        for (dm_id, dto) in pending {
+            self.insert_dm_message(&dm_id, &dto);
+        }
     }
 
     fn refresh_structure(&mut self, cx: &mut Context<Self>) {
@@ -15457,6 +15530,7 @@ impl DiscordApp {
             notifications_on: Some(self.notifications_on),
             notification_sound: Some(self.notification_sound),
             mention_pings: Some(self.mention_pings),
+            desktop_notifications: Some(self.desktop_notifications),
             dnd_schedule: None,
             dnd_enabled: Some(self.dnd_enabled),
             dnd_start_hour: Some(self.dnd_start_hour),
@@ -15591,6 +15665,10 @@ impl DiscordApp {
         self.notification_sound = !self.notification_sound;
     }
 
+    pub(crate) fn toggle_desktop_notifications(&mut self) {
+        self.desktop_notifications = !self.desktop_notifications;
+    }
+
     pub(crate) fn toggle_mention_pings(&mut self) {
         self.mention_pings = !self.mention_pings;
     }
@@ -15691,6 +15769,7 @@ impl DiscordApp {
         self.show_timestamps = true;
         self.notification_sound = true;
         self.mention_pings = true;
+        self.desktop_notifications = true;
         self.show_emoji = true;
         self.input_volume = 80;
         self.output_volume = 100;
