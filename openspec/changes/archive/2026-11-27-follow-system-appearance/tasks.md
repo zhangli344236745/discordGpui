@@ -11,4 +11,4 @@
 - [x] 2.1 `cargo test`（78 passed）
 - [x] 2.2 `client-e2e` 通过
 - [x] 2.3 `openspec validate follow-system-appearance --strict`
-- [ ] 2.4 真机切换 macOS 外观（浅色 ↔ 深色）做最终视觉确认（自动化环境无法触发系统外观事件）
+- [x] 2.4 真机切换 macOS 外观（浅色 ↔ 深色）确认即时生效（截图对比通过）
