@@ -100,6 +100,8 @@ class Attachment(Base, IdMixin, CreatedAtMixin):
     # 图片缩略图的存储 key；非图片为空
     thumb_storage_key: Mapped[str | None] = mapped_column(String(267), nullable=True)
     uploaded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # 分片上传已接收字节数；整包 PUT 时等于 size
+    received_bytes: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
 
 
 class Reaction(Base):

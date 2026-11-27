@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -50,6 +51,8 @@ enum Command {
         path: std::path::PathBuf,
         filename: String,
         mime: String,
+        sent: Arc<AtomicU64>,
+        cancel: Arc<AtomicBool>,
         reply: Reply<String>,
     },
     Shutdown,
@@ -189,12 +192,33 @@ impl NetClient {
         filename: impl Into<String>,
         mime: impl Into<String>,
     ) -> Result<String, NetError> {
+        self.upload_attachment_tracked(
+            path,
+            filename,
+            mime,
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .await
+    }
+
+    /// 分片上传：`sent` 实时显示已发送字节，`cancel` 置位后中止并清理服务端分片。
+    pub async fn upload_attachment_tracked(
+        &self,
+        path: std::path::PathBuf,
+        filename: impl Into<String>,
+        mime: impl Into<String>,
+        sent: Arc<AtomicU64>,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<String, NetError> {
         let (tx, rx) = bounded(1);
         self.tx
             .send(Command::Upload {
                 path,
                 filename: filename.into(),
                 mime: mime.into(),
+                sent,
+                cancel,
                 reply: tx,
             })
             .await
@@ -296,9 +320,11 @@ impl Worker {
                     path,
                     filename,
                     mime,
+                    sent,
+                    cancel,
                     reply,
                 } => {
-                    let result = self.upload(&path, &filename, &mime);
+                    let result = self.upload(&path, &filename, &mime, &sent, &cancel);
                     let _ = reply.send_blocking(result);
                 }
                 Command::Shutdown => break,
@@ -494,7 +520,14 @@ impl Worker {
         Ok(tokens)
     }
 
-    fn upload(&mut self, path: &std::path::Path, filename: &str, mime: &str) -> Result<String, NetError> {
+    fn upload(
+        &mut self,
+        path: &std::path::Path,
+        filename: &str,
+        mime: &str,
+        sent: &Arc<AtomicU64>,
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<String, NetError> {
         let bytes = std::fs::read(path)
             .map_err(|error| NetError::new(NetErrorKind::Validation, "READ_FAILED", format!("读取文件失败：{error}")))?;
         if bytes.is_empty() {
@@ -517,13 +550,49 @@ impl Worker {
             .and_then(|value| value.as_str())
             .ok_or_else(|| NetError::decode("上传初始化缺少 file_id"))?
             .to_string();
-        self.send_raw(
-            Method::Put,
-            &format!("/api/v1/uploads/{file_id}/content"),
-            bytes,
-            mime,
+
+        const CHUNK: usize = 256 * 1024;
+        let total = bytes.len();
+        let mut offset = 0;
+        sent.store(0, Ordering::Relaxed);
+        while offset < total {
+            if cancel.load(Ordering::Relaxed) {
+                self.cancel_upload(&file_id);
+                return Err(NetError::network("已取消上传"));
+            }
+            let end = (offset + CHUNK).min(total);
+            let response = self.send_raw(
+                Method::Patch,
+                &format!("/api/v1/uploads/{file_id}/content?offset={offset}"),
+                bytes[offset..end].to_vec(),
+                "application/octet-stream",
+            )?;
+            if !(200..300).contains(&response.status) {
+                return Err(NetError::from_response(response.status, &response.body));
+            }
+            offset = end;
+            sent.store(offset as u64, Ordering::Relaxed);
+        }
+        let response = self.send_raw(
+            Method::Post,
+            &format!("/api/v1/uploads/{file_id}/complete"),
+            Vec::new(),
+            "application/octet-stream",
         )?;
+        if !(200..300).contains(&response.status) {
+            return Err(NetError::from_response(response.status, &response.body));
+        }
+        sent.store(total as u64, Ordering::Relaxed);
         Ok(file_id)
+    }
+
+    fn cancel_upload(&mut self, file_id: &str) {
+        let _ = self.send_raw(
+            Method::Delete,
+            &format!("/api/v1/uploads/{file_id}"),
+            Vec::new(),
+            "application/octet-stream",
+        );
     }
 
     fn send_raw(
@@ -742,6 +811,7 @@ mod tests {
         let mock = MockTransport::new(vec![
             ok(r#"{"file_id":"file-1"}"#),
             Ok(RawResponse { status: 204, body: String::new() }),
+            Ok(RawResponse { status: 204, body: String::new() }),
         ]);
         let client = NetClient::spawn_with_transport(config(), Box::new(mock.clone()));
         client.session().set(Tokens {
@@ -756,26 +826,38 @@ mod tests {
         let file = dir.join("note.txt");
         std::fs::write(&file, b"hello upload").unwrap();
 
-        let file_id = pollster::block_on(client.upload_attachment(
+        let sent = Arc::new(AtomicU64::new(0));
+        let file_id = pollster::block_on(client.upload_attachment_tracked(
             file.clone(),
             "note.txt",
             "text/plain",
+            sent.clone(),
+            Arc::new(AtomicBool::new(false)),
         ))
         .unwrap();
         assert_eq!(file_id, "file-1");
+        assert_eq!(sent.load(Ordering::Relaxed), 12);
 
         let requests = mock.requests.lock().unwrap();
-        assert_eq!(requests.len(), 2);
+        assert_eq!(requests.len(), 3);
         assert_eq!(requests[0].url, "http://127.0.0.1:8080/api/v1/uploads");
         assert!(requests[0].body.as_ref().unwrap().contains("\"note.txt\""));
         assert!(requests[0].body.as_ref().unwrap().contains("\"text/plain\""));
-        assert_eq!(requests[1].url, "http://127.0.0.1:8080/api/v1/uploads/file-1/content");
-        assert_eq!(requests[1].method, Method::Put);
+        assert_eq!(
+            requests[1].url,
+            "http://127.0.0.1:8080/api/v1/uploads/file-1/content?offset=0"
+        );
+        assert_eq!(requests[1].method, Method::Patch);
         assert_eq!(requests[1].body_bytes.as_deref(), Some(b"hello upload".as_slice()));
         assert!(requests[1]
             .headers
             .iter()
-            .any(|(k, v)| k == "Content-Type" && v == "text/plain"));
+            .any(|(k, v)| k == "Content-Type" && v == "application/octet-stream"));
+        assert_eq!(
+            requests[2].url,
+            "http://127.0.0.1:8080/api/v1/uploads/file-1/complete"
+        );
+        assert_eq!(requests[2].method, Method::Post);
         std::fs::remove_file(&file).ok();
         client.shutdown();
     }
@@ -897,6 +979,44 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn upload_cancel_deletes_partial_and_reports_error() {
+        let mock = MockTransport::new(vec![
+            ok(r#"{"file_id":"file-1"}"#),
+            Ok(RawResponse { status: 204, body: String::new() }),
+        ]);
+        let client = NetClient::spawn_with_transport(config(), Box::new(mock.clone()));
+        client.session().set(Tokens {
+            access_token: "access-1".into(),
+            refresh_token: "refresh-1".into(),
+            token_type: "Bearer".into(),
+            expires_in: 900,
+        });
+        let dir = std::env::temp_dir().join("dgpui-upload-cancel");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("cancel.txt");
+        std::fs::write(&file, b"0123456789").unwrap();
+        let sent = Arc::new(AtomicU64::new(0));
+        let cancel = Arc::new(AtomicBool::new(true));
+
+        let error = pollster::block_on(client.upload_attachment_tracked(
+            file.clone(),
+            "cancel.txt",
+            "text/plain",
+            sent.clone(),
+            cancel,
+        ))
+        .unwrap_err();
+        assert!(error.message.contains("取消"));
+
+        let requests = mock.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1].url, "http://127.0.0.1:8080/api/v1/uploads/file-1");
+        assert_eq!(requests[1].method, Method::Delete);
+        std::fs::remove_file(&file).ok();
+        client.shutdown();
     }
 
     #[test]

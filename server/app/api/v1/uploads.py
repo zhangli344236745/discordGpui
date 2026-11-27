@@ -83,6 +83,7 @@ async def upload_content(
 
     size = await asyncio.to_thread(storage_service.storage.save, att.storage_key, data)
     att.size = size
+    att.received_bytes = size
 
     # 图片生成缩略图；失败不影响上传本身
     thumb = media.thumbnail(data)
@@ -92,6 +93,108 @@ async def upload_content(
         att.thumb_storage_key = thumb_key
     att.uploaded = True
     await db.commit()
+
+
+def _partial_path(file_id: str) -> Path:
+    return Path(settings.upload_dir) / ".partial" / f"{file_id}.part"
+
+
+@router.patch("/uploads/{file_id}/content", status_code=status.HTTP_204_NO_CONTENT)
+async def upload_chunk(
+    file_id: str,
+    request: Request,
+    offset: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    att = await db.get(Attachment, file_id)
+    if att is None or att.owner_id != user.id:
+        raise not_found("上传任务")
+    if att.uploaded:
+        return
+    data = await request.body()
+    if not data:
+        return
+    if offset == 0:
+        await asyncio.to_thread(_write_part, _partial_path(file_id), b"", True)
+        att.received_bytes = 0
+    if offset != att.received_bytes:
+        raise errors.bad_request(f"分片偏移不匹配（服务端 {att.received_bytes}）", "offset")
+    if att.received_bytes + len(data) > att.size:
+        raise errors.payload_too_large("分片超出声明的文件大小")
+    await asyncio.to_thread(_append_part, _partial_path(file_id), data)
+    att.received_bytes += len(data)
+    await db.commit()
+
+
+@router.post("/uploads/{file_id}/complete", status_code=status.HTTP_204_NO_CONTENT)
+async def complete_upload(
+    file_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    att = await db.get(Attachment, file_id)
+    if att is None or att.owner_id != user.id:
+        raise not_found("上传任务")
+    if att.uploaded:
+        return
+    if att.received_bytes != att.size:
+        raise errors.bad_request(
+            f"文件不完整（{att.received_bytes}/{att.size}）", "size"
+        )
+    data = await asyncio.to_thread(_read_part, _partial_path(file_id))
+    if data is None or len(data) != att.size:
+        raise errors.bad_request("分片文件缺失，请重新上传", "size")
+    if reason := media.verify_claimed(att.mime, data):
+        raise errors.bad_request(reason, "mime")
+    size = await asyncio.to_thread(storage_service.storage.save, att.storage_key, data)
+    att.size = size
+    thumb = media.thumbnail(data)
+    if thumb is not None:
+        thumb_key = f"{att.storage_key}.thumb.jpg"
+        await asyncio.to_thread(storage_service.storage.save, thumb_key, thumb)
+        att.thumb_storage_key = thumb_key
+    att.uploaded = True
+    await asyncio.to_thread(_remove_part, _partial_path(file_id))
+    await db.commit()
+
+
+@router.delete("/uploads/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_upload(
+    file_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    att = await db.get(Attachment, file_id)
+    if att is None or att.owner_id != user.id:
+        raise not_found("上传任务")
+    if att.uploaded:
+        raise errors.conflict("文件已上传完成，不能取消", "file_id")
+    await asyncio.to_thread(_remove_part, _partial_path(file_id))
+    await db.delete(att)
+    await db.commit()
+
+
+def _write_part(path: Path, data: bytes, truncate: bool) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = "wb" if truncate else "ab"
+    with path.open(mode) as handle:
+        handle.write(data)
+
+
+def _append_part(path: Path, data: bytes) -> None:
+    _write_part(path, data, False)
+
+
+def _read_part(path: Path) -> bytes | None:
+    if not path.exists():
+        return None
+    return path.read_bytes()
+
+
+def _remove_part(path: Path) -> None:
+    if path.exists():
+        path.unlink()
 
 
 @router.get("/attachments/{attachment_id}")

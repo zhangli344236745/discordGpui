@@ -140,7 +140,15 @@ Compose 与对象存储 override 配置校验。
 - 频道需要 `EMBED_LINKS` 或 `ADMINISTRATOR`，私信不校验。
 - 预览任务在进程内异步执行，重启会丢失未完成的抓取（消息编辑可重新触发）。
 
-## 8. 桌面系统通知（macOS）
+## 8. 附件上传
+
+- 客户端按 256KB 分片上传：`PATCH /uploads/{id}/content?offset=N`，
+  完成后 `POST /uploads/{id}/complete`；取消走 `DELETE /uploads/{id}`。
+- 分片暂存在 `UPLOAD_DIR/.partial/{id}.part`，完成时才写入最终存储（S3 也只写一次）。
+- `attachments.received_bytes` 记录进度；`offset=0` 会截断重传，重试无需额外协商。
+- 原整包 `PUT /uploads/{id}/content` 保留，兼容旧客户端。
+
+## 9. 桌面系统通知（macOS）
 
 客户端通过 `osascript display notification` 调用通知中心，无需额外依赖：
 

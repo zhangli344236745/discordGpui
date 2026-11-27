@@ -112,3 +112,64 @@ def test_sniff_and_thumbnail_helpers() -> None:
     assert max(image.size) <= media.THUMBNAIL_MAX_EDGE
 
     assert media.thumbnail(b"not an image") is None
+
+
+async def test_chunked_upload_progress_and_cancel(client: AsyncClient) -> None:
+    headers = await auth_headers(client)
+    data = _png()
+    init = await client.post(
+        "/api/v1/uploads",
+        headers=headers,
+        json={"filename": "chunk.png", "size": len(data), "mime": "image/png"},
+    )
+    assert init.status_code == 201, init.text
+    file_id = init.json()["file_id"]
+
+    half = len(data) // 2
+    first = await client.patch(
+        f"/api/v1/uploads/{file_id}/content?offset=0", headers=headers, content=data[:half]
+    )
+    assert first.status_code == 204, first.text
+    second = await client.patch(
+        f"/api/v1/uploads/{file_id}/content?offset={half}", headers=headers, content=data[half:]
+    )
+    assert second.status_code == 204, second.text
+
+    # 未 complete 前不可下载
+    before = await client.get(f"/api/v1/attachments/{file_id}", headers=headers)
+    assert before.status_code == 404
+
+    done = await client.post(f"/api/v1/uploads/{file_id}/complete", headers=headers)
+    assert done.status_code == 204, done.text
+    fetched = await client.get(f"/api/v1/attachments/{file_id}", headers=headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["size"] == len(data)
+
+    # 取消未完成的上传
+    init2 = await client.post(
+        "/api/v1/uploads",
+        headers=headers,
+        json={"filename": "cancel.png", "size": len(data), "mime": "image/png"},
+    )
+    file2 = init2.json()["file_id"]
+    await client.patch(
+        f"/api/v1/uploads/{file2}/content?offset=0", headers=headers, content=data[:10]
+    )
+    cancelled = await client.delete(f"/api/v1/uploads/{file2}", headers=headers)
+    assert cancelled.status_code == 204
+    assert (await client.get(f"/api/v1/attachments/{file2}", headers=headers)).status_code == 404
+
+
+async def test_chunk_offset_mismatch_rejected(client: AsyncClient) -> None:
+    headers = await auth_headers(client)
+    data = _png()
+    init = await client.post(
+        "/api/v1/uploads",
+        headers=headers,
+        json={"filename": "offset.png", "size": len(data), "mime": "image/png"},
+    )
+    file_id = init.json()["file_id"]
+    bad = await client.patch(
+        f"/api/v1/uploads/{file_id}/content?offset=100", headers=headers, content=data[:10]
+    )
+    assert bad.status_code == 400

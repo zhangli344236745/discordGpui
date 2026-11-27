@@ -99,6 +99,82 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     if app.command_query.is_some() {
         wrapper = wrapper.child(command_picker::render(app, cx));
     }
+    if !app.upload_jobs.is_empty() {
+        let mut panel = v_flex()
+            .gap_2()
+            .p_2()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()));
+        for (index, job) in app.upload_jobs.iter().enumerate() {
+            let sent = job.sent.load(std::sync::atomic::Ordering::Relaxed);
+            let ratio = if job.total == 0 {
+                0.0
+            } else {
+                (sent as f32 / job.total as f32).clamp(0.0, 1.0)
+            };
+            let cancelled = job.cancel.load(std::sync::atomic::Ordering::Relaxed);
+            let flag = job.cancel.clone();
+            panel = panel.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_1()
+                            .child(
+                                h_flex()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(11.5))
+                                            .text_color(rgb(palette::text_secondary()))
+                                            .child(job.name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(10.5))
+                                            .text_color(rgb(palette::text_dim()))
+                                            .child(format!("{:.0}%", ratio * 100.0)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .h(px(4.))
+                                    .w_full()
+                                    .rounded_full()
+                                    .bg(rgb(palette::bg_composer()))
+                                    .child(
+                                        div()
+                                            .h(px(4.))
+                                            .w(relative(ratio))
+                                            .rounded_full()
+                                            .bg(rgb(palette::accent())),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .px_1()
+                            .text_size(px(10.5))
+                            .text_color(if cancelled {
+                                rgb(palette::text_dim())
+                            } else {
+                                rgb(palette::danger())
+                            })
+                            .hover(|el| el.text_color(rgb(palette::text_primary())))
+                            .id(format!("upload-cancel-{index}"))
+                            .on_click(move |_, _, _| {
+                                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                            })
+                            .child(if cancelled { "取消中…" } else { "取消" }),
+                    ),
+            );
+        }
+        wrapper = wrapper.child(panel);
+    }
     if !app.attachment_drafts.is_empty() {
         let mut chips = v_flex().gap_2();
         for attachment in &app.attachment_drafts {

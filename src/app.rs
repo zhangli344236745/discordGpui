@@ -913,6 +913,9 @@ pub struct DiscordApp {
     pub(crate) failed_uploads: HashMap<String, Vec<PendingUpload>>,
     /// 收到但还不认识 dm_id 的私信消息（DM_CREATE 刷新前到达），刷新后补入。
     pending_dm_messages: Vec<(String, crate::net::dto::DmMessageDto)>,
+    /// 正在上传的附件进度与取消标记。
+    pub(crate) upload_jobs: Vec<UploadJob>,
+    pub(crate) upload_ticker: bool,
     /// 系统通知点击后写入的深链目标，下一帧处理。
     jump_request: Option<String>,
     /// 通知点击辅助脚本、terminal-notifier 路径。
@@ -1458,17 +1461,40 @@ fn next_nonce(prefix: &str, len: usize) -> String {
 }
 
 /// 逐个上传待发送附件；任一失败即返回错误（已上传的附件仍会被后续清理策略回收）。
+fn upload_jobs_for(uploads: &[PendingUpload]) -> Vec<UploadJob> {
+    uploads
+        .iter()
+        .map(|upload| UploadJob {
+            name: upload.filename.clone(),
+            total: upload.size,
+            sent: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        })
+        .collect()
+}
+
+fn upload_tracks(
+    jobs: &[UploadJob],
+) -> Vec<(Arc<std::sync::atomic::AtomicU64>, Arc<std::sync::atomic::AtomicBool>)> {
+    jobs.iter()
+        .map(|job| (job.sent.clone(), job.cancel.clone()))
+        .collect()
+}
+
 async fn upload_all(
     net: &crate::net::NetClient,
     uploads: &[PendingUpload],
+    tracks: &[(Arc<std::sync::atomic::AtomicU64>, Arc<std::sync::atomic::AtomicBool>)],
 ) -> Result<Vec<String>, crate::net::NetError> {
     let mut ids = Vec::with_capacity(uploads.len());
-    for upload in uploads {
+    for (upload, (sent, cancel)) in uploads.iter().zip(tracks) {
         ids.push(
-            net.upload_attachment(
+            net.upload_attachment_tracked(
                 upload.path.clone(),
                 upload.filename.clone(),
                 upload.mime.clone(),
+                sent.clone(),
+                cancel.clone(),
             )
             .await?,
         );
@@ -1503,6 +1529,16 @@ pub(crate) struct PendingUpload {
     pub path: std::path::PathBuf,
     pub filename: String,
     pub mime: String,
+    pub size: u64,
+}
+
+/// 上传进度：`sent` 由网络线程写入，UI 按固定间隔重绘。
+#[derive(Clone)]
+pub(crate) struct UploadJob {
+    pub(crate) name: String,
+    pub(crate) total: u64,
+    pub(crate) sent: Arc<std::sync::atomic::AtomicU64>,
+    pub(crate) cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// 单个会话的未发送消息草稿（文本 + 可选附件）。
@@ -2526,6 +2562,8 @@ impl DiscordApp {
             upload_error: None,
             failed_uploads: HashMap::new(),
             pending_dm_messages: Vec::new(),
+            upload_jobs: Vec::new(),
+            upload_ticker: false,
             jump_request: None,
             jump_helper,
             jump_dir: jump_dir.clone(),
@@ -5575,9 +5613,16 @@ impl DiscordApp {
         ) {
             let key_for_send = key.clone();
             let reply_for_send = reply_id.clone();
-            if !pending.is_empty() {
+            let tracks = if pending.is_empty() {
+                Vec::new()
+            } else {
                 self.failed_uploads.insert(nonce.clone(), pending.clone());
-            }
+                let jobs = upload_jobs_for(&pending);
+                let tracks = upload_tracks(&jobs);
+                self.upload_jobs = jobs;
+                self.start_upload_ticker(cx);
+                tracks
+            };
             cx.spawn(async move |this, cx| {
                 // 有本地文件时先逐个上传拿 file_id，再带全部附件发消息；任一失败整体回滚。
                 let result = if pending.is_empty() {
@@ -5592,7 +5637,7 @@ impl DiscordApp {
                     )
                     .await
                 } else {
-                    match upload_all(&net, &pending).await {
+                    match upload_all(&net, &pending, &tracks).await {
                         Ok(file_ids) => {
                             net.execute(
                                 api::send_message_with_attachments(
@@ -5610,6 +5655,8 @@ impl DiscordApp {
                     }
                 };
                 let _ = this.update(cx, |app, cx| {
+                    app.upload_jobs.clear();
+                    app.upload_ticker = false;
                     app.finish_send(&key_for_send, &nonce, result);
                     cx.notify();
                 });
@@ -5638,9 +5685,16 @@ impl DiscordApp {
                 message.client_nonce = Some(nonce.clone());
                 message.delivery = DeliveryStatus::Sending;
             }
-            if !pending.is_empty() {
+            let tracks = if pending.is_empty() {
+                Vec::new()
+            } else {
                 self.failed_uploads.insert(nonce.clone(), pending.clone());
-            }
+                let jobs = upload_jobs_for(&pending);
+                let tracks = upload_tracks(&jobs);
+                self.upload_jobs = jobs;
+                self.start_upload_ticker(cx);
+                tracks
+            };
             let friend_for_send = friend.clone();
             let reply_for_dm = reply_id.clone();
             cx.spawn(async move |this, cx| {
@@ -5656,7 +5710,7 @@ impl DiscordApp {
                     )
                     .await
                 } else {
-                    match upload_all(&net, &pending).await {
+                    match upload_all(&net, &pending, &tracks).await {
                         Ok(file_ids) => {
                             net.execute(
                                 api::send_dm_message_full(
@@ -5674,6 +5728,8 @@ impl DiscordApp {
                     }
                 };
                 let _ = this.update(cx, |app, cx| {
+                    app.upload_jobs.clear();
+                    app.upload_ticker = false;
                     app.finish_dm_send(&friend_for_send, &nonce, result);
                     cx.notify();
                 });
@@ -6012,6 +6068,7 @@ impl DiscordApp {
                 path,
                 filename,
                 mime,
+                size: metadata.len(),
             });
             added += 1;
         }
@@ -6042,6 +6099,33 @@ impl DiscordApp {
         self.show_attachment_picker = false;
         self.composer.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
+    }
+
+    /// 上传期间定时重绘，让进度条与原子计数保持同步。
+    fn start_upload_ticker(&mut self, cx: &mut Context<Self>) {
+        if self.upload_ticker {
+            return;
+        }
+        self.upload_ticker = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(200))
+                    .await;
+                let mut stop = false;
+                let _ = this.update(cx, |app, cx| {
+                    if app.upload_jobs.is_empty() {
+                        app.upload_ticker = false;
+                        stop = true;
+                    }
+                    cx.notify();
+                });
+                if stop {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     /// 取消待发送附件。
@@ -15070,12 +15154,21 @@ impl DiscordApp {
             .filter(|id| !id.is_empty());
         message.delivery = DeliveryStatus::Sending;
         let pending = self.failed_uploads.get(&nonce).cloned().unwrap_or_default();
+        let tracks = if pending.is_empty() {
+            Vec::new()
+        } else {
+            let jobs = upload_jobs_for(&pending);
+            let tracks = upload_tracks(&jobs);
+            self.upload_jobs = jobs;
+            self.start_upload_ticker(cx);
+            tracks
+        };
         let Some(net) = self.net.clone() else {
             return;
         };
         cx.spawn(async move |this, cx| {
             let result = if !pending.is_empty() {
-                match upload_all(&net, &pending).await {
+                match upload_all(&net, &pending, &tracks).await {
                     Ok(file_ids) => {
                         net.execute(
                             api::send_message_with_attachments(
@@ -15111,6 +15204,8 @@ impl DiscordApp {
                 }
             };
             let _ = this.update(cx, |app, cx| {
+                app.upload_jobs.clear();
+                app.upload_ticker = false;
                 app.finish_send(&key, &nonce, result);
                 cx.notify();
             });
