@@ -11,17 +11,11 @@
 | 消息转发 | ✅ | 在线走 `POST /messages/{id}/forward`，支持频道/私信来源与目标；离线保留本地演示 |
 | 频道已读回执 | ✅ | 打开频道拉取 `/channels/{id}/read-states`，显示真实读者 |
 | 私信已读回执 | ✅ | `GET /dms/{id}/read-states`，打开私信时刷新读者 |
+| WebPush 投递 | ✅ | VAPID 配置后通知提交即异步投递，404/410 自动清理端点；未配置时保持 demo |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`。
 
 ## 仍待完善
-
-### P1：推送通知投递
-
-- 现状：`POST /push/subscribe` 只持久化 endpoint/keys，没有任何实际投递。
-- 影响：离开客户端后完全收不到提醒，与“商用基线”描述不符。
-- 需要：VAPID 配置、WebPush 发送器、失败端点清理、通知触发点（提及/私信/好友请求）。
-- 规格方向：`search-and-notifications` 推送投递要求。
 
 ### P1：服务器自定义表情
 
@@ -65,11 +59,10 @@
 
 ## 建议实施顺序
 
-1. 推送通知投递（P1，用户可感知）
-2. 自定义表情上传与消息解析（P1，内容生态）
-3. 已读回执实时刷新（P2，补齐刚接入的回执）
-4. 转发附件完整性（P2）
-5. 贴纸/GIF 真实资源（P2，工作量大）
-6. 订阅计费（P3，依赖商业决策）
+1. 自定义表情上传与消息解析（P1，内容生态）
+2. 已读回执实时刷新（P2，补齐刚接入的回执）
+3. 转发附件完整性（P2）
+4. 贴纸/GIF 真实资源（P2，工作量大）
+5. 订阅计费（P3，依赖商业决策）
 
 每项开始前先建 OpenSpec change，完成后归档并更新本文件。
