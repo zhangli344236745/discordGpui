@@ -445,6 +445,42 @@ pub fn report_action(report_id: &str, action: &str, note: &str, delete_content: 
     }))
 }
 
+pub fn retention(server_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/retention"))
+}
+
+pub fn set_retention(
+    server_id: &str,
+    message_days: u32,
+    attachment_days: u32,
+    audit_days: u32,
+) -> ApiRequest {
+    ApiRequest::new(Method::Put, format!("/api/v1/servers/{server_id}/retention")).with_body(
+        json!({
+            "message_days": message_days,
+            "attachment_days": attachment_days,
+            "audit_days": audit_days,
+        }),
+    )
+}
+
+pub fn legal_holds(server_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/legal-holds"))
+}
+
+pub fn create_legal_hold(server_id: &str, kind: &str, target_id: &str, note: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/servers/{server_id}/legal-holds")).with_body(
+        json!({ "target_kind": kind, "target_id": target_id, "note": note }),
+    )
+}
+
+pub fn delete_legal_hold(server_id: &str, hold_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/legal-holds/{hold_id}"),
+    )
+}
+
 pub fn data_export() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/me/data-export")
 }

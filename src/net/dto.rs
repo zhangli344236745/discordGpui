@@ -675,6 +675,30 @@ pub struct ReportDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct RetentionDto {
+    #[serde(default)]
+    pub message_days: u32,
+    #[serde(default)]
+    pub attachment_days: u32,
+    #[serde(default)]
+    pub audit_days: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct LegalHoldDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub target_kind: String,
+    #[serde(default)]
+    pub target_id: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct StickerDto {
     #[serde(default)]
     pub id: String,

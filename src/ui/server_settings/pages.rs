@@ -27,6 +27,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ServerSettingsSection::Permissions => permissions(app, cx),
         ServerSettingsSection::AutoMod => automod(app, cx),
         ServerSettingsSection::Reports => reports(app, cx),
+        ServerSettingsSection::Retention => retention(app, cx),
         ServerSettingsSection::Emoji => emoji(app, cx),
         ServerSettingsSection::Invites => invites(app, cx),
         ServerSettingsSection::Members => members(app, cx),
@@ -3244,4 +3245,230 @@ fn report_action_button(
         .id(id)
         .on_click(cx.listener(move |this, _, window, cx| handler(this, window, cx)))
         .child(label)
+}
+
+
+fn retention_row(
+    label: &'static str,
+    hint: &'static str,
+    value: u32,
+    field: &'static str,
+    cx: &mut Context<DiscordApp>,
+) -> Div {
+    h_flex()
+        .w_full()
+        .justify_between()
+        .items_center()
+        .child(
+            v_flex()
+                .gap_0p5()
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(hint),
+                ),
+        )
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .w(px(64.))
+                        .text_size(px(12.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!("{value} 天")),
+                )
+                .child(danger_icon_button(
+                    IconName::Minus,
+                    Size::XSmall,
+                    px(24.),
+                    format!("retention-{field}-minus"),
+                    Box::new(move |this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                        this.bump_retention(field, -30);
+                        cx.notify();
+                    }),
+                    cx,
+                ))
+                .child(danger_icon_button(
+                    IconName::Plus,
+                    Size::XSmall,
+                    px(24.),
+                    format!("retention-{field}-plus"),
+                    Box::new(move |this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                        this.bump_retention(field, 30);
+                        cx.notify();
+                    }),
+                    cx,
+                )),
+        )
+}
+
+fn retention(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell(
+        "保留与法务",
+        "设置消息/附件/审计日志的保留天数；法务持有中的内容不会被保留策略或审核删除。",
+    );
+    if let Some(notice) = &app.retention_notice {
+        page = page.child(
+            div()
+                .w_full()
+                .px(px(16.))
+                .py(px(12.))
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(notice.clone()),
+        );
+    }
+    page = page.child(
+        card()
+            .child(hint("0 表示不自动清理。"))
+            .child(retention_row(
+                "消息保留",
+                "超过天数的消息会被清理任务删除",
+                app.retention_message_days,
+                "message",
+                cx,
+            ))
+            .child(retention_row(
+                "附件保留",
+                "孤儿附件与过期附件文件",
+                app.retention_attachment_days,
+                "attachment",
+                cx,
+            ))
+            .child(retention_row(
+                "审计日志保留",
+                "后台审核日志的保留窗口",
+                app.retention_audit_days,
+                "audit",
+                cx,
+            ))
+            .child(
+                h_flex()
+                    .w_full()
+                    .justify_end()
+                    .child(report_action_button(
+                        "保存策略",
+                        true,
+                        "retention-save",
+                        Box::new(|this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                            this.save_retention(cx);
+                        }),
+                        cx,
+                    )),
+            ),
+    );
+
+    let mut kind_row = h_flex().gap_2();
+    for (kind, label) in [("message", "消息"), ("channel", "频道"), ("user", "用户")] {
+        kind_row = kind_row.child(filter_chip(
+            label,
+            app.hold_kind == kind,
+            match kind {
+                "message" => "hold-kind-message",
+                "channel" => "hold-kind-channel",
+                _ => "hold-kind-user",
+            },
+            Box::new(move |this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                this.set_hold_kind(kind, cx);
+            }),
+            cx,
+        ));
+    }
+
+    let mut holds = v_flex().gap_2();
+    if app.legal_holds.is_empty() {
+        holds = holds.child(hint("当前没有法务持有"));
+    }
+    for hold in &app.legal_holds {
+        let id = hold.id.clone();
+        holds = holds.child(
+            h_flex()
+                .w_full()
+                .gap_2()
+                .items_center()
+                .justify_between()
+                .p_2()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    v_flex()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(format!("{} · {}", hold.target_kind, hold.target_id)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(if hold.note.is_empty() {
+                                    "无备注".to_string()
+                                } else {
+                                    hold.note.clone()
+                                }),
+                        ),
+                )
+                .child(report_action_button(
+                    "解除",
+                    false,
+                    "legal-hold-delete",
+                    Box::new(move |this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                        this.delete_legal_hold(id.clone(), cx);
+                    }),
+                    cx,
+                )),
+        );
+    }
+
+    page.child(
+        card()
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(palette::text_primary()))
+                    .child("法务持有"),
+            )
+            .child(hint("持有期间对应内容不会被删除；需要 MANAGE_SERVER。"))
+            .child(kind_row)
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(
+                        <Input as Sizable>::with_size(
+                            Input::new(&app.hold_target_input),
+                            Size::Small,
+                        )
+                        .w_full(),
+                    )
+                    .child(
+                        <Input as Sizable>::with_size(Input::new(&app.hold_note_input), Size::Small)
+                            .w_full(),
+                    )
+                    .child(report_action_button(
+                        "添加",
+                        true,
+                        "legal-hold-create",
+                        Box::new(|this: &mut DiscordApp, _: &mut Window, cx: &mut Context<DiscordApp>| {
+                            this.create_legal_hold(cx);
+                        }),
+                        cx,
+                    )),
+            )
+            .child(holds),
+    )
 }

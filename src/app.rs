@@ -623,6 +623,7 @@ pub(crate) enum ServerSettingsSection {
     Permissions,
     AutoMod,
     Reports,
+    Retention,
     Emoji,
     Invites,
     Members,
@@ -853,6 +854,15 @@ pub struct DiscordApp {
     pub(crate) server_reports: Vec<crate::net::dto::ReportDto>,
     pub(crate) reports_filter: String,
     pub(crate) reports_notice: Option<String>,
+    /// 数据保留与法务持有。
+    pub(crate) retention_message_days: u32,
+    pub(crate) retention_attachment_days: u32,
+    pub(crate) retention_audit_days: u32,
+    pub(crate) retention_notice: Option<String>,
+    pub(crate) legal_holds: Vec<crate::net::dto::LegalHoldDto>,
+    pub(crate) hold_kind: String,
+    pub(crate) hold_target_input: Entity<InputState>,
+    pub(crate) hold_note_input: Entity<InputState>,
     /// 账户页的保存结果提示（打开设置 / 再次保存时刷新）。
     pub(crate) account_notice: Option<&'static str>,
     /// 正在编辑的消息索引；编辑输入复用独立 InputState。
@@ -2072,6 +2082,10 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("举报原因（至少 2 个字）"));
         let report_detail_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("补充说明（可选）"));
+        let hold_target_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("目标 id（消息/频道/用户）"));
+        let hold_note_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("备注（可选）"));
         let login_email = cx.new(|cx| InputState::new(window, cx).placeholder("you@example.com"));
         let login_password = cx.new(|cx| InputState::new(window, cx).placeholder("密码（至少 8 位）"));
         let login_username = cx.new(|cx| InputState::new(window, cx).placeholder("用户名（注册时使用）"));
@@ -2576,6 +2590,14 @@ impl DiscordApp {
             server_reports: Vec::new(),
             reports_filter: "pending".into(),
             reports_notice: None,
+            retention_message_days: 0,
+            retention_attachment_days: 0,
+            retention_audit_days: 0,
+            retention_notice: None,
+            legal_holds: Vec::new(),
+            hold_kind: "message".into(),
+            hold_target_input,
+            hold_note_input,
             account_notice: None,
             editing_message: None,
             show_settings: false,
@@ -11552,6 +11574,9 @@ impl DiscordApp {
         if section == ServerSettingsSection::Reports {
             self.refresh_server_reports(cx);
         }
+        if section == ServerSettingsSection::Retention {
+            self.refresh_retention(cx);
+        }
         // 进自动审核页时默认选中第一条规则。
         if section == ServerSettingsSection::AutoMod
             && self.selected_automod.is_none()
@@ -16528,6 +16553,167 @@ impl DiscordApp {
                     Err(error) => format!("处置失败：{}", error.user_message()),
                 });
                 app.refresh_server_reports(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// 拉取保留策略与法务持有。
+    pub(crate) fn refresh_retention(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() || self.view_mode != ViewMode::Server {
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let retention = net
+                .execute_as::<crate::net::dto::RetentionDto>(api::retention(&server_id), true)
+                .await;
+            let holds = net
+                .execute_as::<Vec<crate::net::dto::LegalHoldDto>>(
+                    api::legal_holds(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match retention {
+                    Ok(rule) => {
+                        app.retention_message_days = rule.message_days;
+                        app.retention_attachment_days = rule.attachment_days;
+                        app.retention_audit_days = rule.audit_days;
+                    }
+                    Err(error) => {
+                        app.retention_notice =
+                            Some(format!("加载保留策略失败：{}", error.user_message()));
+                    }
+                }
+                match holds {
+                    Ok(rows) => {
+                        app.legal_holds = rows;
+                        if app.retention_notice.is_none() {
+                            app.retention_notice = None;
+                        }
+                    }
+                    Err(error) => {
+                        app.retention_notice =
+                            Some(format!("加载法务持有失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn bump_retention(&mut self, field: &str, delta: i32) {
+        let adjust = |value: u32| -> u32 {
+            (value as i32 + delta).clamp(0, 3650) as u32
+        };
+        match field {
+            "message" => self.retention_message_days = adjust(self.retention_message_days),
+            "attachment" => {
+                self.retention_attachment_days = adjust(self.retention_attachment_days)
+            }
+            "audit" => self.retention_audit_days = adjust(self.retention_audit_days),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn save_retention(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let (message_days, attachment_days, audit_days) = (
+            self.retention_message_days,
+            self.retention_attachment_days,
+            self.retention_audit_days,
+        );
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::set_retention(&server_id, message_days, attachment_days, audit_days),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.retention_notice = Some(match result {
+                    Ok(_) => "保留策略已保存".into(),
+                    Err(error) => format!("保存失败：{}", error.user_message()),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn set_hold_kind(&mut self, kind: &str, cx: &mut Context<Self>) {
+        self.hold_kind = kind.to_string();
+        cx.notify();
+    }
+
+    pub(crate) fn create_legal_hold(&mut self, cx: &mut Context<Self>) {
+        let target_id = self.hold_target_input.read(cx).value().trim().to_string();
+        if target_id.is_empty() {
+            self.retention_notice = Some("请填写目标 id".into());
+            cx.notify();
+            return;
+        }
+        let note = self.hold_note_input.read(cx).value().trim().to_string();
+        let kind = self.hold_kind.clone();
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::create_legal_hold(&server_id, &kind, &target_id, &note),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.retention_notice = Some(match result {
+                    Ok(_) => "法务持有已添加".into(),
+                    Err(error) => format!("添加失败：{}", error.user_message()),
+                });
+                app.refresh_retention(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn delete_legal_hold(&mut self, hold_id: String, cx: &mut Context<Self>) {
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::delete_legal_hold(&server_id, &hold_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.retention_notice = Some(match result {
+                    Ok(_) => "法务持有已解除".into(),
+                    Err(error) => format!("解除失败：{}", error.user_message()),
+                });
+                app.refresh_retention(cx);
                 cx.notify();
             });
         })
