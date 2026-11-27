@@ -139,3 +139,13 @@ Compose 与对象存储 override 配置校验。
 - 当前会话不提醒；频道按「全部 / 仅提及 / 静音」过滤。
 - 非 macOS 客户端为空实现，不发起任何调用。
 
+### 可点击通知（terminal-notifier）
+
+点击通知跳转依赖 [terminal-notifier](https://github.com/julienXX/terminal-notifier)
+（`brew install terminal-notifier`）。安装后：
+
+- 首次发送通知时 macOS 会询问是否允许；允许后通知可点击。
+- 点击执行 `~/.config/discord-gpui/notification-jump.sh`，写入 `jump-request` 并激活客户端。
+- 未安装时自动回退到 `osascript`，提醒仍可见，但点击不跳转。
+- 若拒绝授权，可在「系统设置 → 通知 → terminal-notifier」重新开启。
+

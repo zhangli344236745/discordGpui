@@ -22,8 +22,9 @@
 | 发送端多附件 | ✅ | 文件对话框多选（≤10），顺序上传后一条消息发送；失败整体重试 |
 | 私信贴纸/GIF | ✅ | 私信 `sticker_id`/`gif_id` 落库并按 payload 渲染，与频道行为一致 |
 | 桌面系统通知 | ✅ | macOS 通知中心横幅，受开关/免打扰/频道级别过滤；未知会话首条私信改为缓冲补入 |
+| 通知点击跳转 | ✅ | terminal-notifier 深链点击后切到频道/私信；未安装时回退普通通知（真实点击待人工授权） |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`。
 
 ## 仍待完善
 

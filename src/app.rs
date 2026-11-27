@@ -913,6 +913,12 @@ pub struct DiscordApp {
     pub(crate) failed_uploads: HashMap<String, Vec<PendingUpload>>,
     /// 收到但还不认识 dm_id 的私信消息（DM_CREATE 刷新前到达），刷新后补入。
     pending_dm_messages: Vec<(String, crate::net::dto::DmMessageDto)>,
+    /// 系统通知点击后写入的深链目标，下一帧处理。
+    jump_request: Option<String>,
+    /// 通知点击辅助脚本、terminal-notifier 路径。
+    jump_helper: Option<std::path::PathBuf>,
+    jump_dir: Option<std::path::PathBuf>,
+    notifier: Option<std::path::PathBuf>,
 
     // 贴纸弹层：全部贴纸 + 包顺序 + 当前包 + 显隐。
     pub(crate) stickers: Vec<Sticker>,
@@ -1299,6 +1305,33 @@ fn send_desktop_notification(title: &str, body: &str) {
 
 #[cfg(not(target_os = "macos"))]
 fn send_desktop_notification(_title: &str, _body: &str) {}
+
+/// 查找 terminal-notifier（支持点击回调）；未安装时返回 None。
+fn terminal_notifier() -> Option<std::path::PathBuf> {
+    [
+        "/opt/homebrew/bin/terminal-notifier",
+        "/usr/local/bin/terminal-notifier",
+    ]
+    .iter()
+    .map(std::path::PathBuf::from)
+    .find(|path| path.exists())
+}
+
+/// 写入通知点击辅助脚本：把深链目标落到 jump-request，并把窗口带到前台。
+fn setup_jump_helper(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let script = dir.join("notification-jump.sh");
+    let content = "#!/bin/sh\n\
+target=\"$1\"\n\
+dir=\"$2\"\n\
+tmp=\"$dir/jump-request.tmp\"\n\
+printf '%s\\n' \"$target\" > \"$tmp\" && mv \"$tmp\" \"$dir/jump-request\"\n\
+osascript -e 'tell application \"System Events\" to set frontmost of (first process whose name is \"discord-gpui\") to true' >/dev/null 2>&1 &\n";
+    std::fs::write(&script, content).ok()?;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).ok()?;
+    Some(script)
+}
 
 /// 生成客户端幂等 nonce（前缀区分贴纸 / GIF / 文本）。
 fn next_nonce(prefix: &str, len: usize) -> String {
@@ -2188,6 +2221,11 @@ impl DiscordApp {
             Ok(config) if !config.demo => (Some(Arc::new(NetClient::spawn(config))), AuthStatus::Checking),
             _ => (None, AuthStatus::Demo),
         };
+        let jump_dir = net
+            .as_ref()
+            .and_then(|client| client.config().session_file.parent().map(std::path::Path::to_path_buf));
+        let notifier = terminal_notifier();
+        let jump_helper = jump_dir.as_deref().and_then(setup_jump_helper);
         let (gateway_tx, gateway_rx) = async_channel::unbounded();
 
         let mut this = Self {
@@ -2373,6 +2411,10 @@ impl DiscordApp {
             upload_error: None,
             failed_uploads: HashMap::new(),
             pending_dm_messages: Vec::new(),
+            jump_request: None,
+            jump_helper,
+            jump_dir: jump_dir.clone(),
+            notifier,
             stickers: seed_stickers(),
             sticker_pack: sticker_packs().first().copied().unwrap_or("日常"),
             sticker_packs: sticker_packs(),
@@ -2523,6 +2565,31 @@ impl DiscordApp {
         // 让输入框在首个会话就归属正确的键，默认频道草稿也能被保存。
         this.current_session = this.session_key();
         this.sync_invite_channel();
+        if let Some(dir) = jump_dir.clone() {
+            let (jump_tx, jump_rx) = async_channel::unbounded::<String>();
+            let request_path = dir.join("jump-request");
+            std::thread::spawn(move || {
+                loop {
+                    if let Ok(content) = std::fs::read_to_string(&request_path) {
+                        let target = content.trim().to_string();
+                        let _ = std::fs::remove_file(&request_path);
+                        if !target.is_empty() {
+                            let _ = jump_tx.send_blocking(target);
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                }
+            });
+            cx.spawn(async move |this, cx| {
+                while let Ok(target) = jump_rx.recv().await {
+                    let _ = this.update(cx, |app, cx| {
+                        app.jump_request = Some(target);
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
         // 系统外观变化（如日落切换深色）时，仅「跟随系统」主题需要重新应用色板。
         let weak = cx.entity().downgrade();
         this.appearance_sub = Some(window.observe_window_appearance(move |window, cx| {
@@ -3664,6 +3731,72 @@ impl DiscordApp {
     }
 
     /// 会话切换后的公共重置逻辑。
+    /// 应用通知点击深链：频道 id 或私信 id。返回 false 表示映射暂不可用，下一帧重试。
+    fn apply_deep_link(
+        &mut self,
+        target: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((kind, id)) = target.split_once(':') else {
+            return true;
+        };
+        match kind {
+            "channel" => {
+                let Some(key) = self.channel_key_for_id(id) else {
+                    return false;
+                };
+                let Some((server_name, channel_name)) = key.split_once('/') else {
+                    return true;
+                };
+                let Some(index) = self.servers.iter().position(|server| server.name == server_name)
+                else {
+                    return false;
+                };
+                if self.active_server != index {
+                    self.active_server = index;
+                    if let Some(members) = self.members_by_server.get(server_name) {
+                        self.members = members.clone();
+                    }
+                    if let Some(roles) = self.roles_by_server.get(server_name) {
+                        self.roles = roles.clone();
+                    }
+                    if let Some(permissions) = self.permissions_by_server.get(server_name) {
+                        self.role_permissions = permissions.clone();
+                    }
+                    if let Some(rules) = self.automod_by_server.get(server_name) {
+                        self.automod_rules = rules.clone();
+                    }
+                    if let Some(entries) = self.audit_by_server.get(server_name) {
+                        self.audit = entries.clone();
+                    }
+                }
+                self.view_mode = ViewMode::Server;
+                self.active_channel = channel_name.to_string();
+                self.sync_invite_channel();
+                self.reset_session(window, cx);
+                self.ensure_channel_loaded(cx);
+                self.position_after_open(cx);
+                self.refresh_channel_read_states(cx);
+                true
+            }
+            "dm" => {
+                let Some(friend) = self
+                    .remote
+                    .dms
+                    .iter()
+                    .find(|(_, dm_id)| dm_id.as_str() == id)
+                    .map(|(friend, _)| friend.clone())
+                else {
+                    return false;
+                };
+                self.open_dm(friend, window, cx);
+                true
+            }
+            _ => true,
+        }
+    }
+
     fn reset_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // 先把输入框内容存回旧会话（current_session 仍是旧键），再重置。
         self.save_draft(cx);
@@ -14355,7 +14488,12 @@ impl DiscordApp {
             if self.notification_sound {
                 crate::ui::sound::play_message(self.output_volume as f32 / 100.0 * 0.7);
             }
-            self.maybe_desktop_notify(&key.replace('/', " · "), &dto.msg_type, &dto.content);
+            self.maybe_desktop_notify(
+            &key.replace('/', " · "),
+            &dto.msg_type,
+            &dto.content,
+            Some(&format!("channel:{}", dto.channel_id)),
+        );
         }
         self.upsert_message(key, message);
     }
@@ -14382,11 +14520,40 @@ impl DiscordApp {
     }
 
     /// 系统通知：受「系统通知」「桌面通知」开关与免打扰控制。
-    fn maybe_desktop_notify(&self, title: &str, msg_type: &str, content: &str) {
+    /// 有 terminal-notifier 时携带点击深链，点击后跳转到对应频道/私信。
+    fn maybe_desktop_notify(
+        &self,
+        title: &str,
+        msg_type: &str,
+        content: &str,
+        target: Option<&str>,
+    ) {
         if !self.desktop_notifications || !self.notifications_on {
             return;
         }
-        send_desktop_notification(title, &notification_preview(msg_type, content));
+        let body = notification_preview(msg_type, content);
+        if let (Some(notifier), Some(helper), Some(target), Some(dir)) =
+            (&self.notifier, &self.jump_helper, target, &self.jump_dir)
+        {
+            let command = format!(
+                "\"{}\" \"{}\" \"{}\"",
+                helper.display(),
+                target,
+                dir.display()
+            );
+            let _ = std::process::Command::new(notifier)
+                .arg("-title")
+                .arg(title)
+                .arg("-message")
+                .arg(&body)
+                .arg("-group")
+                .arg(target)
+                .arg("-execute")
+                .arg(command)
+                .spawn();
+            return;
+        }
+        send_desktop_notification(title, &body);
     }
 
     /// 频道通知级别（找不到时按 All）。
@@ -14465,6 +14632,7 @@ impl DiscordApp {
                 &format!("@{friend}"),
                 &dto.msg_type,
                 &dto.content,
+                Some(&format!("dm:{dm_id}")),
             );
         }
         let list = self.dm_messages.entry(friend.clone()).or_default();
@@ -16373,6 +16541,12 @@ impl DiscordApp {
 impl Render for DiscordApp {
     #[allow(refining_impl_trait)]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // 系统通知点击：深链在下一帧应用（需要 Window 完成会话重置与聚焦）。
+        if let Some(target) = self.jump_request.clone()
+            && self.apply_deep_link(&target, window, cx)
+        {
+            self.jump_request = None;
+        }
         // 启动时读到的主题需要 Window 才能切换到 gpui-component 主题。
         if let Some(theme) = self.pending_theme.take()
             && theme != self.theme_choice
@@ -16436,6 +16610,21 @@ mod tests {
 
     fn key(identity: &str, kind: &str) -> (String, String) {
         (identity.to_string(), kind.to_string())
+    }
+
+    #[test]
+    fn jump_helper_script_is_executable() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = std::env::temp_dir().join(format!("dgpui-jump-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let script = super::setup_jump_helper(&dir).expect("write helper");
+        let text = std::fs::read_to_string(&script).expect("read helper");
+        assert!(text.contains("jump-request"));
+        assert!(text.contains("discord-gpui"));
+        let mode = std::fs::metadata(&script).expect("stat helper").permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
