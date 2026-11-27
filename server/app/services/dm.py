@@ -9,11 +9,41 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import not_found
 from app.ids import new_id
-from app.models import DmChannel, DmMessage, Draft, MessageRequest, User
+from app.models import Attachment, DmChannel, DmMessage, Draft, MessageRequest, User
+from app.services.storage import storage
 
 
 def iso(value: datetime | None) -> str | None:
     return value.isoformat().replace("+00:00", "Z") if value else None
+
+
+def _attachment_out(item: Attachment) -> dict:
+    data = {
+        "id": item.id,
+        "filename": item.filename,
+        "mime": item.mime,
+        "size": item.size,
+        "url": storage.url_for(item.storage_key),
+    }
+    if item.thumb_storage_key:
+        data["thumbnail_url"] = storage.url_for(item.thumb_storage_key)
+    return data
+
+
+async def attachments_by_message(
+    db: AsyncSession, message_ids: list[str]
+) -> dict[str, list[dict]]:
+    if not message_ids:
+        return {}
+    rows = (
+        await db.scalars(select(Attachment).where(Attachment.message_id.in_(message_ids)))
+    ).all()
+    out: dict[str, list[dict]] = {}
+    for row in rows:
+        if not row.message_id:
+            continue
+        out.setdefault(row.message_id, []).append(_attachment_out(row))
+    return out
 
 
 async def require_dm(db: AsyncSession, dm_id: str, user_id: str) -> DmChannel:
@@ -90,6 +120,7 @@ async def message_out(db: AsyncSession, msg: DmMessage) -> dict:
         "reply_to": msg.reply_to,
         "edited_at": iso(msg.edited_at),
         "created_at": iso(msg.created_at),
+        "attachments": (await attachments_by_message(db, [msg.id])).get(msg.id, []),
     }
 
 
@@ -98,6 +129,7 @@ async def messages_out(db: AsyncSession, msgs: list[DmMessage]) -> list[dict]:
         return []
     author_ids = {m.author_id for m in msgs}
     users = {u.id: u for u in (await db.scalars(select(User).where(User.id.in_(author_ids)))).all()}
+    attachments = await attachments_by_message(db, [m.id for m in msgs])
     out: list[dict] = []
     for msg in msgs:
         author = users.get(msg.author_id)
@@ -116,6 +148,7 @@ async def messages_out(db: AsyncSession, msgs: list[DmMessage]) -> list[dict]:
                 "reply_to": msg.reply_to,
                 "edited_at": iso(msg.edited_at),
                 "created_at": iso(msg.created_at),
+                "attachments": attachments.get(msg.id, []),
             }
         )
     return out

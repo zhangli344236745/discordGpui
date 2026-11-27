@@ -14,7 +14,7 @@ use crate::data::{
 };
 
 use super::dto::{
-    AuditDto, AutoModRuleDto, BookmarkDto, BoostDto, ChannelDto, ChannelUnreadDto, DmDto, DmMessageDto, FriendDto, FriendGroupDto,
+    AttachmentDto, AuditDto, AutoModRuleDto, BookmarkDto, BoostDto, ChannelDto, ChannelUnreadDto, DmDto, DmMessageDto, FriendDto, FriendGroupDto,
     FriendRequestDto, ForumPostDto, InviteDto, MemberDto, MessageDto, MessageRequestDto,
     NotificationDto, PermissionMatrixDto, RoleDto, ServerDto, ServerEventDto, ServerTreeDto,
     UnreadCountsDto, UserDto, WelcomeDto,
@@ -157,6 +157,76 @@ fn forward_origin_from_payload(
     serde_json::from_value(value).ok()
 }
 
+fn apply_attachment(message: &mut Message, attachments: &[AttachmentDto]) {
+    if let Some(attachment) = attachments.first() {
+        let kind = if attachment.mime.starts_with("image/") {
+            AttachmentKind::Image
+        } else {
+            AttachmentKind::File
+        };
+        message.attachment = Some(Attachment {
+            name: attachment.filename.clone(),
+            size: size_label(attachment.size),
+            kind,
+        });
+    }
+}
+
+/// 从 payload 还原贴纸 / GIF 卡片；旧消息缺字段时跳过。
+fn apply_payload_media(message: &mut Message, payload: Option<&serde_json::Value>) {
+    let Some(payload) = payload else {
+        return;
+    };
+    if let Some(sticker) = payload.get("sticker") {
+        let emoji = sticker.get("emoji").and_then(|value| value.as_str()).unwrap_or("");
+        let label = sticker.get("name").and_then(|value| value.as_str()).unwrap_or("贴纸");
+        let pack = sticker.get("pack").and_then(|value| value.as_str()).unwrap_or("");
+        let id = sticker.get("id").and_then(|value| value.as_str()).unwrap_or("");
+        let url = sticker.get("url").and_then(|value| value.as_str()).unwrap_or("");
+        if !id.is_empty() || !url.is_empty() {
+            message.sticker = Some(
+                crate::data::Sticker::new(
+                    leak(emoji.to_string()),
+                    leak(label.to_string()),
+                    leak(pack.to_string()),
+                )
+                .with_asset(id.to_string(), url.to_string()),
+            );
+        }
+    }
+    if let Some(gif) = payload.get("gif") {
+        let title = gif.get("title").and_then(|value| value.as_str()).unwrap_or("GIF");
+        let emoji = gif.get("emoji").and_then(|value| value.as_str()).unwrap_or("");
+        let category = gif.get("category").and_then(|value| value.as_str()).unwrap_or("");
+        let tags = gif
+            .get("tags")
+            .and_then(|value| value.as_array())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap_or_default();
+        let color = gif.get("color").and_then(|value| value.as_u64()).unwrap_or(0x5865F2) as u32;
+        let id = gif.get("id").and_then(|value| value.as_str()).unwrap_or("");
+        let url = gif.get("url").and_then(|value| value.as_str()).unwrap_or("");
+        if !id.is_empty() || !url.is_empty() {
+            message.gif = Some(
+                crate::data::Gif::new(
+                    leak(title.to_string()),
+                    leak(emoji.to_string()),
+                    color,
+                    leak(category.to_string()),
+                    leak(tags),
+                )
+                .with_asset(id.to_string(), url.to_string()),
+            );
+        }
+    }
+}
+
 pub(crate) fn message_from(dto: &MessageDto) -> Message {
     let mut message = Message::new(
         leak(dto.author.name.clone()),
@@ -174,52 +244,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         .unwrap_or_default()
         .to_string();
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
-    if let Some(payload) = dto.payload.as_ref() {
-        if let Some(sticker) = payload.get("sticker") {
-            let emoji = sticker.get("emoji").and_then(|value| value.as_str()).unwrap_or("");
-            let label = sticker.get("name").and_then(|value| value.as_str()).unwrap_or("贴纸");
-            let pack = sticker.get("pack").and_then(|value| value.as_str()).unwrap_or("");
-            let id = sticker.get("id").and_then(|value| value.as_str()).unwrap_or("");
-            let url = sticker.get("url").and_then(|value| value.as_str()).unwrap_or("");
-            if !id.is_empty() || !url.is_empty() {
-                message.sticker = Some(
-                    crate::data::Sticker::new(leak(emoji.to_string()), leak(label.to_string()), leak(pack.to_string()))
-                        .with_asset(id.to_string(), url.to_string()),
-                );
-            }
-        }
-        if let Some(gif) = payload.get("gif") {
-            let title = gif.get("title").and_then(|value| value.as_str()).unwrap_or("GIF");
-            let emoji = gif.get("emoji").and_then(|value| value.as_str()).unwrap_or("");
-            let category = gif.get("category").and_then(|value| value.as_str()).unwrap_or("");
-            let tags = gif
-                .get("tags")
-                .and_then(|value| value.as_array())
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| item.as_str())
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                })
-                .unwrap_or_default();
-            let color = gif.get("color").and_then(|value| value.as_u64()).unwrap_or(0x5865F2) as u32;
-            let id = gif.get("id").and_then(|value| value.as_str()).unwrap_or("");
-            let url = gif.get("url").and_then(|value| value.as_str()).unwrap_or("");
-            if !id.is_empty() || !url.is_empty() {
-                message.gif = Some(
-                    crate::data::Gif::new(
-                        leak(title.to_string()),
-                        leak(emoji.to_string()),
-                        color,
-                        leak(category.to_string()),
-                        leak(tags),
-                    )
-                    .with_asset(id.to_string(), url.to_string()),
-                );
-            }
-        }
-    }
+    apply_payload_media(&mut message, dto.payload.as_ref());
     message.pinned = dto.pinned;
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
@@ -278,18 +303,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
             .collect();
         message.poll = Some(converted);
     }
-    if let Some(attachment) = dto.attachments.first() {
-        let kind = if attachment.mime.starts_with("image/") {
-            AttachmentKind::Image
-        } else {
-            AttachmentKind::File
-        };
-        message.attachment = Some(Attachment {
-            name: attachment.filename.clone(),
-            size: size_label(attachment.size),
-            kind,
-        });
-    }
+    apply_attachment(&mut message, &dto.attachments);
     for reaction in &dto.reactions {
         if let (Some(emoji), Some(count)) = (
             reaction.get("emoji").and_then(|value| value.as_str()),
@@ -322,6 +336,8 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
         .unwrap_or_default()
         .to_string();
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
+    apply_payload_media(&mut message, dto.payload.as_ref());
+    apply_attachment(&mut message, &dto.attachments);
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
         excerpt: String::new(),

@@ -10,7 +10,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
 from app.ids import new_id
-from app.models import DmChannel, DmMessage, MessageRequest, User
+from app.models import Attachment, DmChannel, DmMessage, MessageRequest, User
 from app.ops import MESSAGES_TOTAL
 from app.realtime import outbox
 from app.realtime.events import Event
@@ -188,7 +188,7 @@ async def send_dm_message(
         if existing is not None:
             MESSAGES_TOTAL.labels("dm").inc()
             return await dm_service.message_out(db, existing)
-    if not body.content.strip():
+    if not body.content.strip() and not body.attachment_ids:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "消息不能为空", "content")
 
     message = DmMessage(
@@ -197,11 +197,16 @@ async def send_dm_message(
         author_id=user.id,
         content=body.content,
         reply_to=body.reply_to,
-        msg_type=body.type,
+        msg_type="attachment" if body.attachment_ids else body.type,
         payload=body.payload,
         client_nonce=body.client_nonce,
     )
     db.add(message)
+    if body.attachment_ids:
+        for att_id in body.attachment_ids:
+            att = await db.get(Attachment, att_id)
+            if att is not None and att.owner_id == user.id and att.message_id is None:
+                att.message_id = message.id
     dm.last_message_id = message.id
     dm_service.set_last_read(dm, user.id, message.id)
     outbox.queue(

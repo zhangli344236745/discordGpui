@@ -940,10 +940,21 @@ pub fn send_dm_message_with_reply(
     reply_to: Option<&str>,
     client_nonce: Option<&str>,
 ) -> ApiRequest {
+    send_dm_message_full(dm_id, content, reply_to, client_nonce, &[])
+}
+
+pub fn send_dm_message_full(
+    dm_id: &str,
+    content: &str,
+    reply_to: Option<&str>,
+    client_nonce: Option<&str>,
+    attachment_ids: &[String],
+) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/dms/{dm_id}/messages")).with_body(json!({
         "content": content,
         "reply_to": reply_to,
         "client_nonce": client_nonce,
+        "attachment_ids": attachment_ids,
     }))
 }
 

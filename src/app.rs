@@ -5282,7 +5282,7 @@ impl DiscordApp {
             .detach();
         } else if self.is_online()
             && self.view_mode == ViewMode::DirectMessage
-            && !text.is_empty()
+            && (!text.is_empty() || pending.is_some())
             && let Some(friend) = self.active_dm.clone()
             && let Some(dm_id) = self.remote.dms.get(&friend).cloned()
             && let Some(net) = self.net.clone()
@@ -5303,20 +5303,45 @@ impl DiscordApp {
                 message.client_nonce = Some(nonce.clone());
                 message.delivery = DeliveryStatus::Sending;
             }
+            if let Some(upload) = &pending {
+                self.failed_uploads.insert(nonce.clone(), upload.clone());
+            }
             let friend_for_send = friend.clone();
             let reply_for_dm = reply_id.clone();
             cx.spawn(async move |this, cx| {
-                let result = net
-                    .execute(
-                        api::send_dm_message_with_reply(
-                            &dm_id,
-                            &text,
-                            reply_for_dm.as_deref(),
-                            Some(&nonce),
-                        ),
-                        true,
-                    )
-                    .await;
+                let result = match pending {
+                    Some(upload) => match net
+                        .upload_attachment(upload.path, upload.filename, upload.mime)
+                        .await
+                    {
+                        Ok(file_id) => {
+                            net.execute(
+                                api::send_dm_message_full(
+                                    &dm_id,
+                                    &text,
+                                    reply_for_dm.as_deref(),
+                                    Some(&nonce),
+                                    &[file_id],
+                                ),
+                                true,
+                            )
+                            .await
+                        }
+                        Err(error) => Err(error),
+                    },
+                    None => {
+                        net.execute(
+                            api::send_dm_message_with_reply(
+                                &dm_id,
+                                &text,
+                                reply_for_dm.as_deref(),
+                                Some(&nonce),
+                            ),
+                            true,
+                        )
+                        .await
+                    }
+                };
                 let _ = this.update(cx, |app, cx| {
                     app.finish_dm_send(&friend_for_send, &nonce, result);
                     cx.notify();

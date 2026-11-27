@@ -16,15 +16,11 @@
 | 服务器自定义表情 | ✅ | 新增 `server_emojis` 表与 `/servers/{id}/emojis` 增删查；设置页真实上传/删除，消息 `:name:` 行内渲染 |
 | 转发附件完整性 | ✅ | 转发复制附件/缩略图与投票（零票），保留 sticker/gif；私信目标仍只支持正文（私信无附件模型） |
 | 贴纸与 GIF 真实资源 | ✅ | `/stickers`、`/gifs/search` 返回 Twemoji 生成的真实 PNG/动画 GIF；消息 `sticker_id`/`gif_id` 落库，客户端在线发送并缓存渲染 |
+| 私信附件 | ✅ | 私信可发送附件，序列化返回附件列表；转发到私信/从私信转发均复制附件 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`。
 
 ## 仍待完善
-
-### P3：私信附件
-
-- 现状：私信模型只有正文；转发带附件消息到私信会丢附件。
-- 需要：`dm_messages` 附件关系、上传/发送/渲染链路。
 
 ### P3：订阅计费 / Boost 商业化
 
@@ -40,8 +36,7 @@
 
 ## 建议实施顺序
 
-1. 私信附件（P3，补齐转发到私信的最后一段）
-2. 订阅计费（P3，依赖商业决策）
-3. 主题跟随系统验证（P3，需真机验证）
+1. 订阅计费（P3，依赖商业决策）
+2. 主题跟随系统验证（P3，需真机验证）
 
 每项开始前先建 OpenSpec change，完成后归档并更新本文件。

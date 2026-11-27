@@ -17,6 +17,7 @@ class DmMessageCreate(BaseModel):
     client_nonce: str | None = Field(default=None, max_length=64)
     type: str = Field(default="text", max_length=16)
     payload: dict | None = None
+    attachment_ids: list[str] = Field(default_factory=list)
 
 
 class DmReadIn(BaseModel):

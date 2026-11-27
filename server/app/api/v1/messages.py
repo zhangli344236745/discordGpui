@@ -703,17 +703,26 @@ async def forward_message(
     partner_id = dm_service.partner_id(dm, user.id)
     if await social.blocked(db, user.id, partner_id):
         raise forbidden("DIRECT_MESSAGE")
+    dm_payload: dict = {"forward_from": origin}
+    source_payload = (channel_message.payload if channel_message else dm_message.payload) or {}
+    for key in ("sticker", "gif"):
+        if key in source_payload:
+            dm_payload[key] = source_payload[key]
     forwarded_dm = DmMessage(
         id=new_id(),
         dm_id=dm.id,
         author_id=user.id,
         content=content,
         msg_type="forward",
-        payload={"forward_from": origin},
+        payload=dm_payload,
     )
     db.add(forwarded_dm)
     dm.last_message_id = forwarded_dm.id
     dm_service.set_last_read(dm, user.id, forwarded_dm.id)
+    source_id = channel_message.id if channel_message is not None else dm_message.id
+    copied = await _copy_forward_attachments(db, source_id, forwarded_dm.id, user.id)
+    if copied:
+        dm_payload["forward_attachment_count"] = copied
     outbox.queue(
         db,
         "user",

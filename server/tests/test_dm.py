@@ -49,6 +49,67 @@ async def test_dm_message_nonce_unread_and_patch(client: AsyncClient, world: dic
     assert reopened.json()["dm"]["closed"] is False
 
 
+async def test_dm_attachments_send_and_forward(client: AsyncClient, world: dict) -> None:
+    import io
+
+    from PIL import Image
+
+    alice = world["alice"]
+    dm_id = world["dm_id"]
+
+    def png() -> bytes:
+        image = Image.new("RGB", (40, 40), (20, 160, 120))
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    async def upload() -> tuple[str, dict]:
+        data = png()
+        init = await client.post(
+            "/api/v1/uploads",
+            headers=alice,
+            json={"filename": "dm.png", "size": len(data), "mime": "image/png"},
+        )
+        assert init.status_code == 201, init.text
+        put = await client.put(init.json()["upload_url"], headers=alice, content=data)
+        assert put.status_code == 204, put.text
+        return init.json()["file_id"], init.json()
+
+    file_id, _ = await upload()
+    sent = await client.post(
+        f"/api/v1/dms/{dm_id}/messages",
+        headers=alice,
+        json={"content": "", "attachment_ids": [file_id]},
+    )
+    assert sent.status_code == 201, sent.text
+    body = sent.json()
+    assert body["type"] == "attachment"
+    assert len(body["attachments"]) == 1
+    assert body["attachments"][0]["filename"] == "dm.png"
+
+    listed = await client.get(f"/api/v1/dms/{dm_id}/messages", headers=alice)
+    assert listed.status_code == 200
+    assert listed.json()["items"][-1]["attachments"][0]["id"] == body["attachments"][0]["id"]
+
+    channel_file, _ = await upload()
+    channel_message = await client.post(
+        f"/api/v1/channels/{world['channel']['id']}/messages",
+        headers=alice,
+        json={"content": "带图消息", "attachment_ids": [channel_file]},
+    )
+    assert channel_message.status_code == 201, channel_message.text
+    forwarded = await client.post(
+        f"/api/v1/messages/{channel_message.json()['id']}/forward",
+        headers=alice,
+        json={"target_dm_id": dm_id},
+    )
+    assert forwarded.status_code == 201, forwarded.text
+    copy = forwarded.json()
+    assert len(copy["attachments"]) == 1
+    assert copy["attachments"][0]["id"] != channel_message.json()["attachments"][0]["id"]
+    assert copy["payload"]["forward_attachment_count"] == 1
+
+
 async def test_dm_isolation_and_validation(client: AsyncClient, world: dict) -> None:
     dm_id = world["dm_id"]
     carol, _carol_user = await _new_user(client, "carol@example.com")
