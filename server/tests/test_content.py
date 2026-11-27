@@ -211,6 +211,63 @@ async def test_forward_channel_dm_and_dm_source(client: AsyncClient, world: dict
     assert from_dm.json()["payload"]["forward_from"]["is_dm"] is True
 
 
+async def test_sticker_and_gif_catalog_and_messages(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    channel_id = world["channel"]["id"]
+
+    packs = await client.get("/api/v1/stickers", headers=alice)
+    assert packs.status_code == 200, packs.text
+    body = packs.json()
+    assert [pack["name"] for pack in body] == ["日常", "猫咪", "礼物"]
+    sticker = body[0]["stickers"][0]
+    assert sticker["url"].endswith(f"/catalog/stickers/{sticker['id']}.png")
+
+    asset = await client.get(f"/catalog/stickers/{sticker['id']}.png")
+    assert asset.status_code == 200
+    assert asset.headers["content-type"] == "image/png"
+
+    sent = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"sticker_id": sticker["id"]},
+    )
+    assert sent.status_code == 201, sent.text
+    assert sent.json()["type"] == "sticker"
+    assert sent.json()["payload"]["sticker"]["url"] == sticker["url"]
+    assert sent.json()["content"] == ""
+
+    gifs = await client.get("/api/v1/gifs/search", headers=alice)
+    assert gifs.status_code == 200
+    gif = gifs.json()[0]
+    assert gif["url"].endswith(f"/catalog/gifs/{gif['id']}.gif")
+    served = await client.get(f"/catalog/gifs/{gif['id']}.gif")
+    assert served.status_code == 200
+    assert served.content[:6] == b"GIF89a"
+
+    gif_message = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"gif_id": gif["id"]},
+    )
+    assert gif_message.status_code == 201, gif_message.text
+    assert gif_message.json()["type"] == "gif"
+    assert gif_message.json()["payload"]["gif"]["title"] == gif["title"]
+
+    missing = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"sticker_id": "not-exist"},
+    )
+    assert missing.status_code == 404
+
+    mixed = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"sticker_id": sticker["id"], "gif_id": gif["id"]},
+    )
+    assert mixed.status_code == 400
+
+
 async def test_forward_copies_attachments_and_poll(client: AsyncClient, world: dict) -> None:
     from pathlib import Path
 

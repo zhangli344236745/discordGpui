@@ -15,17 +15,16 @@
 | 已读回执实时刷新 | ✅ | `READ_RECEIPT` / `DM_READ_RECEIPT` 事件，当前会话收到他人阅读即刷新 |
 | 服务器自定义表情 | ✅ | 新增 `server_emojis` 表与 `/servers/{id}/emojis` 增删查；设置页真实上传/删除，消息 `:name:` 行内渲染 |
 | 转发附件完整性 | ✅ | 转发复制附件/缩略图与投票（零票），保留 sticker/gif；私信目标仍只支持正文（私信无附件模型） |
+| 贴纸与 GIF 真实资源 | ✅ | `/stickers`、`/gifs/search` 返回 Twemoji 生成的真实 PNG/动画 GIF；消息 `sticker_id`/`gif_id` 落库，客户端在线发送并缓存渲染 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`。
 
 ## 仍待完善
 
-### P2：贴纸与 GIF 真实资源
+### P3：私信附件
 
-- 现状：客户端种子贴纸/GIF 以色块 + emoji 占位，不加载真实图片。
-- 影响：视觉上仍是演示；无法与真实资源服务对接。
-- 需要：贴纸包/GIF 提供方接口、图片缓存、失败占位与尺寸约束。
-- 规格方向：`client-server-content` 内容工具扩展。
+- 现状：私信模型只有正文；转发带附件消息到私信会丢附件。
+- 需要：`dm_messages` 附件关系、上传/发送/渲染链路。
 
 ### P3：订阅计费 / Boost 商业化
 
@@ -41,7 +40,7 @@
 
 ## 建议实施顺序
 
-1. 贴纸/GIF 真实资源（P2，工作量大）
+1. 私信附件（P3，补齐转发到私信的最后一段）
 2. 订阅计费（P3，依赖商业决策）
 3. 主题跟随系统验证（P3，需真机验证）
 

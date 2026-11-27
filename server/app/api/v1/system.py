@@ -5,33 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_db
 from app.realtime.bus import bus
+from app.services import catalog
 
 router = APIRouter(tags=["system"])
-
-GIF_CATEGORIES = ["热门", "反应", "搞怪", "动物"]
-
-GIFS = [
-    {"title": "鼓掌", "emoji": "👏", "color": 0xFAA61A, "category": "热门", "tags": ["赞", "庆祝"]},
-    {"title": "放烟花", "emoji": "🎆", "color": 0x5865F2, "category": "热门", "tags": ["庆祝", "开局"]},
-    {"title": "比心", "emoji": "🫶", "color": 0xEB459E, "category": "热门", "tags": ["爱", "谢谢"]},
-    {"title": "欢呼", "emoji": "🙌", "color": 0x3BA55D, "category": "热门", "tags": ["赢", "庆祝"]},
-    {"title": "闪亮", "emoji": "✨", "color": 0xFEE75C, "category": "热门", "tags": ["新", "好看"]},
-    {"title": "笑哭", "emoji": "😂", "color": 0xFEE75C, "category": "反应", "tags": ["笑", "哈哈"]},
-    {"title": "震惊", "emoji": "😱", "color": 0x9B59B6, "category": "反应", "tags": ["惊", "什么"]},
-    {"title": "无语", "emoji": "😑", "color": 0x95A5A6, "category": "反应", "tags": ["无语", "服了"]},
-    {"title": "思考", "emoji": "🤔", "color": 0x3498DB, "category": "反应", "tags": ["想", "为什么"]},
-    {"title": "点赞", "emoji": "👍", "color": 0x3BA55D, "category": "反应", "tags": ["好", "同意"]},
-    {"title": "蹦迪", "emoji": "🕺", "color": 0xEB459E, "category": "搞怪", "tags": ["嗨", "音乐"]},
-    {"title": "翻车", "emoji": "🚗", "color": 0xED4245, "category": "搞怪", "tags": ["失败", "尴尬"]},
-    {"title": "做鬼脸", "emoji": "😜", "color": 0xFAA61A, "category": "搞怪", "tags": ["调皮", "略"]},
-    {"title": "转圈", "emoji": "🌀", "color": 0x5865F2, "category": "搞怪", "tags": ["晕", "循环"]},
-    {"title": "假装思考", "emoji": "🧐", "color": 0x95A5A6, "category": "搞怪", "tags": ["演技", "认真"]},
-    {"title": "猫猫点头", "emoji": "🐱", "color": 0xFAA61A, "category": "动物", "tags": ["猫", "可爱"]},
-    {"title": "柴犬歪头", "emoji": "🐶", "color": 0xD35400, "category": "动物", "tags": ["狗", "疑惑"]},
-    {"title": "仓鼠吃东西", "emoji": "🐹", "color": 0xE67E22, "category": "动物", "tags": ["鼠", "吃"]},
-    {"title": "企鹅摇摆", "emoji": "🐧", "color": 0x34495E, "category": "动物", "tags": ["企鹅", "走"]},
-    {"title": "兔兔跳", "emoji": "🐰", "color": 0xEB459E, "category": "动物", "tags": ["兔", "跳"]},
-]
 
 HELP_ARTICLES = [
     (
@@ -79,7 +55,7 @@ async def config() -> dict:
     return {
         "api_version": "v1",
         "upload_max_bytes": settings.upload_max_bytes,
-        "gif_categories": GIF_CATEGORIES,
+        "gif_categories": catalog.GIF_CATEGORIES,
         "voice_region": "local",
         "features": {
             "forum": True,
@@ -91,19 +67,34 @@ async def config() -> dict:
     }
 
 
+@router.get("/stickers")
+async def sticker_packs() -> list[dict]:
+    return catalog.sticker_packs_out()
+
+
 @router.get("/gifs")
 async def gif_categories() -> list[dict]:
-    return [{"name": c, "count": sum(1 for g in GIFS if g["category"] == c)} for c in GIF_CATEGORIES]
+    items = catalog.gifs_out()
+    return [
+        {"name": name, "count": sum(1 for item in items if item["category"] == name)}
+        for name in catalog.GIF_CATEGORIES
+    ]
 
 
 @router.get("/gifs/search")
 async def gif_search(q: str = "", category: str = "") -> list[dict]:
-    items = GIFS
+    items = catalog.gifs_out()
     if category and category != "全部":
-        items = [g for g in items if g["category"] == category]
+        items = [item for item in items if item["category"] == category]
     if q:
         needle = q.lower()
-        items = [g for g in items if needle in g["title"].lower() or any(needle in t for t in g["tags"])]
+        items = [
+            item
+            for item in items
+            if needle in item["title"].lower()
+            or any(needle in tag for tag in item["tags"])
+            or needle in item["category"]
+        ]
     return items
 
 

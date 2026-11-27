@@ -174,6 +174,52 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         .unwrap_or_default()
         .to_string();
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
+    if let Some(payload) = dto.payload.as_ref() {
+        if let Some(sticker) = payload.get("sticker") {
+            let emoji = sticker.get("emoji").and_then(|value| value.as_str()).unwrap_or("");
+            let label = sticker.get("name").and_then(|value| value.as_str()).unwrap_or("贴纸");
+            let pack = sticker.get("pack").and_then(|value| value.as_str()).unwrap_or("");
+            let id = sticker.get("id").and_then(|value| value.as_str()).unwrap_or("");
+            let url = sticker.get("url").and_then(|value| value.as_str()).unwrap_or("");
+            if !id.is_empty() || !url.is_empty() {
+                message.sticker = Some(
+                    crate::data::Sticker::new(leak(emoji.to_string()), leak(label.to_string()), leak(pack.to_string()))
+                        .with_asset(id.to_string(), url.to_string()),
+                );
+            }
+        }
+        if let Some(gif) = payload.get("gif") {
+            let title = gif.get("title").and_then(|value| value.as_str()).unwrap_or("GIF");
+            let emoji = gif.get("emoji").and_then(|value| value.as_str()).unwrap_or("");
+            let category = gif.get("category").and_then(|value| value.as_str()).unwrap_or("");
+            let tags = gif
+                .get("tags")
+                .and_then(|value| value.as_array())
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| item.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .unwrap_or_default();
+            let color = gif.get("color").and_then(|value| value.as_u64()).unwrap_or(0x5865F2) as u32;
+            let id = gif.get("id").and_then(|value| value.as_str()).unwrap_or("");
+            let url = gif.get("url").and_then(|value| value.as_str()).unwrap_or("");
+            if !id.is_empty() || !url.is_empty() {
+                message.gif = Some(
+                    crate::data::Gif::new(
+                        leak(title.to_string()),
+                        leak(emoji.to_string()),
+                        color,
+                        leak(category.to_string()),
+                        leak(tags),
+                    )
+                    .with_asset(id.to_string(), url.to_string()),
+                );
+            }
+        }
+    }
     message.pinned = dto.pinned;
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",

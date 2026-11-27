@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # 单用户附件总量配额；0 = 不限制
     upload_user_quota_bytes: int = 512 * 1024 * 1024
     media_base_url: str = "http://127.0.0.1:8080/media"
+    # 贴纸 / GIF 目录资源（静态挂载 /catalog）
+    catalog_base_url: str = "http://127.0.0.1:8080/catalog"
     # 服务器自定义表情：单文件大小与数量上限
     emoji_max_bytes: int = 512 * 1024
     emoji_limit: int = 50

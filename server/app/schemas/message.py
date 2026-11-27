@@ -91,6 +91,8 @@ class MessageCreate(BaseModel):
     content: str = Field(default="", max_length=4000)
     reply_to: str | None = None
     attachment_ids: list[str] = Field(default_factory=list)
+    sticker_id: str | None = Field(default=None, max_length=32)
+    gif_id: str | None = Field(default=None, max_length=32)
     client_nonce: str | None = Field(default=None, max_length=64)
 
 

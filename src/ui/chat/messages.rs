@@ -97,7 +97,20 @@ fn render_text(
 }
 
 /// 贴纸卡片：Demo 用大号 emoji 字形代替真实贴纸图，底部带名称。
-fn sticker_card(sticker: &Sticker) -> Div {
+fn sticker_card(app: &DiscordApp, sticker: &Sticker) -> Div {
+    let preview: AnyElement = if let Some(render) = app.emoji_images.get(&sticker.url) {
+        img(ImageSource::Render(render.clone()))
+            .w(px(120.))
+            .h(px(120.))
+            .object_fit(ObjectFit::Contain)
+            .into_any_element()
+    } else {
+        div()
+            .text_size(px(54.))
+            .line_height(px(60.))
+            .child(sticker.emoji)
+            .into_any_element()
+    };
     v_flex()
         .mt_1()
         .w(px(132.))
@@ -109,12 +122,7 @@ fn sticker_card(sticker: &Sticker) -> Div {
         .bg(rgb(palette::bg_attachment_preview()))
         .border_1()
         .border_color(rgb(palette::border_default()))
-        .child(
-            div()
-                .text_size(px(54.))
-                .line_height(px(60.))
-                .child(sticker.emoji),
-        )
+        .child(preview)
         .child(
             div()
                 .text_size(px(10.5))
@@ -124,7 +132,20 @@ fn sticker_card(sticker: &Sticker) -> Div {
 }
 
 /// GIF 卡片：色块 + emoji 字形模拟动图，右侧标题与 GIF 角标。
-fn gif_card(gif: &crate::data::Gif) -> Div {
+fn gif_card(app: &DiscordApp, gif: &crate::data::Gif) -> Div {
+    let preview: AnyElement = if let Some(render) = app.emoji_images.get(&gif.url) {
+        img(ImageSource::Render(render.clone()))
+            .w(px(104.))
+            .h(px(92.))
+            .object_fit(ObjectFit::Contain)
+            .into_any_element()
+    } else {
+        div()
+            .text_size(px(40.))
+            .line_height(px(44.))
+            .child(gif.emoji)
+            .into_any_element()
+    };
     h_flex()
         .mt_1()
         .w(px(184.))
@@ -136,12 +157,7 @@ fn gif_card(gif: &crate::data::Gif) -> Div {
         .bg(rgb(gif.color))
         .border_1()
         .border_color(rgb(palette::border_default()))
-        .child(
-            div()
-                .text_size(px(40.))
-                .line_height(px(44.))
-                .child(gif.emoji),
-        )
+        .child(preview)
         .child(
             v_flex()
                 .gap_0p5()
@@ -156,7 +172,7 @@ fn gif_card(gif: &crate::data::Gif) -> Div {
                     div()
                         .text_size(px(9.5))
                         .text_color(rgb(palette::WHITE))
-                        .child("GIF · 演示占位"),
+                        .child("GIF"),
                 ),
         )
 }
@@ -1019,10 +1035,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 content = content.child(attachment_card(attachment, index, cx));
             }
             if let Some(sticker) = &message.sticker {
-                content = content.child(sticker_card(sticker));
+                content = content.child(sticker_card(app, sticker));
             }
             if let Some(gif) = &message.gif {
-                content = content.child(gif_card(gif));
+                content = content.child(gif_card(app, gif));
             }
             if let Some(poll) = &message.poll {
                 content = content.child(poll_card(poll, index, message.author, cx));

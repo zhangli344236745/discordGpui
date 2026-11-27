@@ -298,25 +298,33 @@ impl From<AttachmentOwned> for super::models::Attachment {
 #[derive(Deserialize)]
 pub struct StickerOwned {
     #[serde(default)]
+    pub id: String,
+    #[serde(default)]
     pub emoji: String,
     #[serde(default)]
     pub label: String,
     #[serde(default)]
     pub pack: String,
+    #[serde(default)]
+    pub url: String,
 }
 
 impl From<StickerOwned> for super::models::Sticker {
     fn from(value: StickerOwned) -> Self {
         Self {
+            id: value.id,
             emoji: leak(value.emoji),
             label: leak(value.label),
             pack: leak(value.pack),
+            url: value.url,
         }
     }
 }
 
 #[derive(Deserialize)]
 pub struct GifOwned {
+    #[serde(default)]
+    pub id: String,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
@@ -327,16 +335,20 @@ pub struct GifOwned {
     pub category: String,
     #[serde(default)]
     pub tags: String,
+    #[serde(default)]
+    pub url: String,
 }
 
 impl From<GifOwned> for super::models::Gif {
     fn from(value: GifOwned) -> Self {
         Self {
+            id: value.id,
             title: leak(value.title),
             emoji: leak(value.emoji),
             color: value.color,
             category: leak(value.category),
             tags: leak(value.tags),
+            url: value.url,
         }
     }
 }

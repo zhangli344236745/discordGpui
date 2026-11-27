@@ -956,6 +956,8 @@ pub struct DiscordApp {
     pub(crate) server_emoji_cache: HashMap<String, Vec<crate::net::dto::ServerEmojiDto>>,
     pub(crate) emoji_images: HashMap<String, std::sync::Arc<gpui_kit::RenderImage>>,
     pub(crate) emoji_notice: Option<String>,
+    /// 贴纸 / GIF 目录是否已从服务端加载。
+    pub(crate) catalog_loaded: bool,
     // 角色管理：角色表（顺序即展示顺序）+ 选中的角色 + 名称输入 + 保存提示。
     pub(crate) roles: Vec<Role>,
     pub(crate) selected_role: Option<String>,
@@ -1209,16 +1211,52 @@ fn mime_for_path(path: &std::path::Path) -> &'static str {
 
 /// 解码自定义表情图片为 GPUI 可渲染的 BGRA 帧。
 fn decode_emoji_render(bytes: &[u8]) -> Option<std::sync::Arc<gpui_kit::RenderImage>> {
-    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let (width, height) = image.dimensions();
-    let mut data = image.into_raw();
-    for pixel in data.chunks_exact_mut(4) {
-        pixel.swap(0, 2);
+    decode_image_render(bytes)
+}
+
+/// 解码 PNG/JPEG 或动画 GIF 为 GPUI 帧序列（统一转成 BGRA）。
+fn decode_image_render(bytes: &[u8]) -> Option<std::sync::Arc<gpui_kit::RenderImage>> {
+    use image::AnimationDecoder as _;
+
+    let frames: Vec<(image::RgbaImage, image::Delay)> = if bytes.starts_with(b"GIF8") {
+        let decoder = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes)).ok()?;
+        decoder
+            .into_frames()
+            .collect_frames()
+            .ok()?
+            .into_iter()
+            .map(|frame| {
+                let delay = frame.delay();
+                (frame.into_buffer(), delay)
+            })
+            .collect()
+    } else {
+        let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
+        vec![(rgba, image::Delay::from_numer_denom_ms(100, 1))]
+    };
+    if frames.is_empty() {
+        return None;
     }
-    let buffer = image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(width, height, data)?;
-    Some(std::sync::Arc::new(gpui_kit::RenderImage::new([
-        image::Frame::new(buffer),
-    ])))
+    let mut rendered = Vec::with_capacity(frames.len());
+    for (rgba, delay) in frames {
+        let (width, height) = rgba.dimensions();
+        let mut data = rgba.into_raw();
+        for pixel in data.chunks_exact_mut(4) {
+            pixel.swap(0, 2);
+        }
+        let buffer = image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(width, height, data)?;
+        rendered.push(image::Frame::from_parts(buffer, 0, 0, delay));
+    }
+    Some(std::sync::Arc::new(gpui_kit::RenderImage::new(rendered)))
+}
+
+/// 生成客户端幂等 nonce（前缀区分贴纸 / GIF / 文本）。
+fn next_nonce(prefix: &str, len: usize) -> String {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or_default();
+    format!("{prefix}-{stamp}-{len}")
 }
 
 fn human_size(bytes: u64) -> String {
@@ -2310,6 +2348,7 @@ impl DiscordApp {
             server_emoji_cache: HashMap::new(),
             emoji_images: HashMap::new(),
             emoji_notice: None,
+            catalog_loaded: false,
             roles: seed_roles(),
             selected_role: None,
             role_name_edit,
@@ -3416,6 +3455,7 @@ impl DiscordApp {
         self.position_after_open(cx);
         self.refresh_channel_read_states(cx);
         self.refresh_server_emojis(cx);
+        self.refresh_catalog(cx);
     }
 
     /// 切换当前服务器的频道。
@@ -5386,7 +5426,7 @@ impl DiscordApp {
         let query = self.gif_query.trim().to_lowercase();
         self.gifs
             .iter()
-            .copied()
+            .cloned()
             .filter(|gif| {
                 if query.is_empty() {
                     gif.category == self.gif_category
@@ -5401,12 +5441,12 @@ impl DiscordApp {
 
     /// 搜索框 Enter：发送第一个匹配结果。
     pub(crate) fn send_first_gif(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(gif) = self.visible_gifs().first().copied() {
+        if let Some(gif) = self.visible_gifs().first().cloned() {
             self.send_gif(gif, window, cx);
         }
     }
 
-    /// 点击 GIF 即发送：生成一条只有 GIF 的消息并滚到底部。
+    /// 点击 GIF 即发送：在线走接口落库，离线生成本地演示消息。
     pub(crate) fn send_gif(
         &mut self,
         gif: Gif,
@@ -5420,12 +5460,35 @@ impl DiscordApp {
         self.gif_query.clear();
         self.gif_search
             .update(cx, |input, cx| input.set_value("", window, cx));
-        let mut message = Message::new("你", "刚刚", "", palette::accent()).gif(gif);
+        let key = self.session_key();
+        let channel_id = self.remote.channels.get(&key).cloned();
+        let online = self.is_online()
+            && self.view_mode == ViewMode::Server
+            && channel_id.is_some()
+            && !gif.id.is_empty();
+        let nonce = online.then(|| next_nonce("g", self.messages.get(&key).map_or(0, Vec::len)));
+        let mut message = Message::new("你", "刚刚", "", palette::accent()).gif(gif.clone());
+        if let Some(nonce) = nonce.clone() {
+            message.client_nonce = Some(nonce);
+            message.delivery = DeliveryStatus::Sending;
+        }
         if let Some(reply) = self.reply_to.take() {
             message = message.replying_to(reply.author, reply.excerpt);
         }
         if let Some(messages) = self.current_messages_mut() {
             messages.push(message);
+        }
+        if let (Some(channel_id), Some(nonce), Some(net)) = (channel_id, nonce, self.net.clone()) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::send_gif_message(&channel_id, &gif.id, &nonce), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.finish_send(&key, &nonce, result);
+                    cx.notify();
+                });
+            })
+            .detach();
         }
         self.mention_prefix = None;
         self.mention_candidates.clear();
@@ -5434,7 +5497,7 @@ impl DiscordApp {
         cx.notify();
     }
 
-    /// 点击贴纸即发送：生成一条只有贴纸的消息并滚到底部。
+    /// 点击贴纸即发送：在线走接口落库，离线生成本地演示消息。
     pub(crate) fn send_sticker(
         &mut self,
         sticker: Sticker,
@@ -5446,12 +5509,38 @@ impl DiscordApp {
         }
         self.show_sticker_picker = false;
         self.show_gif_picker = false;
-        let mut message = Message::new("你", "刚刚", "", palette::accent()).sticker(sticker);
+        let key = self.session_key();
+        let channel_id = self.remote.channels.get(&key).cloned();
+        let online = self.is_online()
+            && self.view_mode == ViewMode::Server
+            && channel_id.is_some()
+            && !sticker.id.is_empty();
+        let nonce = online.then(|| next_nonce("s", self.messages.get(&key).map_or(0, Vec::len)));
+        let mut message = Message::new("你", "刚刚", "", palette::accent()).sticker(sticker.clone());
+        if let Some(nonce) = nonce.clone() {
+            message.client_nonce = Some(nonce);
+            message.delivery = DeliveryStatus::Sending;
+        }
         if let Some(reply) = self.reply_to.take() {
             message = message.replying_to(reply.author, reply.excerpt);
         }
         if let Some(messages) = self.current_messages_mut() {
             messages.push(message);
+        }
+        if let (Some(channel_id), Some(nonce), Some(net)) = (channel_id, nonce, self.net.clone()) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::send_sticker_message(&channel_id, &sticker.id, &nonce),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.finish_send(&key, &nonce, result);
+                    cx.notify();
+                });
+            })
+            .detach();
         }
         self.mention_prefix = None;
         self.mention_candidates.clear();
@@ -10879,6 +10968,112 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 拉取贴纸 / GIF 目录并预解码全部图片；离线或已加载时跳过。
+    pub(crate) fn refresh_catalog(&mut self, cx: &mut Context<Self>) {
+        if self.catalog_loaded {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.catalog_loaded = true;
+        cx.spawn(async move |this, cx| {
+            let packs = net
+                .execute_as::<Vec<crate::net::dto::StickerPackDto>>(api::sticker_catalog(), true)
+                .await;
+            let gifs = net
+                .execute_as::<Vec<crate::net::dto::GifDto>>(api::gif_catalog(), true)
+                .await;
+            let (Ok(packs), Ok(gifs)) = (packs, gifs) else {
+                return;
+            };
+            let mut stickers = Vec::new();
+            let mut pack_names: Vec<&'static str> = Vec::new();
+            let mut urls = Vec::new();
+            for pack in packs {
+                let pack_name = crate::data::persist::leak(pack.name);
+                if !pack_names.contains(&pack_name) {
+                    pack_names.push(pack_name);
+                }
+                for sticker in pack.stickers {
+                    if !sticker.url.is_empty() {
+                        urls.push(sticker.url.clone());
+                    }
+                    stickers.push(
+                        crate::data::Sticker::new(
+                            crate::data::persist::leak(sticker.emoji),
+                            crate::data::persist::leak(sticker.name),
+                            pack_name,
+                        )
+                        .with_asset(sticker.id, sticker.url),
+                    );
+                }
+            }
+            let mut gif_items = Vec::new();
+            let mut categories: Vec<&'static str> = Vec::new();
+            for gif in gifs {
+                let category = crate::data::persist::leak(gif.category);
+                if !categories.contains(&category) {
+                    categories.push(category);
+                }
+                if !gif.url.is_empty() {
+                    urls.push(gif.url.clone());
+                }
+                gif_items.push(
+                    crate::data::Gif::new(
+                        crate::data::persist::leak(gif.title),
+                        crate::data::persist::leak(gif.emoji),
+                        gif.color,
+                        category,
+                        crate::data::persist::leak(gif.tags.join(" ")),
+                    )
+                    .with_asset(gif.id, gif.url),
+                );
+            }
+            if stickers.is_empty() || gif_items.is_empty() {
+                return;
+            }
+            let first_pack = pack_names.first().copied().unwrap_or("日常");
+            let first_category = categories.first().copied().unwrap_or("热门");
+            let _ = this.update(cx, |app, cx| {
+                app.stickers = stickers;
+                app.sticker_packs = pack_names;
+                if !app.sticker_packs.contains(&app.sticker_pack) {
+                    app.sticker_pack = first_pack;
+                }
+                app.gifs = gif_items;
+                app.gif_categories = categories;
+                if !app.gif_categories.contains(&app.gif_category) {
+                    app.gif_category = first_category;
+                }
+                cx.notify();
+            });
+            for url in urls {
+                let fetch_url = url.clone();
+                let bytes = cx
+                    .background_executor()
+                    .spawn(async move {
+                        use std::io::Read;
+                        let response = ureq::get(&fetch_url).call().ok()?;
+                        let mut data = Vec::new();
+                        response.into_reader().read_to_end(&mut data).ok()?;
+                        Some(data)
+                    })
+                    .await;
+                if let Some(bytes) = bytes
+                    && let Some(render) = decode_image_render(&bytes)
+                {
+                    let _ = this.update(cx, |app, cx| {
+                        app.emoji_images.insert(url, render);
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// 选择本地图片并上传为服务器自定义表情（名字取文件名）。
     pub(crate) fn upload_server_emoji(
         &mut self,
@@ -10994,7 +11189,6 @@ impl DiscordApp {
             .unwrap_or(&[])
     }
 
-    /// 把 `:name:` 替换成已缓存的表情图片；未加载/未知表情保留原文。
     /// 已加载图片的服务器自定义表情（`name` 不含冒号）。
     pub(crate) fn custom_emoji_image(
         &self,
@@ -14197,6 +14391,16 @@ impl DiscordApp {
             return;
         };
         let text = message.text.clone();
+        let sticker_id = message
+            .sticker
+            .as_ref()
+            .map(|sticker| sticker.id.clone())
+            .filter(|id| !id.is_empty());
+        let gif_id = message
+            .gif
+            .as_ref()
+            .map(|gif| gif.id.clone())
+            .filter(|id| !id.is_empty());
         message.delivery = DeliveryStatus::Sending;
         let pending = self.failed_uploads.get(&nonce).cloned();
         let Some(net) = self.net.clone() else {
@@ -14223,10 +14427,23 @@ impl DiscordApp {
                     }
                     Err(error) => Err(error),
                 },
-                None => {
-                    net.execute(api::send_message(&channel_id, &text, None, Some(&nonce)), true)
+                None => match (sticker_id, gif_id) {
+                    (Some(sticker_id), _) => {
+                        net.execute(
+                            api::send_sticker_message(&channel_id, &sticker_id, &nonce),
+                            true,
+                        )
                         .await
-                }
+                    }
+                    (None, Some(gif_id)) => {
+                        net.execute(api::send_gif_message(&channel_id, &gif_id, &nonce), true)
+                            .await
+                    }
+                    (None, None) => {
+                        net.execute(api::send_message(&channel_id, &text, None, Some(&nonce)), true)
+                            .await
+                    }
+                },
             };
             let _ = this.update(cx, |app, cx| {
                 app.finish_send(&key, &nonce, result);
@@ -14659,6 +14876,7 @@ impl DiscordApp {
             self.load_notification_mutes();
             self.load_preferences();
             self.refresh_server_emojis(cx);
+            self.refresh_catalog(cx);
             self.position_after_open(cx);
         }
         self.structure_refreshing = false;

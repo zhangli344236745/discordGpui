@@ -10,35 +10,48 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
-/// 单个 GIF 格：色块 + emoji 字形模拟动图，底部标题；点击直接发送。
-fn gif_cell(gif: crate::data::Gif, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+/// 单个 GIF 格：真实动图（未加载时用色块 + emoji 占位），底部标题；点击直接发送。
+fn gif_cell(
+    app: &DiscordApp,
+    gif: crate::data::Gif,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    let preview: AnyElement = if let Some(render) = app.emoji_images.get(&gif.url) {
+        img(ImageSource::Render(render.clone()))
+            .w_full()
+            .h(px(62.))
+            .object_fit(ObjectFit::Contain)
+            .into_any_element()
+    } else {
+        div()
+            .w_full()
+            .h(px(62.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+            .bg(rgb(gif.color))
+            .text_size(px(30.))
+            .child(gif.emoji)
+            .into_any_element()
+    };
+    let title = gif.title;
     v_flex()
         .w(px(100.))
         .gap_1()
         .rounded(px(6.))
         .p_1()
         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
-        .child(
-            div()
-                .w_full()
-                .h(px(62.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(5.))
-                .bg(rgb(gif.color))
-                .text_size(px(30.))
-                .child(gif.emoji),
-        )
+        .child(preview)
         .child(
             div()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child(gif.title),
+                .child(title),
         )
         .id(format!("gif-{}", gif.title))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.send_gif(gif, window, cx);
+            this.send_gif(gif.clone(), window, cx);
         }))
 }
 
@@ -90,8 +103,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     }
     for row in items.chunks(3) {
         let mut line = h_flex().gap_1();
-        for &gif in row {
-            line = line.child(gif_cell(gif, cx));
+        for gif in row {
+            line = line.child(gif_cell(app, gif.clone(), cx));
         }
         grid = grid.child(line);
     }

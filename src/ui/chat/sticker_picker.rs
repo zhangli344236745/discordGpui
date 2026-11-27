@@ -9,11 +9,26 @@ use crate::ui::theme::palette;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
-/// 单个贴纸格：emoji 字形 + 名称，点击直接发送。
+/// 单个贴纸格：真实贴纸图 + 名称，点击直接发送。
 fn sticker_cell(
-    sticker: crate::data::Sticker,
+    app: &DiscordApp,
+    sticker: &crate::data::Sticker,
     cx: &mut Context<DiscordApp>,
 ) -> impl IntoElement {
+    let preview: AnyElement = if let Some(render) = app.emoji_images.get(&sticker.url) {
+        img(ImageSource::Render(render.clone()))
+            .w(px(48.))
+            .h(px(48.))
+            .object_fit(ObjectFit::Contain)
+            .into_any_element()
+    } else {
+        div()
+            .text_size(px(30.))
+            .line_height(px(34.))
+            .child(sticker.emoji)
+            .into_any_element()
+    };
+    let sticker = sticker.clone();
     v_flex()
         .w(px(76.))
         .h(px(76.))
@@ -22,12 +37,7 @@ fn sticker_cell(
         .gap_1()
         .rounded(px(8.))
         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
-        .child(
-            div()
-                .text_size(px(30.))
-                .line_height(px(34.))
-                .child(sticker.emoji),
-        )
+        .child(preview)
         .child(
             div()
                 .text_size(px(9.5))
@@ -36,7 +46,7 @@ fn sticker_cell(
         )
         .id(format!("sticker-{}-{}", sticker.pack, sticker.label))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.send_sticker(sticker, window, cx);
+            this.send_sticker(sticker.clone(), window, cx);
         }))
 }
 
@@ -78,12 +88,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .stickers
         .iter()
         .filter(|sticker| sticker.pack == app.sticker_pack)
-        .copied()
+        .cloned()
         .collect();
     for row in items.chunks(4) {
         let mut line = h_flex().gap_1();
-        for &sticker in row {
-            line = line.child(sticker_cell(sticker, cx));
+        for sticker in row {
+            line = line.child(sticker_cell(app, sticker, cx));
         }
         grid = grid.child(line);
     }

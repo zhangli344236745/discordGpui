@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import ops
 from app.api.v1 import api_router
-from app.config import settings
+from app.config import BASE_DIR, settings
 from app.db import init_db
 from app.errors import ApiError, api_error_handler
 from app.realtime import outbox  # noqa: F401  注册 after_commit 广播监听
@@ -79,6 +79,11 @@ def create_app() -> FastAPI:
     app.include_router(gateway_router)
     app.add_api_route("/metrics", ops.metrics_endpoint, include_in_schema=False)
     app.mount("/media", StaticFiles(directory=str(settings.upload_dir), check_dir=False), name="media")
+    app.mount(
+        "/catalog",
+        StaticFiles(directory=str(BASE_DIR / "assets" / "catalog"), check_dir=False),
+        name="catalog",
+    )
     return app
 
 

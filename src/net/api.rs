@@ -321,6 +321,25 @@ pub fn server_commands(server_id: &str, range_days: u32) -> ApiRequest {
     ApiRequest::new(Method::Get, path)
 }
 
+pub fn sticker_catalog() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/stickers")
+}
+
+pub fn gif_catalog() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/gifs/search")
+}
+
+pub fn send_sticker_message(channel_id: &str, sticker_id: &str, client_nonce: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/channels/{channel_id}/messages")).with_body(
+        json!({ "sticker_id": sticker_id, "client_nonce": client_nonce }),
+    )
+}
+
+pub fn send_gif_message(channel_id: &str, gif_id: &str, client_nonce: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/channels/{channel_id}/messages"))
+        .with_body(json!({ "gif_id": gif_id, "client_nonce": client_nonce }))
+}
+
 pub fn server_emojis(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/emojis"))
 }

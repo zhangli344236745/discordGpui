@@ -50,10 +50,13 @@ impl Attachment {
     }
 }
 
-/// 贴纸：Demo 用 emoji 字形 + 名称代替真实贴纸资源，按 pack 分组展示。
-#[derive(Clone, Copy, Serialize)]
+/// 贴纸：emoji 字形作为降级占位，`url` 指向真实贴纸图片，按 pack 分组展示。
+#[derive(Clone, Serialize)]
 #[serde(from = "crate::data::persist::StickerOwned")]
 pub struct Sticker {
+    /// 服务端目录 id；演示数据为空。
+    #[serde(default)]
+    pub id: String,
     #[serde(with = "crate::data::persist::leaked_str")]
     pub emoji: &'static str,
     #[serde(with = "crate::data::persist::leaked_str")]
@@ -61,18 +64,37 @@ pub struct Sticker {
     /// 所属贴纸包，同时也是弹层里的分类名。
     #[serde(with = "crate::data::persist::leaked_str")]
     pub pack: &'static str,
+    /// 真实贴纸图 URL；为空时回退到 emoji 字形。
+    #[serde(default)]
+    pub url: String,
 }
 
 impl Sticker {
-    pub const fn new(emoji: &'static str, label: &'static str, pack: &'static str) -> Self {
-        Self { emoji, label, pack }
+    pub fn new(emoji: &'static str, label: &'static str, pack: &'static str) -> Self {
+        Self {
+            id: String::new(),
+            emoji,
+            label,
+            pack,
+            url: String::new(),
+        }
+    }
+
+    /// 绑定服务端目录 id 与图片地址。
+    pub fn with_asset(mut self, id: String, url: String) -> Self {
+        self.id = id;
+        self.url = url;
+        self
     }
 }
 
-/// GIF：Demo 用色块 + emoji 字形模拟动图缩略图，按分类分组、按标签搜索。
-#[derive(Clone, Copy, Serialize)]
+/// GIF：`url` 指向真实动图，色块 + emoji 字形作为降级占位，按分类分组、按标签搜索。
+#[derive(Clone, Serialize)]
 #[serde(from = "crate::data::persist::GifOwned")]
 pub struct Gif {
+    /// 服务端目录 id；演示数据为空。
+    #[serde(default)]
+    pub id: String,
     #[serde(with = "crate::data::persist::leaked_str")]
     pub title: &'static str,
     #[serde(with = "crate::data::persist::leaked_str")]
@@ -83,10 +105,13 @@ pub struct Gif {
     /// 空格分隔的搜索关键词，搜索框按子串匹配标题或标签。
     #[serde(with = "crate::data::persist::leaked_str")]
     pub tags: &'static str,
+    /// 真实动图 URL；为空时回退到色块 + emoji。
+    #[serde(default)]
+    pub url: String,
 }
 
 impl Gif {
-    pub const fn new(
+    pub fn new(
         title: &'static str,
         emoji: &'static str,
         color: u32,
@@ -94,12 +119,21 @@ impl Gif {
         tags: &'static str,
     ) -> Self {
         Self {
+            id: String::new(),
             title,
             emoji,
             color,
             category,
             tags,
+            url: String::new(),
         }
+    }
+
+    /// 绑定服务端目录 id 与动图地址。
+    pub fn with_asset(mut self, id: String, url: String) -> Self {
+        self.id = id;
+        self.url = url;
+        self
     }
 }
 

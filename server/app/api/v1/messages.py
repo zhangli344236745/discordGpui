@@ -34,7 +34,7 @@ from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.message import MessageCreate, MessageOut, MessagePatch, ReactionIn
-from app.services import automod, notifications, ratelimit, social
+from app.services import automod, catalog, notifications, ratelimit, social
 from app.services import dm as dm_service
 from app.services.permissions import effective_permissions
 from app.services.storage import storage
@@ -244,8 +244,10 @@ async def send_message(
         if existing is not None:
             return (await serialize(db, [existing], user.id))[0]
 
-    if not body.content.strip() and not body.attachment_ids:
+    if not body.content.strip() and not body.attachment_ids and not body.sticker_id and not body.gif_id:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "消息不能为空", "content")
+    if sum(bool(value) for value in (body.attachment_ids, body.sticker_id, body.gif_id)) > 1:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "附件、贴纸、GIF 只能选一种", "content")
 
     # 自动审核：block 直接拒绝且不落库
     scan = await automod.scan(db, channel.server_id, body.content)
@@ -264,6 +266,20 @@ async def send_message(
     if body.attachment_ids:
         msg_type = "attachment"
         payload = {"attachment_ids": body.attachment_ids}
+    elif body.sticker_id:
+        try:
+            sticker = catalog.sticker_out({"id": body.sticker_id})
+        except KeyError:
+            raise not_found("贴纸") from None
+        msg_type = "sticker"
+        payload = {"sticker": sticker}
+    elif body.gif_id:
+        try:
+            gif = catalog.gif_out(body.gif_id)
+        except KeyError:
+            raise not_found("GIF") from None
+        msg_type = "gif"
+        payload = {"gif": gif}
 
     viewer_id = user.id
     message = Message(
