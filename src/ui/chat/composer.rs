@@ -390,6 +390,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         wrapper = wrapper.child(mention_overlay(app, cx));
     }
 
+    if !app.emoji_candidates.is_empty() {
+        wrapper = wrapper.child(emoji_suggest_overlay(app, cx));
+    }
+
     wrapper
 }
 
@@ -466,5 +470,67 @@ fn mention_overlay(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoE
                     format!("匹配 \"@{prefix}\" 的成员")
                 }),
         )
+        .child(list)
+}
+
+
+/// `:前缀` 自定义表情候选浮层。
+fn emoji_suggest_overlay(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+    let mut list = v_flex().id("emoji-suggest-list").p_1().gap_1();
+    for (index, name) in app.emoji_candidates.iter().enumerate() {
+        let picked = name.clone();
+        let emoji = app
+            .active_server_emojis()
+            .iter()
+            .find(|emoji| &emoji.name == name)
+            .cloned();
+        let icon: AnyElement = emoji
+            .as_ref()
+            .and_then(|emoji| app.emoji_images.get(&emoji.url))
+            .map(|render| {
+                img(ImageSource::Render(render.clone()))
+                    .w(px(20.))
+                    .h(px(20.))
+                    .object_fit(ObjectFit::Contain)
+                    .into_any_element()
+            })
+            .unwrap_or_else(|| {
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(format!(":{name}:"))
+                    .into_any_element()
+            });
+        list = list.child(
+            h_flex()
+                .h(px(34.))
+                .px_2()
+                .gap_2()
+                .items_center()
+                .rounded(px(4.))
+                .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .id(format!("emoji-suggest-{index}"))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.apply_emoji_autocomplete(picked.clone(), window, cx);
+                }))
+                .child(icon)
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!(":{name}:")),
+                ),
+        );
+    }
+    v_flex()
+        .absolute()
+        .left(px(12.))
+        .right(px(12.))
+        .bottom(px(76.))
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .shadow_lg()
         .child(list)
 }

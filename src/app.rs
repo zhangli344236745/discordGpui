@@ -724,6 +724,9 @@ pub struct DiscordApp {
     pub(crate) reply_highlight: Option<usize>,
     /// @提及自动补全：当前正在输入的 @前缀 与匹配到的候选（基础名）。
     pub(crate) mention_prefix: Option<String>,
+    /// 自定义表情自动补全：当前 `:前缀` 与候选名称。
+    pub(crate) emoji_prefix: Option<String>,
+    pub(crate) emoji_candidates: Vec<String>,
     pub(crate) mention_candidates: Vec<&'static str>,
 
     pub(crate) profile_target: Option<&'static str>,
@@ -1149,6 +1152,7 @@ pub struct DiscordApp {
 
     // 附件预览：点击消息里的附件卡打开大图/文件详情弹层。
     pub(crate) attachment_preview: Option<Attachment>,
+    pub(crate) attachment_notice: Option<String>,
 
     // 已读回执详情浮层：(消息下标, 点击坐标 x, y)。
     pub(crate) read_receipts: Option<(usize, f32, f32)>,
@@ -2146,6 +2150,7 @@ impl DiscordApp {
                 InputEvent::Change => {
                     this.refresh_mention(cx);
                     this.refresh_command_query(cx);
+                    this.refresh_emoji_autocomplete(cx);
                     this.maybe_send_typing(cx);
                 }
                 _ => {}
@@ -2485,6 +2490,8 @@ impl DiscordApp {
             reply_to: None,
             reply_highlight: None,
             mention_prefix: None,
+            emoji_prefix: None,
+            emoji_candidates: Vec::new(),
             mention_candidates: Vec::new(),
             profile_target: None,
             menu_message: None,
@@ -2787,6 +2794,7 @@ impl DiscordApp {
             forward_query: String::new(),
             forward_notice: None,
             attachment_preview: None,
+            attachment_notice: None,
             read_receipts: None,
             edit_history: None,
             threads: seed_threads(),
@@ -6262,6 +6270,7 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.attachment_preview = Some(attachment);
+        self.attachment_notice = None;
         self.show_forward = false;
         self.show_pins = false;
         self.show_inbox = false;
@@ -6279,6 +6288,54 @@ impl DiscordApp {
     }
 
     /// 演示「下载」：把文件名复制到剪贴板，弹层关闭。
+    /// 下载附件并保存到用户选择的位置；大文件在后台线程读取。
+    pub(crate) fn save_attachment_to_disk(&mut self, cx: &mut Context<Self>) {
+        let Some(attachment) = self.attachment_preview.clone() else {
+            return;
+        };
+        if attachment.url.is_empty() {
+            self.attachment_notice = Some("该附件没有可下载的地址".into());
+            cx.notify();
+            return;
+        }
+        let url = attachment.url.clone();
+        let filename = attachment.name.clone();
+        cx.spawn(async move |this, cx| {
+            let fetch_url = url.clone();
+            let bytes = cx
+                .background_executor()
+                .spawn(async move {
+                    use std::io::Read;
+                    let response = ureq::get(&fetch_url).call().ok()?;
+                    let mut data = Vec::new();
+                    response.into_reader().read_to_end(&mut data).ok()?;
+                    Some(data)
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let Some(bytes) = bytes else {
+                    app.attachment_notice = Some("下载失败，请稍后重试".into());
+                    cx.notify();
+                    return;
+                };
+                let Some(path) = rfd::FileDialog::new()
+                    .set_file_name(&filename)
+                    .save_file()
+                else {
+                    return;
+                };
+                app.attachment_notice = Some(match std::fs::write(&path, bytes) {
+                    Ok(_) => format!("已保存到 {}", path.display()),
+                    Err(error) => format!("写入失败：{error}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        self.attachment_notice = Some("正在下载…".into());
+        cx.notify();
+    }
+
     /// 复制附件的公开访问地址（本地演示附件为空时回退文件名）。
     pub(crate) fn copy_attachment_link(&mut self, cx: &mut Context<Self>) {
         if let Some(attachment) = &self.attachment_preview {
@@ -6714,6 +6771,53 @@ impl DiscordApp {
         self.composer
             .update(cx, |input, cx| input.set_value(&next, window, cx));
         self.close_emoji_picker();
+        cx.notify();
+    }
+
+    /// 输入 `:前缀` 时提示当前服务器的自定义表情。
+    fn refresh_emoji_autocomplete(&mut self, cx: &mut Context<Self>) {
+        let value = self.composer.read(cx).value().to_string();
+        let tail = value.rsplit(char::is_whitespace).next().unwrap_or("");
+        let Some(prefix) = tail
+            .strip_prefix(':')
+            .filter(|rest| !rest.is_empty() && !rest.contains(':') && rest.len() <= 32)
+        else {
+            self.emoji_prefix = None;
+            self.emoji_candidates.clear();
+            cx.notify();
+            return;
+        };
+        let lower = prefix.to_lowercase();
+        let names: Vec<String> = self
+            .active_server_emojis()
+            .iter()
+            .filter(|emoji| emoji.name.starts_with(&lower))
+            .take(8)
+            .map(|emoji| emoji.name.clone())
+            .collect();
+        self.emoji_prefix = Some(lower);
+        self.emoji_candidates = names;
+        cx.notify();
+    }
+
+    /// 用选中的自定义表情替换当前 `:前缀`。
+    pub(crate) fn apply_emoji_autocomplete(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let value = self.composer.read(cx).value().to_string();
+        let start = value
+            .rfind(char::is_whitespace)
+            .map(|index| index + 1)
+            .unwrap_or(0);
+        let next = format!("{}:{}: ", &value[..start], name);
+        self.composer
+            .update(cx, |input, cx| input.set_value(&next, window, cx));
+        self.emoji_prefix = None;
+        self.emoji_candidates.clear();
+        self.composer.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
     }
 

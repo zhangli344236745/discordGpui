@@ -184,7 +184,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
                                 .child(format!("{name} · {size}")),
-                        ),
+                        )
+                        .when(app.attachment_notice.is_some(), |el| {
+                            el.child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .child(app.attachment_notice.clone().unwrap_or_default()),
+                            )
+                        }),
                 )
                 .child(
                     h_flex()
@@ -204,6 +212,27 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .gap_2()
                                 .when(!url.is_empty(), |el| {
                                     el.child(
+                                        div()
+                                            .h(px(34.))
+                                            .px_3()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .rounded(px(4.))
+                                            .border_1()
+                                            .border_color(rgb(palette::border_default()))
+                                            .text_size(px(12.))
+                                            .text_color(rgb(palette::text_secondary()))
+                                            .hover(|el| {
+                                                el.text_color(rgb(palette::text_primary()))
+                                            })
+                                            .id("attachment-preview-save")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.save_attachment_to_disk(cx);
+                                            }))
+                                            .child("保存到本地"),
+                                    )
+                                    .child(
                                         div()
                                             .h(px(34.))
                                             .px_3()
