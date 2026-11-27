@@ -216,8 +216,40 @@ pub(crate) fn dnd_active_at(start: u8, end: u8, hour: u32) -> bool {
     }
 }
 
+/// 在日期与时间都满足时才算免打扰；weekday 0=周一 … 6=周日。
+pub(crate) fn dnd_active_on(
+    start: u8,
+    end: u8,
+    hour: u32,
+    days: u8,
+    weekday: u8,
+) -> bool {
+    days & (1 << (weekday % 7)) != 0 && dnd_active_at(start, end, hour)
+}
+
 fn shift_hour(hour: u8, delta: i16) -> u8 {
     (hour as i16 + delta).rem_euclid(24) as u8
+}
+
+/// 本地星期：0=周一 … 6=周日。
+pub(crate) fn local_weekday() -> u8 {
+    #[cfg(unix)]
+    unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut local: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&now, &mut local);
+        // tm_wday: 0=Sunday；转成周一为 0。
+        return ((local.tm_wday + 6) % 7) as u8;
+    }
+    #[cfg(not(unix))]
+    {
+        // 1970-01-01 是周四（周一=0 时索引 3）。
+        let days = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs() / 86_400)
+            .unwrap_or_default();
+        ((days + 3) % 7) as u8
+    }
 }
 
 /// 本地时区当前小时（0–23）；非 Unix 退回 UTC。
@@ -814,6 +846,8 @@ pub struct DiscordApp {
     pub(crate) dnd_enabled: bool,
     pub(crate) dnd_start_hour: u8,
     pub(crate) dnd_end_hour: u8,
+    /// 生效星期（bit0=周一 … bit6=周日），默认每天。
+    pub(crate) dnd_days: u8,
     pub(crate) show_emoji: bool,
     pub(crate) input_volume: u8,
     pub(crate) output_volume: u8,
@@ -2128,6 +2162,7 @@ impl DiscordApp {
             dnd_enabled: false,
             dnd_start_hour: 22,
             dnd_end_hour: 8,
+            dnd_days: 0b111_1111,
             show_emoji: true,
             input_volume: 80,
             output_volume: 100,
@@ -3974,9 +4009,14 @@ impl DiscordApp {
             self.dnd_end_hour = value % 24;
             applied += 1;
         }
+        if let Some(value) = prefs.dnd_days {
+            self.dnd_days = value & 0b111_1111;
+            applied += 1;
+        }
         let has_new_dnd = prefs.dnd_enabled.is_some()
             || prefs.dnd_start_hour.is_some()
-            || prefs.dnd_end_hour.is_some();
+            || prefs.dnd_end_hour.is_some()
+            || prefs.dnd_days.is_some();
         if !has_new_dnd
             && let Some(key) = prefs.dnd_schedule.as_deref()
         {
@@ -14627,6 +14667,7 @@ impl DiscordApp {
             dnd_enabled: Some(self.dnd_enabled),
             dnd_start_hour: Some(self.dnd_start_hour),
             dnd_end_hour: Some(self.dnd_end_hour),
+            dnd_days: Some(self.dnd_days),
             mic_on: Some(self.mic_on),
             headphones_on: Some(self.headphones_on),
             show_members: Some(self.show_members),
@@ -14763,11 +14804,46 @@ impl DiscordApp {
     /// 当前是否处于免打扰时段。
     pub(crate) fn dnd_active(&self) -> bool {
         self.dnd_enabled
-            && dnd_active_at(self.dnd_start_hour, self.dnd_end_hour, local_hour())
+            && dnd_active_on(
+                self.dnd_start_hour,
+                self.dnd_end_hour,
+                local_hour(),
+                self.dnd_days,
+                local_weekday(),
+            )
     }
 
     pub(crate) fn dnd_range_label(&self) -> String {
         format!("{:02}:00–{:02}:00", self.dnd_start_hour, self.dnd_end_hour)
+    }
+
+    /// 生效日期的中文摘要。
+    pub(crate) fn dnd_days_label(&self) -> String {
+        const LABELS: [&str; 7] = ["一", "二", "三", "四", "五", "六", "日"];
+        match self.dnd_days {
+            0 => "未选日期".into(),
+            0b111_1111 => "每天".into(),
+            0b001_1111 => "工作日".into(),
+            0b110_0000 => "周末".into(),
+            days => {
+                let names: Vec<String> = (0..7)
+                    .filter(|index| days & (1 << index) != 0)
+                    .map(|index| format!("周{}", LABELS[index as usize]))
+                    .collect();
+                names.join(" · ")
+            }
+        }
+    }
+
+    pub(crate) fn dnd_day_selected(&self, day: u8) -> bool {
+        self.dnd_days & (1 << (day % 7)) != 0
+    }
+
+    pub(crate) fn toggle_dnd_day(&mut self, day: u8) {
+        self.dnd_days ^= 1 << (day % 7);
+        if self.dnd_days != 0 {
+            self.dnd_enabled = true;
+        }
     }
 
     /// 预设按钮是否对应当前设置（关闭只看 enabled）。
@@ -15588,6 +15664,14 @@ mod tests {
             Some((23, 7))
         );
         assert_eq!(super::DndSchedule::Off.hours(), None);
+
+        // 星期位掩码：bit0=周一 … bit6=周日
+        assert!(super::dnd_active_on(22, 8, 23, 0b111_1111, 0));
+        assert!(super::dnd_active_on(22, 8, 23, 0b000_0001, 0));
+        assert!(!super::dnd_active_on(22, 8, 23, 0b000_0001, 1));
+        assert!(super::dnd_active_on(22, 8, 23, 0b001_1111, 4));
+        assert!(super::dnd_active_on(22, 8, 23, 0b110_0000, 5));
+        assert!(!super::dnd_active_on(22, 8, 23, 0, 0));
     }
 
     #[test]
@@ -15610,6 +15694,10 @@ mod tests {
             input_volume: Some(80),
             notification_sound: Some(false),
             dnd_schedule: Some("23-7".into()),
+            dnd_enabled: Some(true),
+            dnd_start_hour: Some(23),
+            dnd_end_hour: Some(7),
+            dnd_days: Some(0b001_1111),
             ..Default::default()
         };
         save_preferences_file(&path, &prefs).unwrap();

@@ -798,9 +798,17 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(info_row(
             "当前状态",
             if app.dnd_active() {
-                format!("免打扰中：{}", app.dnd_range_label())
+                format!(
+                    "免打扰中：{} · {}",
+                    app.dnd_range_label(),
+                    app.dnd_days_label()
+                )
             } else if app.dnd_enabled {
-                format!("未生效：{}", app.dnd_range_label())
+                format!(
+                    "未生效：{} · {}",
+                    app.dnd_range_label(),
+                    app.dnd_days_label()
+                )
             } else {
                 "关闭".to_string()
             },
@@ -834,9 +842,27 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             Box::new(|this, _, _| this.adjust_dnd_end(-1)),
             Box::new(|this, _, _| this.adjust_dnd_end(1)),
             cx,
-        ))
+        ));
+    let mut days = h_flex().gap_1().flex_wrap().child(
+        div()
+            .text_size(px(11.))
+            .text_color(rgb(palette::text_dim()))
+            .child("生效日期"),
+    );
+    for (index, label) in ["一", "二", "三", "四", "五", "六", "日"].iter().enumerate() {
+        let day = index as u8;
+        days = days.child(filter_chip(
+            format!("周{label}"),
+            app.dnd_day_selected(day),
+            format!("settings-dnd-day-{index}"),
+            Box::new(move |this, _, _| this.toggle_dnd_day(day)),
+            cx,
+        ));
+    }
+    page = page
+        .child(days)
         .child(note_row(
-            "开始与结束相同表示全天免打扰；免打扰只抑制消息提示音，未读、收件箱、角标与来电铃声不受影响。",
+            "开始与结束相同表示全天免打扰；未选任何日期时不会生效。仅抑制消息提示音，未读、收件箱、角标与来电铃声不受影响。",
         ));
     page
 }
