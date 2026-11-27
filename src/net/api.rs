@@ -958,6 +958,17 @@ pub fn send_dm_message_full(
     }))
 }
 
+pub fn send_dm_sticker_message(dm_id: &str, sticker_id: &str, client_nonce: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/dms/{dm_id}/messages")).with_body(
+        json!({ "sticker_id": sticker_id, "client_nonce": client_nonce }),
+    )
+}
+
+pub fn send_dm_gif_message(dm_id: &str, gif_id: &str, client_nonce: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/dms/{dm_id}/messages"))
+        .with_body(json!({ "gif_id": gif_id, "client_nonce": client_nonce }))
+}
+
 pub fn start_dm_call(dm_id: &str, kind: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/dms/{dm_id}/call"))
         .with_body(json!({ "kind": kind }))

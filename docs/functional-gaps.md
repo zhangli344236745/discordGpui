@@ -19,8 +19,10 @@
 | 私信附件 | ✅ | 私信可发送附件，序列化返回附件列表；转发到私信/从私信转发均复制附件 |
 | 系统外观跟随 | ✅ | 运行中订阅窗口外观变化，仅「跟随系统」时重算色板与组件主题；最终视觉确认见下方 P3 |
 | 附件真实预览与多附件 | ✅ | 图片附件加载缩略图/原图，多附件全部渲染；通用按需图片缓存与去重 |
+| 发送端多附件 | ✅ | 文件对话框多选（≤10），顺序上传后一条消息发送；失败整体重试 |
+| 私信贴纸/GIF | ✅ | 私信 `sticker_id`/`gif_id` 落库并按 payload 渲染，与频道行为一致 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`。
 
 ## 仍待完善
 

@@ -110,6 +110,47 @@ async def test_dm_attachments_send_and_forward(client: AsyncClient, world: dict)
     assert copy["payload"]["forward_attachment_count"] == 1
 
 
+async def test_dm_sticker_and_gif_messages(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    dm_id = world["dm_id"]
+
+    sticker = await client.post(
+        f"/api/v1/dms/{dm_id}/messages",
+        headers=alice,
+        json={"sticker_id": "laugh"},
+    )
+    assert sticker.status_code == 201, sticker.text
+    assert sticker.json()["type"] == "sticker"
+    assert sticker.json()["payload"]["sticker"]["url"].endswith("/catalog/stickers/laugh.png")
+
+    gif = await client.post(
+        f"/api/v1/dms/{dm_id}/messages",
+        headers=alice,
+        json={"gif_id": "party"},
+    )
+    assert gif.status_code == 201, gif.text
+    assert gif.json()["type"] == "gif"
+    assert gif.json()["payload"]["gif"]["title"] == "庆祝"
+
+    missing = await client.post(
+        f"/api/v1/dms/{dm_id}/messages",
+        headers=alice,
+        json={"sticker_id": "nope"},
+    )
+    assert missing.status_code == 404
+
+    mixed = await client.post(
+        f"/api/v1/dms/{dm_id}/messages",
+        headers=alice,
+        json={"sticker_id": "laugh", "gif_id": "party"},
+    )
+    assert mixed.status_code == 400
+
+    listed = await client.get(f"/api/v1/dms/{dm_id}/messages", headers=alice)
+    types = [item["type"] for item in listed.json()["items"]]
+    assert "sticker" in types and "gif" in types
+
+
 async def test_dm_isolation_and_validation(client: AsyncClient, world: dict) -> None:
     dm_id = world["dm_id"]
     carol, _carol_user = await _new_user(client, "carol@example.com")

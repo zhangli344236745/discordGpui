@@ -99,8 +99,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     if app.command_query.is_some() {
         wrapper = wrapper.child(command_picker::render(app, cx));
     }
-    if let Some(attachment) = &app.attachment_draft {
-        wrapper = wrapper.child(attachment_chip(attachment, cx));
+    if !app.attachment_drafts.is_empty() {
+        let mut chips = v_flex().gap_2();
+        for attachment in &app.attachment_drafts {
+            chips = chips.child(attachment_chip(attachment, cx));
+        }
+        wrapper = wrapper.child(chips);
     }
 
     wrapper = wrapper.child(

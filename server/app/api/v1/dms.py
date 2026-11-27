@@ -15,8 +15,8 @@ from app.ops import MESSAGES_TOTAL
 from app.realtime import outbox
 from app.realtime.events import Event
 from app.schemas.dm import DmCreate, DmMessageCreate, DmPatch, DmReadIn
+from app.services import catalog, notifications, ratelimit, social
 from app.services import dm as dm_service
-from app.services import notifications, ratelimit, social
 
 router = APIRouter(tags=["dms"])
 
@@ -188,8 +188,34 @@ async def send_dm_message(
         if existing is not None:
             MESSAGES_TOTAL.labels("dm").inc()
             return await dm_service.message_out(db, existing)
-    if not body.content.strip() and not body.attachment_ids:
+    if (
+        not body.content.strip()
+        and not body.attachment_ids
+        and not body.sticker_id
+        and not body.gif_id
+    ):
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "消息不能为空", "content")
+    if sum(
+        bool(value) for value in (body.attachment_ids, body.sticker_id, body.gif_id)
+    ) > 1:
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "附件、贴纸、GIF 只能选一种", "content"
+        )
+
+    msg_type = "attachment" if body.attachment_ids else body.type
+    payload = body.payload
+    if body.sticker_id:
+        try:
+            payload = {"sticker": catalog.sticker_out({"id": body.sticker_id})}
+        except KeyError:
+            raise not_found("贴纸") from None
+        msg_type = "sticker"
+    elif body.gif_id:
+        try:
+            payload = {"gif": catalog.gif_out(body.gif_id)}
+        except KeyError:
+            raise not_found("GIF") from None
+        msg_type = "gif"
 
     message = DmMessage(
         id=new_id(),
@@ -197,8 +223,8 @@ async def send_dm_message(
         author_id=user.id,
         content=body.content,
         reply_to=body.reply_to,
-        msg_type="attachment" if body.attachment_ids else body.type,
-        payload=body.payload,
+        msg_type=msg_type,
+        payload=payload,
         client_nonce=body.client_nonce,
     )
     db.add(message)

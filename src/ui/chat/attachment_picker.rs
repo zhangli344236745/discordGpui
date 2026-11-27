@@ -19,10 +19,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         let size = attachment.size;
         let is_image = attachment.is_image();
         let selected = app
-            .attachment_draft
-            .as_ref()
-            .map(|current| current.name == label)
-            .unwrap_or(false);
+            .attachment_drafts
+            .iter()
+            .any(|current| current.name == label);
 
         list = list.child(
             h_flex()

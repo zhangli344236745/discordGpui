@@ -18,6 +18,8 @@ class DmMessageCreate(BaseModel):
     type: str = Field(default="text", max_length=16)
     payload: dict | None = None
     attachment_ids: list[str] = Field(default_factory=list)
+    sticker_id: str | None = Field(default=None, max_length=32)
+    gif_id: str | None = Field(default=None, max_length=32)
 
 
 class DmReadIn(BaseModel):

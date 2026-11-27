@@ -903,12 +903,12 @@ pub struct DiscordApp {
     pub(crate) create_channel_category: Option<String>,
 
     // 附件：待发送草稿 + 附件选择弹层显隐 + 真实上传状态。
-    pub(crate) attachment_draft: Option<Attachment>,
+    pub(crate) attachment_drafts: Vec<Attachment>,
     pub(crate) show_attachment_picker: bool,
-    pub(crate) pending_upload: Option<PendingUpload>,
+    pub(crate) pending_uploads: Vec<PendingUpload>,
     pub(crate) upload_error: Option<String>,
-    /// 发送失败待重试的附件：nonce → 待上传文件。
-    pub(crate) failed_uploads: HashMap<String, PendingUpload>,
+    /// 发送失败待重试的附件：nonce → 待上传文件列表。
+    pub(crate) failed_uploads: HashMap<String, Vec<PendingUpload>>,
 
     // 贴纸弹层：全部贴纸 + 包顺序 + 当前包 + 显隐。
     pub(crate) stickers: Vec<Sticker>,
@@ -1262,6 +1262,25 @@ fn next_nonce(prefix: &str, len: usize) -> String {
         .map(|duration| duration.as_millis())
         .unwrap_or_default();
     format!("{prefix}-{stamp}-{len}")
+}
+
+/// 逐个上传待发送附件；任一失败即返回错误（已上传的附件仍会被后续清理策略回收）。
+async fn upload_all(
+    net: &crate::net::NetClient,
+    uploads: &[PendingUpload],
+) -> Result<Vec<String>, crate::net::NetError> {
+    let mut ids = Vec::with_capacity(uploads.len());
+    for upload in uploads {
+        ids.push(
+            net.upload_attachment(
+                upload.path.clone(),
+                upload.filename.clone(),
+                upload.mime.clone(),
+            )
+            .await?,
+        );
+    }
+    Ok(ids)
 }
 
 fn human_size(bytes: u64) -> String {
@@ -2302,9 +2321,9 @@ impl DiscordApp {
             rename_category_source: String::new(),
             category_input,
             create_channel_category: None,
-            attachment_draft: None,
+            attachment_drafts: Vec::new(),
             show_attachment_picker: false,
-            pending_upload: None,
+            pending_uploads: Vec::new(),
             upload_error: None,
             failed_uploads: HashMap::new(),
             stickers: seed_stickers(),
@@ -2506,7 +2525,9 @@ impl DiscordApp {
             return;
         }
         let text = self.composer.read(cx).value().trim().to_string();
-        let attachment = self.attachment_draft.take();
+        let attachment = self.attachment_drafts.first().cloned();
+        self.attachment_drafts.clear();
+        self.pending_uploads.clear();
         if text.is_empty() && attachment.is_none() {
             self.drafts.remove(&key);
         } else {
@@ -2611,7 +2632,7 @@ impl DiscordApp {
             self.drafts.get(&key).cloned()
         };
         let text = draft.as_ref().map(|d| d.text.clone()).unwrap_or_default();
-        self.attachment_draft = draft.and_then(|d| d.attachment);
+        self.attachment_drafts = draft.and_then(|d| d.attachment).into_iter().collect();
         // set_value 不发 Change 事件，不会触发 @提及刷新，这里静默恢复即可。
         self.composer
             .update(cx, |input, cx| input.set_value(text, window, cx));
@@ -3630,8 +3651,8 @@ impl DiscordApp {
         self.show_create_category = false;
         self.rename_category_source.clear();
         self.create_channel_category = None;
-        self.attachment_draft = None;
-        self.pending_upload = None;
+        self.attachment_drafts.clear();
+        self.pending_uploads.clear();
         self.upload_error = None;
         self.show_attachment_picker = false;
         self.show_sticker_picker = false;
@@ -5182,7 +5203,7 @@ impl DiscordApp {
             return;
         }
         // 允许「只发附件不写字」，与 Discord 行为一致。
-        if (text.is_empty() && self.attachment_draft.is_none())
+        if (text.is_empty() && self.attachment_drafts.is_empty())
             || self.view_mode == ViewMode::Friends
         {
             return;
@@ -5212,9 +5233,9 @@ impl DiscordApp {
         let sent_session = self.current_session.clone();
         self.drafts.remove(&sent_session);
         let mut message = Message::new("你", "刚刚", text.clone(), palette::accent());
-        if let Some(attachment) = self.attachment_draft.take() {
-            message = message.attachment(attachment);
-        }
+        let attachments = std::mem::take(&mut self.attachment_drafts);
+        message.attachments = attachments.clone();
+        message.attachment = attachments.first().cloned();
         // 把回复引用写进新消息，再清空草稿状态。
         let reply_target = self.reply_to.take();
         let reply_id = reply_target
@@ -5226,9 +5247,9 @@ impl DiscordApp {
 
         let key = self.session_key();
         let channel_id = self.remote.channels.get(&key).cloned();
-        let pending = self.pending_upload.take();
+        let pending = std::mem::take(&mut self.pending_uploads);
         let online_send =
-            self.is_online() && channel_id.is_some() && (!text.is_empty() || pending.is_some());
+            self.is_online() && channel_id.is_some() && (!text.is_empty() || !pending.is_empty());
         let nonce = if online_send {
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -5253,42 +5274,38 @@ impl DiscordApp {
         ) {
             let key_for_send = key.clone();
             let reply_for_send = reply_id.clone();
-            if let Some(upload) = &pending {
-                self.failed_uploads.insert(nonce.clone(), upload.clone());
+            if !pending.is_empty() {
+                self.failed_uploads.insert(nonce.clone(), pending.clone());
             }
             cx.spawn(async move |this, cx| {
-                // 有本地文件时先上传拿 file_id，再带附件发消息；失败整体回滚为发送失败。
-                let result = match pending {
-                    Some(upload) => match net
-                        .upload_attachment(upload.path, upload.filename, upload.mime)
-                        .await
-                    {
-                        Ok(file_id) => {
+                // 有本地文件时先逐个上传拿 file_id，再带全部附件发消息；任一失败整体回滚。
+                let result = if pending.is_empty() {
+                    net.execute(
+                        api::send_message(
+                            &channel_id,
+                            &text,
+                            reply_for_send.as_deref(),
+                            Some(&nonce),
+                        ),
+                        true,
+                    )
+                    .await
+                } else {
+                    match upload_all(&net, &pending).await {
+                        Ok(file_ids) => {
                             net.execute(
                                 api::send_message_with_attachments(
                                     &channel_id,
                                     &text,
                                     reply_for_send.as_deref(),
                                     Some(&nonce),
-                                    &[file_id],
+                                    &file_ids,
                                 ),
                                 true,
                             )
                             .await
                         }
                         Err(error) => Err(error),
-                    },
-                    None => {
-                        net.execute(
-                            api::send_message(
-                                &channel_id,
-                                &text,
-                                reply_for_send.as_deref(),
-                                Some(&nonce),
-                            ),
-                            true,
-                        )
-                        .await
                     }
                 };
                 let _ = this.update(cx, |app, cx| {
@@ -5299,7 +5316,7 @@ impl DiscordApp {
             .detach();
         } else if self.is_online()
             && self.view_mode == ViewMode::DirectMessage
-            && (!text.is_empty() || pending.is_some())
+            && (!text.is_empty() || !pending.is_empty())
             && let Some(friend) = self.active_dm.clone()
             && let Some(dm_id) = self.remote.dms.get(&friend).cloned()
             && let Some(net) = self.net.clone()
@@ -5320,43 +5337,39 @@ impl DiscordApp {
                 message.client_nonce = Some(nonce.clone());
                 message.delivery = DeliveryStatus::Sending;
             }
-            if let Some(upload) = &pending {
-                self.failed_uploads.insert(nonce.clone(), upload.clone());
+            if !pending.is_empty() {
+                self.failed_uploads.insert(nonce.clone(), pending.clone());
             }
             let friend_for_send = friend.clone();
             let reply_for_dm = reply_id.clone();
             cx.spawn(async move |this, cx| {
-                let result = match pending {
-                    Some(upload) => match net
-                        .upload_attachment(upload.path, upload.filename, upload.mime)
-                        .await
-                    {
-                        Ok(file_id) => {
+                let result = if pending.is_empty() {
+                    net.execute(
+                        api::send_dm_message_with_reply(
+                            &dm_id,
+                            &text,
+                            reply_for_dm.as_deref(),
+                            Some(&nonce),
+                        ),
+                        true,
+                    )
+                    .await
+                } else {
+                    match upload_all(&net, &pending).await {
+                        Ok(file_ids) => {
                             net.execute(
                                 api::send_dm_message_full(
                                     &dm_id,
                                     &text,
                                     reply_for_dm.as_deref(),
                                     Some(&nonce),
-                                    &[file_id],
+                                    &file_ids,
                                 ),
                                 true,
                             )
                             .await
                         }
                         Err(error) => Err(error),
-                    },
-                    None => {
-                        net.execute(
-                            api::send_dm_message_with_reply(
-                                &dm_id,
-                                &text,
-                                reply_for_dm.as_deref(),
-                                Some(&nonce),
-                            ),
-                            true,
-                        )
-                        .await
                     }
                 };
                 let _ = this.update(cx, |app, cx| {
@@ -5504,11 +5517,21 @@ impl DiscordApp {
             .update(cx, |input, cx| input.set_value("", window, cx));
         let key = self.session_key();
         let channel_id = self.remote.channels.get(&key).cloned();
+        let dm = self.active_dm.clone();
+        let dm_id = dm
+            .as_ref()
+            .and_then(|friend| self.remote.dms.get(friend))
+            .cloned();
         let online = self.is_online()
             && self.view_mode == ViewMode::Server
             && channel_id.is_some()
             && !gif.id.is_empty();
-        let nonce = online.then(|| next_nonce("g", self.messages.get(&key).map_or(0, Vec::len)));
+        let online_dm = self.is_online()
+            && self.view_mode == ViewMode::DirectMessage
+            && dm_id.is_some()
+            && !gif.id.is_empty();
+        let nonce = (online || online_dm)
+            .then(|| next_nonce("g", self.messages.get(&key).map_or(0, Vec::len)));
         let mut message = Message::new("你", "刚刚", "", palette::accent()).gif(gif.clone());
         if let Some(nonce) = nonce.clone() {
             message.client_nonce = Some(nonce);
@@ -5520,13 +5543,26 @@ impl DiscordApp {
         if let Some(messages) = self.current_messages_mut() {
             messages.push(message);
         }
-        if let (Some(channel_id), Some(nonce), Some(net)) = (channel_id, nonce, self.net.clone()) {
+        if let (Some(channel_id), Some(nonce), Some(net)) = (channel_id.clone(), nonce.clone(), self.net.clone()) {
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute(api::send_gif_message(&channel_id, &gif.id, &nonce), true)
                     .await;
                 let _ = this.update(cx, |app, cx| {
                     app.finish_send(&key, &nonce, result);
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else if let (Some(dm_id), Some(friend), Some(nonce), Some(net)) =
+            (dm_id, dm, nonce, self.net.clone())
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::send_dm_gif_message(&dm_id, &gif.id, &nonce), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.finish_dm_send(&friend, &nonce, result);
                     cx.notify();
                 });
             })
@@ -5553,11 +5589,21 @@ impl DiscordApp {
         self.show_gif_picker = false;
         let key = self.session_key();
         let channel_id = self.remote.channels.get(&key).cloned();
+        let dm = self.active_dm.clone();
+        let dm_id = dm
+            .as_ref()
+            .and_then(|friend| self.remote.dms.get(friend))
+            .cloned();
         let online = self.is_online()
             && self.view_mode == ViewMode::Server
             && channel_id.is_some()
             && !sticker.id.is_empty();
-        let nonce = online.then(|| next_nonce("s", self.messages.get(&key).map_or(0, Vec::len)));
+        let online_dm = self.is_online()
+            && self.view_mode == ViewMode::DirectMessage
+            && dm_id.is_some()
+            && !sticker.id.is_empty();
+        let nonce = (online || online_dm)
+            .then(|| next_nonce("s", self.messages.get(&key).map_or(0, Vec::len)));
         let mut message = Message::new("你", "刚刚", "", palette::accent()).sticker(sticker.clone());
         if let Some(nonce) = nonce.clone() {
             message.client_nonce = Some(nonce);
@@ -5569,7 +5615,9 @@ impl DiscordApp {
         if let Some(messages) = self.current_messages_mut() {
             messages.push(message);
         }
-        if let (Some(channel_id), Some(nonce), Some(net)) = (channel_id, nonce, self.net.clone()) {
+        if let (Some(channel_id), Some(nonce), Some(net)) =
+            (channel_id.clone(), nonce.clone(), self.net.clone())
+        {
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute(
@@ -5579,6 +5627,22 @@ impl DiscordApp {
                     .await;
                 let _ = this.update(cx, |app, cx| {
                     app.finish_send(&key, &nonce, result);
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else if let (Some(dm_id), Some(friend), Some(nonce), Some(net)) =
+            (dm_id, dm, nonce, self.net.clone())
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::send_dm_sticker_message(&dm_id, &sticker.id, &nonce),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.finish_dm_send(&friend, &nonce, result);
                     cx.notify();
                 });
             })
@@ -5618,32 +5682,43 @@ impl DiscordApp {
             cx.notify();
             return;
         }
-        let Some(path) = rfd::FileDialog::new().pick_file() else {
+        let Some(paths) = rfd::FileDialog::new().pick_files() else {
             return;
         };
-        let Some(metadata) = std::fs::metadata(&path).ok() else {
-            self.upload_error = Some("无法读取文件信息".into());
+        let mut added = 0;
+        for path in paths {
+            if self.attachment_drafts.len() >= 10 {
+                self.upload_error = Some("一次最多选择 10 个附件".into());
+                break;
+            }
+            let Some(metadata) = std::fs::metadata(&path).ok() else {
+                continue;
+            };
+            let filename = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("file")
+                .to_string();
+            let mime = mime_for_path(&path).to_string();
+            let size_label = crate::data::persist::leak(human_size(metadata.len()));
+            let attachment = if mime.starts_with("image/") {
+                Attachment::image(filename.clone(), size_label)
+            } else {
+                Attachment::file(filename.clone(), size_label)
+            };
+            self.attachment_drafts.push(attachment);
+            self.pending_uploads.push(PendingUpload {
+                path,
+                filename,
+                mime,
+            });
+            added += 1;
+        }
+        if added == 0 {
+            self.upload_error = Some("无法读取所选文件".into());
             cx.notify();
             return;
-        };
-        let filename = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("file")
-            .to_string();
-        let mime = mime_for_path(&path).to_string();
-        let size_label = crate::data::persist::leak(human_size(metadata.len()));
-        let attachment = if mime.starts_with("image/") {
-            Attachment::image(filename.clone(), size_label)
-        } else {
-            Attachment::file(filename.clone(), size_label)
-        };
-        self.attachment_draft = Some(attachment);
-        self.pending_upload = Some(PendingUpload {
-            path,
-            filename,
-            mime,
-        });
+        }
         self.show_attachment_picker = false;
         self.composer.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
@@ -5656,7 +5731,13 @@ impl DiscordApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.attachment_draft = Some(attachment);
+        if !self
+            .attachment_drafts
+            .iter()
+            .any(|current| current.name == attachment.name)
+        {
+            self.attachment_drafts.push(attachment);
+        }
         self.show_attachment_picker = false;
         self.composer.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
@@ -5664,8 +5745,8 @@ impl DiscordApp {
 
     /// 取消待发送附件。
     pub(crate) fn clear_attachment(&mut self, cx: &mut Context<Self>) {
-        self.attachment_draft = None;
-        self.pending_upload = None;
+        self.attachment_drafts.clear();
+        self.pending_uploads.clear();
         self.upload_error = None;
         cx.notify();
     }
@@ -14488,32 +14569,30 @@ impl DiscordApp {
             .map(|gif| gif.id.clone())
             .filter(|id| !id.is_empty());
         message.delivery = DeliveryStatus::Sending;
-        let pending = self.failed_uploads.get(&nonce).cloned();
+        let pending = self.failed_uploads.get(&nonce).cloned().unwrap_or_default();
         let Some(net) = self.net.clone() else {
             return;
         };
         cx.spawn(async move |this, cx| {
-            let result = match pending {
-                Some(upload) => match net
-                    .upload_attachment(upload.path, upload.filename, upload.mime)
-                    .await
-                {
-                    Ok(file_id) => {
+            let result = if !pending.is_empty() {
+                match upload_all(&net, &pending).await {
+                    Ok(file_ids) => {
                         net.execute(
                             api::send_message_with_attachments(
                                 &channel_id,
                                 &text,
                                 None,
                                 Some(&nonce),
-                                &[file_id],
+                                &file_ids,
                             ),
                             true,
                         )
                         .await
                     }
                     Err(error) => Err(error),
-                },
-                None => match (sticker_id, gif_id) {
+                }
+            } else {
+                match (sticker_id, gif_id) {
                     (Some(sticker_id), _) => {
                         net.execute(
                             api::send_sticker_message(&channel_id, &sticker_id, &nonce),
@@ -14529,7 +14608,7 @@ impl DiscordApp {
                         net.execute(api::send_message(&channel_id, &text, None, Some(&nonce)), true)
                             .await
                     }
-                },
+                }
             };
             let _ = this.update(cx, |app, cx| {
                 app.finish_send(&key, &nonce, result);
