@@ -1137,6 +1137,116 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
+    page = page.child(group("隐私与账号")).child(
+        v_flex()
+            .w_full()
+            .gap(px(12.))
+            .child(info_row(
+                "导出账号数据",
+                "资料、所在服务器、最近 1000 条消息与附件元数据（JSON）",
+            ))
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap(px(12.))
+                    .child(action_button(
+                        "导出我的数据",
+                        true,
+                        "settings-data-export-account",
+                        Box::new(|this, _, cx| this.export_my_data(cx)),
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .h(px(34.))
+                            .px_4()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgb(palette::danger()))
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::danger()))
+                            .hover(|el| el.bg(rgb(palette::danger())).text_color(rgb(palette::WHITE)))
+                            .id("settings-data-delete-account")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_delete_account(cx);
+                            }))
+                            .child("删除账号"),
+                    ),
+            ),
+    );
+    if app.show_delete_account {
+        page = page.child(
+            v_flex()
+                .w_full()
+                .gap(px(10.))
+                .p(px(14.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(rgb(palette::danger()))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(palette::danger()))
+                        .child("删除账号不可撤销：消息会被软删，资料匿名化，所有会话立即失效。"),
+                )
+                .child(
+                    <Input as Sizable>::with_size(Input::new(&app.delete_password_input), Size::Small)
+                        .w_full(),
+                )
+                .child(
+                    h_flex()
+                        .w_full()
+                        .justify_end()
+                        .gap_2()
+                        .child(action_button(
+                            "取消",
+                            false,
+                            "settings-data-delete-cancel",
+                            Box::new(|this, _, cx| this.toggle_delete_account(cx)),
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .h(px(34.))
+                                .px_4()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::danger()))
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::WHITE))
+                                .hover(|el| el.opacity(0.9))
+                                .id("settings-data-delete-confirm")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.confirm_delete_account(window, cx);
+                                }))
+                                .child("永久删除"),
+                        ),
+                ),
+        );
+    }
+    if let Some(notice) = &app.privacy_notice {
+        page = page.child(
+            div()
+                .w_full()
+                .px(px(16.))
+                .py(px(12.))
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(notice.clone()),
+        );
+    }
+
     page.child(note_row(
         "恢复示例数据会删除本地快照并清空所有改动（消息、频道、好友、资料），且无法撤销。",
     ))

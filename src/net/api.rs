@@ -414,6 +414,15 @@ pub fn save_draft(scope: &str, content: &str) -> ApiRequest {
     .with_body(json!({ "content": content, "attachments": [] }))
 }
 
+pub fn data_export() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/me/data-export")
+}
+
+pub fn delete_account(password: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/me/account/delete")
+        .with_body(json!({ "password": password }))
+}
+
 pub fn bookmarks() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/bookmarks")
 }

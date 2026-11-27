@@ -837,6 +837,10 @@ pub struct DiscordApp {
     pub(crate) account_username_input: Entity<InputState>,
     pub(crate) account_email_input: Entity<InputState>,
     pub(crate) account_bio_input: Entity<InputState>,
+    /// 删除账号确认：密码输入、弹层显隐与结果提示。
+    pub(crate) delete_password_input: Entity<InputState>,
+    pub(crate) show_delete_account: bool,
+    pub(crate) privacy_notice: Option<String>,
     /// 账户页的保存结果提示（打开设置 / 再次保存时刷新）。
     pub(crate) account_notice: Option<&'static str>,
     /// 正在编辑的消息索引；编辑输入复用独立 InputState。
@@ -2050,6 +2054,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("邮箱地址"));
         let account_bio_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("一句话介绍自己"));
+        let delete_password_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("输入当前密码以确认"));
         let login_email = cx.new(|cx| InputState::new(window, cx).placeholder("you@example.com"));
         let login_password = cx.new(|cx| InputState::new(window, cx).placeholder("密码（至少 8 位）"));
         let login_username = cx.new(|cx| InputState::new(window, cx).placeholder("用户名（注册时使用）"));
@@ -2542,6 +2548,9 @@ impl DiscordApp {
             account_username_input,
             account_email_input,
             account_bio_input,
+            delete_password_input,
+            show_delete_account: false,
+            privacy_notice: None,
             account_notice: None,
             editing_message: None,
             show_settings: false,
@@ -10448,10 +10457,6 @@ impl DiscordApp {
         self.close_message_menu();
         let existing_dm = self.remote.dms.get(&base).cloned();
         let target_user = self.remote.people.get(&base).cloned();
-        eprintln!(
-            "[call] friend={base:?} dm={:?} user={:?}",
-            existing_dm, target_user
-        );
         if !self.is_online() {
             cx.notify();
             return;
@@ -10537,7 +10542,6 @@ impl DiscordApp {
                     }
                 }
                 Err(error) => {
-                    eprintln!("[call] start failed: {error:?}");
                     app.dm_call = None;
                     app.automod_notice = Some(format!("呼叫失败：{}", error.user_message()));
                     cx.notify();
@@ -16280,6 +16284,87 @@ impl DiscordApp {
             input_volume: Some(self.input_volume),
             output_volume: Some(self.output_volume),
         }
+    }
+
+    /// 导出账号数据（资料、服务器、消息、附件元数据），保存为 JSON 文件。
+    pub(crate) fn export_my_data(&mut self, cx: &mut Context<Self>) {
+        self.privacy_notice = None;
+        if !self.is_online() {
+            self.privacy_notice = Some("离线模式无法导出账号数据".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::data_export(), true).await;
+            let _ = this.update(cx, |app, cx| {
+                let value = match result {
+                    Ok(value) => value,
+                    Err(error) => {
+                        app.privacy_notice =
+                            Some(format!("导出失败：{}", error.user_message()));
+                        cx.notify();
+                        return;
+                    }
+                };
+                let Some(path) = rfd::FileDialog::new()
+                    .add_filter("JSON", &["json"])
+                    .set_file_name("discord-gpui-data-export.json")
+                    .save_file()
+                else {
+                    return;
+                };
+                let json = serde_json::to_string_pretty(&value).unwrap_or_default();
+                app.privacy_notice = Some(match std::fs::write(&path, json) {
+                    Ok(_) => format!("已导出账号数据：{}", path.display()),
+                    Err(error) => format!("写入失败：{error}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// 打开/关闭删除账号确认。
+    pub(crate) fn toggle_delete_account(&mut self, cx: &mut Context<Self>) {
+        self.show_delete_account = !self.show_delete_account;
+        self.privacy_notice = None;
+        cx.notify();
+    }
+
+    /// 确认删除账号：校验密码后注销并清空本地快照。
+    pub(crate) fn confirm_delete_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let password = self.delete_password_input.read(cx).value().to_string();
+        if password.is_empty() {
+            self.privacy_notice = Some("请输入当前密码".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.privacy_notice = Some("离线模式无法删除账号".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::delete_account(&password), true).await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    let _ = crate::data::persist::clear();
+                    app.show_delete_account = false;
+                    app.logout(cx);
+                }
+                Err(error) => {
+                    app.privacy_notice =
+                        Some(format!("删除失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     /// 导出偏好到用户选择的 JSON 文件（不含消息/服务器内容）。
