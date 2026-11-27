@@ -60,6 +60,7 @@ pub struct BootData {
     pub dms: Vec<DmDto>,
     pub counts: UnreadCountsDto,
     pub active_messages: Vec<MessageDto>,
+    pub active_has_more: bool,
     pub active_server_id: String,
     pub active_channel_id: String,
 }
@@ -93,6 +94,7 @@ pub struct Hydrated {
     pub audit_by_server: HashMap<String, Vec<crate::data::AuditEntry>>,
     pub dm_conversations: Vec<DmConversation>,
     pub messages: Vec<Message>,
+    pub active_has_more: bool,
     pub index: RemoteIndex,
 }
 
@@ -1110,6 +1112,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
         audit_by_server,
         dm_conversations: dms,
         messages,
+        active_has_more: data.active_has_more,
         index,
     }
 }
@@ -1220,6 +1223,7 @@ mod tests {
             active_messages: vec![dto(json!({"id":"m1","channel_id":"ch1",
                 "author":{"id":"u1","name":"Alice","color":5865},"content":"hello","type":"text",
                 "pinned":false,"created_at":"2026-11-24T10:30:00Z","reactions":[],"attachments":[]}))],
+            active_has_more: false,
             active_server_id: "s1".into(),
             active_channel_id: "ch1".into(),
         };

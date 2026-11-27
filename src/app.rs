@@ -688,7 +688,13 @@ pub struct DiscordApp {
     /// 私信侧栏搜索会话/好友的输入与过滤词。
     pub(crate) dm_search: Entity<InputState>,
     pub(crate) dm_query: String,
-    pub(crate) scroll_handle: ScrollHandle,
+    /// 聊天消息虚拟列表状态。
+    pub(crate) chat_list: gpui_kit::ListState,
+    pub(crate) chat_list_track: RefCell<ChatListTrack>,
+    /// 列表顶部当前可见的消息下标（滚动位置记忆用）。
+    pub(crate) last_chat_scroll_item: usize,
+    /// 等列表条数同步后再定位到某条消息（打开会话/搜索跳转）。
+    pub(crate) pending_chat_reveal: RefCell<Option<usize>>,
     pub(crate) collapsed: Vec<String>,
     /// 成员栏已折叠的角色分组 key。
     pub(crate) collapsed_roles: Vec<String>,
@@ -1547,6 +1553,15 @@ pub(crate) struct PendingUpload {
     pub size: u64,
 }
 
+/// 虚拟列表同步用的快照：会话、首尾消息与会话内条数。
+#[derive(Default)]
+pub(crate) struct ChatListTrack {
+    pub(crate) key: String,
+    pub(crate) first: String,
+    pub(crate) last: String,
+    pub(crate) len: usize,
+}
+
 /// 上传进度：`sent` 由网络线程写入，UI 按固定间隔重绘。
 #[derive(Clone)]
 pub(crate) struct UploadJob {
@@ -1634,6 +1649,7 @@ pub(crate) fn notification_matches_query(title: &str, body: &str, query: &str) -
 }
 
 /// 把滚动容器的子元素下标换算成消息下标（含加载更早按钮、分组间距与未读分隔线）。
+#[allow(dead_code)]
 fn scroll_item_message_index(
     authors: &[&str],
     has_more: bool,
@@ -2413,7 +2429,10 @@ impl DiscordApp {
             dm_search,
             dm_query: String::new(),
             editor,
-            scroll_handle: ScrollHandle::default(),
+            chat_list: gpui_kit::ListState::new(0, gpui_kit::ListAlignment::Bottom, px(800.)),
+            chat_list_track: RefCell::new(ChatListTrack::default()),
+            last_chat_scroll_item: 0,
+            pending_chat_reveal: RefCell::new(None),
             collapsed: Vec::new(),
             collapsed_roles: Vec::new(),
             show_members: true,
@@ -2794,7 +2813,7 @@ impl DiscordApp {
     }
 
     /// 输入框内容归属的会话键：频道「服务器/频道」、私信「dm:好友」，其他视图为空（不保留草稿）。
-    fn session_key(&self) -> String {
+    pub(crate) fn session_key(&self) -> String {
         match self.view_mode {
             ViewMode::Server => self.active_key(),
             ViewMode::DirectMessage => format!("dm:{}", self.active_dm.as_deref().unwrap_or("")),
@@ -2973,6 +2992,44 @@ impl DiscordApp {
                 .unwrap_or_default(),
             ViewMode::Friends | ViewMode::Discover => Vec::new(),
         }
+    }
+
+    /// 同步虚拟列表条数：会话切换重置；首尾变化用 splice 保持滚动锚点。
+    pub(crate) fn sync_chat_list(&self, key: &str, first: &str, last: &str, count: usize) {
+        let mut track = self.chat_list_track.borrow_mut();
+        if track.key != key {
+            self.chat_list.reset(count);
+            *track = ChatListTrack {
+                key: key.to_string(),
+                first: first.to_string(),
+                last: last.to_string(),
+                len: count,
+            };
+            return;
+        }
+        if track.len == count && track.first == first && track.last == last {
+            return;
+        }
+        let old_len = track.len;
+        if count == old_len && track.first == first && track.last != last {
+            if count > 0 {
+                self.chat_list.splice(count - 1..count, 1);
+            }
+        } else if count > old_len && track.first == first {
+            self.chat_list.splice(old_len..old_len, count - old_len);
+        } else if count > old_len && track.last == last {
+            self.chat_list.splice(0..0, count - old_len);
+        } else if count < old_len && track.last == last {
+            self.chat_list.splice(0..(old_len - count), 0);
+        } else {
+            self.chat_list.reset(count);
+        }
+        *track = ChatListTrack {
+            key: key.to_string(),
+            first: first.to_string(),
+            last: last.to_string(),
+            len: count,
+        };
     }
 
     /// 当前会话消息的只读切片：渲染与滚动定位每帧都要用，避免复制整个列表。
@@ -4060,7 +4117,7 @@ impl DiscordApp {
         // 恢复目标会话草稿（含待发附件），并更新 current_session 为新键。
         self.load_draft(window, cx);
 
-        self.scroll_handle.scroll_to_bottom();
+        self.chat_list.scroll_to_end();
         cx.notify();
     }
 
@@ -4371,60 +4428,29 @@ impl DiscordApp {
 
     /// 滚动容器是否已在底部。
     pub(crate) fn is_at_bottom(&self) -> bool {
-        let offset: f32 = self.scroll_handle.offset().y.into();
-        let max: f32 = self.scroll_handle.max_offset().y.into();
-        max <= 0.0 || max - offset <= 12.0
+        self.chat_list.is_scrolled_to_end().unwrap_or(true)
     }
 
-    /// 计算某条消息在滚动容器中的子元素下标（含「加载更早」按钮、分组间距与未读分隔线）。
+    /// 消息下标 → 虚拟列表下标；搜索过滤时按可见结果重新计数。
     fn scroll_index_for_message(&self, target: usize) -> usize {
         let query = self.search_query.trim().to_lowercase();
-        let messages = self.current_messages_slice();
-        let divider = self.unread_divider();
-        let mut item = usize::from(self.has_more_messages() && query.is_empty());
-        let mut last_author: Option<&str> = None;
-        for (index, message) in messages.iter().enumerate() {
-            if !query.is_empty() && !message.text.to_lowercase().contains(&query) {
-                last_author = None;
-                continue;
-            }
-            if let Some((at, _)) = divider
-                && at == index
-            {
-                item += 1;
-                last_author = None;
-            }
-            if last_author != Some(message.author) {
-                item += 1;
-            }
-            if index == target {
-                return item;
-            }
-            item += 1;
-            last_author = Some(message.author);
+        if query.is_empty() {
+            return target;
         }
-        item
+        self.current_messages_slice()
+            .iter()
+            .enumerate()
+            .filter(|(_, message)| message.text.to_lowercase().contains(&query))
+            .position(|(index, _)| index == target)
+            .unwrap_or(0)
     }
 
-    /// 未读分隔线自身的子元素下标；没有分隔线时返回 None。
+    /// 未读分隔线所在的消息下标；没有分隔线时返回 None。
     fn scroll_index_for_divider(&self) -> Option<usize> {
         if !self.search_query.trim().is_empty() {
             return None;
         }
-        let (at, _) = self.unread_divider()?;
-        let mut item = usize::from(self.has_more_messages());
-        let mut last_author: Option<&str> = None;
-        for (index, message) in self.current_messages().iter().enumerate() {
-            if index == at {
-                return Some(item);
-            }
-            if last_author != Some(message.author) {
-                item += 1;
-            }
-            item += 1;
-            last_author = Some(message.author);
-        }
-        None
+        self.unread_divider().map(|(at, _)| at)
     }
 
     /// 把当前滚动位置换算成消息下标。
@@ -4432,10 +4458,7 @@ impl DiscordApp {
         if !self.search_query.trim().is_empty() {
             return None;
         }
-        let messages = self.current_messages();
-        let authors: Vec<&str> = messages.iter().map(|message| message.author).collect();
-        let divider = self.unread_divider().map(|(at, _)| at);
-        scroll_item_message_index(&authors, self.has_more_messages(), divider, item)
+        Some(item)
     }
 
     /// 浏览位置持久化文件路径（按账号区分）。
@@ -4628,7 +4651,7 @@ impl DiscordApp {
             }
             return;
         }
-        let Some(index) = self.message_at_scroll_item(self.scroll_handle.top_item()) else {
+        let Some(index) = self.message_at_scroll_item(self.last_chat_scroll_item) else {
             return;
         };
         let id = self
@@ -4658,8 +4681,10 @@ impl DiscordApp {
     /// 跳到第一条未读：把未读分隔线滚到顶部，不标记已读。
     pub(crate) fn scroll_to_first_unread(&mut self, cx: &mut Context<Self>) {
         match self.scroll_index_for_divider() {
-            Some(item) => self.scroll_handle.scroll_to_top_of_item(item),
-            None => self.scroll_handle.scroll_to_bottom(),
+            Some(item) => {
+                self.pending_chat_reveal.replace(Some(item));
+            }
+            None => self.chat_list.scroll_to_end(),
         }
         cx.notify();
     }
@@ -4672,7 +4697,7 @@ impl DiscordApp {
         }
         // 消息还没加载完：先保持未读，加载完成后会再次定位。
         if self.current_messages().is_empty() {
-            self.scroll_handle.scroll_to_bottom();
+            self.chat_list.scroll_to_end();
             return;
         }
         if self.current_unread_count() == 0 {
@@ -4687,16 +4712,16 @@ impl DiscordApp {
                 && index + 1 < self.current_messages().len()
             {
                 let item = self.scroll_index_for_message(index);
-                self.scroll_handle.scroll_to_top_of_item(item);
+                self.pending_chat_reveal.replace(Some(item));
                 cx.notify();
                 return;
             }
-            self.scroll_handle.scroll_to_bottom();
+            self.chat_list.scroll_to_end();
             return;
         }
         match self.scroll_index_for_divider() {
             Some(item) => {
-                self.scroll_handle.scroll_to_top_of_item(item);
+                self.pending_chat_reveal.replace(Some(item));
                 cx.notify();
             }
             // 未读条数覆盖了整个窗口：没有可展示的分隔线，直接到底并标记已读。
@@ -4706,6 +4731,10 @@ impl DiscordApp {
 
     /// 用户滚动到消息底部时，把当前会话标记为已读并同步服务端。
     pub(crate) fn on_message_scroll(&mut self, cx: &mut Context<Self>) {
+        // 打开会话/跳转定位尚未应用时，避免把未读误标为已读。
+        if self.pending_chat_reveal.borrow().is_some() {
+            return;
+        }
         if !self.is_at_bottom() {
             return;
         }
@@ -4728,7 +4757,7 @@ impl DiscordApp {
         if self.scroll_memory.remove(&self.session_key()).is_some() {
             self.persist_scroll_memory();
         }
-        self.scroll_handle.scroll_to_bottom();
+        self.chat_list.scroll_to_end();
         if self.current_messages().is_empty() {
             cx.notify();
             return;
@@ -5774,7 +5803,7 @@ impl DiscordApp {
         self.mention_candidates.clear();
         self.show_attachment_picker = false;
         self.clear_search(window, cx);
-        self.scroll_handle.scroll_to_bottom();
+        self.chat_list.scroll_to_end();
         cx.notify();
     }
 
@@ -5961,7 +5990,7 @@ impl DiscordApp {
         }
         self.mention_prefix = None;
         self.mention_candidates.clear();
-        self.scroll_handle.scroll_to_bottom();
+        self.chat_list.scroll_to_end();
         self.composer.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
     }
@@ -6041,7 +6070,7 @@ impl DiscordApp {
         }
         self.mention_prefix = None;
         self.mention_candidates.clear();
-        self.scroll_handle.scroll_to_bottom();
+        self.chat_list.scroll_to_end();
         self.composer.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
     }
@@ -6815,7 +6844,7 @@ impl DiscordApp {
     /// 滚动到指定消息并高亮。滚动容器的 item 下标要算上顶栏提示与未读分隔线。
     fn reveal_message(&mut self, index: usize) {
         let item = self.scroll_index_for_message(index);
-        self.scroll_handle.scroll_to_item(item);
+        self.pending_chat_reveal.replace(Some(item));
         self.reply_highlight = Some(index);
     }
 
@@ -7122,7 +7151,7 @@ impl DiscordApp {
         self.log_audit(AuditKind::Server, "发起了投票", question);
         self.close_poll_composer(window, cx);
         self.clear_search(window, cx);
-        self.scroll_handle.scroll_to_bottom();
+        self.chat_list.scroll_to_end();
         cx.notify();
     }
 
@@ -9253,7 +9282,7 @@ impl DiscordApp {
         self.forward_notice = Some(format!("已转发到 {label}"));
         self.close_forward();
         if same_session {
-            self.scroll_handle.scroll_to_bottom();
+            self.chat_list.scroll_to_end();
         }
         cx.notify();
     }
@@ -14558,11 +14587,7 @@ impl DiscordApp {
                     } else if let Ok(dto) =
                         serde_json::from_value::<MessageDto>(message.clone())
                     {
-                        if let Some(key) = self.channel_key_for_id(&dto.channel_id) {
-                            self.insert_message(&key, &dto);
-                        } else {
-                            self.replace_message(&dto);
-                        }
+                        self.replace_message(&dto);
                     }
                 }
             }
@@ -15044,7 +15069,7 @@ impl DiscordApp {
         merge_message(list, message);
         if trim_history(list, MESSAGE_HISTORY_CAP) && at_bottom {
             self.has_more_messages.insert(key.to_string(), true);
-            self.scroll_handle.scroll_to_bottom();
+            self.chat_list.scroll_to_end();
         }
     }
 
@@ -15053,9 +15078,14 @@ impl DiscordApp {
         if dto.author.id == self.remote.me_id {
             message.author = "你";
         }
-        for list in self.messages.values_mut() {
-            if let Some(existing) = list.iter_mut().find(|item| item.id == message.id) {
-                *existing = message;
+        let active = self.session_key();
+        let searching = !self.search_query.trim().is_empty();
+        for (key, list) in self.messages.iter_mut() {
+            if let Some(index) = list.iter().position(|item| item.id == message.id) {
+                list[index] = message;
+                if key == &active && !searching {
+                    self.chat_list.remeasure_items(index..index + 1);
+                }
                 return;
             }
         }
@@ -15080,6 +15110,11 @@ impl DiscordApp {
             message.author = "你";
         }
         merge_message(list, message);
+        if let Some(index) = list.iter().position(|item| item.id == dto.id)
+            && self.search_query.trim().is_empty()
+        {
+            self.chat_list.remeasure_items(index..index + 1);
+        }
     }
 
     fn insert_dm_message(&mut self, dm_id: &str, dto: &crate::net::dto::DmMessageDto) {
@@ -15115,7 +15150,7 @@ impl DiscordApp {
         merge_message(list, message);
         if trim_history(list, MESSAGE_HISTORY_CAP) && at_bottom {
             self.dm_has_more.insert(friend.clone(), true);
-            self.scroll_handle.scroll_to_bottom();
+            self.chat_list.scroll_to_end();
         }
         hydrate::resolve_reply_refs(list);
         if let Some(conversation) = self
@@ -15545,13 +15580,14 @@ impl DiscordApp {
                 .map(|channel| channel.id.clone())
                 .unwrap_or_default();
         }
-        let active_messages = if active_channel_id.is_empty() {
-            Vec::new()
+        let active_page = if active_channel_id.is_empty() {
+            PageDto { items: Vec::new(), has_more: false }
         } else {
             net.execute_as::<PageDto<MessageDto>>(api::messages(&active_channel_id, None, 50), true)
                 .await?
-                .items
         };
+        let active_messages = active_page.items;
+        let active_has_more = active_page.has_more;
 
         Ok(hydrate::hydrate(hydrate::BootData {
             me,
@@ -15577,6 +15613,7 @@ impl DiscordApp {
             dms,
             counts,
             active_messages,
+            active_has_more,
             active_server_id,
             active_channel_id,
         }))
@@ -15724,6 +15761,8 @@ impl DiscordApp {
             let key = self.active_key();
             self.loaded_channels.clear();
             self.loaded_channels.insert(key.clone());
+            self.has_more_messages
+                .insert(key.clone(), data.active_has_more);
             self.messages.insert(key, data.messages);
             self.dm_messages.clear();
             self.threads.clear();

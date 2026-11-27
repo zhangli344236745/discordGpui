@@ -885,148 +885,36 @@ fn automod_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> impl Into
 }
 
 /// 消息列表：搜索过滤、频道欢迎页、消息分组与表情回应。
-pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+/// 单条消息行：分组、未读分隔线与行间距都在这里处理，供虚拟列表按需构建。
+fn message_row(
+    app: &DiscordApp,
+    cx: &mut Context<DiscordApp>,
+    _window: &mut Window,
+    index: usize,
+    previous: Option<usize>,
+) -> AnyElement {
     let messages = app.current_messages_slice();
+    let Some(message) = messages.get(index) else {
+        return div().into_any_element();
+    };
     let divider = app.unread_divider();
-    let unread = app.current_unread_count();
-    let query = app.search_query.trim().to_lowercase();
-    let mut list = v_flex().flex_1().min_h_0().id("chat-message-list");
-
-    if let Some(notice) = app.forward_notice.clone() {
-        list = list.child(notice_bar(notice, cx));
+    let same_author = previous
+        .and_then(|prev| messages.get(prev))
+        .is_some_and(|prev| prev.author == message.author);
+    let mut wrap = v_flex();
+    if let Some((at, count)) = divider
+        && at == index
+    {
+        wrap = wrap.child(unread_divider_row(count, cx));
     }
-    if let Some(notice) = app.automod_notice.clone() {
-        list = list.child(automod_notice_bar(notice, cx));
+    let grouped = message.grouped
+        && same_author
+        && index > 0
+        && divider.is_none_or(|(at, _)| at != index);
+    if !grouped {
+        let gap = if app.compact_messages { px(4.) } else { px(16.) };
+        wrap = wrap.child(div().h(gap));
     }
-
-    if !query.is_empty() {
-        let count = messages
-            .iter()
-            .filter(|m| m.text.to_lowercase().contains(&query))
-            .count();
-        list = list.child(
-            h_flex()
-                .px_4()
-                .py_2()
-                .gap_2()
-                .text_size(px(12.))
-                .text_color(rgb(palette::text_secondary()))
-                .child(format!("搜索 “{}” — {} 条结果", app.search_query, count)),
-        );
-    }
-
-    let mut scroll = div()
-        .flex_1()
-        .min_h_0()
-        .id("chat-message-scroll")
-        .overflow_y_scroll()
-        .track_scroll(&app.scroll_handle)
-        .on_scroll(cx.listener(|this, _, _, cx| {
-            this.on_message_scroll(cx);
-        }))
-        .pb_2();
-
-    if app.has_more_messages() && query.is_empty() {
-        scroll = scroll.child(
-            h_flex()
-                .w_full()
-                .justify_center()
-                .py_2()
-                .child(
-                    div()
-                        .px_3()
-                        .py_1()
-                        .rounded(px(4.))
-                        .bg(rgb(palette::bg_channel_selected()))
-                        .text_size(px(12.))
-                        .text_color(rgb(palette::text_secondary()))
-                        .id("load-older-messages")
-                        .on_click(cx.listener(|this, _, _, cx| this.load_older_messages(cx)))
-                        .child(if app.loading_older {
-                            "加载中…"
-                        } else {
-                            "加载更早的消息"
-                        }),
-                ),
-        );
-    }
-
-    if messages.is_empty() {
-        scroll = scroll.child(
-            v_flex()
-                .h_full()
-                .items_center()
-                .justify_center()
-                .gap_2()
-                .child(
-                    div()
-                        .w(px(68.))
-                        .h(px(68.))
-                        .rounded_full()
-                        .bg(rgb(palette::bg_welcome_icon()))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(rgb(palette::text_primary()))
-                        .child(ico(
-                            if app.is_dm() {
-                                IconName::AtSign
-                            } else {
-                                IconName::Hash
-                            },
-                            Size::Large,
-                        )),
-                )
-                .child(
-                    div()
-                        .text_size(px(20.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(palette::text_primary()))
-                        .child(if app.is_dm() {
-                            app.session_title()
-                        } else {
-                            format!("欢迎来到 #{}", app.session_title())
-                        }),
-                )
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(rgb(palette::text_muted()))
-                        .child(if app.is_dm() {
-                            "这是你们私聊的开始。"
-                        } else {
-                            "这里是这个频道的开始。"
-                        }),
-                ),
-        );
-    }
-
-    let mut last_author = "";
-    for (index, message) in messages.iter().enumerate() {
-        if !query.is_empty() && !message.text.to_lowercase().contains(&query) {
-            last_author = "";
-            continue;
-        }
-
-        if let Some((at, count)) = divider {
-            if at == index {
-                scroll = scroll.child(unread_divider_row(count, cx));
-                last_author = "";
-            }
-        }
-
-        let same_author = last_author == message.author;
-        if !same_author {
-            let gap = if app.compact_messages {
-                px(4.)
-            } else {
-                px(16.)
-            };
-            scroll = scroll.child(div().h(gap));
-        }
-        last_author = message.author;
-
-        let grouped = message.grouped && same_author && index > 0;
         let author_name = message.author;
         let avatar_view = if grouped {
             div().w(px(40.)).flex_shrink_0()
@@ -1399,8 +1287,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 }),
         );
 
-        scroll = scroll.child(
-            h_flex()
+        let row =             h_flex()
                 .w_full()
                 .px_4()
                 .gap_3()
@@ -1419,11 +1306,164 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         let y: f32 = event.position.y.into();
                         this.open_message_menu_at(index, x, y, cx);
                     }),
+                );
+    wrap.child(row).into_any_element()
+}
+
+pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
+    let messages = app.current_messages_slice();
+    let unread = app.current_unread_count();
+    let query = app.search_query.trim().to_lowercase();
+    let mut list = v_flex().flex_1().min_h_0().id("chat-message-list");
+
+    if let Some(notice) = app.forward_notice.clone() {
+        list = list.child(notice_bar(notice, cx));
+    }
+    if let Some(notice) = app.automod_notice.clone() {
+        list = list.child(automod_notice_bar(notice, cx));
+    }
+
+    if !query.is_empty() {
+        let count = messages
+            .iter()
+            .filter(|m| m.text.to_lowercase().contains(&query))
+            .count();
+        list = list.child(
+            h_flex()
+                .px_4()
+                .py_2()
+                .gap_2()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(format!("搜索 “{}” — {} 条结果", app.search_query, count)),
+        );
+    }
+
+    let visible: Vec<usize> = if query.is_empty() {
+        (0..messages.len()).collect()
+    } else {
+        messages
+            .iter()
+            .enumerate()
+            .filter(|(_, message)| message.text.to_lowercase().contains(&query))
+            .map(|(index, _)| index)
+            .collect()
+    };
+    let first_id = visible
+        .first()
+        .and_then(|index| messages.get(*index))
+        .map(|message| message.id.clone())
+        .unwrap_or_default();
+    let last_id = visible
+        .last()
+        .and_then(|index| messages.get(*index))
+        .map(|message| message.id.clone())
+        .unwrap_or_default();
+    app.sync_chat_list(
+        &format!("{}|{query}", app.session_key()),
+        &first_id,
+        &last_id,
+        visible.len(),
+    );
+
+    if let Some(index) = app.pending_chat_reveal.borrow_mut().take() {
+        app.chat_list.scroll_to_reveal_item(index);
+    }
+
+    let scroll_handle = cx.entity().downgrade();
+    app.chat_list.set_scroll_handler(move |event, _window, cx| {
+        let start = event.visible_range.start;
+        let _ = scroll_handle.update(cx, |app, cx| {
+            app.last_chat_scroll_item = start;
+            app.on_message_scroll(cx);
+        });
+    });
+
+    if app.has_more_messages() && query.is_empty() {
+        list = list.child(
+            h_flex()
+                .w_full()
+                .justify_center()
+                .py_2()
+                .child(
+                    div()
+                        .px_3()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_channel_selected()))
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id("load-older-messages")
+                        .on_click(cx.listener(|this, _, _, cx| this.load_older_messages(cx)))
+                        .child(if app.loading_older {
+                            "加载中…"
+                        } else {
+                            "加载更早的消息"
+                        }),
                 ),
         );
     }
 
-    list.child(scroll)
+    if visible.is_empty() {
+        let icon = if app.is_dm() { IconName::AtSign } else { IconName::Hash };
+        list = list.child(
+            v_flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .child(
+                    div()
+                        .w(px(68.))
+                        .h(px(68.))
+                        .rounded_full()
+                        .bg(rgb(palette::bg_welcome_icon()))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(rgb(palette::text_primary()))
+                        .child(ico(icon, Size::Large)),
+                )
+                .child(
+                    div()
+                        .text_size(px(20.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(palette::text_primary()))
+                        .child(if app.is_dm() {
+                            app.session_title()
+                        } else {
+                            format!("欢迎来到 #{}", app.session_title())
+                        }),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(rgb(palette::text_muted()))
+                        .child(if app.is_dm() {
+                            "这是你们私聊的开始。"
+                        } else {
+                            "这里是这个频道的开始。"
+                        }),
+                ),
+        );
+    } else {
+        let handle = cx.entity().downgrade();
+        let row_indices = visible;
+        let body = gpui_kit::list(app.chat_list.clone(), move |item, window, cx| {
+            let Some(&index) = row_indices.get(item) else {
+                return div().into_any_element();
+            };
+            let previous = item
+                .checked_sub(1)
+                .and_then(|prev| row_indices.get(prev).copied());
+            handle
+                .update(cx, |app, cx| message_row(app, cx, window, index, previous))
+                .unwrap_or_else(|_| div().into_any_element())
+        });
+        list = list.child(div().flex_1().min_h_0().flex().child(body.flex_1()));
+    }
+
+    list
         .when(app.typing_active(), |el| {
             el.child(
                 h_flex()
@@ -1447,6 +1487,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .when(unread == 0 && app.has_remembered_position(), |el| {
             el.child(history_pill(cx))
         })
+        .into_any_element()
 }
 
 
