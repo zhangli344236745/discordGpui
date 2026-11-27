@@ -1,4 +1,6 @@
+import asyncio
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
@@ -518,6 +520,80 @@ async def remove_reaction(
         )
 
 
+def _copy_blob(storage_key: str) -> str | None:
+    """复制对象存储中的文件到新 key；源文件缺失时返回 None。"""
+    data = storage.read(storage_key)
+    if data is None:
+        return None
+    suffix = Path(storage_key).suffix[:16]
+    key = f"forward/{new_id()}{suffix}"
+    storage.save(key, data)
+    return key
+
+
+async def _copy_forward_attachments(
+    db: AsyncSession, source_id: str, target_id: str, owner_id: str
+) -> int:
+    """把来源消息的附件复制到转发消息，返回成功复制的数量。"""
+    rows = (
+        await db.scalars(select(Attachment).where(Attachment.message_id == source_id))
+    ).all()
+    copied = 0
+    for row in rows:
+        key = await asyncio.to_thread(_copy_blob, row.storage_key)
+        if key is None:
+            continue
+        thumb = None
+        if row.thumb_storage_key:
+            thumb = await asyncio.to_thread(_copy_blob, row.thumb_storage_key)
+        db.add(
+            Attachment(
+                id=new_id(),
+                owner_id=owner_id,
+                message_id=target_id,
+                filename=row.filename,
+                mime=row.mime,
+                size=row.size,
+                storage_key=key,
+                thumb_storage_key=thumb,
+                uploaded=True,
+            )
+        )
+        copied += 1
+    return copied
+
+
+async def _copy_forward_poll(
+    db: AsyncSession, source_id: str, target_id: str, created_by: str
+) -> str | None:
+    """深拷贝投票（题目/选项/多选/结束状态），不复制任何选票。"""
+    poll = await db.scalar(select(Poll).where(Poll.message_id == source_id))
+    if poll is None:
+        return None
+    options = (
+        await db.scalars(
+            select(PollOption)
+            .where(PollOption.poll_id == poll.id)
+            .order_by(PollOption.position)
+        )
+    ).all()
+    if not options:
+        return None
+    copy = Poll(
+        message_id=target_id,
+        question=poll.question,
+        multi=poll.multi,
+        closed=poll.closed,
+        created_by=created_by,
+    )
+    db.add(copy)
+    await db.flush()
+    for option in options:
+        db.add(PollOption(poll_id=copy.id, label=option.label, position=option.position))
+    await db.flush()
+    return copy.id
+
+
 @router.post("/messages/{message_id}/forward", status_code=201)
 async def forward_message(
     message_id: str,
@@ -568,15 +644,36 @@ async def forward_message(
         perms = await effective_permissions(db, target_channel.server_id, user.id, target_channel.id)
         if "SEND_MESSAGES" not in perms:
             raise forbidden("SEND_MESSAGES")
+        forwarded_id = new_id()
+        payload: dict = {"forward_from": origin}
+        # 贴纸 / GIF 目前放在 payload 里，转发时按原样保留；投票与附件单独深拷贝。
+        source_payload = (channel_message.payload if channel_message else None) or {}
+        for key in ("sticker", "gif"):
+            if key in source_payload:
+                payload[key] = source_payload[key]
         forwarded = Message(
-            id=new_id(),
+            id=forwarded_id,
             channel_id=target_channel.id,
             author_id=user.id,
             content=content,
             msg_type="forward",
-            payload={"forward_from": origin},
+            payload=payload,
         )
         db.add(forwarded)
+        copied = (
+            await _copy_forward_attachments(db, channel_message.id, forwarded_id, user.id)
+            if channel_message is not None
+            else 0
+        )
+        poll_id = (
+            await _copy_forward_poll(db, channel_message.id, forwarded_id, user.id)
+            if channel_message is not None
+            else None
+        )
+        if poll_id is not None:
+            payload["poll_id"] = poll_id
+        if copied:
+            payload["forward_attachment_count"] = copied
         await db.commit()
         out = (await serialize(db, [forwarded], user.id))[0]
         data = out.model_dump()

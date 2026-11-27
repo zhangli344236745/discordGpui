@@ -14,8 +14,9 @@
 | WebPush 投递 | ✅ | VAPID 配置后通知提交即异步投递，404/410 自动清理端点；未配置时保持 demo |
 | 已读回执实时刷新 | ✅ | `READ_RECEIPT` / `DM_READ_RECEIPT` 事件，当前会话收到他人阅读即刷新 |
 | 服务器自定义表情 | ✅ | 新增 `server_emojis` 表与 `/servers/{id}/emojis` 增删查；设置页真实上传/删除，消息 `:name:` 行内渲染 |
+| 转发附件完整性 | ✅ | 转发复制附件/缩略图与投票（零票），保留 sticker/gif；私信目标仍只支持正文（私信无附件模型） |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`。
 
 ## 仍待完善
 
@@ -25,13 +26,6 @@
 - 影响：视觉上仍是演示；无法与真实资源服务对接。
 - 需要：贴纸包/GIF 提供方接口、图片缓存、失败占位与尺寸约束。
 - 规格方向：`client-server-content` 内容工具扩展。
-
-### P2：转发内容完整性
-
-- 现状：只复制正文，附件/ sticker / GIF / 投票不随转发复制。
-- 影响：转发附件消息会丢内容。
-- 需要：服务端复制附件引用或深拷贝、客户端来源渲染兼容。
-- 规格方向：`client-realtime` / `commercial-media`。
 
 ### P3：订阅计费 / Boost 商业化
 
@@ -47,8 +41,8 @@
 
 ## 建议实施顺序
 
-1. 转发附件完整性（P2）
-2. 贴纸/GIF 真实资源（P2，工作量大）
-3. 订阅计费（P3，依赖商业决策）
+1. 贴纸/GIF 真实资源（P2，工作量大）
+2. 订阅计费（P3，依赖商业决策）
+3. 主题跟随系统验证（P3，需真机验证）
 
 每项开始前先建 OpenSpec change，完成后归档并更新本文件。

@@ -9,6 +9,17 @@ async def _message(client: AsyncClient, headers: dict, channel_id: str, content:
     return resp.json()
 
 
+def _png() -> bytes:
+    import io
+
+    from PIL import Image
+
+    image = Image.new("RGB", (48, 48), (40, 120, 200))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 async def test_poll_single_multi_and_close(client: AsyncClient, world: dict) -> None:
     alice = world["alice"]
     channel_id = world["channel"]["id"]
@@ -198,6 +209,83 @@ async def test_forward_channel_dm_and_dm_source(client: AsyncClient, world: dict
     )
     assert from_dm.status_code == 201, from_dm.text
     assert from_dm.json()["payload"]["forward_from"]["is_dm"] is True
+
+
+async def test_forward_copies_attachments_and_poll(client: AsyncClient, world: dict) -> None:
+    from pathlib import Path
+
+    from app.config import settings
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel = world["channel"]
+    target = await create_channel(client, alice, server_id, "附件转发目标")
+
+    png = _png()
+    init = await client.post(
+        "/api/v1/uploads",
+        headers=alice,
+        json={"filename": "chart.png", "size": len(png), "mime": "image/png"},
+    )
+    assert init.status_code == 201, init.text
+    put = await client.put(init.json()["upload_url"], headers=alice, content=png)
+    assert put.status_code == 204, put.text
+    file_id = init.json()["file_id"]
+
+    sent = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=alice,
+        json={"content": "带图消息", "attachment_ids": [file_id]},
+    )
+    assert sent.status_code == 201, sent.text
+    original = sent.json()
+    assert len(original["attachments"]) == 1
+
+    forwarded = await client.post(
+        f"/api/v1/messages/{original['id']}/forward",
+        headers=alice,
+        json={"target_channel_id": target["id"]},
+    )
+    assert forwarded.status_code == 201, forwarded.text
+    copied = forwarded.json()["attachments"]
+    assert len(copied) == 1
+    assert copied[0]["id"] != original["attachments"][0]["id"]
+    assert copied[0]["filename"] == "chart.png"
+    assert forwarded.json()["payload"]["forward_attachment_count"] == 1
+
+    root = Path(settings.upload_dir)
+    for item in (original["attachments"][0], copied[0]):
+        key = item["url"].split("/media/", 1)[1]
+        assert (root / key).exists(), key
+
+    poll = await client.post(
+        f"/api/v1/channels/{channel['id']}/polls",
+        headers=alice,
+        json={"question": "转发投票？", "options": ["赞成", "反对"], "multi": False},
+    )
+    assert poll.status_code == 201, poll.text
+    poll_body = poll.json()["poll"]
+    await client.post(
+        f"/api/v1/polls/{poll_body['id']}/votes",
+        headers=alice,
+        json={"option_id": poll_body["options"][0]["id"]},
+    )
+
+    forwarded_poll = await client.post(
+        f"/api/v1/messages/{poll.json()['id']}/forward",
+        headers=alice,
+        json={"target_channel_id": target["id"]},
+    )
+    assert forwarded_poll.status_code == 201, forwarded_poll.text
+    clone = forwarded_poll.json()["poll"]
+    assert clone["id"] != poll_body["id"]
+    assert [o["label"] for o in clone["options"]] == ["赞成", "反对"]
+    assert clone["total_votes"] == 0
+    again = await client.get(f"/api/v1/channels/{channel['id']}/messages", headers=alice)
+    original_poll = next(
+        item for item in again.json()["items"] if item["id"] == poll.json()["id"]
+    )
+    assert original_poll["poll"]["total_votes"] == 1
 
 
 async def test_forum_posts_sort_lock_and_tags(client: AsyncClient, world: dict) -> None:
