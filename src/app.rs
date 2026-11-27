@@ -998,6 +998,10 @@ pub struct DiscordApp {
     pub(crate) persist_note: Option<&'static str>,
     /// 偏好导出/导入结果（含文件路径）。
     pub(crate) preferences_notice: Option<String>,
+    /// 启动时从 preferences 文件读到、等待首帧应用的主题。
+    pub(crate) pending_theme: Option<ThemeChoice>,
+    /// 已落盘的偏好 JSON，用于逐帧比较避免重复写入。
+    pub(crate) saved_preferences_json: String,
 }
 
 /// 自定义命令名规则：小写字母/数字/连字符，1–32 位。
@@ -1285,6 +1289,42 @@ fn load_notification_mutes_file(path: &std::path::Path) -> Vec<String> {
         .ok()
         .and_then(|raw| serde_json::from_slice(&raw).ok())
         .unwrap_or_default()
+}
+
+/// 偏好文件：与 session 文件同目录，按用户 id 区分。
+fn preferences_file(session_file: &std::path::Path, me_id: &str) -> std::path::PathBuf {
+    let name = if me_id.is_empty() {
+        "anonymous".to_string()
+    } else {
+        me_id.replace(['/', '\\'], "_")
+    };
+    session_file.with_file_name(format!("preferences-{name}.json"))
+}
+
+fn save_preferences_file(
+    path: &std::path::Path,
+    preferences: &persist::Preferences,
+) -> std::io::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_vec(preferences)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+    std::fs::write(path, json)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+fn load_preferences_file(path: &std::path::Path) -> Option<persist::Preferences> {
+    std::fs::read(path)
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
 }
 
 /// 找出消息文本里 @我 / @everyone / @here 的下标，供 Alt+↑/↓ 定位。
@@ -2170,6 +2210,8 @@ impl DiscordApp {
             saved_json: String::new(),
             persist_note: None,
             preferences_notice: None,
+            pending_theme: None,
+            saved_preferences_json: String::new(),
         };
         // 让输入框在首个会话就归属正确的键，默认频道草稿也能被保存。
         this.current_session = this.session_key();
@@ -3787,6 +3829,105 @@ impl DiscordApp {
             return;
         };
         self.muted_notification_targets = load_notification_mutes_file(&path);
+    }
+
+    fn preferences_path(&self) -> Option<std::path::PathBuf> {
+        let net = self.net.as_ref()?;
+        Some(preferences_file(net.session_file(), &self.remote.me_id))
+    }
+
+    /// 把偏好中出现的字段应用到当前状态；主题只返回选择，由调用方决定何时切换。
+    fn apply_preferences_fields(
+        &mut self,
+        prefs: &persist::Preferences,
+    ) -> (usize, Option<ThemeChoice>) {
+        let mut applied = 0;
+        if let Some(value) = prefs.compact_messages {
+            self.compact_messages = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.show_timestamps {
+            self.show_timestamps = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.show_emoji {
+            self.show_emoji = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.notifications_on {
+            self.notifications_on = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.notification_sound {
+            self.notification_sound = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.mention_pings {
+            self.mention_pings = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.mic_on {
+            self.mic_on = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.headphones_on {
+            self.headphones_on = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.show_members {
+            self.show_members = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.input_volume {
+            self.input_volume = Self::clamp_volume(value as i16);
+            applied += 1;
+        }
+        if let Some(value) = prefs.output_volume {
+            self.output_volume = Self::clamp_volume(value as i16);
+            applied += 1;
+        }
+        let theme = prefs.theme.as_deref().map(|key| {
+            applied += 1;
+            ThemeChoice::from_key(key)
+        });
+        (applied, theme)
+    }
+
+    /// 登录/启动时读取账号偏好文件；主题留到首帧有 Window 时再应用。
+    fn load_preferences(&mut self) {
+        let Some(path) = self.preferences_path() else {
+            return;
+        };
+        if let Some(prefs) = load_preferences_file(&path) {
+            let (_, theme) = self.apply_preferences_fields(&prefs);
+            if let Some(theme) = theme
+                && theme != self.theme_choice
+            {
+                self.pending_theme = Some(theme);
+            }
+        }
+        self.saved_preferences_json =
+            serde_json::to_string(&self.current_preferences()).unwrap_or_default();
+    }
+
+    /// 每帧比较偏好 JSON，变化才写盘，避免逐键触发 IO。
+    fn autosave_preferences(&mut self) {
+        if self.auth_status != AuthStatus::Ready {
+            return;
+        }
+        let Some(path) = self.preferences_path() else {
+            return;
+        };
+        let preferences = self.current_preferences();
+        let Ok(json) = serde_json::to_string(&preferences) else {
+            return;
+        };
+        if json == self.saved_preferences_json {
+            return;
+        }
+        if save_preferences_file(&path, &preferences).is_ok() {
+            self.saved_preferences_json = json;
+        }
     }
 
     /// 切换会话前记录当前顶部消息；已在底部则不记，回到最新时清除。
@@ -13939,6 +14080,7 @@ impl DiscordApp {
         if !keep_view {
             self.load_scroll_memory();
             self.load_notification_mutes();
+            self.load_preferences();
             self.position_after_open(cx);
         }
         self.structure_refreshing = false;
@@ -13976,6 +14118,8 @@ impl DiscordApp {
         self.stop_gateway();
         self.gateway_retry_attempt = 0;
         self.gateway_retry_scheduled = false;
+        self.saved_preferences_json.clear();
+        self.pending_theme = None;
         let net = self.net.clone();
         self.auth_status = AuthStatus::Login;
         self.login_busy = false;
@@ -14407,57 +14551,11 @@ impl DiscordApp {
                 return;
             }
         };
-        let mut applied = 0;
-        if let Some(value) = prefs.compact_messages {
-            self.compact_messages = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.show_timestamps {
-            self.show_timestamps = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.show_emoji {
-            self.show_emoji = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.notifications_on {
-            self.notifications_on = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.notification_sound {
-            self.notification_sound = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.mention_pings {
-            self.mention_pings = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.mic_on {
-            self.mic_on = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.headphones_on {
-            self.headphones_on = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.show_members {
-            self.show_members = value;
-            applied += 1;
-        }
-        if let Some(value) = prefs.input_volume {
-            self.input_volume = Self::clamp_volume(value as i16);
-            applied += 1;
-        }
-        if let Some(value) = prefs.output_volume {
-            self.output_volume = Self::clamp_volume(value as i16);
-            applied += 1;
-        }
-        if let Some(theme) = prefs.theme {
-            let choice = ThemeChoice::from_key(&theme);
-            if choice != self.theme_choice {
-                self.set_theme(choice, window, cx);
-            }
-            applied += 1;
+        let (applied, theme) = self.apply_preferences_fields(&prefs);
+        if let Some(choice) = theme
+            && choice != self.theme_choice
+        {
+            self.set_theme(choice, window, cx);
         }
         self.preferences_notice = Some(format!(
             "已导入 {applied} 项偏好（版本 {}）：{}",
@@ -15153,9 +15251,16 @@ impl DiscordApp {
 
 impl Render for DiscordApp {
     #[allow(refining_impl_trait)]
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // 启动时读到的主题需要 Window 才能切换到 gpui-component 主题。
+        if let Some(theme) = self.pending_theme.take()
+            && theme != self.theme_choice
+        {
+            self.set_theme(theme, window, cx);
+        }
         // 内容有变化就顺手落盘；没有变化时这里只是序列化一次做比较。
         self.autosave();
+        self.autosave_preferences();
         if !matches!(self.auth_status, AuthStatus::Ready | AuthStatus::Demo) {
             return login::render(self, cx).into_any_element();
         }
@@ -15281,6 +15386,32 @@ mod tests {
         assert!(notification_matches_query("阿岚 提到了你", "部署完成", "部署"));
         assert!(notification_matches_query("DeployBot", "构建成功", "deploybot"));
         assert!(!notification_matches_query("小雅 发来私信", "晚点聊", "部署"));
+    }
+
+    #[test]
+    fn preferences_file_roundtrip() {
+        use super::load_preferences_file;
+        use super::preferences_file;
+        use super::save_preferences_file;
+        use crate::data::persist::Preferences;
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default();
+        let dir = std::env::temp_dir().join(format!("dgpui-prefs-{stamp}"));
+        let path = preferences_file(&dir.join("session.json"), "user-3");
+        assert!(path.ends_with("preferences-user-3.json"));
+        let prefs = Preferences {
+            version: 1,
+            theme: Some("light".into()),
+            input_volume: Some(80),
+            notification_sound: Some(false),
+            ..Default::default()
+        };
+        save_preferences_file(&path, &prefs).unwrap();
+        assert_eq!(load_preferences_file(&path), Some(prefs));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
