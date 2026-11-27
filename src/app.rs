@@ -1131,6 +1131,8 @@ pub struct DiscordApp {
     pub(crate) persist_note: Option<&'static str>,
     /// 偏好导出/导入结果（含文件路径）。
     pub(crate) preferences_notice: Option<String>,
+    /// 系统外观变化订阅：仅在主题为「跟随系统」时生效。
+    appearance_sub: Option<Subscription>,
     /// 启动时从 preferences 文件读到、等待首帧应用的主题。
     pub(crate) pending_theme: Option<ThemeChoice>,
     /// 已落盘的偏好 JSON，用于逐帧比较避免重复写入。
@@ -2444,12 +2446,23 @@ impl DiscordApp {
             saved_json: String::new(),
             persist_note: None,
             preferences_notice: None,
+            appearance_sub: None,
             pending_theme: None,
             saved_preferences_json: String::new(),
         };
         // 让输入框在首个会话就归属正确的键，默认频道草稿也能被保存。
         this.current_session = this.session_key();
         this.sync_invite_channel();
+        // 系统外观变化（如日落切换深色）时，仅「跟随系统」主题需要重新应用色板。
+        let weak = cx.entity().downgrade();
+        this.appearance_sub = Some(window.observe_window_appearance(move |window, cx| {
+            let _ = weak.update(cx, |app, cx| {
+                if app.theme_choice == ThemeChoice::System {
+                    app.set_theme(ThemeChoice::System, window, cx);
+                    cx.notify();
+                }
+            });
+        }));
         // 有本地快照就覆盖种子数据；没有则以种子数据启动并立即记一次基线。
         this.restore_state(window, cx);
         if this.auth_status == AuthStatus::Checking {

@@ -17,6 +17,7 @@
 | 转发附件完整性 | ✅ | 转发复制附件/缩略图与投票（零票），保留 sticker/gif；私信目标仍只支持正文（私信无附件模型） |
 | 贴纸与 GIF 真实资源 | ✅ | `/stickers`、`/gifs/search` 返回 Twemoji 生成的真实 PNG/动画 GIF；消息 `sticker_id`/`gif_id` 落库，客户端在线发送并缓存渲染 |
 | 私信附件 | ✅ | 私信可发送附件，序列化返回附件列表；转发到私信/从私信转发均复制附件 |
+| 系统外观跟随 | ✅ | 运行中订阅窗口外观变化，仅「跟随系统」时重算色板与组件主题；最终视觉确认见下方 P3 |
 
 相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`。
 
@@ -28,11 +29,12 @@
 - 影响：符合当前 Demo 定位，但不是完整商用订阅。
 - 需要：支付渠道、订阅状态、发票/退款；优先级低于产品核心。
 
-### P3：主题“跟随系统”验证
+### P3：主题“跟随系统”最终视觉确认
 
-- 现状：客户端有 `ThemeChoice::System`，启动时通过 `window.appearance()` 判断；
-  需确认在线模式重启与系统外观变化时是否都正确跟随。
-- 需要：补一个手动/自动验证；必要时监听系统外观变化事件。
+- 现状：启动时通过 `pending_theme` + `window.appearance()` 应用；运行中已订阅
+  `observe_window_appearance`，系统切换深浅色会重新应用色板与组件主题。
+- 剩余：自动化环境无法触发系统外观事件，建议真机切换一次 macOS 外观做最终视觉确认。
+- 相关变更：`follow-system-appearance`。
 
 ## 建议实施顺序
 
