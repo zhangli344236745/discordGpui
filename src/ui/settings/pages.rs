@@ -260,6 +260,14 @@ fn account(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 app.me.bio.clone()
                             }),
                     )
+                    .when(!app.me.custom_status.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(rgb(palette::accent()))
+                                .child(app.me.custom_status.clone()),
+                        )
+                    })
                     .child(
                         h_flex()
                             .gap(px(6.))
@@ -303,6 +311,12 @@ fn account(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             "关于我",
             "一句话介绍，显示在资料卡上",
             <Input as Sizable>::with_size(Input::new(&app.account_bio_input), Size::Small).w_full(),
+        ))
+        .child(form_field(
+            "自定义状态",
+            "显示在好友列表、成员列表与资料卡上；留空即清除",
+            <Input as Sizable>::with_size(Input::new(&app.account_status_input), Size::Small)
+                .w_full(),
         ))
         .child(info_row("手机号", "已绑定 · 不可修改（演示）"));
 

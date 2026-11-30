@@ -559,6 +559,8 @@ pub struct MemberOwned {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
+    pub custom_status: String,
+    #[serde(default)]
     pub color: u32,
     #[serde(default)]
     pub online: bool,
@@ -574,6 +576,7 @@ impl From<MemberOwned> for super::models::Member {
     fn from(value: MemberOwned) -> Self {
         Self {
             name: leak(value.name),
+            custom_status: leak(value.custom_status),
             color: value.color,
             online: value.online,
             role: value.role.map(leak),

@@ -475,13 +475,14 @@ pub fn hydrate(data: BootData) -> Hydrated {
         me_id: data.me.id.clone(),
         ..Default::default()
     };
-    let me = MyProfile::new(
+    let mut me = MyProfile::new(
         data.me.display_name.clone(),
         format!("{}#{}", data.me.username, data.me.tag),
         data.me.email.clone().unwrap_or_default(),
         data.me.about.clone(),
         data.me.avatar_color,
     );
+    me.custom_status = data.me.custom_status.clone();
 
     let mut channel_unread: HashMap<&str, u32> = HashMap::new();
     for ChannelUnreadDto {
@@ -556,6 +557,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
                     .map(|name| leak(name.to_string()));
                 Member {
                     name: leak(member.username.clone()),
+                    custom_status: leak(member.custom_status.clone()),
                     color: member.avatar_color,
                     online: online(&member.status) || member.is_owner,
                     role,
@@ -730,7 +732,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             name: leak(friend.display_name.clone()),
             color: friend.avatar_color,
             online: friend.online,
-            activity: "",
+            activity: leak(friend.custom_status.clone()),
             group: friend
                 .group_id
                 .as_deref()

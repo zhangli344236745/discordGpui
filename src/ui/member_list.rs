@@ -17,6 +17,7 @@ fn member_row(
     online: bool,
     identity: &'static str,
     display: &'static str,
+    status: &'static str,
     index: usize,
 ) -> impl IntoElement {
     let member_name = identity;
@@ -62,7 +63,9 @@ fn member_row(
                         .truncate()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(if online {
+                        .child(if !status.is_empty() {
+                            status
+                        } else if online {
                             "正在使用 GPUI Kit"
                         } else {
                             "离线"
@@ -148,6 +151,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     member.online,
                     member.name,
                     member.display(),
+                    member.custom_status,
                     index,
                 ));
             }

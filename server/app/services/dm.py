@@ -229,6 +229,7 @@ async def summaries(
                     "tag": partner.tag if partner else "",
                     "display_name": partner.display_name if partner else "已注销用户",
                     "avatar_color": partner.avatar_color if partner else 0x99AAB5,
+                    "custom_status": partner.custom_status if partner else "",
                     "status": "offline"
                     if (partner is None or partner.status == "invisible")
                     else partner.status,
@@ -265,6 +266,7 @@ def request_out(row: MessageRequest, from_user: User, to_user: User, direction: 
             "tag": from_user.tag,
             "display_name": from_user.display_name,
             "avatar_color": from_user.avatar_color,
+            "custom_status": from_user.custom_status,
             "status": "offline" if from_user.status == "invisible" else from_user.status,
         },
         "to_user": {
@@ -273,6 +275,7 @@ def request_out(row: MessageRequest, from_user: User, to_user: User, direction: 
             "tag": to_user.tag,
             "display_name": to_user.display_name,
             "avatar_color": to_user.avatar_color,
+            "custom_status": to_user.custom_status,
             "status": "offline" if to_user.status == "invisible" else to_user.status,
         },
         "state": row.state,

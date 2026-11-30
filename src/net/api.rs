@@ -602,13 +602,20 @@ pub fn me() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/users/@me")
 }
 
-pub fn update_me(display_name: Option<&str>, about: Option<&str>) -> ApiRequest {
+pub fn update_me(
+    display_name: Option<&str>,
+    about: Option<&str>,
+    custom_status: Option<&str>,
+) -> ApiRequest {
     let mut body = serde_json::Map::new();
     if let Some(value) = display_name {
         body.insert("display_name".into(), Value::String(value.into()));
     }
     if let Some(value) = about {
         body.insert("about".into(), Value::String(value.into()));
+    }
+    if let Some(value) = custom_status {
+        body.insert("custom_status".into(), Value::String(value.into()));
     }
     ApiRequest::new(Method::Patch, "/api/v1/users/@me").with_body(Value::Object(body))
 }

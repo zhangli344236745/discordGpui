@@ -864,6 +864,7 @@ pub struct DiscordApp {
     pub(crate) account_username_input: Entity<InputState>,
     pub(crate) account_email_input: Entity<InputState>,
     pub(crate) account_bio_input: Entity<InputState>,
+    pub(crate) account_status_input: Entity<InputState>,
     /// 删除账号确认：密码输入、弹层显隐与结果提示。
     pub(crate) delete_password_input: Entity<InputState>,
     pub(crate) show_delete_account: bool,
@@ -2142,6 +2143,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("邮箱地址"));
         let account_bio_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("一句话介绍自己"));
+        let account_status_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("例如：专注开发中"));
         let delete_password_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入当前密码以确认"));
         let report_reason_input =
@@ -2666,6 +2669,7 @@ impl DiscordApp {
             account_username_input,
             account_email_input,
             account_bio_input,
+            account_status_input,
             delete_password_input,
             show_delete_account: false,
             privacy_notice: None,
@@ -3290,6 +3294,11 @@ impl DiscordApp {
             .unwrap_or(false);
         let activity = friend
             .map(|f| f.activity)
+            .or_else(|| {
+                member
+                    .map(|m| m.custom_status)
+                    .filter(|status| !status.is_empty())
+            })
             .unwrap_or(if online { "正在使用 GPUI Kit" } else { "离线" });
         let role = member.and_then(|m| m.role).unwrap_or("成员");
 
@@ -15239,6 +15248,9 @@ impl DiscordApp {
             .update(cx, |input, cx| input.set_value(me.email.clone(), window, cx));
         self.account_bio_input
             .update(cx, |input, cx| input.set_value(me.bio.clone(), window, cx));
+        self.account_status_input.update(cx, |input, cx| {
+            input.set_value(me.custom_status.clone(), window, cx)
+        });
         self.account_notice = None;
     }
 
@@ -15253,6 +15265,12 @@ impl DiscordApp {
             .to_string();
         let email = self.account_email_input.read(cx).value().trim().to_string();
         let bio = self.account_bio_input.read(cx).value().trim().to_string();
+        let custom_status = self
+            .account_status_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
 
         if name.is_empty() || username.is_empty() {
             self.account_notice = Some("显示名称与用户名不能为空");
@@ -15260,11 +15278,31 @@ impl DiscordApp {
             return;
         }
 
-        self.me.display_name = name;
+        self.me.display_name = name.clone();
         self.me.username = username;
         self.me.email = email;
-        self.me.bio = bio;
-        self.account_notice = Some("已保存");
+        self.me.bio = bio.clone();
+        self.me.custom_status = custom_status.clone();
+        if let Some(net) = self.net.clone() {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::update_me(Some(&name), Some(&bio), Some(&custom_status)),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.account_notice = Some(match result {
+                        Ok(_) => "已保存",
+                        Err(_) => "保存失败，请检查网络或权限",
+                    });
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else {
+            self.account_notice = Some("已保存");
+        }
         cx.notify();
     }
 
@@ -16776,15 +16814,23 @@ impl DiscordApp {
                         .get(self.active_server)
                         .map(|server| server.name.clone())
                         .unwrap_or_default();
+                    let custom_status = data
+                        .get("custom_status")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or("");
                     for member in &mut self.members {
                         let key = format!("{server_name}/{}", member.name);
                         if self.remote.members.get(&key).map(String::as_str) == Some(user_id) {
                             member.online = online;
+                            member.custom_status =
+                                crate::data::persist::leak(custom_status.to_string());
                         }
                     }
                     for friend in &mut self.friends {
                         if self.remote.friends.get(friend.name).map(String::as_str) == Some(user_id) {
                             friend.online = online;
+                            friend.activity =
+                                crate::data::persist::leak(custom_status.to_string());
                         }
                     }
                 }

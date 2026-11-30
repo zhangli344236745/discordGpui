@@ -58,6 +58,8 @@ pub struct UserDto {
     #[serde(default)]
     pub about: String,
     #[serde(default)]
+    pub custom_status: String,
+    #[serde(default)]
     pub status: String,
     #[serde(default)]
     pub email: Option<String>,
@@ -183,6 +185,8 @@ pub struct FriendDto {
     pub display_name: String,
     pub avatar_color: u32,
     #[serde(default)]
+    pub custom_status: String,
+    #[serde(default)]
     pub status: String,
     #[serde(default)]
     pub online: bool,
@@ -203,6 +207,8 @@ pub struct MemberDto {
     pub avatar_color: u32,
     #[serde(default)]
     pub status: String,
+    #[serde(default)]
+    pub custom_status: String,
     #[serde(default)]
     pub role_ids: Vec<String>,
     #[serde(default)]
@@ -1016,6 +1022,8 @@ pub struct DmUserDto {
     pub tag: String,
     pub display_name: String,
     pub avatar_color: u32,
+    #[serde(default)]
+    pub custom_status: String,
     #[serde(default)]
     pub status: String,
 }

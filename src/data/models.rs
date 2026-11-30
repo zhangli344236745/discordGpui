@@ -1531,6 +1531,8 @@ impl ServerEvent {
 pub struct Member {
     #[serde(with = "crate::data::persist::leaked_str")]
     pub name: &'static str,
+    #[serde(with = "crate::data::persist::leaked_str")]
+    pub custom_status: &'static str,
     pub color: u32,
     pub online: bool,
     #[serde(with = "crate::data::persist::opt_leaked_str")]
@@ -1821,6 +1823,7 @@ pub struct MyProfile {
     pub username: String,
     pub email: String,
     pub bio: String,
+    pub custom_status: String,
     pub color: u32,
 }
 
@@ -1831,6 +1834,7 @@ impl Default for MyProfile {
             username: "riven".into(),
             email: String::new(),
             bio: String::new(),
+            custom_status: String::new(),
             color: 0x5865f2,
         }
     }
@@ -1849,6 +1853,7 @@ impl MyProfile {
             username: username.into(),
             email: email.into(),
             bio: bio.into(),
+            custom_status: String::new(),
             color,
         }
     }
@@ -2513,6 +2518,7 @@ mod tests {
     fn member_and_ban_labels_read_naturally() {
         let member = |minutes| Member {
             name: "Nova",
+            custom_status: "",
             color: 0x00a8fc,
             online: true,
             role: None,

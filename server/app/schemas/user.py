@@ -10,6 +10,7 @@ class UserOut(BaseModel):
     display_name: str
     avatar_color: int
     about: str
+    custom_status: str = ""
     status: str
     email: str | None = None
     email_verified: bool = False
@@ -30,6 +31,7 @@ class UserPatch(BaseModel):
     username: str | None = Field(default=None, min_length=2, max_length=32)
     email: str | None = None
     about: str | None = Field(default=None, max_length=190)
+    custom_status: str | None = Field(default=None, max_length=128)
     avatar_color: int | None = Field(default=None, ge=0, le=0xFFFFFF)
 
 

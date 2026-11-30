@@ -58,10 +58,25 @@ async def patch_me(body: UserPatch, db: AsyncSession = Depends(get_db), user: Us
         user.email_verified = False
     if body.about is not None:
         user.about = body.about
+    if body.custom_status is not None:
+        user.custom_status = body.custom_status.strip()
     if body.avatar_color is not None:
         user.avatar_color = body.avatar_color
 
     await db.commit()
+    friend_ids = list(
+        (await db.scalars(select(Friendship.friend_id).where(Friendship.user_id == user.id))).all()
+    )
+    for fid in friend_ids:
+        await bus.to_user(
+            fid,
+            Event.PRESENCE_UPDATE,
+            {
+                "user_id": user.id,
+                "status": user.status,
+                "custom_status": user.custom_status,
+            },
+        )
     return _out(user, include_email=True)
 
 
@@ -78,7 +93,11 @@ async def patch_status(
         await bus.to_user(
             fid,
             Event.PRESENCE_UPDATE,
-            {"user_id": user.id, "status": body.status},
+            {
+                "user_id": user.id,
+                "status": body.status,
+                "custom_status": user.custom_status,
+            },
         )
     return _out(user, include_email=True)
 

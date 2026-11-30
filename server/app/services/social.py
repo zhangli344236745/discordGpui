@@ -24,6 +24,7 @@ def public_user(user: User) -> dict:
         "display_name": user.display_name,
         "avatar_color": user.avatar_color,
         "about": user.about,
+        "custom_status": user.custom_status,
         "status": effective_status(user),
     }
 
@@ -35,6 +36,7 @@ def friend_out(user: User, group_id: str | None, created_at: datetime) -> dict:
         "tag": user.tag,
         "display_name": user.display_name,
         "avatar_color": user.avatar_color,
+        "custom_status": user.custom_status,
         "status": effective_status(user),
         "online": effective_status(user) != "offline",
         "group_id": group_id,

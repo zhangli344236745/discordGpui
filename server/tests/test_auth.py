@@ -51,3 +51,22 @@ async def test_settings_roundtrip(client: AsyncClient) -> None:
 
     got = await client.get("/api/v1/users/@me/settings", headers=headers)
     assert got.json()["theme"] == "light"
+
+
+async def test_custom_status_update(client) -> None:  # noqa: ANN001
+    tokens = await register(client)
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+    updated = await client.patch(
+        "/api/v1/users/@me",
+        headers=headers,
+        json={"custom_status": "专注开发中"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["custom_status"] == "专注开发中"
+    me = await client.get("/api/v1/users/@me", headers=headers)
+    assert me.json()["custom_status"] == "专注开发中"
+
+    cleared = await client.patch(
+        "/api/v1/users/@me", headers=headers, json={"custom_status": "   "}
+    )
+    assert cleared.json()["custom_status"] == ""

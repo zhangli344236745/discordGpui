@@ -439,6 +439,7 @@ pub fn seed_events() -> Vec<ServerEvent> {
 pub fn seed_members() -> Vec<Member> {
     vec![
         Member {
+            custom_status: "",
             name: "Nova",
             color: 0x00a8fc,
             online: true,
@@ -447,6 +448,7 @@ pub fn seed_members() -> Vec<Member> {
             joined_minutes: 180 * 24 * 60,
         },
         Member {
+            custom_status: "",
             name: "阿哲",
             color: 0x5865f2,
             online: true,
@@ -455,6 +457,7 @@ pub fn seed_members() -> Vec<Member> {
             joined_minutes: 150 * 24 * 60,
         },
         Member {
+            custom_status: "",
             name: "小满",
             color: 0xfaa61c,
             online: true,
@@ -463,6 +466,7 @@ pub fn seed_members() -> Vec<Member> {
             joined_minutes: 96 * 24 * 60,
         },
         Member {
+            custom_status: "",
             name: "Lin",
             color: 0x57f287,
             online: true,
@@ -471,6 +475,7 @@ pub fn seed_members() -> Vec<Member> {
             joined_minutes: 40 * 24 * 60,
         },
         Member {
+            custom_status: "",
             name: "Mia",
             color: 0xeb459e,
             online: false,
@@ -479,6 +484,7 @@ pub fn seed_members() -> Vec<Member> {
             joined_minutes: 12 * 24 * 60,
         },
         Member {
+            custom_status: "",
             name: "Kai",
             color: 0x80848e,
             online: false,

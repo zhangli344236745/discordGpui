@@ -51,6 +51,7 @@ async def members_payload(db: AsyncSession, server_id: str, owner_id: str) -> li
             "nickname": member.nickname,
             "avatar_color": user.avatar_color,
             "status": effective_status(user),
+            "custom_status": user.custom_status,
             "role_ids": roles_by_user.get(user.id, []),
             "joined_at": iso(member.joined_at),
             "is_owner": user.id == owner_id,
