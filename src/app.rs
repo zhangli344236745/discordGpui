@@ -11097,9 +11097,12 @@ impl DiscordApp {
                             app.voice_participants.clear();
                             for participant in &join.participants {
                                 app.voice_participants.push(VoiceParticipant {
+                                    user_id: participant.user_id.clone(),
                                     name: crate::data::persist::leak(participant.name.clone()),
                                     color: participant.color,
                                     muted: !participant.mic,
+                                    camera: participant.camera,
+                                    screen: participant.screen,
                                 });
                             }
                         }
@@ -11364,9 +11367,12 @@ impl DiscordApp {
                         app.voice_participants.clear();
                         for participant in rows {
                             app.voice_participants.push(VoiceParticipant {
+                                user_id: participant.user_id,
                                 name: crate::data::persist::leak(participant.name),
                                 color: participant.color,
                                 muted: !participant.mic,
+                                camera: participant.camera,
+                                screen: participant.screen,
                             });
                         }
                         cx.notify();
@@ -11386,9 +11392,12 @@ impl DiscordApp {
                         app.voice_participants.clear();
                         for participant in &join.participants {
                             app.voice_participants.push(VoiceParticipant {
+                                user_id: participant.user_id.clone(),
                                 name: crate::data::persist::leak(participant.name.clone()),
                                 color: participant.color,
                                 muted: !participant.mic,
+                                camera: participant.camera,
+                                screen: participant.screen,
                             });
                         }
                         cx.notify();
@@ -11406,9 +11415,12 @@ impl DiscordApp {
             .filter(|member| member.online && base_name(member.name) != "你")
             .take(3)
             .map(|member| VoiceParticipant {
+                user_id: String::new(),
                 name: base_name(member.name),
                 color: member.color,
                 muted: false,
+                camera: false,
+                screen: false,
             })
             .collect()
     }
@@ -12009,20 +12021,103 @@ impl DiscordApp {
         self.request_screen_share(cx);
     }
 
-    /// 把某位参与者移出语音房间（Demo：仅从列表移除）。
+    /// 把某位参与者移出语音房间：调用服务端治理接口，事件回写参与者列表。
     pub(crate) fn remove_voice_participant(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index < self.voice_participants.len() {
-            self.voice_participants.remove(index);
+        let Some(participant) = self.voice_participants.get(index) else {
+            return;
+        };
+        if participant.user_id.is_empty() {
+            return;
         }
+        let user_id = participant.user_id.clone();
+        let Some(room) = self.voice_room.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.voice_participants.remove(index);
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::moderate_voice_participant(&room, &user_id, "remove"), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(error) = result {
+                    app.automod_notice = Some(format!("移出语音失败：{}", error.user_message()));
+                    app.refresh_voice_participants(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
     /// 切换某位参与者的服务器静音状态。
     pub(crate) fn toggle_participant_mute(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(participant) = self.voice_participants.get_mut(index) {
-            participant.muted = !participant.muted;
+        let Some(participant) = self.voice_participants.get_mut(index) else {
+            return;
+        };
+        if participant.user_id.is_empty() {
+            return;
         }
+        let user_id = participant.user_id.clone();
+        let next_muted = !participant.muted;
+        participant.muted = next_muted;
+        let Some(room) = self.voice_room.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let action = if next_muted { "mute" } else { "unmute" };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::moderate_voice_participant(&room, &user_id, action), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(error) = result {
+                    app.automod_notice = Some(format!("静音操作失败：{}", error.user_message()));
+                    app.refresh_voice_participants(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
+    }
+
+    /// 重新拉取当前语音频道参与者，事件丢失时兜底。
+    fn refresh_voice_participants(&mut self, cx: &mut Context<Self>) {
+        let (Some(channel_id), Some(net)) = (self.voice_channel_id.clone(), self.net.clone())
+        else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::VoiceParticipantDto>>(
+                    api::voice_participants(&channel_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(rows) = result {
+                    app.voice_participants = rows
+                        .into_iter()
+                        .map(|participant| VoiceParticipant {
+                            user_id: participant.user_id,
+                            name: crate::data::persist::leak(participant.name),
+                            color: participant.color,
+                            muted: !participant.mic,
+                            camera: participant.camera,
+                            screen: participant.screen,
+                        })
+                        .collect();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn voice_label(&self) -> Option<(String, String)> {
@@ -16263,10 +16358,26 @@ impl DiscordApp {
                                 .and_then(|value| value.as_u64())
                                 .unwrap_or(0x808080) as u32;
                             let mic = participant.get("mic").and_then(|value| value.as_bool()).unwrap_or(true);
+                            let user_id = participant
+                                .get("user_id")
+                                .and_then(|value| value.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            let camera = participant
+                                .get("camera")
+                                .and_then(|value| value.as_bool())
+                                .unwrap_or(false);
+                            let screen = participant
+                                .get("screen")
+                                .and_then(|value| value.as_bool())
+                                .unwrap_or(false);
                             self.voice_participants.push(VoiceParticipant {
+                                user_id,
                                 name: crate::data::persist::leak(name.to_string()),
                                 color,
                                 muted: !mic,
+                                camera,
+                                screen,
                             });
                         }
                         cx.notify();

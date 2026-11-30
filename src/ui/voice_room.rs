@@ -177,6 +177,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
 
     for (index, participant) in app.voice_participants.iter().enumerate() {
         let muted = participant.muted;
+        let camera = participant.camera;
+        let screen = participant.screen;
+        let manageable = !participant.user_id.is_empty();
         rows = rows.child(
             h_flex()
                 .gap_2()
@@ -199,48 +202,64 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::text_secondary()))
                         .child(participant.name),
                 )
-                .child(
-                    div()
-                        .w(px(20.))
-                        .h(px(20.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(3.))
-                        .text_color(rgb(if muted {
-                            palette::danger()
-                        } else {
-                            palette::text_dim()
-                        }))
-                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                        .child(ico(
-                            if muted { IconName::MicOff } else { IconName::Mic },
-                            Size::XSmall,
-                        ))
-                        .id(format!("voice-mute-{index}"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_participant_mute(index, cx);
-                        })),
-                )
-                .child(
-                    div()
-                        .w(px(20.))
-                        .h(px(20.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(3.))
-                        .text_color(rgb(palette::text_dim()))
-                        .hover(|el| {
-                            el.bg(rgb(palette::danger()))
-                                .text_color(rgb(palette::WHITE))
-                        })
-                        .child(ico(IconName::UserX, Size::XSmall))
-                        .id(format!("voice-kick-{index}"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.remove_voice_participant(index, cx);
-                        })),
-                )
+                .when(camera, |el| {
+                    el.child(
+                        div()
+                            .text_color(rgb(palette::text_dim()))
+                            .child(ico(IconName::Video, Size::XSmall)),
+                    )
+                })
+                .when(screen, |el| {
+                    el.child(
+                        div()
+                            .text_color(rgb(palette::accent()))
+                            .child(ico(IconName::ScreenShare, Size::XSmall)),
+                    )
+                })
+                .when(manageable, |el| {
+                    el.child(
+                        div()
+                            .w(px(20.))
+                            .h(px(20.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(3.))
+                            .text_color(rgb(if muted {
+                                palette::danger()
+                            } else {
+                                palette::text_dim()
+                            }))
+                            .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                            .child(ico(
+                                if muted { IconName::MicOff } else { IconName::Mic },
+                                Size::XSmall,
+                            ))
+                            .id(format!("voice-mute-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_participant_mute(index, cx);
+                            })),
+                    )
+                    .child(
+                        div()
+                            .w(px(20.))
+                            .h(px(20.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(3.))
+                            .text_color(rgb(palette::text_dim()))
+                            .hover(|el| {
+                                el.bg(rgb(palette::danger()))
+                                    .text_color(rgb(palette::WHITE))
+                            })
+                            .child(ico(IconName::UserX, Size::XSmall))
+                            .id(format!("voice-kick-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.remove_voice_participant(index, cx);
+                            })),
+                    )
+                })
                 .when(muted, |el| {
                     el.child(
                         div()

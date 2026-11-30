@@ -233,6 +233,14 @@ pub fn voice_leave(channel_id: &str) -> ApiRequest {
     )
 }
 
+pub fn moderate_voice_participant(room: &str, user_id: &str, action: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/voice/{room}/participants/{user_id}"),
+    )
+    .with_body(json!({ "action": action }))
+}
+
 pub fn voice_participants(channel_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

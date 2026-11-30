@@ -1600,10 +1600,14 @@ impl BannedUser {
 /// 语音房间里的其他参与者（Demo：连接语音时从在线成员里抽几位）。
 #[derive(Clone)]
 pub struct VoiceParticipant {
+    /// 服务端用户 id；空表示本地演示数据，不展示管理操作。
+    pub user_id: String,
     pub name: &'static str,
     pub color: u32,
     /// 是否被服务器静音（点击可切换）。
     pub muted: bool,
+    pub camera: bool,
+    pub screen: bool,
 }
 
 /// 成员栏角色分组：由 app 层按角色聚合成员后供视图渲染。
