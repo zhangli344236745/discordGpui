@@ -276,6 +276,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let mic_on = call.mic_on;
     let camera_on = call.camera_on;
     let screen_sharing = call.screen_sharing;
+    let screen_paused = app.screen_paused;
     let online = call.online;
 
     let header = h_flex()
@@ -376,18 +377,39 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 cx,
             ))
             .child(control(
-                if screen_sharing {
+                if screen_sharing || screen_paused {
                     IconName::ScreenShareOff
                 } else {
                     IconName::ScreenShare
                 },
-                if screen_sharing { "停分享" } else { "共享屏" },
+                if screen_paused {
+                    "停止"
+                } else if screen_sharing {
+                    "停分享"
+                } else {
+                    "共享屏"
+                },
                 "dm-call-toggle-screen",
-                screen_sharing,
+                screen_sharing || screen_paused,
                 false,
                 Box::new(|this, _, cx| this.toggle_dm_call_screen(cx)),
                 cx,
             ))
+            .when(screen_sharing || screen_paused, |el| {
+                el.child(control(
+                    if screen_paused {
+                        IconName::MonitorPlay
+                    } else {
+                        IconName::MonitorPause
+                    },
+                    if screen_paused { "恢复" } else { "暂停" },
+                    "dm-call-screen-pause",
+                    screen_paused,
+                    false,
+                    Box::new(|this, _, cx| this.toggle_screen_pause(cx)),
+                    cx,
+                ))
+            })
             .child(control(
                 IconName::PhoneOff,
                 "挂断",

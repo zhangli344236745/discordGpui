@@ -417,6 +417,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         let mic_on = participant.mic_on && !participant.muted;
         let camera_on = participant.camera_on;
         let screen_on = participant.screen_on;
+        let speaking = app
+            .active_speakers
+            .iter()
+            .any(|name| name == &participant.name);
         let mute_id = id.clone();
         let remove_id = id.clone();
         people = people.child(
@@ -424,12 +428,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .h(px(28.))
                 .gap_2()
                 .items_center()
+                .rounded(px(3.))
+                .when(speaking, |el| el.bg(rgb(palette::bg_channel_hover())))
                 .child(
                     div()
                         .flex_1()
                         .truncate()
                         .text_size(px(11.5))
-                        .text_color(rgb(palette::text_secondary()))
+                        .text_color(rgb(if speaking {
+                            palette::text_primary()
+                        } else {
+                            palette::text_secondary()
+                        }))
                         .child(participant.name.clone()),
                 )
                 .when(!mic_on, |el| {

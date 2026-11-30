@@ -11753,6 +11753,8 @@ impl DiscordApp {
         self.record_call("declined");
         let friend = self.dm_call.as_ref().map(|call| call.friend.clone());
         self.dm_call = None;
+        self.screen_paused = false;
+        self.screen_target_last = None;
         if self.is_online()
             && let (Some(friend), Some(net)) = (friend, self.net.clone())
             && let Some(dm_id) = self.remote.dms.get(&friend).cloned()
@@ -11834,24 +11836,29 @@ impl DiscordApp {
     pub(crate) fn toggle_dm_call_camera(&mut self, cx: &mut Context<Self>) {
         let camera_on = if let Some(call) = self.dm_call.as_mut() {
             call.camera_on = !call.camera_on;
-            if !call.camera_on {
-                call.screen_sharing = false;
-            }
             call.camera_on
         } else {
             false
         };
-        if let Some(handle) = &self.voice_handle {
-            let _ = handle
-                .commands
-                .send_blocking(crate::voice::VoiceCommand::SetCamera(camera_on));
-        }
         if !camera_on {
+            let shares_screen = self.screen_paused
+                || self
+                    .dm_call
+                    .as_ref()
+                    .is_some_and(|call| call.screen_sharing);
+            if shares_screen {
+                self.stop_screen_share(cx);
+            }
             self.video_frames
                 .remove(&("你".to_string(), "camera".to_string()));
             if self.video_focus.as_ref() == Some(&("你".to_string(), "camera".to_string())) {
                 self.video_focus = None;
             }
+        }
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetCamera(camera_on));
         }
         self.sync_dm_call_state(cx);
         cx.notify();
@@ -11881,8 +11888,9 @@ impl DiscordApp {
         cx.notify();
     }
 
-    /// 暂停/恢复群通话屏幕共享：暂停时保留目标，恢复无需重新选择。
+    /// 暂停/恢复屏幕共享：暂停时保留目标，恢复无需重新选择；支持群通话、频道语音与私信通话。
     pub(crate) fn toggle_screen_pause(&mut self, cx: &mut Context<Self>) {
+        let in_dm = self.dm_call.is_some();
         if self.screen_paused {
             if let Some(handle) = &self.voice_handle {
                 let command = match &self.screen_target_last {
@@ -11892,13 +11900,27 @@ impl DiscordApp {
                 let _ = handle.commands.send_blocking(command);
             }
             self.screen_paused = false;
-            self.voice_screen_on = true;
-            self.sync_voice_state(cx);
-            self.sync_group_call_state(cx);
+            if in_dm {
+                if let Some(call) = self.dm_call.as_mut() {
+                    call.screen_sharing = true;
+                }
+                self.sync_dm_call_state(cx);
+            } else {
+                self.voice_screen_on = true;
+                self.sync_voice_state(cx);
+                self.sync_group_call_state(cx);
+            }
             cx.notify();
             return;
         }
-        if !self.voice_screen_on {
+        let sharing = if in_dm {
+            self.dm_call
+                .as_ref()
+                .is_some_and(|call| call.screen_sharing)
+        } else {
+            self.voice_screen_on
+        };
+        if !sharing {
             return;
         }
         if let Some(handle) = &self.voice_handle {
@@ -11907,13 +11929,20 @@ impl DiscordApp {
                 .send_blocking(crate::voice::VoiceCommand::SetScreen(false));
         }
         self.screen_paused = true;
+        if in_dm {
+            if let Some(call) = self.dm_call.as_mut() {
+                call.screen_sharing = false;
+            }
+            self.sync_dm_call_state(cx);
+        } else {
+            self.sync_voice_state(cx);
+            self.sync_group_call_state(cx);
+        }
         self.video_frames
             .remove(&("你".to_string(), "screen".to_string()));
         if self.video_focus.as_ref() == Some(&("你".to_string(), "screen".to_string())) {
             self.video_focus = None;
         }
-        self.sync_voice_state(cx);
-        self.sync_group_call_state(cx);
         cx.notify();
     }
 
@@ -16195,6 +16224,8 @@ impl DiscordApp {
                     == data.get("id").and_then(|value| value.as_str())
                 {
                     self.dm_call = None;
+                    self.screen_paused = false;
+                    self.screen_target_last = None;
                 }
             }
             "NOTIFICATION_CREATE" | "NOTIFICATION_UPDATE" => {
@@ -18408,6 +18439,13 @@ impl DiscordApp {
             );
             if !frame.local {
                 self.remote_video_status = Some(format!("正在接收 {} 画面", frame.identity));
+                if frame.kind == "screen"
+                    && self.is_group()
+                    && self.group_call_connected
+                    && self.video_focus.is_none()
+                {
+                    self.video_focus = Some((frame.identity.clone(), frame.kind.clone()));
+                }
             }
         }
     }
@@ -18586,7 +18624,8 @@ impl DiscordApp {
 
     /// 当前是否正在共享屏幕（私信通话或频道语音）。
     fn screen_sharing(&self) -> bool {
-        self.voice_screen_on
+        self.screen_paused
+            || self.voice_screen_on
             || self
                 .dm_call
                 .as_ref()
