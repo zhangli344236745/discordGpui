@@ -61,6 +61,7 @@ pub(crate) enum AuthStatus {
 pub(crate) enum LoginMode {
     Login,
     Register,
+    Forgot,
 }
 
 /// 主视图模式：服务器频道 / 私信 / 好友。
@@ -827,6 +828,12 @@ pub struct DiscordApp {
     pub(crate) login_email: Entity<InputState>,
     pub(crate) login_password: Entity<InputState>,
     pub(crate) login_username: Entity<InputState>,
+    pub(crate) login_reset_token: Entity<InputState>,
+    pub(crate) login_new_password: Entity<InputState>,
+    pub(crate) login_notice: Option<String>,
+    pub(crate) email_token_input: Entity<InputState>,
+    pub(crate) email_verify_notice: Option<String>,
+    pub(crate) email_verified: bool,
     pub(crate) login_remember: bool,
     pub(crate) login_busy: bool,
     pub(crate) login_error: Option<String>,
@@ -2169,6 +2176,12 @@ impl DiscordApp {
         let login_email = cx.new(|cx| InputState::new(window, cx).placeholder("you@example.com"));
         let login_password = cx.new(|cx| InputState::new(window, cx).placeholder("密码（至少 8 位）"));
         let login_username = cx.new(|cx| InputState::new(window, cx).placeholder("用户名（注册时使用）"));
+        let login_reset_token =
+            cx.new(|cx| InputState::new(window, cx).placeholder("邮件中的重置码"));
+        let login_new_password =
+            cx.new(|cx| InputState::new(window, cx).placeholder("新密码（至少 8 位）"));
+        let email_token_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("邮件中的验证码"));
         let server_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器名称"));
         let command_name_edit =
@@ -2294,6 +2307,20 @@ impl DiscordApp {
             })
             .detach();
         }
+        for input in [&login_reset_token, &login_new_password] {
+            cx.subscribe_in(input, window, |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.submit_password_reset(cx);
+                }
+            })
+            .detach();
+        }
+        cx.subscribe_in(&email_token_input, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.verify_email_code(cx);
+            }
+        })
+        .detach();
 
         // 分组输入框同时服务「新建分组」与「重命名分组」，按当前弹层分发 Enter。
         cx.subscribe_in(&group_input, window, |this, _, event: &InputEvent, window, cx| {
@@ -2641,6 +2668,12 @@ impl DiscordApp {
             login_email,
             login_password,
             login_username,
+            login_reset_token,
+            login_new_password,
+            login_notice: None,
+            email_token_input,
+            email_verify_notice: None,
+            email_verified: false,
             login_remember: false,
             login_busy: false,
             login_error: None,
@@ -15743,9 +15776,13 @@ impl DiscordApp {
             return;
         }
 
+        let email_changed = email != self.me.email;
         self.me.display_name = name.clone();
         self.me.username = username;
         self.me.email = email;
+        if email_changed {
+            self.email_verified = false;
+        }
         self.me.bio = bio.clone();
         self.me.custom_status = custom_status.clone();
         if let Some(net) = self.net.clone() {
@@ -17721,10 +17758,130 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn open_forgot_password(&mut self, cx: &mut Context<Self>) {
+        self.login_mode = LoginMode::Forgot;
+        self.login_error = None;
+        self.login_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn send_password_reset(&mut self, cx: &mut Context<Self>) {
+        let email = self.login_email.read(cx).value().trim().to_string();
+        if email.is_empty() {
+            self.login_error = Some("请先填写注册邮箱".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.login_error = Some("未配置后端地址".into());
+            cx.notify();
+            return;
+        };
+        self.login_busy = true;
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::forgot_password(&email), false).await;
+            let _ = this.update(cx, |app, cx| {
+                app.login_busy = false;
+                app.login_notice = Some(match result {
+                    Ok(_) => "如果邮箱存在，重置码已发送，请检查邮箱".into(),
+                    Err(error) => format!("发送失败：{}", error.user_message()),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn submit_password_reset(&mut self, cx: &mut Context<Self>) {
+        let token = self.login_reset_token.read(cx).value().trim().to_string();
+        let password = self.login_new_password.read(cx).value().to_string();
+        if token.is_empty() || password.len() < 8 {
+            self.login_error = Some("请输入重置码与至少 8 位的新密码".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.login_error = Some("未配置后端地址".into());
+            cx.notify();
+            return;
+        };
+        self.login_busy = true;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::reset_password(&token, &password), false)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.login_busy = false;
+                match result {
+                    Ok(_) => {
+                        app.login_mode = LoginMode::Login;
+                        app.login_notice = Some("密码已重置，请用新密码登录".into());
+                    }
+                    Err(error) => {
+                        app.login_error = Some(error.user_message());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn send_email_verification(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            self.email_verify_notice = Some("离线模式无法验证邮箱".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::send_email_verification(), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.email_verify_notice = Some(match result {
+                    Ok(_) => "验证邮件已发送，请检查邮箱".into(),
+                    Err(error) => format!("发送失败：{}", error.user_message()),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn verify_email_code(&mut self, cx: &mut Context<Self>) {
+        let token = self.email_token_input.read(cx).value().trim().to_string();
+        if token.is_empty() {
+            self.email_verify_notice = Some("请输入邮件中的验证码".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::verify_email(&token), true).await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.email_verified = true;
+                        app.me.email_verified = true;
+                        app.email_verify_notice = Some("邮箱已验证".into());
+                    }
+                    Err(error) => {
+                        app.email_verify_notice = Some(format!("验证失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn toggle_login_mode(&mut self, cx: &mut Context<Self>) {
         self.login_mode = match self.login_mode {
             LoginMode::Login => LoginMode::Register,
-            LoginMode::Register => LoginMode::Login,
+            LoginMode::Register | LoginMode::Forgot => LoginMode::Login,
         };
         self.login_error = None;
         cx.notify();
@@ -18059,6 +18216,7 @@ impl DiscordApp {
         let previous_dm = self.active_dm.clone();
         let previous_messages = std::mem::take(&mut self.messages);
 
+        self.email_verified = data.me.email_verified;
         self.me = data.me;
         self.remote = data.index;
         self.servers = data.servers;

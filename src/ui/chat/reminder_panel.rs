@@ -8,7 +8,6 @@ use crate::ui::{close_button, ico};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
-use gpui_kit::prelude::FluentBuilder as _;
 
 fn remind_label(iso: &str) -> String {
     if iso.len() >= 16 {

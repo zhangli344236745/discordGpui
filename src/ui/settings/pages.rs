@@ -307,6 +307,94 @@ fn account(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             <Input as Sizable>::with_size(Input::new(&app.account_email_input), Size::Small)
                 .w_full(),
         ))
+        .child(
+            v_flex()
+                .gap_2()
+                .p_3()
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(if app.email_verified {
+                                    "邮箱已验证"
+                                } else {
+                                    "邮箱尚未验证"
+                                }),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(26.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(if app.email_verified {
+                                    rgb(palette::bg_rail())
+                                } else {
+                                    rgb(palette::accent())
+                                })
+                                .text_size(px(11.))
+                                .text_color(if app.email_verified {
+                                    rgb(palette::text_dim())
+                                } else {
+                                    rgb(palette::WHITE)
+                                })
+                                .id("account-send-verify")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.send_email_verification(cx)
+                                }))
+                                .child(if app.email_verified {
+                                    "已验证"
+                                } else {
+                                    "发送验证邮件"
+                                }),
+                        ),
+                )
+                .when(!app.email_verified, |el| {
+                    el.child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(
+                                <Input as Sizable>::with_size(
+                                    Input::new(&app.email_token_input),
+                                    Size::Small,
+                                )
+                                .flex_1(),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .h(px(28.))
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_primary()))
+                                    .id("account-verify-email")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.verify_email_code(cx)
+                                    }))
+                                    .child("验证"),
+                            ),
+                    )
+                })
+                .when(app.email_verify_notice.is_some(), |el| {
+                    el.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(app.email_verify_notice.clone().unwrap_or_default()),
+                    )
+                }),
+        )
         .child(form_field(
             "关于我",
             "一句话介绍，显示在资料卡上",

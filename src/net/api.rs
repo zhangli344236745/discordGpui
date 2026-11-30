@@ -644,6 +644,27 @@ pub fn health() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/health")
 }
 
+pub fn forgot_password(email: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/auth/password/forgot")
+        .with_body(json!({ "email": email }))
+}
+
+pub fn reset_password(token: &str, new_password: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/auth/password/reset").with_body(json!({
+        "token": token,
+        "new_password": new_password,
+    }))
+}
+
+pub fn send_email_verification() -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/auth/verify-email/send")
+}
+
+pub fn verify_email(token: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/auth/verify-email")
+        .with_body(json!({ "token": token }))
+}
+
 pub fn login(email: &str, password: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, "/api/v1/auth/login")
         .with_body(json!({ "email": email, "password": password }))
