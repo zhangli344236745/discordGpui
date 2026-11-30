@@ -17836,60 +17836,99 @@ impl DiscordApp {
         let mut audit = Vec::new();
         let mut roles = Vec::new();
         let mut permissions = Vec::new();
-        for server in &servers {
-            trees.push(net.execute_as::<ServerTreeDto>(api::server_tree(&server.id), true).await?);
-            members.push(net.execute_as::<Vec<MemberDto>>(api::server_members(&server.id), true).await?);
-            roles.push(net.execute_as::<Vec<RoleDto>>(api::server_roles(&server.id), true).await?);
-            if let Ok(rows) = net
-                .execute_as::<Vec<crate::net::dto::InviteDto>>(api::server_invites(&server.id), true)
-                .await
-            {
-                invites.extend(rows);
-            }
-            if let Ok(rows) = net
-                .execute_as::<Vec<crate::net::dto::ServerEventDto>>(api::server_events(&server.id), true)
-                .await
-            {
-                events.extend(rows);
-            }
-            if let Ok(boost) = net
-                .execute_as::<crate::net::dto::BoostDto>(api::server_boosts(&server.id), true)
-                .await
-            {
-                boosts.push((server.name.clone(), boost));
-            }
-            if let Ok(welcome) = net
-                .execute_as::<crate::net::dto::WelcomeDto>(api::server_welcome(&server.id), true)
-                .await
-            {
-                welcomes.push((server.name.clone(), welcome));
-            }
-            if let Ok(rows) = net
-                .execute_as::<Vec<crate::net::dto::AutoModRuleDto>>(api::automod_rules(&server.id), true)
-                .await
-            {
-                automod_rules.push((server.name.clone(), rows));
-            }
-            if let Ok(rows) = net
-                .execute_as::<crate::net::dto::AuditPageDto>(api::server_audit(&server.id), true)
-                .await
-            {
-                audit.push((server.name.clone(), rows.items));
-            }
-            let tree = trees.last().cloned();
-            if let Some(tree) = tree {
+        struct ServerBoot {
+            tree: ServerTreeDto,
+            members: Vec<MemberDto>,
+            roles: Vec<RoleDto>,
+            permissions: PermissionMatrixDto,
+            invites: Vec<crate::net::dto::InviteDto>,
+            events: Vec<crate::net::dto::ServerEventDto>,
+            boost: Option<(String, crate::net::dto::BoostDto)>,
+            welcome: Option<(String, crate::net::dto::WelcomeDto)>,
+            automod: Option<(String, Vec<crate::net::dto::AutoModRuleDto>)>,
+            audit: Option<(String, Vec<crate::net::dto::AuditDto>)>,
+            forum_posts: Vec<crate::net::dto::ForumPostDto>,
+        }
+
+        // 每个服务器的结构、成员、角色、权限与可选配置并发拉取；服务器之间并行，
+        // 单服务器内部保持顺序，失败语义与串行版本一致。
+        let boots = futures_util::future::join_all(servers.iter().map(|server| {
+            let net = net.clone();
+            let server_id = server.id.clone();
+            let server_name = server.name.clone();
+            async move {
+                let tree = net
+                    .execute_as::<ServerTreeDto>(api::server_tree(&server_id), true)
+                    .await?;
+                let members = net
+                    .execute_as::<Vec<MemberDto>>(api::server_members(&server_id), true)
+                    .await?;
+                let roles = net
+                    .execute_as::<Vec<RoleDto>>(api::server_roles(&server_id), true)
+                    .await?;
+                let invites = net
+                    .execute_as::<Vec<crate::net::dto::InviteDto>>(
+                        api::server_invites(&server_id),
+                        true,
+                    )
+                    .await
+                    .unwrap_or_default();
+                let events = net
+                    .execute_as::<Vec<crate::net::dto::ServerEventDto>>(
+                        api::server_events(&server_id),
+                        true,
+                    )
+                    .await
+                    .unwrap_or_default();
+                let boost = net
+                    .execute_as::<crate::net::dto::BoostDto>(
+                        api::server_boosts(&server_id),
+                        true,
+                    )
+                    .await
+                    .ok()
+                    .map(|row| (server_name.clone(), row));
+                let welcome = net
+                    .execute_as::<crate::net::dto::WelcomeDto>(
+                        api::server_welcome(&server_id),
+                        true,
+                    )
+                    .await
+                    .ok()
+                    .map(|row| (server_name.clone(), row));
+                let automod = net
+                    .execute_as::<Vec<crate::net::dto::AutoModRuleDto>>(
+                        api::automod_rules(&server_id),
+                        true,
+                    )
+                    .await
+                    .ok()
+                    .map(|rows| (server_name.clone(), rows));
+                let audit = net
+                    .execute_as::<crate::net::dto::AuditPageDto>(
+                        api::server_audit(&server_id),
+                        true,
+                    )
+                    .await
+                    .ok()
+                    .map(|page| (server_name.clone(), page.items));
+                let mut forum_posts = Vec::new();
                 for channel in tree.channels.iter().filter(|channel| channel.kind == "forum") {
                     if let Ok(page) = net
-                        .execute_as::<crate::net::dto::ForumPostPageDto>(api::forum_posts(&channel.id), true)
+                        .execute_as::<crate::net::dto::ForumPostPageDto>(
+                            api::forum_posts(&channel.id),
+                            true,
+                        )
                         .await
                     {
                         forum_posts.extend(page.items);
                     }
                 }
-            }
-            permissions.push(
-                match net
-                    .execute_as::<PermissionMatrixDto>(api::server_permissions(&server.id), true)
+                let permissions = match net
+                    .execute_as::<PermissionMatrixDto>(
+                        api::server_permissions(&server_id),
+                        true,
+                    )
                     .await
                 {
                     Ok(matrix) => matrix,
@@ -17898,8 +17937,45 @@ impl DiscordApp {
                         items: Vec::new(),
                     },
                     Err(error) => return Err(error),
-                },
-            );
+                };
+                Ok::<_, NetError>(ServerBoot {
+                    tree,
+                    members,
+                    roles,
+                    permissions,
+                    invites,
+                    events,
+                    boost,
+                    welcome,
+                    automod,
+                    audit,
+                    forum_posts,
+                })
+            }
+        }))
+        .await;
+
+        for boot in boots {
+            let boot = boot?;
+            trees.push(boot.tree);
+            members.push(boot.members);
+            roles.push(boot.roles);
+            permissions.push(boot.permissions);
+            invites.extend(boot.invites);
+            events.extend(boot.events);
+            forum_posts.extend(boot.forum_posts);
+            if let Some(row) = boot.boost {
+                boosts.push(row);
+            }
+            if let Some(row) = boot.welcome {
+                welcomes.push(row);
+            }
+            if let Some(row) = boot.automod {
+                automod_rules.push(row);
+            }
+            if let Some(row) = boot.audit {
+                audit.push(row);
+            }
         }
 
         let friends: Vec<FriendDto> = net.execute_as(api::friends(), true).await?;

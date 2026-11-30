@@ -22,8 +22,8 @@
 | M4 | 语音音板 | Soundboard | `voice-soundboard` | ✅ 已完成 |
 | M5 | 服务器发现分类 | Server Discovery | `server-discovery-tags` | ✅ 已完成 |
 | M6 | 邀请增长分析 | Invite Analytics | `invite-analytics` | ✅ 已完成 |
-| M7 | 多服务器首屏并发 | —（性能） | `boot-server-parallel` | ⏳ 下一项 |
-| M8 | 订阅计费 / Boost | Premium / Boost | 暂缓 | 暂停（需商业决策） |
+| M7 | 多服务器首屏并发 | —（性能） | `boot-server-parallel` | ✅ 已完成 |
+| M8 | 订阅计费 / Boost | Premium / Boost | 暂缓 | 暂停（需商业决策，需用户明确恢复） |
 
 ## 里程碑说明
 
