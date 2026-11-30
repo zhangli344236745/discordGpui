@@ -771,6 +771,9 @@ pub struct DiscordApp {
     /// 其他群发起的来电邀请（浮层 + 铃声）。
     pub(crate) group_call_page: usize,
     pub(crate) slowmode_until: HashMap<String, std::time::Instant>,
+    /// 消息提醒浮层：(kind, message_id, 摘要, x, y)。
+    pub(crate) reminder_target: Option<(String, String, String, f32, f32)>,
+    pub(crate) reminder_items: Vec<crate::net::dto::ReminderDto>,
     pub(crate) group_invite_seconds: u32,
     pub(crate) group_call_invite: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_invite_ring: Option<crate::ui::sound::CallRing>,
@@ -2592,6 +2595,8 @@ impl DiscordApp {
             group_call_connected: false,
             group_call_page: 0,
             slowmode_until: HashMap::new(),
+            reminder_target: None,
+            reminder_items: Vec::new(),
             group_invite_seconds: 0,
             group_call_invite: None,
             group_invite_ring: None,
@@ -4880,6 +4885,8 @@ impl DiscordApp {
         self.profile_target = None;
         self.close_message_menu();
         self.close_thread(); self.close_read_receipts(); self.close_edit_history();
+        self.reminder_target = None;
+        self.reminder_items.clear();
         self.show_pins = false;
         self.show_bookmarks = false;
         self.clear_bookmark_search(window, cx);
@@ -10089,6 +10096,118 @@ impl DiscordApp {
     /// 关闭已读详情浮层（不改消息数据）。
     pub(crate) fn close_read_receipts(&mut self) {
         self.read_receipts = None;
+    }
+
+    /// 打开消息提醒浮层：选择提醒时间并查看/取消该消息的待处理提醒。
+    pub(crate) fn open_reminder(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(message) = self.current_messages().get(index).cloned() else {
+            return;
+        };
+        if message.id.is_empty() {
+            return;
+        }
+        let kind = if self.active_group.is_some() {
+            "group"
+        } else if self.view_mode == ViewMode::DirectMessage {
+            "dm"
+        } else {
+            "channel"
+        };
+        let text = message.text.trim();
+        let excerpt: String = text.chars().take(48).collect();
+        let title = if excerpt.is_empty() {
+            format!("{} 的消息", message.author)
+        } else {
+            format!("{}: {excerpt}", message.author)
+        };
+        let (x, y) = self.menu_message_point.unwrap_or((620., 360.));
+        self.close_message_menu();
+        self.close_edit_history();
+        self.reminder_target = Some((kind.into(), message.id.clone(), title, x, y));
+        self.reminder_items.clear();
+        self.refresh_reminders(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn close_reminder(&mut self, cx: &mut Context<Self>) {
+        self.reminder_target = None;
+        self.reminder_items.clear();
+        cx.notify();
+    }
+
+    fn refresh_reminders(&mut self, cx: &mut Context<Self>) {
+        let Some((_, message_id, _, _, _)) = self.reminder_target.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ReminderDto>>(
+                    api::reminders(&message_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if app
+                    .reminder_target
+                    .as_ref()
+                    .map(|(_, id, _, _, _)| id.as_str())
+                    != Some(message_id.as_str())
+                {
+                    return;
+                }
+                if let Ok(rows) = result {
+                    app.reminder_items = rows;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn create_reminder(&mut self, minutes: u32, cx: &mut Context<Self>) {
+        let Some((kind, message_id, _, _, _)) = self.reminder_target.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            self.automod_notice = Some("离线状态无法设置提醒".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::create_reminder(&kind, &message_id, minutes), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => app.automod_notice = Some("已设置提醒".into()),
+                    Err(error) => {
+                        app.automod_notice = Some(format!("设置提醒失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+            let _ = this.update(cx, |app, cx| app.refresh_reminders(cx));
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_reminder(&mut self, reminder_id: String, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let _ = net.execute(api::cancel_reminder(&reminder_id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.refresh_reminders(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     /// 打开编辑历史浮层（光标锚点），与回执 / 消息菜单互斥。
@@ -19399,6 +19518,9 @@ impl DiscordApp {
             })
             .when(self.edit_history.is_some(), |el| {
                 el.child(chat::edit_history::render_floating(self, cx))
+            })
+            .when(self.reminder_target.is_some(), |el| {
+                el.child(chat::reminder_panel::render(self, cx))
             })
             .when(self.channel_menu.is_some(), |el| {
                 el.child(channel_menu::render(self, cx))

@@ -1745,6 +1745,8 @@ pub enum NotificationKind {
     FriendRequest,
     /// 举报处理结果等系统通知。
     System,
+    /// 消息提醒到期。
+    Reminder,
 }
 
 /// 通知跳转目标。

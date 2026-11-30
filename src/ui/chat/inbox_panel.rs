@@ -18,6 +18,7 @@ fn kind_meta(kind: NotificationKind) -> (IconName, &'static str) {
         NotificationKind::Dm => (IconName::MessageSquare, "私信"),
         NotificationKind::FriendRequest => (IconName::UserPlus, "好友请求"),
         NotificationKind::System => (IconName::Bell, "系统"),
+        NotificationKind::Reminder => (IconName::AlarmClockPlus, "提醒"),
     }
 }
 

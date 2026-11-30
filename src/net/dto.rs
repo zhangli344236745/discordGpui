@@ -741,6 +741,26 @@ pub struct GroupMessageDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct ReminderDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub message_id: String,
+    #[serde(default)]
+    pub scope_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub remind_at: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct GroupMessageEditDto {
     #[serde(default)]
     pub content: String,

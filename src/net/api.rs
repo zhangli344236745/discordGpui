@@ -192,6 +192,28 @@ pub fn toggle_boost(server_id: &str, active: bool) -> ApiRequest {
         .with_body(json!({ "active": active }))
 }
 
+pub fn create_reminder(kind: &str, message_id: &str, minutes: u32) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/reminders").with_body(json!({
+        "kind": kind,
+        "message_id": message_id,
+        "minutes": minutes,
+    }))
+}
+
+pub fn reminders(message_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/reminders?message_id={message_id}"),
+    )
+}
+
+pub fn cancel_reminder(reminder_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/reminders/{reminder_id}"),
+    )
+}
+
 pub fn notifications() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/notifications")
 }

@@ -983,6 +983,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             "mention" => NotificationKind::Mention,
             "dm" => NotificationKind::Dm,
             "friend_request" => NotificationKind::FriendRequest,
+            "reminder" => NotificationKind::Reminder,
             "report" | "system" => NotificationKind::System,
             _ => NotificationKind::UnreadChannel,
         };
@@ -994,6 +995,10 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 .map(|(name, _)| (*name).to_string())
         {
             NotificationTarget::Dm(friend)
+        } else if notification.target_kind == "group" {
+            NotificationTarget::Group {
+                id: notification.target_id.clone(),
+            }
         } else if notification.target_kind == "channel" {
             let channel = data
                 .trees

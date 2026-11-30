@@ -19,6 +19,7 @@ from app.api.v1 import (
     messages,
     moderation,
     notifications,
+    reminders,
     search,
     servers,
     social,
@@ -41,6 +42,7 @@ api_router.include_router(messages.router)
 api_router.include_router(uploads.router)
 api_router.include_router(emojis.router)
 api_router.include_router(voice.router)
+api_router.include_router(reminders.router)
 api_router.include_router(social.router)
 api_router.include_router(dms.router)
 api_router.include_router(calls.router)

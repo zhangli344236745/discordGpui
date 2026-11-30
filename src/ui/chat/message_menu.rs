@@ -153,6 +153,21 @@ fn menu_items(index: usize, app: &DiscordApp, cx: &mut Context<DiscordApp>) -> i
                 ))
             },
         )
+        .when(
+            app.current_messages()
+                .get(index)
+                .is_some_and(|message| !message.id.is_empty()),
+            |el| {
+                el.child(menu_row(
+                    IconName::AlarmClockPlus,
+                    "提醒我",
+                    format!("msg-menu-remind-{index}"),
+                    false,
+                    cx,
+                    move |this, _, cx| this.open_reminder(index, cx),
+                ))
+            },
+        )
         .when(!app.is_group(), |el| {
             el.child(menu_row(
                 if pinned {

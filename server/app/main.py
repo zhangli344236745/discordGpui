@@ -15,7 +15,7 @@ from app.realtime import outbox  # noqa: F401  注册 after_commit 广播监听
 from app.realtime.bus import close_bus, init_bus
 from app.realtime.gateway import router as gateway_router
 from app.services import calls as call_service
-from app.services import retention
+from app.services import reminders, retention
 from app.services.mailer import init_mailer
 from app.services.storage import init_storage
 
@@ -32,12 +32,14 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
     await init_bus()
     cleaner = retention.start()
     call_watchdog = call_service.start()
+    reminder_task = reminders.start()
     log.info("ready: %s", settings.database_url)
     try:
         yield
     finally:
         await retention.stop(cleaner)
         await call_service.stop(call_watchdog)
+        await reminders.stop(reminder_task)
         await close_bus()
 
 

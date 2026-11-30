@@ -21,3 +21,4 @@ pub mod pinned_panel;
 pub mod poll_composer;
 pub mod quick_switcher;
 pub mod read_receipts;
+pub mod reminder_panel;

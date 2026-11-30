@@ -21,6 +21,34 @@ class Notification(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (Index("ix_notifications_user_read", "user_id", "read", "id"),)
 
 
+class MessageReminder(Base, IdMixin, CreatedAtMixin):
+    """用户对某条消息设置的提醒；到点由后台扫描投递通知。"""
+
+    __tablename__ = "message_reminders"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)  # channel/dm/group
+    message_id: Mapped[str] = mapped_column(String(24), nullable=False)
+    scope_id: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(190), default="", nullable=False)
+    body: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    remind_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    canceled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        Index("ix_message_reminders_user_at", "user_id", "remind_at"),
+    )
+
+
 class MessageRequest(Base, IdMixin, CreatedAtMixin):
     __tablename__ = "message_requests"
 
