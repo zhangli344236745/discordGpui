@@ -17,6 +17,7 @@ from app.livekit.token import build_token, server_room
 from app.models import User, VoiceParticipant
 from app.realtime.bus import bus
 from app.realtime.events import Event
+from app.services import audit
 
 router = APIRouter(tags=["voice"])
 log = logging.getLogger("server.voice")
@@ -156,6 +157,25 @@ async def moderate_participant(
             row.screen = action == "screen_on"
         else:
             row.mic = not row.mic
+    labels = {
+        "mute": "静音",
+        "unmute": "取消静音",
+        "remove": "移出",
+        "camera_off": "关闭摄像头",
+        "camera_on": "开启摄像头",
+        "screen_off": "停止共享",
+        "screen_on": "开启共享",
+    }
+    target_user = await db.get(User, identity)
+    target_name = target_user.display_name if target_user else identity
+    audit.log(
+        db,
+        server_id,
+        user.id,
+        audit.KIND_VOICE,
+        f"{labels.get(action, action)}了语音参与者 {target_name}",
+        identity,
+    )
     await db.commit()
 
     # 真实部署在此调用 LiveKit RoomService.MutePublishedTrack / RemoveParticipant，

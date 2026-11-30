@@ -150,3 +150,26 @@ async def test_moderate_camera_and_screen_fallbacks(client: httpx.AsyncClient) -
     ).json()
     assert participants[0]["camera"] is False
     assert participants[0]["screen"] is False
+
+
+async def test_voice_moderation_writes_audit(client: httpx.AsyncClient) -> None:
+    headers = await auth_headers(client)
+    server = await create_server(client, headers)
+    channel = await first_channel(client, headers, server["id"], kind="voice")
+    user = (await client.get("/api/v1/users/@me", headers=headers)).json()
+    join = await client.post(f"/api/v1/channels/{channel['id']}/voice/join", headers=headers)
+    room = join.json()["room"]
+
+    await client.patch(
+        f"/api/v1/voice/{room}/participants/{user['id']}",
+        headers=headers,
+        json={"action": "camera_off"},
+    )
+    audit = await client.get(
+        f"/api/v1/servers/{server['id']}/audit?kind=voice", headers=headers
+    )
+    assert audit.status_code == 200, audit.text
+    items = audit.json()["items"]
+    assert any("关闭摄像头" in item["detail"] for item in items)
+    assert all(item["kind"] == "voice" for item in items)
+    assert items[0]["target"] == user["id"]

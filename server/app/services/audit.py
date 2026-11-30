@@ -13,6 +13,7 @@ KIND_INVITE = "invite"
 KIND_EMOJI = "emoji"
 KIND_MESSAGE = "message"
 KIND_BOOST = "boost"
+KIND_VOICE = "voice"
 
 
 def log(

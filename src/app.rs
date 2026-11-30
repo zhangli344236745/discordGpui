@@ -16446,6 +16446,17 @@ impl DiscordApp {
             "VOICE_STATE_UPDATE" => {
                 let room = data.get("room").and_then(|value| value.as_str());
                 if room.is_some() && room == self.voice_room.as_deref() {
+                    let previous: HashMap<String, (bool, bool)> = self
+                        .voice_participants
+                        .iter()
+                        .filter(|participant| !participant.user_id.is_empty())
+                        .map(|participant| {
+                            (
+                                participant.user_id.clone(),
+                                (participant.screen, participant.camera),
+                            )
+                        })
+                        .collect();
                     let moderated_user = data
                         .pointer("/moderated/user_id")
                         .and_then(|value| value.as_str())
@@ -16531,6 +16542,35 @@ impl DiscordApp {
                                 "remove" => self.leave_voice(cx),
                                 _ => {}
                             }
+                        }
+                        let mut share_started = None;
+                        let mut share_stopped = None;
+                        let mut camera_started = None;
+                        for participant in &self.voice_participants {
+                            if participant.user_id == self.remote.me_id {
+                                continue;
+                            }
+                            let Some((was_screen, was_camera)) =
+                                previous.get(&participant.user_id)
+                            else {
+                                continue;
+                            };
+                            if participant.screen && !was_screen {
+                                share_started = Some(participant.name.to_string());
+                            } else if !participant.screen && *was_screen {
+                                share_stopped = Some(participant.name.to_string());
+                            }
+                            if participant.camera && !was_camera {
+                                camera_started = Some(participant.name.to_string());
+                            }
+                        }
+                        if let Some(name) = share_started {
+                            self.voice_notice = Some(format!("{name} 开始共享屏幕"));
+                            self.show_voice_room = true;
+                        } else if let Some(name) = share_stopped {
+                            self.voice_notice = Some(format!("{name} 停止了共享"));
+                        } else if let Some(name) = camera_started {
+                            self.voice_notice = Some(format!("{name} 开启了摄像头"));
                         }
                         cx.notify();
                     }

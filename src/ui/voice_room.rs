@@ -16,6 +16,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         Some(label) => label,
         None => return div().into_any_element(),
     };
+    let screen_count = app
+        .voice_participants
+        .iter()
+        .filter(|participant| participant.screen)
+        .count()
+        + usize::from(app.voice_screen_on);
+    let camera_count = app
+        .voice_participants
+        .iter()
+        .filter(|participant| participant.camera)
+        .count()
+        + usize::from(app.voice_camera_on);
 
     // 视频平铺：屏幕共享优先、最近更新在前，最多 6 路；支持点击聚焦
     let mut panel = v_flex().gap_1();
@@ -392,6 +404,34 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_color(rgb(palette::text_muted()))
                 .child(format!("语音房间 · {} 人", app.voice_participants.len() + 1)),
         )
+        .when(screen_count > 0 || camera_count > 0, |el| {
+            el.child(
+                h_flex()
+                    .px_2()
+                    .gap_2()
+                    .items_center()
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_dim()))
+                    .when(screen_count > 0, |el| {
+                        el.child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(ico(IconName::ScreenShare, Size::XSmall))
+                                .child(format!("共享 {screen_count}")),
+                        )
+                    })
+                    .when(camera_count > 0, |el| {
+                        el.child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(ico(IconName::Video, Size::XSmall))
+                                .child(format!("摄像头 {camera_count}")),
+                        )
+                    }),
+            )
+        })
         .child(panel)
         .child(rows)
         .child(div().h(px(1.)).bg(rgb(palette::bg_divider())))
