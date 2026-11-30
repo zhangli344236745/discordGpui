@@ -12,6 +12,7 @@ from app.api.v1 import (
     emojis,
     events,
     forums,
+    group_dms,
     invites,
     me,
     members,
@@ -47,6 +48,7 @@ api_router.include_router(members.router)
 api_router.include_router(invites.router)
 api_router.include_router(content.router)
 api_router.include_router(forums.router)
+api_router.include_router(group_dms.router)
 api_router.include_router(events.router)
 api_router.include_router(welcome.router)
 api_router.include_router(boosts.router)

@@ -393,6 +393,26 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
     message
 }
 
+pub(crate) fn group_message_from(dto: &crate::net::dto::GroupMessageDto) -> Message {
+    let mut message = Message::new(
+        leak(dto.author.name.clone()),
+        short_time(&dto.created_at),
+        dto.content.clone(),
+        dto.author.color,
+    );
+    message.id = dto.id.clone();
+    message.client_nonce = dto.client_nonce.clone();
+    message.is_bot = dto.author.bot;
+    message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
+    apply_payload_media(&mut message, dto.payload.as_ref());
+    message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
+        author: "某条消息",
+        excerpt: String::new(),
+        message_id: Some(id.clone()),
+    });
+    message
+}
+
 /// 把消息列表里的回复占位补成「作者 + 摘要」（目标在同一列表内时）。
 pub(crate) fn resolve_reply_refs(messages: &mut [Message]) {
     use std::collections::HashMap;

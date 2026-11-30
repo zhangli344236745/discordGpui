@@ -1,0 +1,301 @@
+"""多人私信：创建、列表、文本消息、已读与正在输入（v1）。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.db import get_db
+from app.deps import current_user
+from app.errors import ApiError, ErrorCode, not_found
+from app.ids import new_id
+from app.models import GroupDm, GroupDmMember, GroupDmMessage, User
+from app.realtime import outbox
+from app.realtime.bus import bus
+from app.realtime.events import Event
+from app.services import ratelimit
+
+router = APIRouter(tags=["group-dms"])
+
+MAX_MEMBERS = 10
+
+
+class GroupDmCreate(BaseModel):
+    name: str = Field(default="", max_length=100)
+    member_ids: list[str] = Field(min_length=1, max_length=MAX_MEMBERS - 1)
+
+
+class GroupMessageCreate(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+    reply_to: str | None = None
+    client_nonce: str | None = Field(default=None, max_length=64)
+
+
+class GroupReadIn(BaseModel):
+    last_read_message_id: str | None = None
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat().replace("+00:00", "Z") if value else None
+
+
+async def _require_group(db: AsyncSession, group_id: str, user_id: str) -> GroupDm:
+    group = await db.get(GroupDm, group_id)
+    if group is None:
+        raise not_found("群组私信")
+    member = await db.get(GroupDmMember, (group.id, user_id))
+    if member is None:
+        raise not_found("群组私信")
+    return group
+
+
+async def _members(db: AsyncSession, group_id: str) -> list[User]:
+    return list(
+        (
+            await db.scalars(
+                select(User)
+                .join(GroupDmMember, GroupDmMember.user_id == User.id)
+                .where(GroupDmMember.group_id == group_id)
+                .order_by(GroupDmMember.joined_at)
+            )
+        ).all()
+    )
+
+
+async def _summary(db: AsyncSession, group: GroupDm, viewer_id: str) -> dict:
+    members = await _members(db, group.id)
+    viewer = await db.get(GroupDmMember, (group.id, viewer_id))
+    last_read = viewer.last_read_message_id if viewer else None
+    unread_stmt = select(func.count()).select_from(GroupDmMessage).where(
+        GroupDmMessage.group_id == group.id,
+        GroupDmMessage.deleted_at.is_(None),
+        GroupDmMessage.author_id != viewer_id,
+    )
+    if last_read:
+        unread_stmt = unread_stmt.where(GroupDmMessage.id > last_read)
+    unread = int(await db.scalar(unread_stmt) or 0)
+    last = await db.scalar(
+        select(GroupDmMessage)
+        .where(GroupDmMessage.group_id == group.id, GroupDmMessage.deleted_at.is_(None))
+        .order_by(GroupDmMessage.id.desc())
+        .limit(1)
+    )
+    names = [member.display_name for member in members if member.id != viewer_id] or [
+        member.display_name for member in members
+    ]
+    name = group.name.strip() or (("、".join(names) + " 的群聊") if names else "群组私信")
+    return {
+        "id": group.id,
+        "name": name,
+        "owner_id": group.owner_id,
+        "members": [
+            {"id": member.id, "name": member.display_name, "color": member.avatar_color}
+            for member in members
+        ],
+        "unread": unread,
+        "last_message": (last.content or ("[贴纸]" if last.msg_type != "text" else "")) if last else "",
+        "last_at": _iso(last.created_at) if last else None,
+    }
+
+
+async def _message_out(db: AsyncSession, message: GroupDmMessage) -> dict:
+    author = await db.get(User, message.author_id)
+    return {
+        "id": message.id,
+        "group_id": message.group_id,
+        "author": {
+            "id": message.author_id,
+            "name": author.display_name if author else "已注销用户",
+            "color": author.avatar_color if author else 0x808080,
+        },
+        "content": message.content,
+        "type": message.msg_type,
+        "payload": message.payload,
+        "reply_to": message.reply_to,
+        "client_nonce": message.client_nonce,
+        "edited_at": _iso(message.edited_at),
+        "created_at": _iso(message.created_at),
+    }
+
+
+@router.post("/group-dms", status_code=status.HTTP_201_CREATED)
+async def create_group(
+    body: GroupDmCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    ids = []
+    for member_id in body.member_ids:
+        if member_id != user.id and member_id not in ids:
+            ids.append(member_id)
+    if not ids:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "至少选择一位成员", "member_ids")
+    if len(ids) + 1 > MAX_MEMBERS:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, f"最多 {MAX_MEMBERS} 人", "member_ids")
+    users = (await db.scalars(select(User).where(User.id.in_(ids)))).all()
+    if len(users) != len(ids):
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "存在无效成员", "member_ids")
+
+    group = GroupDm(id=new_id(), name=body.name.strip(), owner_id=user.id)
+    db.add(group)
+    await db.flush()
+    for member_id in [user.id, *ids]:
+        db.add(GroupDmMember(group_id=group.id, user_id=member_id))
+    await db.flush()
+
+    summary = await _summary(db, group, user.id)
+    for member_id in [user.id, *ids]:
+        outbox.queue(db, "user", member_id, Event.GROUP_DM_CREATE, summary)
+    await db.commit()
+    return summary
+
+
+@router.get("/group-dms")
+async def list_groups(
+    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)
+) -> list[dict]:
+    groups = (
+        await db.scalars(
+            select(GroupDm)
+            .join(GroupDmMember, GroupDmMember.group_id == GroupDm.id)
+            .where(GroupDmMember.user_id == user.id)
+            .order_by(GroupDm.id.desc())
+            .limit(100)
+        )
+    ).all()
+    return [await _summary(db, group, user.id) for group in groups]
+
+
+@router.get("/group-dms/{group_id}/messages")
+async def list_messages(
+    group_id: str,
+    before: str | None = None,
+    after: str | None = None,
+    limit: int = Query(default=50, le=100),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    await _require_group(db, group_id, user.id)
+    stmt = select(GroupDmMessage).where(
+        GroupDmMessage.group_id == group_id, GroupDmMessage.deleted_at.is_(None)
+    )
+    if before:
+        stmt = stmt.where(GroupDmMessage.id < before)
+    if after:
+        stmt = stmt.where(GroupDmMessage.id > after)
+    ordering = GroupDmMessage.id.asc() if after else GroupDmMessage.id.desc()
+    rows = list((await db.scalars(stmt.order_by(ordering).limit(limit + 1))).all())
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    if not after:
+        rows.reverse()
+    return {"items": [await _message_out(db, row) for row in rows], "has_more": has_more}
+
+
+@router.post("/group-dms/{group_id}/messages", status_code=status.HTTP_201_CREATED)
+async def send_message(
+    group_id: str,
+    body: GroupMessageCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    ratelimit.check(
+        f"msg:{user.id}", settings.rate_limit_messages, settings.rate_limit_window_seconds
+    )
+    if body.client_nonce:
+        existing = await db.scalar(
+            select(GroupDmMessage).where(GroupDmMessage.client_nonce == body.client_nonce)
+        )
+        if existing is not None:
+            return await _message_out(db, existing)
+
+    message = GroupDmMessage(
+        id=new_id(),
+        group_id=group.id,
+        author_id=user.id,
+        content=body.content,
+        reply_to=body.reply_to,
+        client_nonce=body.client_nonce,
+    )
+    db.add(message)
+    member = await db.get(GroupDmMember, (group.id, user.id))
+    if member is not None:
+        member.last_read_message_id = message.id
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        existing = (
+            await db.scalar(
+                select(GroupDmMessage).where(
+                    GroupDmMessage.client_nonce == body.client_nonce
+                )
+            )
+            if body.client_nonce
+            else None
+        )
+        if existing is None:
+            raise
+        return await _message_out(db, existing)
+
+    data = await _message_out(db, message)
+    members = await _members(db, group.id)
+    for member_user in members:
+        outbox.queue(db, "user", member_user.id, Event.GROUP_DM_MESSAGE_CREATE, data)
+    await db.commit()
+    return data
+
+
+@router.post("/group-dms/{group_id}/read", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_read(
+    group_id: str,
+    body: GroupReadIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    member = await db.get(GroupDmMember, (group.id, user.id))
+    if member is None:
+        return
+    last = body.last_read_message_id
+    if not last:
+        last = await db.scalar(
+            select(GroupDmMessage.id)
+            .where(GroupDmMessage.group_id == group.id)
+            .order_by(GroupDmMessage.id.desc())
+            .limit(1)
+        )
+    member.last_read_message_id = last
+    await db.commit()
+
+
+@router.post("/group-dms/{group_id}/typing", status_code=status.HTTP_202_ACCEPTED)
+async def typing(
+    group_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    for member in await _members(db, group.id):
+        if member.id == user.id:
+            continue
+        await bus.to_user(
+            member.id,
+            Event.TYPING_START,
+            {
+                "group_id": group.id,
+                "user_id": user.id,
+                "name": user.display_name,
+            },
+        )
+    return {"ok": True}
+
+
+__all__ = ["router"]

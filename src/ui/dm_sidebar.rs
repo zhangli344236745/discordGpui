@@ -77,6 +77,74 @@ fn conversation_row(
         }))
 }
 
+/// 群组私信行。
+fn group_row(
+    cx: &mut Context<DiscordApp>,
+    group: &crate::net::dto::GroupDmDto,
+    selected: bool,
+) -> impl IntoElement {
+    let name = group.name.clone();
+    let id = group.id.clone();
+    let unread = group.unread as usize;
+    let preview = if group.last_message.is_empty() {
+        format!("{} 位成员", group.members.len())
+    } else {
+        group.last_message.clone()
+    };
+    h_flex()
+        .h(px(52.))
+        .mx_2()
+        .px_2()
+        .gap_2()
+        .rounded(px(4.))
+        .bg(if selected {
+            rgb(palette::bg_channel_selected())
+        } else {
+            rgb(palette::bg_sidebar())
+        })
+        .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+        .child(avatar(
+            name.chars().next().unwrap_or('?'),
+            group.members.first().map(|m| m.color).unwrap_or(palette::accent()),
+            px(32.),
+            false,
+        ))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(14.))
+                        .font_weight(if unread > 0 {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::MEDIUM
+                        })
+                        .text_color(if unread > 0 {
+                            rgb(palette::text_primary())
+                        } else {
+                            rgb(palette::text_secondary())
+                        })
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(preview),
+                ),
+        )
+        .when(unread > 0, |el| el.child(unread_badge(unread)))
+        .id(format!("group-dm-{id}"))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.open_group(id.clone(), window, cx);
+        }))
+}
+
 /// 分组标题。
 fn group_label(text: impl Into<SharedString>) -> Div {
     div().px_4().pt_3().pb_1().child(crate::ui::section_label(text))
@@ -346,7 +414,36 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         list = list
             .child(friends_entry)
             .child(requests_entry)
-            .child(group_label("私信"));
+            .child(group_label("群组私信"));
+
+        for group in &app.group_dms {
+            let selected = app.view_mode == ViewMode::DirectMessage
+                && app.active_group.as_deref() == Some(group.id.as_str());
+            list = list.child(group_row(cx, group, selected));
+        }
+        list = list.child(
+            h_flex()
+                .h(px(36.))
+                .mx_2()
+                .px_2()
+                .gap_2()
+                .items_center()
+                .rounded(px(4.))
+                .text_color(rgb(palette::text_secondary()))
+                .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .child(ico(IconName::Plus, Size::XSmall))
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .child("创建群组私信"),
+                )
+                .id("group-dm-create")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_group_create(window, cx);
+                })),
+        );
+
+        list = list.child(group_label("私信"));
 
         for conversation in &app.dm_conversations {
             let selected = app.view_mode == ViewMode::DirectMessage

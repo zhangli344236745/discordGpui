@@ -674,6 +674,54 @@ pub struct ReportDto {
     pub created_at: String,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GroupDmMemberDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GroupDmDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub owner_id: String,
+    #[serde(default)]
+    pub members: Vec<GroupDmMemberDto>,
+    #[serde(default)]
+    pub unread: u32,
+    #[serde(default)]
+    pub last_message: String,
+    #[serde(default)]
+    pub last_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GroupMessageDto {
+    pub id: String,
+    pub group_id: String,
+    pub author: AuthorDto,
+    #[serde(default)]
+    pub content: String,
+    #[serde(rename = "type", default = "default_message_type")]
+    pub msg_type: String,
+    #[serde(default)]
+    pub payload: Option<serde_json::Value>,
+    #[serde(default)]
+    pub reply_to: Option<String>,
+    #[serde(default)]
+    pub client_nonce: Option<String>,
+    #[serde(default)]
+    pub edited_at: Option<String>,
+    pub created_at: String,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct RetentionDto {
     #[serde(default)]

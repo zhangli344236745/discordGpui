@@ -18,6 +18,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .as_ref()
         .filter(|call| Some(&call.friend) == app.active_dm.as_ref())
         .map(|call| call.mode);
+    let is_group = app.is_group();
+    let group_members = app.active_group_member_count();
     let title_icon = if is_dm {
         IconName::AtSign
     } else {
@@ -46,21 +48,25 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .gap_1()
                     .text_size(px(11.))
                     .text_color(rgb(palette::text_muted()))
-                    .child(
-                        div()
-                            .w(px(7.))
-                            .h(px(7.))
-                            .rounded_full()
-                            .bg(rgb(if app.active_dm_online() {
-                                palette::online()
-                            } else {
-                                palette::text_dim()
-                            })),
-                    )
-                    .child(if app.active_dm_online() {
-                        "在线"
+                    .when(!is_group, |el| {
+                        el.child(
+                            div()
+                                .w(px(7.))
+                                .h(px(7.))
+                                .rounded_full()
+                                .bg(rgb(if app.active_dm_online() {
+                                    palette::online()
+                                } else {
+                                    palette::text_dim()
+                                })),
+                        )
+                    })
+                    .child(if is_group {
+                        format!("{group_members} 位成员")
+                    } else if app.active_dm_online() {
+                        "在线".to_string()
                     } else {
-                        "离线"
+                        "离线".to_string()
                     }),
             )
         })
@@ -180,7 +186,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         ),
                 )
                 // 私信通话入口：语音 / 视频；与当前会话的通话状态联动高亮。
-                .when(is_dm, |el| {
+                .when(is_dm && !is_group, |el| {
                     let voice_friend = active_dm.clone();
                     let video_friend = active_dm.clone();
                     el.child(

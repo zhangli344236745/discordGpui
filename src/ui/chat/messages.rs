@@ -1186,106 +1186,114 @@ fn message_row(
         }
 
         // 消息工具栏：添加表情回应、回复、话题、更多操作。
-        let add_emoji_id = format!("msg-add-emoji-{index}");
-        let reply_id = format!("msg-reply-{index}");
-        let thread_id = format!("msg-thread-{index}");
-        let more_id = format!("msg-more-{index}");
-        let menu_open = app.menu_message == Some(index);
-        content = content.child(
-            h_flex()
-                .relative()
-                .gap_1()
-                .mt_1()
-                .text_color(rgb(palette::text_dim()))
-                .child(
-                    div()
-                        .w(px(22.))
-                        .h(px(20.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(4.))
-                        .hover(|el| {
-                            el.bg(rgb(palette::bg_channel_hover()))
-                                .text_color(rgb(palette::text_message()))
-                        })
-                        .child(ico(IconName::FaceSlightlySmiling, Size::XSmall))
-                        .id(add_emoji_id)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_emoji_picker(Some(index));
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
-                        .h(px(20.))
-                        .px_1()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .rounded(px(4.))
-                        .hover(|el| {
-                            el.bg(rgb(palette::bg_channel_hover()))
-                                .text_color(rgb(palette::text_message()))
-                        })
-                        .child(ico(IconName::Reply, Size::XSmall))
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .child("回复"),
-                        )
-                        .id(reply_id)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_reply_at(index, cx);
-                        })),
-                )
-                .child(
-                    div()
-                        .h(px(20.))
-                        .px_1()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .rounded(px(4.))
-                        .hover(|el| {
-                            el.bg(rgb(palette::bg_channel_hover()))
-                                .text_color(rgb(palette::text_message()))
-                        })
-                        .child(ico(IconName::MessageSquare, Size::XSmall))
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .child(if thread_count > 0 { "话题" } else { "开话题" }),
-                        )
-                        .id(thread_id)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.toggle_thread(index, window, cx);
-                        })),
-                )
-                .child(
-                    div()
-                        .w(px(22.))
-                        .h(px(20.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(4.))
-                        .hover(|el| {
-                            el.bg(rgb(palette::bg_channel_hover()))
-                                .text_color(rgb(palette::text_message()))
-                        })
-                        .child(ico(IconName::Ellipsis, Size::XSmall))
-                        .id(more_id)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_message_menu(index);
-                            cx.notify();
-                        })),
-                )
-                // 右键菜单走根级浮层，行内只在省略号入口时渲染。
-                .when(menu_open && app.menu_message_point.is_none(), |el| {
-                    el.child(message_menu::render(index, app, cx))
-                }),
-        );
+        // 群组私信 v1 不支持编辑/转发/话题等操作，隐藏工具栏避免调用不存在的接口。
+        if !app.is_group() {
+            let add_emoji_id = format!("msg-add-emoji-{index}");
+            let reply_id = format!("msg-reply-{index}");
+            let thread_id = format!("msg-thread-{index}");
+            let more_id = format!("msg-more-{index}");
+            let menu_open = app.menu_message == Some(index);
+            let reply_id = format!("msg-reply-{index}");
+            let thread_id = format!("msg-thread-{index}");
+            let more_id = format!("msg-more-{index}");
+            let menu_open = app.menu_message == Some(index);
+            content = content.child(
+                h_flex()
+                    .relative()
+                    .gap_1()
+                    .mt_1()
+                    .text_color(rgb(palette::text_dim()))
+                    .child(
+                        div()
+                            .w(px(22.))
+                            .h(px(20.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .hover(|el| {
+                                el.bg(rgb(palette::bg_channel_hover()))
+                                    .text_color(rgb(palette::text_message()))
+                            })
+                            .child(ico(IconName::FaceSlightlySmiling, Size::XSmall))
+                            .id(add_emoji_id)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_emoji_picker(Some(index));
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .h(px(20.))
+                            .px_1()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .rounded(px(4.))
+                            .hover(|el| {
+                                el.bg(rgb(palette::bg_channel_hover()))
+                                    .text_color(rgb(palette::text_message()))
+                            })
+                            .child(ico(IconName::Reply, Size::XSmall))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .child("回复"),
+                            )
+                            .id(reply_id)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_reply_at(index, cx);
+                            })),
+                    )
+                    .child(
+                        div()
+                            .h(px(20.))
+                            .px_1()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .rounded(px(4.))
+                            .hover(|el| {
+                                el.bg(rgb(palette::bg_channel_hover()))
+                                    .text_color(rgb(palette::text_message()))
+                            })
+                            .child(ico(IconName::MessageSquare, Size::XSmall))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .child(if thread_count > 0 { "话题" } else { "开话题" }),
+                            )
+                            .id(thread_id)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.toggle_thread(index, window, cx);
+                            })),
+                    )
+                    .child(
+                        div()
+                            .w(px(22.))
+                            .h(px(20.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .hover(|el| {
+                                el.bg(rgb(palette::bg_channel_hover()))
+                                    .text_color(rgb(palette::text_message()))
+                            })
+                            .child(ico(IconName::Ellipsis, Size::XSmall))
+                            .id(more_id)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_message_menu(index);
+                                cx.notify();
+                            })),
+                    )
+                    // 右键菜单走根级浮层，行内只在省略号入口时渲染。
+                    .when(menu_open && app.menu_message_point.is_none(), |el| {
+                        el.child(message_menu::render(index, app, cx))
+                    }),
+            );
+
+        }
 
         let row =             h_flex()
                 .w_full()
@@ -1302,6 +1310,9 @@ fn message_row(
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                        if this.is_group() {
+                            return;
+                        }
                         let x: f32 = event.position.x.into();
                         let y: f32 = event.position.y.into();
                         this.open_message_menu_at(index, x, y, cx);

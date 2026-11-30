@@ -122,3 +122,49 @@ class ReadState(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
+
+
+class GroupDm(Base, IdMixin, CreatedAtMixin):
+    """多人私信会话（v1：创建、列表、文本消息、已读）。"""
+
+    __tablename__ = "group_dms"
+
+    name: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+
+
+class GroupDmMember(Base):
+    __tablename__ = "group_dm_members"
+
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("group_dms.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    last_read_message_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
+
+
+class GroupDmMessage(Base, IdMixin, CreatedAtMixin):
+    __tablename__ = "group_dm_messages"
+
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("group_dms.id", ondelete="CASCADE"), index=True
+    )
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    reply_to: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    msg_type: Mapped[str] = mapped_column(String(16), default="text", nullable=False)
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    client_nonce: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    __table_args__ = (
+        Index("ix_group_dm_messages_group_id_desc", "group_id", "id"),
+        Index("ux_group_dm_messages_nonce", "client_nonce", unique=True),
+    )

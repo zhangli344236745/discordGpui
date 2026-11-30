@@ -752,6 +752,18 @@ pub struct DiscordApp {
 
     // 私信消息请求：请求表 + 面板显隐 + 状态筛选 + 操作提示。
     pub(crate) message_requests: Vec<MessageRequest>,
+    /// 群组私信：列表、消息、当前群、加载标记与创建弹层。
+    pub(crate) group_dms: Vec<crate::net::dto::GroupDmDto>,
+    pub(crate) group_messages: HashMap<String, Vec<Message>>,
+    pub(crate) active_group: Option<String>,
+    pub(crate) loaded_groups: Vec<String>,
+    pub(crate) group_has_more: HashMap<String, bool>,
+    pub(crate) show_group_create: bool,
+    pub(crate) group_name_input: Entity<InputState>,
+    pub(crate) group_selected_ids: Vec<String>,
+    pub(crate) group_notice: Option<String>,
+    pub(crate) pending_group_open: Option<String>,
+
     pub(crate) show_message_requests: bool,
     pub(crate) message_request_filter: MessageRequestFilter,
     pub(crate) message_request_notice: Option<String>,
@@ -2060,6 +2072,8 @@ impl DiscordApp {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索"));
         let inbox_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索通知"));
         let dm_search = cx.new(|cx| InputState::new(window, cx).placeholder("查找或开始对话"));
+        let group_name_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("群组名称（可留空）"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
         let server_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入服务器名称"));
@@ -2509,6 +2523,16 @@ impl DiscordApp {
             event_category: EventCategory::Community,
             event_starts_in: 60,
             event_duration: 60,
+            group_dms: Vec::new(),
+            group_messages: HashMap::new(),
+            active_group: None,
+            loaded_groups: Vec::new(),
+            group_has_more: HashMap::new(),
+            show_group_create: false,
+            group_name_input,
+            group_selected_ids: Vec::new(),
+            group_notice: None,
+            pending_group_open: None,
             message_requests: seed_message_requests(),
             show_message_requests: false,
             message_request_filter: MessageRequestFilter::Pending,
@@ -2880,7 +2904,10 @@ impl DiscordApp {
     pub(crate) fn session_key(&self) -> String {
         match self.view_mode {
             ViewMode::Server => self.active_key(),
-            ViewMode::DirectMessage => format!("dm:{}", self.active_dm.as_deref().unwrap_or("")),
+            ViewMode::DirectMessage => match &self.active_group {
+                Some(group_id) => format!("group:{group_id}"),
+                None => format!("dm:{}", self.active_dm.as_deref().unwrap_or("")),
+            },
             ViewMode::Friends | ViewMode::Discover => String::new(),
         }
     }
@@ -3029,6 +3056,13 @@ impl DiscordApp {
     /// 当前会话主题（频道用 topic，私信用好友名）。
     pub(crate) fn active_topic(&self) -> String {
         if self.view_mode == ViewMode::DirectMessage {
+            if let Some(group) = self
+                .active_group
+                .as_ref()
+                .and_then(|id| self.group_dms.iter().find(|group| &group.id == id))
+            {
+                return format!("{} 位成员", group.members.len());
+            }
             return format!("与 {} 的私信", self.active_dm.as_deref().unwrap_or(""));
         }
         for category in &self.servers[self.active_server].categories {
@@ -3104,12 +3138,19 @@ impl DiscordApp {
                 .get(&self.active_key())
                 .map(Vec::as_slice)
                 .unwrap_or(&[]),
-            ViewMode::DirectMessage => self
-                .active_dm
-                .as_ref()
-                .and_then(|name| self.dm_messages.get(name))
-                .map(Vec::as_slice)
-                .unwrap_or(&[]),
+            ViewMode::DirectMessage => match &self.active_group {
+                Some(group_id) => self
+                    .group_messages
+                    .get(group_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]),
+                None => self
+                    .active_dm
+                    .as_ref()
+                    .and_then(|name| self.dm_messages.get(name))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]),
+            },
             ViewMode::Friends | ViewMode::Discover => &[],
         }
     }
@@ -3121,10 +3162,13 @@ impl DiscordApp {
                 let key = self.active_key();
                 self.messages.get_mut(&key)
             }
-            ViewMode::DirectMessage => self
-                .active_dm
-                .as_ref()
-                .and_then(|name| self.dm_messages.get_mut(name)),
+            ViewMode::DirectMessage => match &self.active_group {
+                Some(group_id) => self.group_messages.get_mut(group_id),
+                None => self
+                    .active_dm
+                    .as_ref()
+                    .and_then(|name| self.dm_messages.get_mut(name)),
+            },
             ViewMode::Friends | ViewMode::Discover => None,
         }
     }
@@ -3133,7 +3177,15 @@ impl DiscordApp {
     pub(crate) fn session_title(&self) -> String {
         match self.view_mode {
             ViewMode::Server => self.active_channel.clone(),
-            ViewMode::DirectMessage => self.active_dm.clone().unwrap_or_default(),
+            ViewMode::DirectMessage => match &self.active_group {
+                Some(group_id) => self
+                    .group_dms
+                    .iter()
+                    .find(|group| &group.id == group_id)
+                    .map(|group| group.name.clone())
+                    .unwrap_or_else(|| "群组私信".into()),
+                None => self.active_dm.clone().unwrap_or_default(),
+            },
             ViewMode::Friends => "好友".into(),
             ViewMode::Discover => "探索".into(),
         }
@@ -3142,6 +3194,18 @@ impl DiscordApp {
     /// 当前会话是否为私信。
     pub(crate) fn is_dm(&self) -> bool {
         self.view_mode == ViewMode::DirectMessage
+    }
+
+    pub(crate) fn active_group_member_count(&self) -> usize {
+        self.active_group
+            .as_ref()
+            .and_then(|id| self.group_dms.iter().find(|group| &group.id == id))
+            .map(|group| group.members.len())
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn is_group(&self) -> bool {
+        self.view_mode == ViewMode::DirectMessage && self.active_group.is_some()
     }
 
     /// 当前私信好友的在线状态。
@@ -3893,6 +3957,7 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.view_mode = ViewMode::Server;
+        self.active_group = None;
         self.active_server = index;
         let server_name = self.servers[index].name.clone();
         if let Some(members) = self.members_by_server.get(&server_name) {
@@ -3938,6 +4003,208 @@ impl DiscordApp {
         self.refresh_channel_read_states(cx);
     }
 
+    pub(crate) fn refresh_group_list(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::GroupDmDto>>(api::group_dms(), true)
+                .await;
+            if let Ok(rows) = result {
+                let _ = this.update(cx, |app, cx| {
+                    app.group_dms = rows;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// 打开群组私信：加载最近 50 条并标记已读。
+    pub(crate) fn open_group(
+        &mut self,
+        group_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.view_mode = ViewMode::DirectMessage;
+        self.active_group = Some(group_id.clone());
+        self.active_dm = None;
+        self.reset_session(window, cx);
+        self.ensure_group_loaded(group_id.clone(), cx);
+        self.position_after_open(cx);
+        self.mark_group_read(group_id, cx);
+        cx.notify();
+    }
+
+    fn ensure_group_loaded(&mut self, group_id: String, cx: &mut Context<Self>) {
+        if !self.is_online() || self.loaded_groups.contains(&group_id) {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.loaded_groups.push(group_id.clone());
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<PageDto<crate::net::dto::GroupMessageDto>>(
+                    api::group_messages(&group_id, None, 50),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(page) => {
+                    let mut messages: Vec<Message> = page
+                        .items
+                        .iter()
+                        .map(|dto| {
+                            let mut message = hydrate::group_message_from(dto);
+                            if dto.author.id == app.remote.me_id {
+                                message.author = "你";
+                            }
+                            message
+                        })
+                        .collect();
+                    hydrate::resolve_reply_refs(&mut messages);
+                    app.group_messages.insert(group_id.clone(), messages);
+                    app.group_has_more.insert(group_id.clone(), page.has_more);
+                    app.position_after_open(cx);
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.loaded_groups.retain(|id| id != &group_id);
+                    app.automod_notice = Some(format!("加载群组私信失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn mark_group_read(&mut self, group_id: String, cx: &mut Context<Self>) {
+        if let Some(group) = self.group_dms.iter_mut().find(|group| group.id == group_id) {
+            group.unread = 0;
+        }
+        if let Some(net) = self.net.clone() {
+            cx.spawn(async move |_this, _cx| {
+                let _ = net.execute(api::group_read(&group_id), true).await;
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn open_group_create(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_group_create = true;
+        self.group_selected_ids.clear();
+        self.group_notice = None;
+        self.group_name_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn close_group_create(&mut self, cx: &mut Context<Self>) {
+        self.show_group_create = false;
+        self.group_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_group_member(&mut self, user_id: String, cx: &mut Context<Self>) {
+        if let Some(pos) = self.group_selected_ids.iter().position(|id| id == &user_id) {
+            self.group_selected_ids.remove(pos);
+        } else if self.group_selected_ids.len() < 9 {
+            self.group_selected_ids.push(user_id);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn create_group_dm(&mut self, cx: &mut Context<Self>) {
+        if self.group_selected_ids.is_empty() {
+            self.group_notice = Some("至少选择一位成员".into());
+            cx.notify();
+            return;
+        }
+        let name = self.group_name_input.read(cx).value().trim().to_string();
+        let ids = self.group_selected_ids.clone();
+        let Some(net) = self.net.clone() else {
+            self.group_notice = Some("离线模式无法创建群组".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::create_group_dm(&name, &ids), true)
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(value) => {
+                    if let Ok(group) =
+                        serde_json::from_value::<crate::net::dto::GroupDmDto>(value)
+                    {
+                        if !app.group_dms.iter().any(|item| item.id == group.id) {
+                            app.group_dms.insert(0, group.clone());
+                        }
+                        app.show_group_create = false;
+                        app.pending_group_open = Some(group.id.clone());
+                    }
+                }
+                Err(error) => {
+                    app.group_notice = Some(format!("创建失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn finish_group_send(
+        &mut self,
+        group_id: &str,
+        nonce: &str,
+        result: Result<serde_json::Value, NetError>,
+    ) {
+        match result {
+            Ok(value) => {
+                let Ok(dto) = serde_json::from_value::<crate::net::dto::GroupMessageDto>(value)
+                else {
+                    return;
+                };
+                let mut message = hydrate::group_message_from(&dto);
+                if dto.author.id == self.remote.me_id {
+                    message.author = "你";
+                }
+                let list = self.group_messages.entry(group_id.to_string()).or_default();
+                if let Some(existing) = list
+                    .iter_mut()
+                    .find(|item| item.client_nonce.as_deref() == Some(nonce))
+                {
+                    *existing = message;
+                } else {
+                    merge_message(list, message);
+                }
+            }
+            Err(error) => {
+                if let Some(list) = self.group_messages.get_mut(group_id)
+                    && let Some(existing) = list
+                        .iter_mut()
+                        .find(|item| item.client_nonce.as_deref() == Some(nonce))
+                {
+                    existing.delivery = DeliveryStatus::Failed;
+                }
+                self.automod_notice = Some(format!("发送失败：{}", error.user_message()));
+            }
+        }
+    }
+
     /// 打开与某好友的私信。
     pub(crate) fn open_dm(
         &mut self,
@@ -3946,6 +4213,7 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.view_mode = ViewMode::DirectMessage;
+        self.active_group = None;
         self.active_dm = Some(friend.clone());
         self.reset_session(window, cx);
         self.ensure_dm_loaded(friend, cx);
@@ -4168,10 +4436,22 @@ impl DiscordApp {
 
         let placeholder = match self.view_mode {
             ViewMode::Server => format!("发送消息到 #{}", self.active_channel),
-            ViewMode::DirectMessage => format!(
-                "发送消息到 @{}",
-                self.active_dm.as_deref().unwrap_or("")
-            ),
+            ViewMode::DirectMessage => {
+                if let Some(group_id) = &self.active_group {
+                    let name = self
+                        .group_dms
+                        .iter()
+                        .find(|group| &group.id == group_id)
+                        .map(|group| group.name.clone())
+                        .unwrap_or_else(|| "群组".into());
+                    format!("发送消息到 {name}")
+                } else {
+                    format!(
+                        "发送消息到 @{}",
+                        self.active_dm.as_deref().unwrap_or("")
+                    )
+                }
+            }
             ViewMode::Friends => "选择好友开始对话".into(),
             ViewMode::Discover => "在服务器中发现新社区".into(),
         };
@@ -5675,6 +5955,14 @@ impl DiscordApp {
             return;
         }
 
+        if self.is_group()
+            && (!self.attachment_drafts.is_empty() || !self.pending_uploads.is_empty())
+        {
+            self.automod_notice = Some("群组私信暂不支持附件".into());
+            cx.notify();
+            return;
+        }
+
         // 自动审核：仅服务器频道生效。拦截则保留草稿、提示并中止发送。
         if self.view_mode == ViewMode::Server && !text.is_empty() {
             if let Some((action, rule, keyword)) = self.automod_check(&text) {
@@ -5785,6 +6073,40 @@ impl DiscordApp {
                     app.upload_jobs.clear();
                     app.upload_ticker = false;
                     app.finish_send(&key_for_send, &nonce, result);
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else if self.is_online()
+            && self.view_mode == ViewMode::DirectMessage
+            && let Some(group_id) = self.active_group.clone()
+            && !text.is_empty()
+            && let Some(net) = self.net.clone()
+        {
+            let nonce = next_nonce(
+                "g",
+                self.group_messages.get(&group_id).map_or(0, Vec::len),
+            );
+            if let Some(message) = self
+                .group_messages
+                .get_mut(&group_id)
+                .and_then(|messages| messages.last_mut())
+            {
+                message.client_nonce = Some(nonce.clone());
+                message.delivery = DeliveryStatus::Sending;
+            }
+            let group_for_send = group_id.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::send_group_message(&group_id, &text, &nonce),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.upload_jobs.clear();
+                    app.upload_ticker = false;
+                    app.finish_group_send(&group_for_send, &nonce, result);
                     cx.notify();
                 });
             })
@@ -14132,6 +14454,13 @@ impl DiscordApp {
 
     pub(crate) fn has_more_messages(&self) -> bool {
         if self.view_mode == ViewMode::DirectMessage {
+            if let Some(group_id) = &self.active_group {
+                return self
+                    .group_has_more
+                    .get(group_id)
+                    .copied()
+                    .unwrap_or(false);
+            }
             return self
                 .active_dm
                 .as_ref()
@@ -14143,6 +14472,71 @@ impl DiscordApp {
             .get(&self.session_key())
             .copied()
             .unwrap_or(false)
+    }
+
+    /// 群组私信向上分页。
+    fn load_older_group_messages(&mut self, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(before) = self
+            .group_messages
+            .get(&group_id)
+            .and_then(|messages| messages.first())
+            .map(|message| message.id.clone())
+            .filter(|id| !id.is_empty())
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.loading_older = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<PageDto<crate::net::dto::GroupMessageDto>>(
+                    api::group_messages(&group_id, Some(&before), 50),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.loading_older = false;
+                match result {
+                    Ok(page) => {
+                        let mut older: Vec<Message> = page
+                            .items
+                            .iter()
+                            .map(|dto| {
+                                let mut message = hydrate::group_message_from(dto);
+                                if dto.author.id == app.remote.me_id {
+                                    message.author = "你";
+                                }
+                                message
+                            })
+                            .collect();
+                        let existing = app.group_messages.entry(group_id.clone()).or_default();
+                        older.retain(|message| {
+                            !existing.iter().any(|item| {
+                                (!message.id.is_empty() && item.id == message.id)
+                                    || (message.client_nonce.is_some()
+                                        && item.client_nonce == message.client_nonce)
+                            })
+                        });
+                        older.append(existing);
+                        *existing = older;
+                        app.group_has_more.insert(group_id.clone(), page.has_more);
+                        hydrate::resolve_reply_refs(existing);
+                    }
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("加载更早群组消息失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// 私信向上分页：以当前最早消息 id 为 before 游标。
@@ -14218,7 +14612,11 @@ impl DiscordApp {
             return;
         }
         if self.view_mode == ViewMode::DirectMessage {
-            self.load_older_dm_messages(cx);
+            if self.active_group.is_some() {
+                self.load_older_group_messages(cx);
+            } else {
+                self.load_older_dm_messages(cx);
+            }
             return;
         }
         let key = self.session_key();
@@ -14303,7 +14701,10 @@ impl DiscordApp {
         {
             return;
         }
-        let request = match self.view_mode {
+        let request = if let Some(group_id) = &self.active_group {
+            Some(api::group_typing(group_id))
+        } else {
+            match self.view_mode {
             ViewMode::Server => self
                 .remote
                 .channels
@@ -14317,6 +14718,7 @@ impl DiscordApp {
                 .cloned()
                 .map(|dm_id| api::dm_typing(&dm_id)),
             _ => None,
+            }
         };
         let Some(request) = request else {
             return;
@@ -14781,6 +15183,47 @@ impl DiscordApp {
                     }
                 }
             }
+            "GROUP_DM_CREATE" => {
+                if let Ok(group) =
+                    serde_json::from_value::<crate::net::dto::GroupDmDto>(data.clone())
+                {
+                    if let Some(existing) =
+                        self.group_dms.iter_mut().find(|item| item.id == group.id)
+                    {
+                        *existing = group;
+                    } else {
+                        self.group_dms.insert(0, group);
+                    }
+                    cx.notify();
+                }
+            }
+            "GROUP_DM_MESSAGE_CREATE" => {
+                if let Ok(dto) =
+                    serde_json::from_value::<crate::net::dto::GroupMessageDto>(data.clone())
+                {
+                    let group_id = dto.group_id.clone();
+                    let mut message = hydrate::group_message_from(&dto);
+                    let mine = dto.author.id == self.remote.me_id;
+                    if mine {
+                        message.author = "你";
+                    }
+                    let list = self.group_messages.entry(group_id.clone()).or_default();
+                    merge_message(list, message);
+                    hydrate::resolve_reply_refs(list);
+                    if self.active_group.as_deref() == Some(group_id.as_str())
+                        && self.view_mode == ViewMode::DirectMessage
+                    {
+                        if self.is_at_bottom() {
+                            self.mark_group_read(group_id, cx);
+                        }
+                    } else if let Some(group) =
+                        self.group_dms.iter_mut().find(|item| item.id == group_id)
+                    {
+                        group.unread = group.unread.saturating_add(1);
+                    }
+                    cx.notify();
+                }
+            }
             "MESSAGE_UPDATE" => {
                 if let Some(message) = data.get("message") {
                     if message.get("dm_id").is_some() {
@@ -14833,6 +15276,7 @@ impl DiscordApp {
             "TYPING_START" => {
                 let channel_id = data.get("channel_id").and_then(|value| value.as_str());
                 let dm_id = data.get("dm_id").and_then(|value| value.as_str());
+                let group_id = data.get("group_id").and_then(|value| value.as_str());
                 let active = self.remote.channels.get(&self.active_key()).map(String::as_str);
                 let active_dm = self
                     .active_dm
@@ -14841,7 +15285,9 @@ impl DiscordApp {
                     .map(String::as_str);
                 let in_channel = channel_id.is_some() && channel_id == active;
                 let in_dm = dm_id.is_some() && dm_id == active_dm;
-                if in_channel || in_dm {
+                let in_group =
+                    group_id.is_some() && group_id == self.active_group.as_deref();
+                if in_channel || in_dm || in_group {
                     let user_id = data.get("user_id").and_then(|value| value.as_str()).unwrap_or("");
                     if user_id == self.remote.me_id {
                         return;
@@ -16025,6 +16471,7 @@ impl DiscordApp {
             self.position_after_open(cx);
         }
         self.flush_pending_dm_messages();
+        self.refresh_group_list(cx);
         if keep_view {
             for list in self.messages.values_mut() {
                 dedupe_messages(list);
@@ -17667,6 +18114,7 @@ impl DiscordApp {
             .when(self.attachment_preview.is_some(), |el| {
                 el.child(chat::attachment_preview::render(self, cx))
                     .child(chat::report_dialog::render(self, cx))
+                    .child(chat::group_create::render(self, cx))
             })
             .when(self.show_voice_room && self.voice_channel.is_some(), |el| {
                 el.child(voice_room::render(self, cx))
@@ -17694,6 +18142,9 @@ impl DiscordApp {
 impl Render for DiscordApp {
     #[allow(refining_impl_trait)]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(group_id) = self.pending_group_open.take() {
+            self.open_group(group_id, window, cx);
+        }
         // 系统通知点击：深链在下一帧应用（需要 Window 完成会话重置与聚焦）。
         if let Some(target) = self.jump_request.clone()
             && self.apply_deep_link(&target, window, cx)

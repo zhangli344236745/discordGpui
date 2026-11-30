@@ -997,6 +997,40 @@ pub fn mark_channel_read(channel_id: &str, message_id: &str) -> ApiRequest {
         .with_body(json!({ "message_id": message_id }))
 }
 
+pub fn group_dms() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/group-dms")
+}
+
+pub fn create_group_dm(name: &str, member_ids: &[String]) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/group-dms").with_body(json!({
+        "name": name,
+        "member_ids": member_ids,
+    }))
+}
+
+pub fn group_messages(group_id: &str, before: Option<&str>, limit: u32) -> ApiRequest {
+    let mut path = format!("/api/v1/group-dms/{group_id}/messages?limit={limit}");
+    if let Some(before) = before {
+        path.push_str("&before=");
+        path.push_str(before);
+    }
+    ApiRequest::new(Method::Get, path)
+}
+
+pub fn send_group_message(group_id: &str, content: &str, client_nonce: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/messages")).with_body(
+        json!({ "content": content, "client_nonce": client_nonce }),
+    )
+}
+
+pub fn group_read(group_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/read")).with_body(json!({}))
+}
+
+pub fn group_typing(group_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/typing"))
+}
+
 pub fn dm_typing(dm_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/dms/{dm_id}/typing"))
 }
