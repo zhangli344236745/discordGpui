@@ -17306,8 +17306,13 @@ impl DiscordApp {
     }
 
     async fn fetch_boot(net: Arc<NetClient>) -> Result<hydrate::Hydrated, NetError> {
-        let me: UserDto = net.execute_as(api::me(), true).await?;
-        let servers: Vec<ServerDto> = net.execute_as(api::servers(), true).await?;
+        // 首屏四个独立请求并发：账号、服务器列表、通知与书签，减少启动串行 RTT。
+        let (me, servers, notifications, bookmarks) = futures_util::try_join!(
+            net.execute_as::<UserDto>(api::me(), true),
+            net.execute_as::<Vec<ServerDto>>(api::servers(), true),
+            net.execute_as::<crate::net::dto::NotificationPageDto>(api::notifications(), true),
+            net.execute_as::<Vec<crate::net::dto::BookmarkDto>>(api::bookmarks(), true),
+        )?;
 
         let mut trees = Vec::new();
         let mut members = Vec::new();
@@ -17316,10 +17321,6 @@ impl DiscordApp {
         let mut events = Vec::new();
         let mut boosts = Vec::new();
         let mut welcomes = Vec::new();
-        let notifications: crate::net::dto::NotificationPageDto = net
-            .execute_as(api::notifications(), true)
-            .await?;
-        let bookmarks: Vec<crate::net::dto::BookmarkDto> = net.execute_as(api::bookmarks(), true).await?;
         let mut automod_rules = Vec::new();
         let mut audit = Vec::new();
         let mut roles = Vec::new();

@@ -35,7 +35,7 @@ async def list_dms(db: AsyncSession = Depends(get_db), user: User = Depends(curr
             )
         ).all()
     )
-    items = [await dm_service.summary(db, dm, user.id) for dm in rows]
+    items = await dm_service.summaries(db, rows, user.id)
     items.sort(
         key=lambda item: (
             item["closed"],

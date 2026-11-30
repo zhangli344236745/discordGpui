@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import not_found
@@ -156,39 +156,104 @@ async def messages_out(db: AsyncSession, msgs: list[DmMessage]) -> list[dict]:
     return out
 
 
-async def summary(db: AsyncSession, dm: DmChannel, viewer_id: str) -> dict:
-    partner = await db.get(User, partner_id(dm, viewer_id))
-    last_message = await db.get(DmMessage, dm.last_message_id) if dm.last_message_id else None
-    draft = await db.scalar(
-        select(func.count())
-        .select_from(Draft)
-        .where(Draft.user_id == viewer_id, Draft.scope == f"dm:{dm.id}")
-    )
-    return {
-        "id": dm.id,
-        "user": {
-            "id": partner.id if partner else "",
-            "username": partner.username if partner else "",
-            "tag": partner.tag if partner else "",
-            "display_name": partner.display_name if partner else "已注销用户",
-            "avatar_color": partner.avatar_color if partner else 0x99AAB5,
-            "status": "offline" if (partner is None or partner.status == "invisible") else partner.status,
-        },
-        "last_message": {
-            "id": last_message.id,
-            "author_id": last_message.author_id,
-            "content": last_message.content,
-            "type": last_message.msg_type,
-            "created_at": iso(last_message.created_at),
-        }
-        if last_message and last_message.deleted_at is None
-        else None,
-        "unread": await unread_count(db, dm, viewer_id),
-        "pinned": pinned_of(dm, viewer_id),
-        "closed": dm.closed,
-        "has_draft": bool(draft),
-        "created_at": iso(dm.created_at),
+async def summaries(
+    db: AsyncSession, dms: list[DmChannel], viewer_id: str
+) -> list[dict]:
+    if not dms:
+        return []
+    dms = list(dms)
+    dm_ids = [dm.id for dm in dms]
+
+    partner_ids = {
+        partner_id(dm, viewer_id) for dm in dms if partner_id(dm, viewer_id)
     }
+    partners = {
+        user.id: user
+        for user in (
+            await db.scalars(select(User).where(User.id.in_(partner_ids or [""])))
+        ).all()
+    }
+
+    last_ids = [dm.last_message_id for dm in dms if dm.last_message_id]
+    last_messages = {
+        message.id: message
+        for message in (
+            await db.scalars(
+                select(DmMessage).where(DmMessage.id.in_(last_ids or [""]))
+            )
+        ).all()
+    }
+
+    draft_rows = (
+        await db.execute(
+            select(Draft.scope, func.count())
+            .where(
+                Draft.user_id == viewer_id,
+                Draft.scope.in_([f"dm:{dm_id}" for dm_id in dm_ids]),
+            )
+            .group_by(Draft.scope)
+        )
+    ).all()
+    draft_scopes = {scope for scope, _ in draft_rows}
+
+    unread_clauses = []
+    for dm in dms:
+        conditions = [DmMessage.dm_id == dm.id]
+        last_read = last_read_of(dm, viewer_id)
+        if last_read:
+            conditions.append(DmMessage.id > last_read)
+        unread_clauses.append(and_(*conditions))
+    unread_rows = (
+        await db.execute(
+            select(DmMessage.dm_id, func.count())
+            .where(
+                DmMessage.author_id != viewer_id,
+                DmMessage.deleted_at.is_(None),
+                or_(*unread_clauses),
+            )
+            .group_by(DmMessage.dm_id)
+        )
+    ).all()
+    unread_by_dm = {dm_id: int(count) for dm_id, count in unread_rows}
+
+    result = []
+    for dm in dms:
+        partner = partners.get(partner_id(dm, viewer_id))
+        last_message = last_messages.get(dm.last_message_id) if dm.last_message_id else None
+        result.append(
+            {
+                "id": dm.id,
+                "user": {
+                    "id": partner.id if partner else "",
+                    "username": partner.username if partner else "",
+                    "tag": partner.tag if partner else "",
+                    "display_name": partner.display_name if partner else "已注销用户",
+                    "avatar_color": partner.avatar_color if partner else 0x99AAB5,
+                    "status": "offline"
+                    if (partner is None or partner.status == "invisible")
+                    else partner.status,
+                },
+                "last_message": {
+                    "id": last_message.id,
+                    "author_id": last_message.author_id,
+                    "content": last_message.content,
+                    "type": last_message.msg_type,
+                    "created_at": iso(last_message.created_at),
+                }
+                if last_message and last_message.deleted_at is None
+                else None,
+                "unread": unread_by_dm.get(dm.id, 0),
+                "pinned": pinned_of(dm, viewer_id),
+                "closed": dm.closed,
+                "has_draft": f"dm:{dm.id}" in draft_scopes,
+                "created_at": iso(dm.created_at),
+            }
+        )
+    return result
+
+
+async def summary(db: AsyncSession, dm: DmChannel, viewer_id: str) -> dict:
+    return (await summaries(db, [dm], viewer_id))[0]
 
 
 def request_out(row: MessageRequest, from_user: User, to_user: User, direction: str = "incoming") -> dict:

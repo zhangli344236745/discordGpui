@@ -364,3 +364,43 @@ async def test_dm_typing_endpoint(client: AsyncClient, world: dict) -> None:
     stranger_headers, _ = await _new_user(client, "stranger-typing@example.com")
     denied = await client.post(f"/api/v1/dms/{dm_id}/typing", headers=stranger_headers)
     assert denied.status_code == 404
+
+
+async def test_dm_list_batches_summaries(client: AsyncClient) -> None:
+    alice, alice_me = await _new_user(client, "dmlist-alice@example.com")
+    partner_ids = []
+    for index in range(6):
+        _headers, partner = await _new_user(client, f"dmlist-{index}@example.com")
+        partner_ids.append(partner["id"])
+
+    from app.db import SessionLocal
+    from app.services.dm import create_or_get_dm
+
+    async with SessionLocal() as db:
+        for partner_id in partner_ids:
+            await create_or_get_dm(db, alice_me["id"], partner_id)
+        await db.commit()
+
+    from sqlalchemy import event
+
+    from app.db import engine
+
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, _parameters, _context, _many):  # noqa: ANN001
+        statements.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        listed = await client.get("/api/v1/dms", headers=alice)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 6
+    selects = [
+        statement
+        for statement in statements
+        if statement.lstrip().upper().startswith("SELECT")
+    ]
+    assert len(selects) <= 10, selects
