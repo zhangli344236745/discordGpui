@@ -484,3 +484,46 @@ async def test_group_call_media_state(client: AsyncClient) -> None:
     assert alice_state["mic_on"] is True
     assert alice_state["camera_on"] is False
     assert alice_state["screen_on"] is False
+
+
+async def test_group_history_batches_message_queries(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "groupbatch-alice@example.com")
+    bob, bob_me = await _user(client, "groupbatch-bob@example.com")
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "批量查询", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    from app.services import ratelimit
+
+    for index in range(20):
+        ratelimit.reset()
+        sent = await client.post(
+            f"/api/v1/group-dms/{group_id}/messages",
+            headers=alice,
+            json={"content": f"消息 {index}"},
+        )
+        assert sent.status_code == 201, sent.text
+
+    from sqlalchemy import event
+
+    from app.db import engine
+
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, _parameters, _context, _many):  # noqa: ANN001
+        statements.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        history = await client.get(
+            f"/api/v1/group-dms/{group_id}/messages", headers=bob
+        )
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+    assert history.status_code == 200, history.text
+    assert len(history.json()["items"]) == 20
+    selects = [statement for statement in statements if statement.lstrip().upper().startswith("SELECT")]
+    assert len(selects) <= 12, selects

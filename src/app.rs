@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use async_channel::Receiver;
@@ -1027,7 +1027,7 @@ pub struct DiscordApp {
     pub(crate) removed_server_emojis: Vec<&'static str>,
     /// 在线服务器自定义表情与已解码图片缓存。
     pub(crate) server_emoji_cache: HashMap<String, Vec<crate::net::dto::ServerEmojiDto>>,
-    pub(crate) emoji_images: HashMap<String, std::sync::Arc<gpui_kit::RenderImage>>,
+    pub(crate) emoji_images: BoundedCache<std::sync::Arc<gpui_kit::RenderImage>>,
     /// 正在下载的图片 URL，避免每帧重复发起请求。
     image_loading: RefCell<std::collections::HashSet<String>>,
     pub(crate) emoji_notice: Option<String>,
@@ -1585,6 +1585,38 @@ fn human_size(bytes: u64) -> String {
         format!("{:.0} KB", bytes as f64 / 1024.0)
     } else {
         format!("{bytes} B")
+    }
+}
+
+/// 有上限的 FIFO 图片缓存：避免长会话/大量表情与附件持续占用内存。
+pub(crate) struct BoundedCache<V> {
+    entries: HashMap<String, V>,
+    order: VecDeque<String>,
+    cap: usize,
+}
+
+impl<V> BoundedCache<V> {
+    fn new(cap: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+            cap: cap.max(1),
+        }
+    }
+
+    pub(crate) fn get(&self, key: &str) -> Option<&V> {
+        self.entries.get(key)
+    }
+
+    pub(crate) fn insert(&mut self, key: String, value: V) {
+        if self.entries.insert(key.clone(), value).is_none() {
+            self.order.push_back(key);
+        }
+        while self.order.len() > self.cap {
+            if let Some(oldest) = self.order.pop_front() {
+                self.entries.remove(&oldest);
+            }
+        }
     }
 }
 
@@ -2759,7 +2791,7 @@ impl DiscordApp {
             ],
             removed_server_emojis: Vec::new(),
             server_emoji_cache: HashMap::new(),
-            emoji_images: HashMap::new(),
+            emoji_images: BoundedCache::new(256),
             image_loading: RefCell::new(std::collections::HashSet::new()),
             emoji_notice: None,
             catalog_loaded: false,
@@ -19393,6 +19425,27 @@ mod tests {
 
     fn key(identity: &str, kind: &str) -> (String, String) {
         (identity.to_string(), kind.to_string())
+    }
+
+    #[test]
+    fn bounded_cache_evicts_oldest() {
+        let mut cache = super::BoundedCache::new(2);
+        cache.insert("a".into(), 1);
+        cache.insert("b".into(), 2);
+        cache.insert("c".into(), 3);
+        assert!(cache.get("a").is_none());
+        assert_eq!(cache.get("b").copied(), Some(2));
+        assert_eq!(cache.get("c").copied(), Some(3));
+    }
+
+    #[test]
+    fn bounded_cache_replaces_without_growing_order() {
+        let mut cache = super::BoundedCache::new(2);
+        cache.insert("a".into(), 1);
+        cache.insert("a".into(), 9);
+        cache.insert("b".into(), 2);
+        assert_eq!(cache.get("a").copied(), Some(9));
+        assert_eq!(cache.get("b").copied(), Some(2));
     }
 
     #[test]

@@ -152,15 +152,26 @@ async def _summary(db: AsyncSession, group: GroupDm, viewer_id: str) -> dict:
     }
 
 
-async def _message_out(
-    db: AsyncSession, message: GroupDmMessage, viewer_id: str | None = None
-) -> dict:
-    author = await db.get(User, message.author_id)
-    attachments = (
-        await db.scalars(select(Attachment).where(Attachment.message_id == message.id))
+async def _messages_out(
+    db: AsyncSession, messages: list[GroupDmMessage], viewer_id: str | None = None
+) -> list[dict]:
+    if not messages:
+        return []
+    message_ids = [message.id for message in messages]
+    author_ids = {message.author_id for message in messages}
+    authors = {
+        user.id: user
+        for user in (
+            await db.scalars(select(User).where(User.id.in_(author_ids)))
+        ).all()
+    }
+    attachment_rows = (
+        await db.scalars(
+            select(Attachment).where(Attachment.message_id.in_(message_ids))
+        )
     ).all()
-    attachment_items = []
-    for item in attachments:
+    attachments: dict[str, list[dict]] = {}
+    for item in attachment_rows:
         data = {
             "id": item.id,
             "filename": item.filename,
@@ -170,40 +181,57 @@ async def _message_out(
         }
         if item.thumb_storage_key:
             data["thumbnail_url"] = storage.url_for(item.thumb_storage_key)
-        attachment_items.append(data)
+        attachments.setdefault(item.message_id or "", []).append(data)
+
     reaction_rows = (
         await db.scalars(
             select(GroupDmReaction).where(
-                GroupDmReaction.group_message_id == message.id
+                GroupDmReaction.group_message_id.in_(message_ids)
             )
         )
     ).all()
-    reactions: dict[str, dict] = {}
+    reactions_by_message: dict[str, list[GroupDmReaction]] = {}
     for row in reaction_rows:
-        item = reactions.setdefault(
-            row.emoji, {"emoji": row.emoji, "count": 0, "me": False}
+        reactions_by_message.setdefault(row.group_message_id, []).append(row)
+
+    result = []
+    for message in messages:
+        author = authors.get(message.author_id)
+        reactions: dict[str, dict] = {}
+        for row in reactions_by_message.get(message.id, []):
+            item = reactions.setdefault(
+                row.emoji, {"emoji": row.emoji, "count": 0, "me": False}
+            )
+            item["count"] += 1
+            if viewer_id is not None and row.user_id == viewer_id:
+                item["me"] = True
+        result.append(
+            {
+                "id": message.id,
+                "group_id": message.group_id,
+                "author": {
+                    "id": message.author_id,
+                    "name": author.display_name if author else "已注销用户",
+                    "color": author.avatar_color if author else 0x808080,
+                },
+                "content": message.content,
+                "type": message.msg_type,
+                "payload": message.payload,
+                "reply_to": message.reply_to,
+                "client_nonce": message.client_nonce,
+                "edited_at": _iso(message.edited_at),
+                "created_at": _iso(message.created_at),
+                "attachments": attachments.get(message.id, []),
+                "reactions": list(reactions.values()),
+            }
         )
-        item["count"] += 1
-        if viewer_id is not None and row.user_id == viewer_id:
-            item["me"] = True
-    return {
-        "id": message.id,
-        "group_id": message.group_id,
-        "author": {
-            "id": message.author_id,
-            "name": author.display_name if author else "已注销用户",
-            "color": author.avatar_color if author else 0x808080,
-        },
-        "content": message.content,
-        "type": message.msg_type,
-        "payload": message.payload,
-        "reply_to": message.reply_to,
-        "client_nonce": message.client_nonce,
-        "edited_at": _iso(message.edited_at),
-        "created_at": _iso(message.created_at),
-        "attachments": attachment_items,
-        "reactions": list(reactions.values()),
-    }
+    return result
+
+
+async def _message_out(
+    db: AsyncSession, message: GroupDmMessage, viewer_id: str | None = None
+) -> dict:
+    return (await _messages_out(db, [message], viewer_id))[0]
 
 
 async def _active_call(db: AsyncSession, group_id: str) -> GroupCall | None:
@@ -390,7 +418,7 @@ async def list_messages(
     if not after:
         rows.reverse()
     return {
-        "items": [await _message_out(db, row, user.id) for row in rows],
+        "items": await _messages_out(db, rows, user.id),
         "has_more": has_more,
     }
 
