@@ -127,3 +127,26 @@ async def test_track_published_updates_projection_by_source(client: httpx.AsyncC
     participants = await client.get(f"/api/v1/channels/{channel['id']}/voice/participants", headers=headers)
     rows = participants.json()
     assert rows[0]["mic"] is True and rows[0]["camera"] is True, rows
+
+
+async def test_moderate_camera_and_screen_fallbacks(client: httpx.AsyncClient) -> None:
+    headers = await auth_headers(client)
+    server = await create_server(client, headers)
+    channel = await first_channel(client, headers, server["id"], kind="voice")
+    user = (await client.get("/api/v1/users/@me", headers=headers)).json()
+    join = await client.post(f"/api/v1/channels/{channel['id']}/voice/join", headers=headers)
+    room = join.json()["room"]
+
+    for action in ("camera_off", "screen_off"):
+        resp = await client.patch(
+            f"/api/v1/voice/{room}/participants/{user['id']}",
+            headers=headers,
+            json={"action": action},
+        )
+        assert resp.status_code == 200, resp.text
+
+    participants = (
+        await client.get(f"/api/v1/channels/{channel['id']}/voice/participants", headers=headers)
+    ).json()
+    assert participants[0]["camera"] is False
+    assert participants[0]["screen"] is False

@@ -11286,6 +11286,7 @@ impl DiscordApp {
                         }
                         crate::voice::VoiceEvent::Reconnected => {
                             app.voice_notice = Some("语音已恢复".to_string());
+                            app.resync_voice(cx);
                         }
                         crate::voice::VoiceEvent::ParticipantJoined(name) => {
                             app.voice_notice = Some(format!("{name} 加入了语音"));
@@ -11379,6 +11380,7 @@ impl DiscordApp {
                                 screen: participant.screen,
                             });
                         }
+                        app.fetch_voice_permissions(cx);
                         cx.notify();
                     }
                 });
@@ -12083,6 +12085,76 @@ impl DiscordApp {
             let _ = this.update(cx, |app, cx| {
                 if let Err(error) = result {
                     app.automod_notice = Some(format!("静音操作失败：{}", error.user_message()));
+                    app.refresh_voice_participants(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// 管理员关闭某参与者的摄像头。
+    pub(crate) fn turn_off_voice_camera(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(participant) = self.voice_participants.get_mut(index) else {
+            return;
+        };
+        if participant.user_id.is_empty() {
+            return;
+        }
+        let user_id = participant.user_id.clone();
+        participant.camera = false;
+        let Some(room) = self.voice_room.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::moderate_voice_participant(&room, &user_id, "camera_off"),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(error) = result {
+                    app.automod_notice = Some(format!("关闭摄像头失败：{}", error.user_message()));
+                    app.refresh_voice_participants(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// 管理员停止某参与者的屏幕共享。
+    pub(crate) fn turn_off_voice_screen(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(participant) = self.voice_participants.get_mut(index) else {
+            return;
+        };
+        if participant.user_id.is_empty() {
+            return;
+        }
+        let user_id = participant.user_id.clone();
+        participant.screen = false;
+        let Some(room) = self.voice_room.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::moderate_voice_participant(&room, &user_id, "screen_off"),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(error) = result {
+                    app.automod_notice = Some(format!("停止共享失败：{}", error.user_message()));
                     app.refresh_voice_participants(cx);
                 }
                 cx.notify();
@@ -16374,6 +16446,16 @@ impl DiscordApp {
             "VOICE_STATE_UPDATE" => {
                 let room = data.get("room").and_then(|value| value.as_str());
                 if room.is_some() && room == self.voice_room.as_deref() {
+                    let moderated_user = data
+                        .pointer("/moderated/user_id")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let moderated_action = data
+                        .pointer("/moderated/action")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or("")
+                        .to_string();
                     if let Some(participants) = data.get("participants").and_then(|value| value.as_array()) {
                         self.voice_participants.clear();
                         let mut self_mic = None;
@@ -16420,6 +16502,34 @@ impl DiscordApp {
                                 let _ = handle
                                     .commands
                                     .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+                            }
+                        }
+                        if !moderated_user.is_empty()
+                            && moderated_user == self.remote.me_id
+                        {
+                            match moderated_action.as_str() {
+                                "camera_off" => {
+                                    self.voice_camera_on = false;
+                                    if let Some(handle) = &self.voice_handle {
+                                        let _ = handle.commands.send_blocking(
+                                            crate::voice::VoiceCommand::SetCamera(false),
+                                        );
+                                    }
+                                    self.video_frames
+                                        .remove(&("你".to_string(), "camera".to_string()));
+                                    if self.video_focus.as_ref()
+                                        == Some(&("你".to_string(), "camera".to_string()))
+                                    {
+                                        self.video_focus = None;
+                                    }
+                                }
+                                "screen_off" => {
+                                    if self.voice_screen_on || self.screen_paused {
+                                        self.stop_screen_share(cx);
+                                    }
+                                }
+                                "remove" => self.leave_voice(cx),
+                                _ => {}
                             }
                         }
                         cx.notify();

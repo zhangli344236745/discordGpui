@@ -221,18 +221,54 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .child(participant.name),
                 )
                 .when(camera, |el| {
-                    el.child(
-                        div()
-                            .text_color(rgb(palette::text_dim()))
-                            .child(ico(IconName::Video, Size::XSmall)),
-                    )
+                    let icon = div()
+                        .w(px(20.))
+                        .h(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(3.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(ico(IconName::Video, Size::XSmall));
+                    if manageable {
+                        el.child(
+                            icon.id(format!("voice-camera-off-{index}"))
+                                .hover(|el| {
+                                    el.bg(rgb(palette::danger()))
+                                        .text_color(rgb(palette::WHITE))
+                                })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.turn_off_voice_camera(index, cx);
+                                })),
+                        )
+                    } else {
+                        el.child(icon)
+                    }
                 })
                 .when(screen, |el| {
-                    el.child(
-                        div()
-                            .text_color(rgb(palette::accent()))
-                            .child(ico(IconName::ScreenShare, Size::XSmall)),
-                    )
+                    let icon = div()
+                        .w(px(20.))
+                        .h(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(3.))
+                        .text_color(rgb(palette::accent()))
+                        .child(ico(IconName::ScreenShare, Size::XSmall));
+                    if manageable {
+                        el.child(
+                            icon.id(format!("voice-screen-off-{index}"))
+                                .hover(|el| {
+                                    el.bg(rgb(palette::danger()))
+                                        .text_color(rgb(palette::WHITE))
+                                })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.turn_off_voice_screen(index, cx);
+                                })),
+                        )
+                    } else {
+                        el.child(icon)
+                    }
                 })
                 .when(manageable, |el| {
                     el.child(

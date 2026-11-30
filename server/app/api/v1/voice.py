@@ -152,6 +152,8 @@ async def moderate_participant(
             row.mic = action == "unmute"
         elif action in {"camera_on", "camera_off"}:
             row.camera = action == "camera_on"
+        elif action in {"screen_on", "screen_off"}:
+            row.screen = action == "screen_on"
         else:
             row.mic = not row.mic
     await db.commit()
@@ -159,7 +161,15 @@ async def moderate_participant(
     # 真实部署在此调用 LiveKit RoomService.MutePublishedTrack / RemoveParticipant，
     # 成功后再由 webhook 回写；Demo 直接改本地投影表。
     participants = await _participants(db, room)
-    await bus.to_server(server_id, Event.VOICE_STATE_UPDATE, {"room": room, "participants": participants})
+    await bus.to_server(
+        server_id,
+        Event.VOICE_STATE_UPDATE,
+        {
+            "room": room,
+            "participants": participants,
+            "moderated": {"user_id": identity, "action": action},
+        },
+    )
     return {"ok": True, "action": action}
 
 
