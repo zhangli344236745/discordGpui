@@ -19,6 +19,7 @@ from app.livekit import token as livekit_token
 from app.models import (
     Attachment,
     GroupCall,
+    GroupCallInvite,
     GroupCallParticipant,
     GroupDm,
     GroupDmMember,
@@ -71,6 +72,10 @@ class GroupCallIn(BaseModel):
 
 class GroupCallParticipantIn(BaseModel):
     muted: bool
+
+
+class GroupCallDeclineIn(BaseModel):
+    reason: str = Field(default="declined", pattern="^(declined|timeout)$")
 
 
 class GroupReadIn(BaseModel):
@@ -212,14 +217,18 @@ async def _call_payload(db: AsyncSession, call: GroupCall) -> dict:
             )
         )
     ).all()
+    invite_rows = (
+        await db.scalars(
+            select(GroupCallInvite)
+            .where(GroupCallInvite.call_id == call.id)
+            .order_by(GroupCallInvite.created_at)
+        )
+    ).all()
+    user_ids = [row.user_id for row in rows] + [row.user_id for row in invite_rows]
     users = {
         user.id: user
         for user in (
-            await db.scalars(
-                select(User).where(
-                    User.id.in_([row.user_id for row in rows] or [""])
-                )
-            )
+            await db.scalars(select(User).where(User.id.in_(user_ids or [""])))
         ).all()
     }
     return {
@@ -241,6 +250,19 @@ async def _call_payload(db: AsyncSession, call: GroupCall) -> dict:
             }
             for row in rows
         ],
+        "invites": [
+            {
+                "id": row.user_id,
+                "name": users[row.user_id].display_name
+                if row.user_id in users
+                else "已注销用户",
+                "color": users[row.user_id].avatar_color
+                if row.user_id in users
+                else 0x808080,
+                "state": row.state,
+            }
+            for row in invite_rows
+        ],
         "created_at": _iso(call.created_at),
     }
 
@@ -261,6 +283,10 @@ async def _join_call(
         db.add(GroupCallParticipant(call_id=call.id, user_id=user.id))
     else:
         participant.left_at = None
+    invite = await db.get(GroupCallInvite, (call.id, user.id))
+    if invite is not None:
+        invite.state = "accepted"
+        invite.responded_at = utcnow()
     await db.commit()
     return {
         "call": await _call_payload(db, call),
@@ -507,6 +533,10 @@ async def start_group_call(
         )
         db.add(call)
         await db.flush()
+        for member in await _members(db, group.id):
+            if member.id != user.id:
+                db.add(GroupCallInvite(call_id=call.id, user_id=member.id))
+        await db.flush()
         created = True
     joined = await _join_call(db, group, call, user)
     await _broadcast_call(
@@ -531,6 +561,25 @@ async def join_group_call(
     joined = await _join_call(db, group, call, user)
     await _broadcast_call(db, group, call, Event.GROUP_CALL_UPDATE)
     return joined
+
+
+@router.post("/group-dms/{group_id}/call/decline")
+async def decline_group_call(
+    group_id: str,
+    body: GroupCallDeclineIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    if call is None:
+        raise not_found("通话")
+    invite = await db.get(GroupCallInvite, (call.id, user.id))
+    if invite is not None and invite.state == "pending":
+        invite.state = body.reason
+        invite.responded_at = utcnow()
+        await db.commit()
+    return {"call": await _call_payload(db, call)}
 
 
 @router.post("/group-dms/{group_id}/call/leave")

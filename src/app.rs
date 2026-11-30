@@ -770,6 +770,7 @@ pub struct DiscordApp {
     pub(crate) group_call_connected: bool,
     /// 其他群发起的来电邀请（浮层 + 铃声）。
     pub(crate) group_call_page: usize,
+    pub(crate) group_invite_seconds: u32,
     pub(crate) group_call_invite: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_invite_ring: Option<crate::ui::sound::CallRing>,
 
@@ -2551,6 +2552,7 @@ impl DiscordApp {
             group_call: None,
             group_call_connected: false,
             group_call_page: 0,
+            group_invite_seconds: 0,
             group_call_invite: None,
             group_invite_ring: None,
             message_requests: seed_message_requests(),
@@ -4280,9 +4282,61 @@ impl DiscordApp {
     }
 
     pub(crate) fn dismiss_group_call_invite(&mut self, cx: &mut Context<Self>) {
-        self.group_call_invite = None;
+        self.decline_group_call_invite("declined", cx);
+    }
+
+    pub(crate) fn decline_group_call_invite(
+        &mut self,
+        reason: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(call) = self.group_call_invite.take()
+            && let Some(net) = self.net.clone()
+        {
+            let group_id = call.group_id.clone();
+            cx.spawn(async move |_, _| {
+                let _ = net
+                    .execute(api::decline_group_call(&group_id, reason), true)
+                    .await;
+            })
+            .detach();
+        }
+        self.group_invite_seconds = 0;
         self.group_invite_ring = None;
         cx.notify();
+    }
+
+    /// 群来电 45 秒未响应：本地关闭并记录超时拒绝。
+    fn start_group_invite_countdown(&mut self, call_id: String, cx: &mut Context<Self>) {
+        self.group_invite_seconds = 45;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(1))
+                    .await;
+                let keep = this
+                    .update(cx, |app, cx| {
+                        if app.group_call_invite.as_ref().map(|call| call.id.as_str())
+                            != Some(call_id.as_str())
+                        {
+                            return false;
+                        }
+                        app.group_invite_seconds = app.group_invite_seconds.saturating_sub(1);
+                        if app.group_invite_seconds == 0 {
+                            app.decline_group_call_invite("timeout", cx);
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep {
+                    return;
+                }
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn refresh_group_call(&mut self, group_id: String, cx: &mut Context<Self>) {
@@ -15791,11 +15845,13 @@ impl DiscordApp {
                         && call.started_by != self.remote.me_id
                         && self.group_dms.iter().any(|group| group.id == call.group_id)
                     {
+                        let invite_id = call.id.clone();
                         self.group_call_invite = Some(call);
                         if self.group_invite_ring.is_none() && !self.dnd_active() {
                             self.group_invite_ring =
                                 Some(crate::ui::sound::CallRing::start(0.7));
                         }
+                        self.start_group_invite_countdown(invite_id, cx);
                     } else if event == "GROUP_CALL_UPDATE" {
                         if let Some(invite) = self.group_call_invite.as_mut()
                             && invite.id == call.id

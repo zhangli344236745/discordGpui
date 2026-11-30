@@ -197,6 +197,24 @@ class GroupCall(Base, IdMixin, CreatedAtMixin):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class GroupCallInvite(Base):
+    __tablename__ = "group_call_invites"
+
+    call_id: Mapped[str] = mapped_column(
+        ForeignKey("group_calls.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    state: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    responded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
 class GroupCallParticipant(Base):
     __tablename__ = "group_call_participants"
 

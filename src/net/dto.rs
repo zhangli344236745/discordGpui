@@ -739,6 +739,18 @@ pub struct GroupCallParticipantDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GroupCallInviteDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+    #[serde(default)]
+    pub state: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct GroupCallDto {
     #[serde(default)]
     pub id: String,
@@ -752,6 +764,8 @@ pub struct GroupCallDto {
     pub started_by: String,
     #[serde(default)]
     pub participants: Vec<GroupCallParticipantDto>,
+    #[serde(default)]
+    pub invites: Vec<GroupCallInviteDto>,
     #[serde(default)]
     pub created_at: Option<String>,
 }

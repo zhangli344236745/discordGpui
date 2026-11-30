@@ -374,5 +374,58 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             )
             .child(people),
     );
+    let invites: Vec<_> = call
+        .invites
+        .iter()
+        .filter(|invite| invite.state != "accepted")
+        .collect();
+    if !invites.is_empty() {
+        let mut rows = v_flex().gap_1();
+        for invite in invites {
+            let label = match invite.state.as_str() {
+                "declined" => "已拒绝",
+                "timeout" => "未接听",
+                _ => "待响应",
+            };
+            rows = rows.child(
+                h_flex()
+                    .h(px(24.))
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(invite.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .text_color(if label == "待响应" {
+                                rgb(palette::text_dim())
+                            } else {
+                                rgb(palette::danger())
+                            })
+                            .child(label),
+                    ),
+            );
+        }
+        card = card.child(
+            v_flex()
+                .gap_1()
+                .pt_1()
+                .border_t_1()
+                .border_color(rgb(palette::border_default()))
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(rgb(palette::text_dim()))
+                        .child("邀请"),
+                )
+                .child(rows),
+        );
+    }
     card.into_any_element()
 }

@@ -8,6 +8,7 @@ use crate::ui::{avatar, ico};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::prelude::FluentBuilder as _;
 
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let Some(call) = app.group_call_invite.clone() else {
@@ -94,7 +95,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     group_name,
                                     call.participants.len()
                                 )),
-                        ),
+                        )
+                        .when(app.group_invite_seconds > 0, |el| {
+                            el.child(
+                                div()
+                                    .text_size(px(9.5))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .child(format!(
+                                        "{} 秒后自动忽略",
+                                        app.group_invite_seconds
+                                    )),
+                            )
+                        }),
                 )
                 .child(avatar(
                     starter.chars().next().unwrap_or('?'),

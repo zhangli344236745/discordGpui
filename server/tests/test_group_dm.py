@@ -352,3 +352,47 @@ async def test_group_call_mute_and_remove_participant(client: AsyncClient) -> No
         "call"
     ]
     assert [p["id"] for p in after["participants"]] == [alice_me["id"]]
+
+
+async def test_group_call_invite_decline_and_accept(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "groupinvite-alice@example.com")
+    bob, bob_me = await _user(client, "groupinvite-bob@example.com")
+
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "邀请记录", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    await client.post(
+        f"/api/v1/group-dms/{group_id}/call", headers=alice, json={"kind": "voice"}
+    )
+
+    current = (await client.get(f"/api/v1/group-dms/{group_id}/call", headers=alice)).json()[
+        "call"
+    ]
+    invites = {invite["id"]: invite["state"] for invite in current["invites"]}
+    assert invites == {bob_me["id"]: "pending"}
+
+    declined = await client.post(
+        f"/api/v1/group-dms/{group_id}/call/decline",
+        headers=bob,
+        json={"reason": "timeout"},
+    )
+    assert declined.status_code == 200, declined.text
+    invites = {
+        invite["id"]: invite["state"]
+        for invite in declined.json()["call"]["invites"]
+    }
+    assert invites[bob_me["id"]] == "timeout"
+
+    joined = await client.post(f"/api/v1/group-dms/{group_id}/call/join", headers=bob)
+    assert joined.status_code == 200, joined.text
+    invites = {
+        invite["id"]: invite["state"] for invite in joined.json()["call"]["invites"]
+    }
+    assert invites[bob_me["id"]] == "accepted"
+    assert [p["id"] for p in joined.json()["call"]["participants"]] == [
+        alice_me["id"],
+        bob_me["id"],
+    ]

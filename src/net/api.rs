@@ -1123,6 +1123,14 @@ pub fn remove_group_participant(group_id: &str, user_id: &str) -> ApiRequest {
     )
 }
 
+pub fn decline_group_call(group_id: &str, reason: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/group-dms/{group_id}/call/decline"),
+    )
+    .with_body(json!({ "reason": reason }))
+}
+
 pub fn end_group_call(group_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/call/end"))
 }
