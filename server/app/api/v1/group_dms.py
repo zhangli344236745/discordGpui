@@ -6,7 +6,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -116,40 +116,101 @@ async def _members(db: AsyncSession, group_id: str) -> list[User]:
     )
 
 
+async def _summaries(
+    db: AsyncSession, groups: list[GroupDm], viewer_id: str
+) -> list[dict]:
+    if not groups:
+        return []
+    groups = list(groups)
+    group_ids = [group.id for group in groups]
+
+    member_rows = (
+        await db.execute(
+            select(GroupDmMember, User)
+            .join(User, User.id == GroupDmMember.user_id)
+            .where(GroupDmMember.group_id.in_(group_ids))
+            .order_by(GroupDmMember.joined_at)
+        )
+    ).all()
+    members_by_group: dict[str, list[User]] = {}
+    for member, user in member_rows:
+        members_by_group.setdefault(member.group_id, []).append(user)
+
+    unread_rows = (
+        await db.execute(
+            select(GroupDmMessage.group_id, func.count())
+            .join(
+                GroupDmMember,
+                and_(
+                    GroupDmMember.group_id == GroupDmMessage.group_id,
+                    GroupDmMember.user_id == viewer_id,
+                ),
+            )
+            .where(
+                GroupDmMessage.group_id.in_(group_ids),
+                GroupDmMessage.deleted_at.is_(None),
+                GroupDmMessage.author_id != viewer_id,
+                or_(
+                    GroupDmMember.last_read_message_id.is_(None),
+                    GroupDmMessage.id > GroupDmMember.last_read_message_id,
+                ),
+            )
+            .group_by(GroupDmMessage.group_id)
+        )
+    ).all()
+    unread_by_group = {group_id: int(count) for group_id, count in unread_rows}
+
+    last_ids = (
+        select(func.max(GroupDmMessage.id))
+        .where(
+            GroupDmMessage.group_id.in_(group_ids),
+            GroupDmMessage.deleted_at.is_(None),
+        )
+        .group_by(GroupDmMessage.group_id)
+        .scalar_subquery()
+    )
+    last_rows = (
+        await db.scalars(select(GroupDmMessage).where(GroupDmMessage.id.in_(last_ids)))
+    ).all()
+    last_by_group = {message.group_id: message for message in last_rows}
+
+    result = []
+    for group in groups:
+        members = members_by_group.get(group.id, [])
+        last = last_by_group.get(group.id)
+        names = [member.display_name for member in members if member.id != viewer_id] or [
+            member.display_name for member in members
+        ]
+        name = group.name.strip() or (
+            ("、".join(names) + " 的群聊") if names else "群组私信"
+        )
+        result.append(
+            {
+                "id": group.id,
+                "name": name,
+                "owner_id": group.owner_id,
+                "members": [
+                    {
+                        "id": member.id,
+                        "name": member.display_name,
+                        "color": member.avatar_color,
+                    }
+                    for member in members
+                ],
+                "unread": unread_by_group.get(group.id, 0),
+                "last_message": (
+                    (last.content or ("[贴纸]" if last.msg_type != "text" else ""))
+                    if last
+                    else ""
+                ),
+                "last_at": _iso(last.created_at) if last else None,
+            }
+        )
+    return result
+
+
 async def _summary(db: AsyncSession, group: GroupDm, viewer_id: str) -> dict:
-    members = await _members(db, group.id)
-    viewer = await db.get(GroupDmMember, (group.id, viewer_id))
-    last_read = viewer.last_read_message_id if viewer else None
-    unread_stmt = select(func.count()).select_from(GroupDmMessage).where(
-        GroupDmMessage.group_id == group.id,
-        GroupDmMessage.deleted_at.is_(None),
-        GroupDmMessage.author_id != viewer_id,
-    )
-    if last_read:
-        unread_stmt = unread_stmt.where(GroupDmMessage.id > last_read)
-    unread = int(await db.scalar(unread_stmt) or 0)
-    last = await db.scalar(
-        select(GroupDmMessage)
-        .where(GroupDmMessage.group_id == group.id, GroupDmMessage.deleted_at.is_(None))
-        .order_by(GroupDmMessage.id.desc())
-        .limit(1)
-    )
-    names = [member.display_name for member in members if member.id != viewer_id] or [
-        member.display_name for member in members
-    ]
-    name = group.name.strip() or (("、".join(names) + " 的群聊") if names else "群组私信")
-    return {
-        "id": group.id,
-        "name": name,
-        "owner_id": group.owner_id,
-        "members": [
-            {"id": member.id, "name": member.display_name, "color": member.avatar_color}
-            for member in members
-        ],
-        "unread": unread,
-        "last_message": (last.content or ("[贴纸]" if last.msg_type != "text" else "")) if last else "",
-        "last_at": _iso(last.created_at) if last else None,
-    }
+    return (await _summaries(db, [group], viewer_id))[0]
 
 
 async def _messages_out(
@@ -381,7 +442,7 @@ async def list_groups(
             .limit(100)
         )
     ).all()
-    return [await _summary(db, group, user.id) for group in groups]
+    return await _summaries(db, groups, user.id)
 
 
 @router.get("/group-dms/{group_id}")

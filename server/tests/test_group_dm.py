@@ -527,3 +527,42 @@ async def test_group_history_batches_message_queries(client: AsyncClient) -> Non
     assert len(history.json()["items"]) == 20
     selects = [statement for statement in statements if statement.lstrip().upper().startswith("SELECT")]
     assert len(selects) <= 12, selects
+
+
+async def test_group_list_batches_summaries(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "grouplist-alice@example.com")
+    _bob, bob_me = await _user(client, "grouplist-bob@example.com")
+    from app.services import ratelimit
+
+    for index in range(6):
+        ratelimit.reset()
+        created = await client.post(
+            "/api/v1/group-dms",
+            headers=alice,
+            json={"name": f"批量群 {index}", "member_ids": [bob_me["id"]]},
+        )
+        assert created.status_code == 201, created.text
+
+    from sqlalchemy import event
+
+    from app.db import engine
+
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, _parameters, _context, _many):  # noqa: ANN001
+        statements.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        listed = await client.get("/api/v1/group-dms", headers=alice)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 6
+    selects = [
+        statement
+        for statement in statements
+        if statement.lstrip().upper().startswith("SELECT")
+    ]
+    assert len(selects) <= 10, selects
