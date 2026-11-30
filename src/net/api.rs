@@ -1022,13 +1022,45 @@ pub fn send_group_message(
     content: &str,
     client_nonce: &str,
     attachment_ids: &[String],
+    reply_to: Option<&str>,
 ) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/messages")).with_body(
         json!({
             "content": content,
             "client_nonce": client_nonce,
             "attachment_ids": attachment_ids,
+            "reply_to": reply_to,
         }),
+    )
+}
+
+pub fn edit_group_message(group_id: &str, message_id: &str, content: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/group-dms/{group_id}/messages/{message_id}"),
+    )
+    .with_body(json!({ "content": content }))
+}
+
+pub fn delete_group_message(group_id: &str, message_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/group-dms/{group_id}/messages/{message_id}"),
+    )
+}
+
+pub fn add_group_reaction(group_id: &str, message_id: &str, emoji: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/group-dms/{group_id}/messages/{message_id}/reactions"),
+    )
+    .with_body(json!({ "emoji": emoji }))
+}
+
+pub fn remove_group_reaction(group_id: &str, message_id: &str, emoji: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/group-dms/{group_id}/messages/{message_id}/reactions/{emoji}"),
     )
 }
 

@@ -722,6 +722,8 @@ pub struct GroupMessageDto {
     pub created_at: String,
     #[serde(default)]
     pub attachments: Vec<AttachmentDto>,
+    #[serde(default)]
+    pub reactions: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

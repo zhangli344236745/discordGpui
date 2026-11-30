@@ -1186,8 +1186,7 @@ fn message_row(
         }
 
         // 消息工具栏：添加表情回应、回复、话题、更多操作。
-        // 群组私信 v1 不支持编辑/转发/话题等操作，隐藏工具栏避免调用不存在的接口。
-        if !app.is_group() {
+        {
             let add_emoji_id = format!("msg-add-emoji-{index}");
             let reply_id = format!("msg-reply-{index}");
             let thread_id = format!("msg-thread-{index}");
@@ -1241,29 +1240,31 @@ fn message_row(
                                 this.toggle_reply_at(index, cx);
                             })),
                     )
-                    .child(
-                        div()
-                            .h(px(20.))
-                            .px_1()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .rounded(px(4.))
-                            .hover(|el| {
-                                el.bg(rgb(palette::bg_channel_hover()))
-                                    .text_color(rgb(palette::text_message()))
-                            })
-                            .child(ico(IconName::MessageSquare, Size::XSmall))
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .child(if thread_count > 0 { "话题" } else { "开话题" }),
-                            )
-                            .id(thread_id)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.toggle_thread(index, window, cx);
-                            })),
-                    )
+                    .when(!app.is_group(), |el| {
+                        el.child(
+                            div()
+                                .h(px(20.))
+                                .px_1()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .rounded(px(4.))
+                                .hover(|el| {
+                                    el.bg(rgb(palette::bg_channel_hover()))
+                                        .text_color(rgb(palette::text_message()))
+                                })
+                                .child(ico(IconName::MessageSquare, Size::XSmall))
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .child(if thread_count > 0 { "话题" } else { "开话题" }),
+                                )
+                                .id(thread_id)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.toggle_thread(index, window, cx);
+                                })),
+                        )
+                    })
                     .child(
                         div()
                             .w(px(22.))
@@ -1306,9 +1307,6 @@ fn message_row(
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        if this.is_group() {
-                            return;
-                        }
                         let x: f32 = event.position.x.into();
                         let y: f32 = event.position.y.into();
                         this.open_message_menu_at(index, x, y, cx);

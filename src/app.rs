@@ -6215,10 +6215,17 @@ impl DiscordApp {
                 tracks
             };
             let group_for_send = group_id.clone();
+            let reply_for_group = reply_id.clone();
             cx.spawn(async move |this, cx| {
                 let result = if pending.is_empty() {
                     net.execute(
-                        api::send_group_message(&group_id, &text, &nonce, &[]),
+                        api::send_group_message(
+                            &group_id,
+                            &text,
+                            &nonce,
+                            &[],
+                            reply_for_group.as_deref(),
+                        ),
                         true,
                     )
                     .await
@@ -6226,7 +6233,13 @@ impl DiscordApp {
                     match upload_all(&net, &pending, &tracks).await {
                         Ok(file_ids) => {
                             net.execute(
-                                api::send_group_message(&group_id, &text, &nonce, &file_ids),
+                                api::send_group_message(
+                                    &group_id,
+                                    &text,
+                                    &nonce,
+                                    &file_ids,
+                                    reply_for_group.as_deref(),
+                                ),
                                 true,
                             )
                             .await
@@ -7140,12 +7153,20 @@ impl DiscordApp {
         request: Option<(String, &'static str, bool)>,
         cx: &mut Context<Self>,
     ) {
-        if let (Some((message_id, emoji, mine)), Some(net)) = (request, self.net.clone()) {
+        if let (Some((message_id, emoji, mine)), Some(net)) =
+            (request, self.net.clone())
+        {
+            let group_id = self.active_group.clone();
             cx.spawn(async move |this, cx| {
-                let call = if mine {
-                    api::add_reaction(&message_id, emoji)
-                } else {
-                    api::remove_reaction(&message_id, emoji)
+                let call = match (&group_id, mine) {
+                    (Some(group_id), true) => {
+                        api::add_group_reaction(group_id, &message_id, emoji)
+                    }
+                    (Some(group_id), false) => {
+                        api::remove_group_reaction(group_id, &message_id, emoji)
+                    }
+                    (None, true) => api::add_reaction(&message_id, emoji),
+                    (None, false) => api::remove_reaction(&message_id, emoji),
                 };
                 if let Err(error) = net.execute(call, true).await {
                     let _ = this.update(cx, |app, cx| {
@@ -9446,8 +9467,13 @@ impl DiscordApp {
         }
         self.close_message_menu();
         if let (Some(id), Some(net)) = (message_id, self.net.clone()) {
+            let group_id = self.active_group.clone();
             cx.spawn(async move |this, cx| {
-                if let Err(error) = net.execute(api::delete_message(&id), true).await {
+                let call = match &group_id {
+                    Some(group_id) => api::delete_group_message(group_id, &id),
+                    None => api::delete_message(&id),
+                };
+                if let Err(error) = net.execute(call, true).await {
                     let _ = this.update(cx, |app, cx| {
                         app.automod_notice = Some(format!("删除失败：{}", error.user_message()));
                         cx.notify();
@@ -10062,8 +10088,13 @@ impl DiscordApp {
         }
         if let (Some(id), Some(net)) = (target_id, self.net.clone()) {
             let body = text.clone();
+            let group_id = self.active_group.clone();
             cx.spawn(async move |this, cx| {
-                if let Err(error) = net.execute(api::edit_message(&id, &body, None), true).await {
+                let call = match &group_id {
+                    Some(group_id) => api::edit_group_message(group_id, &id, &body),
+                    None => api::edit_message(&id, &body, None),
+                };
+                if let Err(error) = net.execute(call, true).await {
                     let _ = this.update(cx, |app, cx| {
                         app.automod_notice = Some(format!("编辑失败：{}", error.user_message()));
                         cx.notify();
@@ -15383,6 +15414,34 @@ impl DiscordApp {
                     cx.notify();
                 }
             }
+            "GROUP_DM_MESSAGE_UPDATE" => {
+                if let Some(message) = data.get("message")
+                    && let Ok(dto) = serde_json::from_value::<
+                        crate::net::dto::GroupMessageDto,
+                    >(message.clone())
+                {
+                    let group_id = dto.group_id.clone();
+                    let mut converted = hydrate::group_message_from(&dto);
+                    if dto.author.id == self.remote.me_id {
+                        converted.author = "你";
+                    }
+                    if let Some(list) = self.group_messages.get_mut(&group_id)
+                        && let Some(existing) =
+                            list.iter_mut().find(|item| item.id == converted.id)
+                    {
+                        *existing = converted;
+                    }
+                    cx.notify();
+                }
+            }
+            "GROUP_DM_MESSAGE_DELETE" => {
+                if let Some(id) = data.get("id").and_then(|value| value.as_str()) {
+                    for list in self.group_messages.values_mut() {
+                        list.retain(|message| message.id != id);
+                    }
+                    cx.notify();
+                }
+            }
             "MESSAGE_UPDATE" => {
                 if let Some(message) = data.get("message") {
                     if message.get("dm_id").is_some() {
@@ -15427,6 +15486,11 @@ impl DiscordApp {
                     }
                 }
                 for messages in self.dm_messages.values_mut() {
+                    if let Some(message) = messages.iter_mut().find(|message| message.id == message_id) {
+                        apply_reaction(message, emoji, add, by_me);
+                    }
+                }
+                for messages in self.group_messages.values_mut() {
                     if let Some(message) = messages.iter_mut().find(|message| message.id == message_id) {
                         apply_reaction(message, emoji, add, by_me);
                     }

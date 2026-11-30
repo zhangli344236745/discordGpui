@@ -160,3 +160,67 @@ async def test_group_dm_members_rename_and_attachment(client: AsyncClient) -> No
     assert sent.status_code == 201, sent.text
     assert sent.json()["type"] == "attachment"
     assert sent.json()["attachments"][0]["filename"] == "group.png"
+
+
+async def test_group_message_edit_delete_and_reactions(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "group3-alice@example.com")
+    bob, bob_me = await _user(client, "group3-bob@example.com")
+
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "操作测试", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    sent = await client.post(
+        f"/api/v1/group-dms/{group_id}/messages",
+        headers=alice,
+        json={"content": "原文"},
+    )
+    message_id = sent.json()["id"]
+
+    edited = await client.patch(
+        f"/api/v1/group-dms/{group_id}/messages/{message_id}",
+        headers=alice,
+        json={"content": "改后"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["content"] == "改后"
+    assert edited.json()["edited_at"] is not None
+
+    denied = await client.patch(
+        f"/api/v1/group-dms/{group_id}/messages/{message_id}",
+        headers=bob,
+        json={"content": "越权"},
+    )
+    assert denied.status_code == 404
+
+    react = await client.post(
+        f"/api/v1/group-dms/{group_id}/messages/{message_id}/reactions",
+        headers=bob,
+        json={"emoji": "👍"},
+    )
+    assert react.status_code == 204
+    listed = await client.get(
+        f"/api/v1/group-dms/{group_id}/messages", headers=alice
+    )
+    reactions = listed.json()["items"][0]["reactions"]
+    assert reactions == [{"emoji": "👍", "count": 1, "me": False}]
+    bob_view = await client.get(
+        f"/api/v1/group-dms/{group_id}/messages", headers=bob
+    )
+    assert bob_view.json()["items"][0]["reactions"][0]["me"] is True
+
+    unreact = await client.delete(
+        f"/api/v1/group-dms/{group_id}/messages/{message_id}/reactions/👍",
+        headers=bob,
+    )
+    assert unreact.status_code == 204
+
+    deleted = await client.delete(
+        f"/api/v1/group-dms/{group_id}/messages/{message_id}", headers=alice
+    )
+    assert deleted.status_code == 204
+    history = await client.get(f"/api/v1/group-dms/{group_id}/messages", headers=alice)
+    assert history.json()["items"] == []
+    _ = alice_me

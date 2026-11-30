@@ -11,11 +11,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import current_user
 from app.errors import ApiError, ErrorCode, not_found
 from app.ids import new_id
-from app.models import Attachment, GroupDm, GroupDmMember, GroupDmMessage, User
+from app.models import (
+    Attachment,
+    GroupDm,
+    GroupDmMember,
+    GroupDmMessage,
+    GroupDmReaction,
+    User,
+)
 from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
@@ -45,6 +52,14 @@ class GroupUpdate(BaseModel):
 
 class GroupMembersIn(BaseModel):
     user_ids: list[str] = Field(min_length=1, max_length=MAX_MEMBERS)
+
+
+class GroupMessageUpdate(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class GroupReactionIn(BaseModel):
+    emoji: str = Field(min_length=1, max_length=32)
 
 
 class GroupReadIn(BaseModel):
@@ -114,7 +129,9 @@ async def _summary(db: AsyncSession, group: GroupDm, viewer_id: str) -> dict:
     }
 
 
-async def _message_out(db: AsyncSession, message: GroupDmMessage) -> dict:
+async def _message_out(
+    db: AsyncSession, message: GroupDmMessage, viewer_id: str | None = None
+) -> dict:
     author = await db.get(User, message.author_id)
     attachments = (
         await db.scalars(select(Attachment).where(Attachment.message_id == message.id))
@@ -131,6 +148,21 @@ async def _message_out(db: AsyncSession, message: GroupDmMessage) -> dict:
         if item.thumb_storage_key:
             data["thumbnail_url"] = storage.url_for(item.thumb_storage_key)
         attachment_items.append(data)
+    reaction_rows = (
+        await db.scalars(
+            select(GroupDmReaction).where(
+                GroupDmReaction.group_message_id == message.id
+            )
+        )
+    ).all()
+    reactions: dict[str, dict] = {}
+    for row in reaction_rows:
+        item = reactions.setdefault(
+            row.emoji, {"emoji": row.emoji, "count": 0, "me": False}
+        )
+        item["count"] += 1
+        if viewer_id is not None and row.user_id == viewer_id:
+            item["me"] = True
     return {
         "id": message.id,
         "group_id": message.group_id,
@@ -147,6 +179,7 @@ async def _message_out(db: AsyncSession, message: GroupDmMessage) -> dict:
         "edited_at": _iso(message.edited_at),
         "created_at": _iso(message.created_at),
         "attachments": attachment_items,
+        "reactions": list(reactions.values()),
     }
 
 
@@ -222,7 +255,10 @@ async def list_messages(
     rows = rows[:limit]
     if not after:
         rows.reverse()
-    return {"items": [await _message_out(db, row) for row in rows], "has_more": has_more}
+    return {
+        "items": [await _message_out(db, row, user.id) for row in rows],
+        "has_more": has_more,
+    }
 
 
 @router.post("/group-dms/{group_id}/messages", status_code=status.HTTP_201_CREATED)
@@ -405,6 +441,124 @@ async def remove_member(
         outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
     outbox.queue(db, "user", user_id, Event.GROUP_DM_REMOVE, {"id": group.id})
     await db.commit()
+
+
+@router.patch("/group-dms/{group_id}/messages/{message_id}")
+async def edit_message(
+    group_id: str,
+    message_id: str,
+    body: GroupMessageUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    message = await db.get(GroupDmMessage, message_id)
+    if message is None or message.group_id != group.id or message.deleted_at is not None:
+        raise not_found("消息")
+    if message.author_id != user.id:
+        raise not_found("消息")
+    message.content = body.content
+    message.edited_at = utcnow()
+    message.version += 1
+    await db.commit()
+    data = await _message_out(db, message, user.id)
+    for member in await _members(db, group.id):
+        outbox.queue(
+            db,
+            "user",
+            member.id,
+            Event.GROUP_DM_MESSAGE_UPDATE,
+            {"message": data, "group_id": group.id},
+        )
+    await db.commit()
+    return data
+
+
+@router.delete(
+    "/group-dms/{group_id}/messages/{message_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_message(
+    group_id: str,
+    message_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    message = await db.get(GroupDmMessage, message_id)
+    if message is None or message.group_id != group.id:
+        raise not_found("消息")
+    if message.author_id != user.id and group.owner_id != user.id:
+        raise not_found("消息")
+    message.deleted_at = utcnow()
+    await db.commit()
+    for member in await _members(db, group.id):
+        outbox.queue(
+            db,
+            "user",
+            member.id,
+            Event.GROUP_DM_MESSAGE_DELETE,
+            {"id": message.id, "group_id": group.id},
+        )
+    await db.commit()
+
+
+@router.post(
+    "/group-dms/{group_id}/messages/{message_id}/reactions",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def add_reaction(
+    group_id: str,
+    message_id: str,
+    body: GroupReactionIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    message = await db.get(GroupDmMessage, message_id)
+    if message is None or message.group_id != group.id or message.deleted_at is not None:
+        raise not_found("消息")
+    existing = await db.get(GroupDmReaction, (message_id, user.id, body.emoji))
+    if existing is None:
+        db.add(
+            GroupDmReaction(
+                group_message_id=message_id, user_id=user.id, emoji=body.emoji
+            )
+        )
+        await db.commit()
+        for member in await _members(db, group.id):
+            await bus.to_user(
+                member.id,
+                Event.MESSAGE_REACTION_ADD,
+                {"message_id": message_id, "emoji": body.emoji, "user_id": user.id},
+            )
+
+
+@router.delete(
+    "/group-dms/{group_id}/messages/{message_id}/reactions/{emoji}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def remove_reaction(
+    group_id: str,
+    message_id: str,
+    emoji: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    message = await db.get(GroupDmMessage, message_id)
+    if message is None or message.group_id != group.id:
+        raise not_found("消息")
+    existing = await db.get(GroupDmReaction, (message_id, user.id, emoji))
+    if existing is not None:
+        await db.delete(existing)
+        await db.commit()
+        for member in await _members(db, group.id):
+            await bus.to_user(
+                member.id,
+                Event.MESSAGE_REACTION_REMOVE,
+                {"message_id": message_id, "emoji": emoji, "user_id": user.id},
+            )
 
 
 __all__ = ["router"]

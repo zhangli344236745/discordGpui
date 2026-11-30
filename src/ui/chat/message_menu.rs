@@ -84,33 +84,38 @@ fn menu_items(index: usize, app: &DiscordApp, cx: &mut Context<DiscordApp>) -> i
                 this.close_message_menu();
             },
         ))
-        .child(menu_row(
-            if thread_count > 0 {
-                IconName::MessageSquare
-            } else {
-                IconName::MessageSquarePlus
-            },
-            if thread_count > 0 { "查看话题" } else { "创建话题" },
-            format!("msg-menu-thread-{index}"),
-            false,
-            cx,
-            move |this, window, cx| {
-                this.close_message_menu();
-                this.toggle_thread(index, window, cx);
-            },
-        ))
-        .child(menu_row(
-            IconName::Forward,
-            "转发消息",
-            format!("msg-menu-forward-{index}"),
-            false,
-            cx,
-            move |this, window, cx| this.open_forward(index, window, cx),
-        ))
+        .when(!app.is_group(), |el| {
+            el.child(menu_row(
+                if thread_count > 0 {
+                    IconName::MessageSquare
+                } else {
+                    IconName::MessageSquarePlus
+                },
+                if thread_count > 0 { "查看话题" } else { "创建话题" },
+                format!("msg-menu-thread-{index}"),
+                false,
+                cx,
+                move |this, window, cx| {
+                    this.close_message_menu();
+                    this.toggle_thread(index, window, cx);
+                },
+            ))
+        })
+        .when(!app.is_group(), |el| {
+            el.child(menu_row(
+                IconName::Forward,
+                "转发消息",
+                format!("msg-menu-forward-{index}"),
+                false,
+                cx,
+                move |this, window, cx| this.open_forward(index, window, cx),
+            ))
+        })
         .when(
-            app.current_messages()
-                .get(index)
-                .is_some_and(|message| message.delivery == DeliveryStatus::Failed),
+            !app.is_group()
+                && app.current_messages()
+                    .get(index)
+                    .is_some_and(|message| message.delivery == DeliveryStatus::Failed),
             |el| {
                 el.child(menu_row(
                     IconName::RefreshCw,
@@ -148,18 +153,20 @@ fn menu_items(index: usize, app: &DiscordApp, cx: &mut Context<DiscordApp>) -> i
                 ))
             },
         )
-        .child(menu_row(
-            if pinned {
-                IconName::PinOff
-            } else {
-                IconName::Pin
-            },
-            if pinned { "取消置顶" } else { "置顶消息" },
-            format!("msg-menu-pin-{index}"),
-            false,
-            cx,
-            move |this, _, cx| this.toggle_pin(index, cx),
-        ))
+        .when(!app.is_group(), |el| {
+            el.child(menu_row(
+                if pinned {
+                    IconName::PinOff
+                } else {
+                    IconName::Pin
+                },
+                if pinned { "取消置顶" } else { "置顶消息" },
+                format!("msg-menu-pin-{index}"),
+                false,
+                cx,
+                move |this, _, cx| this.toggle_pin(index, cx),
+            ))
+        })
         .child(menu_row(
             IconName::Copy,
             "复制文本",
@@ -168,18 +175,20 @@ fn menu_items(index: usize, app: &DiscordApp, cx: &mut Context<DiscordApp>) -> i
             cx,
             move |this, _, cx| this.copy_message(index, cx),
         ))
-        .child(menu_row(
-            if bookmarked {
-                IconName::BookmarkMinus
-            } else {
-                IconName::BookmarkPlus
-            },
-            if bookmarked { "取消保存" } else { "保存消息" },
-            format!("msg-menu-save-{index}"),
-            false,
-            cx,
-            move |this, _, cx| this.toggle_bookmark(index, cx),
-        ))
+        .when(!app.is_group(), |el| {
+            el.child(menu_row(
+                if bookmarked {
+                    IconName::BookmarkMinus
+                } else {
+                    IconName::BookmarkPlus
+                },
+                if bookmarked { "取消保存" } else { "保存消息" },
+                format!("msg-menu-save-{index}"),
+                false,
+                cx,
+                move |this, _, cx| this.toggle_bookmark(index, cx),
+            ))
+        })
         .when(!app.is_dm(), |el| {
             el.child(menu_row(
                 IconName::TriangleAlert,

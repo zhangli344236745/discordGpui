@@ -406,6 +406,21 @@ pub(crate) fn group_message_from(dto: &crate::net::dto::GroupMessageDto) -> Mess
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     apply_payload_media(&mut message, dto.payload.as_ref());
     apply_attachment(&mut message, &dto.attachments);
+    for reaction in &dto.reactions {
+        if let (Some(emoji), Some(count)) = (
+            reaction.get("emoji").and_then(|value| value.as_str()),
+            reaction.get("count").and_then(|value| value.as_u64()),
+        ) {
+            message.reactions.push(crate::data::Reaction {
+                emoji: leak(emoji.to_string()),
+                count: count as usize,
+                mine: reaction
+                    .get("me")
+                    .and_then(|value| value.as_bool())
+                    .unwrap_or(false),
+            });
+        }
+    }
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
         excerpt: String::new(),

@@ -168,3 +168,18 @@ class GroupDmMessage(Base, IdMixin, CreatedAtMixin):
         Index("ix_group_dm_messages_group_id_desc", "group_id", "id"),
         Index("ux_group_dm_messages_nonce", "client_nonce", unique=True),
     )
+
+
+class GroupDmReaction(Base):
+    __tablename__ = "group_dm_reactions"
+
+    group_message_id: Mapped[str] = mapped_column(
+        ForeignKey("group_dm_messages.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    emoji: Mapped[str] = mapped_column(String(32), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
