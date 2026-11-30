@@ -1092,6 +1092,7 @@ pub struct DiscordApp {
     pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
+    pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
     pub(crate) voice_devices: Option<crate::voice::DeviceList>,
     pub(crate) voice_input_device: Option<(String, String)>,
@@ -2847,6 +2848,7 @@ impl DiscordApp {
             soundboard_sounds: Vec::new(),
             soundboard_open: false,
             soundboard_notice: None,
+            invite_analytics: None,
             voice_devices: None,
             voice_input_device: None,
             voice_output_device: None,
@@ -13349,6 +13351,9 @@ impl DiscordApp {
         if section == ServerSettingsSection::Soundboard {
             self.refresh_soundboard(cx);
         }
+        if section == ServerSettingsSection::Invites {
+            self.refresh_invite_analytics(cx);
+        }
         if section == ServerSettingsSection::Commands {
             self.refresh_server_commands(cx);
         }
@@ -15145,6 +15150,30 @@ impl DiscordApp {
     }
 
     /// 当前服务器的邀请列表（副本，视图只读）。
+    pub(crate) fn refresh_invite_analytics(&mut self, cx: &mut Context<Self>) {
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::InviteAnalyticsDto>(
+                    api::invite_analytics(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(data) = result {
+                    app.invite_analytics = Some(data);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn server_invites(&self) -> Vec<Invite> {
         let server = self.servers[self.active_server].name.as_str();
         self.invites

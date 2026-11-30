@@ -1,5 +1,6 @@
 """邀请创建、预览、撤销与加入。"""
 
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, status
@@ -12,6 +13,7 @@ from app.errors import ApiError, ErrorCode, forbidden, not_found
 from app.ids import new_code
 from app.models import (
     Invite,
+    InviteUse,
     MemberRole,
     Role,
     Server,
@@ -139,6 +141,65 @@ async def list_invites(
     return [_invite_out(row, now) for row in rows]
 
 
+@router.get("/servers/{server_id}/invite-analytics")
+async def invite_analytics(
+    ctx: ServerContext = Depends(server_context), db: AsyncSession = Depends(get_db)
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    now = datetime.now(UTC)
+    use_rows = (
+        await db.scalars(
+            select(InviteUse).where(InviteUse.server_id == ctx.server.id)
+        )
+    ).all()
+    invites = (
+        await db.scalars(
+            select(Invite).where(Invite.server_id == ctx.server.id)
+        )
+    ).all()
+    creator_ids = {invite.created_by for invite in invites}
+    creators = {
+        user.id: user
+        for user in (
+            await db.scalars(select(User).where(User.id.in_(creator_ids or [""])))
+        ).all()
+    }
+    by_code: dict[str, list[InviteUse]] = defaultdict(list)
+    for row in use_rows:
+        by_code[row.invite_code].append(row)
+
+    week_ago = now - timedelta(days=7)
+    last_7_days = 0
+    for row in use_rows:
+        joined = _as_utc(row.created_at)
+        if joined is not None and joined >= week_ago:
+            last_7_days += 1
+
+    items = []
+    for invite in invites:
+        rows = by_code.get(invite.code, [])
+        creator = creators.get(invite.created_by)
+        last = max((_as_utc(row.created_at) for row in rows if row.created_at), default=None)
+        items.append(
+            {
+                "code": invite.code,
+                "uses": invite.uses,
+                "joins": len(rows),
+                "unique_users": len({row.user_id for row in rows}),
+                "creator_name": creator.display_name if creator else "已注销用户",
+                "last_joined_at": guild_admin.iso(last),
+                "revoked": invite.revoked,
+            }
+        )
+    items.sort(key=lambda item: (item["joins"], item["uses"]), reverse=True)
+    return {
+        "total_joins": len(use_rows),
+        "unique_users": len({row.user_id for row in use_rows}),
+        "last_7_days": last_7_days,
+        "invites": items,
+    }
+
+
 @router.delete("/invites/{code}")
 async def revoke_invite(
     code: str,
@@ -234,6 +295,14 @@ async def accept_invite(
         if (result.rowcount or 0) == 0:
             raise not_found("邀请")
         db.add(ServerMember(server_id=server.id, user_id=user.id, nickname=""))
+        db.add(
+            InviteUse(
+                invite_code=code,
+                server_id=server.id,
+                user_id=user.id,
+                created_at=now,
+            )
+        )
         everyone = await db.scalar(
             select(Role).where(Role.server_id == server.id, Role.is_everyone.is_(True))
         )

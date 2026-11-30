@@ -761,6 +761,36 @@ pub struct GroupMessageDto {
     pub reactions: Vec<serde_json::Value>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct InviteAnalyticsItemDto {
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub uses: u32,
+    #[serde(default)]
+    pub joins: u32,
+    #[serde(default)]
+    pub unique_users: u32,
+    #[serde(default)]
+    pub creator_name: String,
+    #[serde(default)]
+    pub last_joined_at: Option<String>,
+    #[serde(default)]
+    pub revoked: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct InviteAnalyticsDto {
+    #[serde(default)]
+    pub total_joins: u32,
+    #[serde(default)]
+    pub unique_users: u32,
+    #[serde(default)]
+    pub last_7_days: u32,
+    #[serde(default)]
+    pub invites: Vec<InviteAnalyticsItemDto>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct SoundboardSoundDto {
     #[serde(default)]

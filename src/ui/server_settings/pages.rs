@@ -2040,6 +2040,71 @@ fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 // 邀请
 // ---------------------------------------------------------------------------
 
+fn invite_analytics_card(app: &DiscordApp) -> Div {
+    let Some(data) = app.invite_analytics.as_ref() else {
+        return v_flex();
+    };
+    let mut rows = v_flex().gap_1();
+    for item in data.invites.iter().take(6) {
+        rows = rows.child(
+            h_flex()
+                .h(px(28.))
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .w(px(90.))
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(item.code.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(item.creator_name.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!("{} 次 / {} 人", item.joins, item.unique_users)),
+                ),
+        );
+    }
+    if data.invites.is_empty() {
+        rows = rows.child(hint("还没有邀请使用记录。"));
+    }
+    card()
+        .child(field_label("邀请增长"))
+        .child(
+            h_flex()
+                .gap_4()
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!("累计加入 {} 人", data.total_joins)),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!("去重用户 {}", data.unique_users)),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::accent()))
+                        .child(format!("近 7 天 {}", data.last_7_days)),
+                ),
+        )
+        .child(rows)
+}
+
 fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let list = app.server_invites();
     let copied_code = app.invite_copied_code.clone();
@@ -2258,6 +2323,7 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .child(hint("生成后链接直接写入剪贴板")),
                 ),
         )
+        .child(invite_analytics_card(app))
         .child(
             card()
                 .child(

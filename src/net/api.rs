@@ -192,6 +192,13 @@ pub fn toggle_boost(server_id: &str, active: bool) -> ApiRequest {
         .with_body(json!({ "active": active }))
 }
 
+pub fn invite_analytics(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/invite-analytics"),
+    )
+}
+
 pub fn discover_servers(
     category: &str,
     tag: &str,

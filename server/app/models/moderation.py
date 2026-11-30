@@ -20,6 +20,20 @@ class Invite(Base, CreatedAtMixin):
     revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
+class InviteUse(Base, IdMixin, CreatedAtMixin):
+    __tablename__ = "invite_uses"
+
+    invite_code: Mapped[str] = mapped_column(
+        ForeignKey("invites.code", ondelete="CASCADE"), index=True
+    )
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+
+
 class AuditEntry(Base, IdMixin, CreatedAtMixin):
     __tablename__ = "audit_entries"
 
