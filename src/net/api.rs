@@ -1017,9 +1017,35 @@ pub fn group_messages(group_id: &str, before: Option<&str>, limit: u32) -> ApiRe
     ApiRequest::new(Method::Get, path)
 }
 
-pub fn send_group_message(group_id: &str, content: &str, client_nonce: &str) -> ApiRequest {
+pub fn send_group_message(
+    group_id: &str,
+    content: &str,
+    client_nonce: &str,
+    attachment_ids: &[String],
+) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/messages")).with_body(
-        json!({ "content": content, "client_nonce": client_nonce }),
+        json!({
+            "content": content,
+            "client_nonce": client_nonce,
+            "attachment_ids": attachment_ids,
+        }),
+    )
+}
+
+pub fn rename_group_dm(group_id: &str, name: &str) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/group-dms/{group_id}"))
+        .with_body(json!({ "name": name }))
+}
+
+pub fn add_group_members(group_id: &str, user_ids: &[String]) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/members"))
+        .with_body(json!({ "user_ids": user_ids }))
+}
+
+pub fn remove_group_member(group_id: &str, user_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/group-dms/{group_id}/members/{user_id}"),
     )
 }
 

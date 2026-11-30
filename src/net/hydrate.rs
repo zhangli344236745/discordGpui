@@ -405,6 +405,7 @@ pub(crate) fn group_message_from(dto: &crate::net::dto::GroupMessageDto) -> Mess
     message.is_bot = dto.author.bot;
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     apply_payload_media(&mut message, dto.payload.as_ref());
+    apply_attachment(&mut message, &dto.attachments);
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
         excerpt: String::new(),

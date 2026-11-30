@@ -185,6 +185,17 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 })),
                         ),
                 )
+                .when(is_group, |el| {
+                    el.child(crate::ui::icon_button(
+                        IconName::Users,
+                        Size::Small,
+                        px(24.),
+                        "chat-group-info",
+                        app.show_group_info,
+                        Box::new(|this, window, cx| this.open_group_info(window, cx)),
+                        cx,
+                    ))
+                })
                 // 私信通话入口：语音 / 视频；与当前会话的通话状态联动高亮。
                 .when(is_dm && !is_group, |el| {
                     let voice_friend = active_dm.clone();

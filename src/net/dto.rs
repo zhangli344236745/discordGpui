@@ -720,6 +720,8 @@ pub struct GroupMessageDto {
     #[serde(default)]
     pub edited_at: Option<String>,
     pub created_at: String,
+    #[serde(default)]
+    pub attachments: Vec<AttachmentDto>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

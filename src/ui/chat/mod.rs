@@ -13,6 +13,7 @@ pub mod header;
 pub mod inbox_panel;
 pub mod message_menu;
 pub mod group_create;
+pub mod group_info;
 pub mod messages;
 pub mod report_dialog;
 pub mod pinned_panel;

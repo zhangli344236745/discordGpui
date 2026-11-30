@@ -763,6 +763,9 @@ pub struct DiscordApp {
     pub(crate) group_selected_ids: Vec<String>,
     pub(crate) group_notice: Option<String>,
     pub(crate) pending_group_open: Option<String>,
+    pub(crate) show_group_info: bool,
+    pub(crate) group_rename_input: Entity<InputState>,
+    pub(crate) group_info_notice: Option<String>,
 
     pub(crate) show_message_requests: bool,
     pub(crate) message_request_filter: MessageRequestFilter,
@@ -2074,6 +2077,8 @@ impl DiscordApp {
         let dm_search = cx.new(|cx| InputState::new(window, cx).placeholder("查找或开始对话"));
         let group_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("群组名称（可留空）"));
+        let group_rename_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("群组名称"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
         let server_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入服务器名称"));
@@ -2533,6 +2538,9 @@ impl DiscordApp {
             group_selected_ids: Vec::new(),
             group_notice: None,
             pending_group_open: None,
+            show_group_info: false,
+            group_rename_input,
+            group_info_notice: None,
             message_requests: seed_message_requests(),
             show_message_requests: false,
             message_request_filter: MessageRequestFilter::Pending,
@@ -4096,6 +4104,116 @@ impl DiscordApp {
             })
             .detach();
         }
+        cx.notify();
+    }
+
+    pub(crate) fn open_group_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(group) = self
+            .active_group
+            .as_ref()
+            .and_then(|id| self.group_dms.iter().find(|group| &group.id == id))
+        else {
+            return;
+        };
+        let name = group.name.clone();
+        self.show_group_info = true;
+        self.group_info_notice = None;
+        self.group_rename_input
+            .update(cx, |input, cx| input.set_value(&name, window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn close_group_info(&mut self, cx: &mut Context<Self>) {
+        self.show_group_info = false;
+        self.group_info_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn rename_active_group(&mut self, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let name = self.group_rename_input.read(cx).value().trim().to_string();
+        if name.is_empty() {
+            self.group_info_notice = Some("名称不能为空".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::rename_group_dm(&group_id, &name), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) => "群名已更新".into(),
+                    Err(error) => format!("修改失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn add_group_member(&mut self, user_id: String, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::add_group_members(&group_id, &[user_id]), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) => "已添加成员".into(),
+                    Err(error) => format!("添加失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn remove_group_member(&mut self, user_id: String, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let me = self.remote.me_id.clone();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::remove_group_member(&group_id, &user_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(error) = &result {
+                    app.group_info_notice =
+                        Some(format!("操作失败：{}", error.user_message()));
+                }
+                if user_id == me {
+                    app.group_dms.retain(|group| group.id != group_id);
+                    app.group_messages.remove(&group_id);
+                    app.active_group = None;
+                    app.active_dm = None;
+                    app.show_group_info = false;
+                    app.view_mode = ViewMode::Friends;
+                } else {
+                    app.refresh_group_list(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -5955,14 +6073,6 @@ impl DiscordApp {
             return;
         }
 
-        if self.is_group()
-            && (!self.attachment_drafts.is_empty() || !self.pending_uploads.is_empty())
-        {
-            self.automod_notice = Some("群组私信暂不支持附件".into());
-            cx.notify();
-            return;
-        }
-
         // 自动审核：仅服务器频道生效。拦截则保留草稿、提示并中止发送。
         if self.view_mode == ViewMode::Server && !text.is_empty() {
             if let Some((action, rule, keyword)) = self.automod_check(&text) {
@@ -6080,7 +6190,7 @@ impl DiscordApp {
         } else if self.is_online()
             && self.view_mode == ViewMode::DirectMessage
             && let Some(group_id) = self.active_group.clone()
-            && !text.is_empty()
+            && (!text.is_empty() || !pending.is_empty())
             && let Some(net) = self.net.clone()
         {
             let nonce = next_nonce(
@@ -6095,14 +6205,35 @@ impl DiscordApp {
                 message.client_nonce = Some(nonce.clone());
                 message.delivery = DeliveryStatus::Sending;
             }
+            let tracks = if pending.is_empty() {
+                Vec::new()
+            } else {
+                let jobs = upload_jobs_for(&pending);
+                let tracks = upload_tracks(&jobs);
+                self.upload_jobs = jobs;
+                self.start_upload_ticker(cx);
+                tracks
+            };
             let group_for_send = group_id.clone();
             cx.spawn(async move |this, cx| {
-                let result = net
-                    .execute(
-                        api::send_group_message(&group_id, &text, &nonce),
+                let result = if pending.is_empty() {
+                    net.execute(
+                        api::send_group_message(&group_id, &text, &nonce, &[]),
                         true,
                     )
-                    .await;
+                    .await
+                } else {
+                    match upload_all(&net, &pending, &tracks).await {
+                        Ok(file_ids) => {
+                            net.execute(
+                                api::send_group_message(&group_id, &text, &nonce, &file_ids),
+                                true,
+                            )
+                            .await
+                        }
+                        Err(error) => Err(error),
+                    }
+                };
                 let _ = this.update(cx, |app, cx| {
                     app.upload_jobs.clear();
                     app.upload_ticker = false;
@@ -15197,6 +15328,34 @@ impl DiscordApp {
                     cx.notify();
                 }
             }
+            "GROUP_DM_UPDATE" => {
+                if let Ok(group) =
+                    serde_json::from_value::<crate::net::dto::GroupDmDto>(data.clone())
+                {
+                    if let Some(existing) =
+                        self.group_dms.iter_mut().find(|item| item.id == group.id)
+                    {
+                        *existing = group;
+                    } else {
+                        self.group_dms.insert(0, group);
+                    }
+                    cx.notify();
+                }
+            }
+            "GROUP_DM_REMOVE" => {
+                if let Some(group_id) = data.get("id").and_then(|value| value.as_str()) {
+                    self.group_dms.retain(|group| group.id != group_id);
+                    self.group_messages.remove(group_id);
+                    self.group_has_more.remove(group_id);
+                    if self.active_group.as_deref() == Some(group_id) {
+                        self.active_group = None;
+                        self.active_dm = None;
+                        self.show_group_info = false;
+                        self.view_mode = ViewMode::Friends;
+                    }
+                    cx.notify();
+                }
+            }
             "GROUP_DM_MESSAGE_CREATE" => {
                 if let Ok(dto) =
                     serde_json::from_value::<crate::net::dto::GroupMessageDto>(data.clone())
@@ -17280,7 +17439,7 @@ impl DiscordApp {
     }
 
     /// 确认删除账号：校验密码后注销并清空本地快照。
-    pub(crate) fn confirm_delete_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn confirm_delete_account(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let password = self.delete_password_input.read(cx).value().to_string();
         if password.is_empty() {
             self.privacy_notice = Some("请输入当前密码".into());
@@ -18115,6 +18274,7 @@ impl DiscordApp {
                 el.child(chat::attachment_preview::render(self, cx))
                     .child(chat::report_dialog::render(self, cx))
                     .child(chat::group_create::render(self, cx))
+                    .child(chat::group_info::render(self, cx))
             })
             .when(self.show_voice_room && self.voice_channel.is_some(), |el| {
                 el.child(voice_room::render(self, cx))

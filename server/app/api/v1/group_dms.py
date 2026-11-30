@@ -15,11 +15,12 @@ from app.db import get_db
 from app.deps import current_user
 from app.errors import ApiError, ErrorCode, not_found
 from app.ids import new_id
-from app.models import GroupDm, GroupDmMember, GroupDmMessage, User
+from app.models import Attachment, GroupDm, GroupDmMember, GroupDmMessage, User
 from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.services import ratelimit
+from app.services.storage import storage
 
 router = APIRouter(tags=["group-dms"])
 
@@ -32,9 +33,18 @@ class GroupDmCreate(BaseModel):
 
 
 class GroupMessageCreate(BaseModel):
-    content: str = Field(min_length=1, max_length=4000)
+    content: str = Field(default="", max_length=4000)
     reply_to: str | None = None
     client_nonce: str | None = Field(default=None, max_length=64)
+    attachment_ids: list[str] = Field(default_factory=list)
+
+
+class GroupUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class GroupMembersIn(BaseModel):
+    user_ids: list[str] = Field(min_length=1, max_length=MAX_MEMBERS)
 
 
 class GroupReadIn(BaseModel):
@@ -106,6 +116,21 @@ async def _summary(db: AsyncSession, group: GroupDm, viewer_id: str) -> dict:
 
 async def _message_out(db: AsyncSession, message: GroupDmMessage) -> dict:
     author = await db.get(User, message.author_id)
+    attachments = (
+        await db.scalars(select(Attachment).where(Attachment.message_id == message.id))
+    ).all()
+    attachment_items = []
+    for item in attachments:
+        data = {
+            "id": item.id,
+            "filename": item.filename,
+            "mime": item.mime,
+            "size": item.size,
+            "url": storage.url_for(item.storage_key),
+        }
+        if item.thumb_storage_key:
+            data["thumbnail_url"] = storage.url_for(item.thumb_storage_key)
+        attachment_items.append(data)
     return {
         "id": message.id,
         "group_id": message.group_id,
@@ -121,6 +146,7 @@ async def _message_out(db: AsyncSession, message: GroupDmMessage) -> dict:
         "client_nonce": message.client_nonce,
         "edited_at": _iso(message.edited_at),
         "created_at": _iso(message.created_at),
+        "attachments": attachment_items,
     }
 
 
@@ -142,7 +168,8 @@ async def create_group(
     if len(users) != len(ids):
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "存在无效成员", "member_ids")
 
-    group = GroupDm(id=new_id(), name=body.name.strip(), owner_id=user.id)
+    fallback = "、".join(member.display_name for member in users) + " 的群聊"
+    group = GroupDm(id=new_id(), name=body.name.strip() or fallback, owner_id=user.id)
     db.add(group)
     await db.flush()
     for member_id in [user.id, *ids]:
@@ -209,6 +236,8 @@ async def send_message(
     ratelimit.check(
         f"msg:{user.id}", settings.rate_limit_messages, settings.rate_limit_window_seconds
     )
+    if not body.content.strip() and not body.attachment_ids:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "消息不能为空", "content")
     if body.client_nonce:
         existing = await db.scalar(
             select(GroupDmMessage).where(GroupDmMessage.client_nonce == body.client_nonce)
@@ -223,8 +252,14 @@ async def send_message(
         content=body.content,
         reply_to=body.reply_to,
         client_nonce=body.client_nonce,
+        msg_type="attachment" if body.attachment_ids else "text",
     )
     db.add(message)
+    if body.attachment_ids:
+        for att_id in body.attachment_ids:
+            att = await db.get(Attachment, att_id)
+            if att is not None and att.owner_id == user.id and att.message_id is None:
+                att.message_id = message.id
     member = await db.get(GroupDmMember, (group.id, user.id))
     if member is not None:
         member.last_read_message_id = message.id
@@ -296,6 +331,80 @@ async def typing(
             },
         )
     return {"ok": True}
+
+
+@router.patch("/group-dms/{group_id}")
+async def rename_group(
+    group_id: str,
+    body: GroupUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    if group.owner_id != user.id:
+        raise not_found("群组私信")
+    group.name = body.name.strip()
+    await db.commit()
+    summary = await _summary(db, group, user.id)
+    for member in await _members(db, group.id):
+        outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
+    await db.commit()
+    return summary
+
+
+@router.post("/group-dms/{group_id}/members", status_code=status.HTTP_201_CREATED)
+async def add_members(
+    group_id: str,
+    body: GroupMembersIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    existing = {member.id for member in await _members(db, group.id)}
+    if len(existing) + len([uid for uid in body.user_ids if uid not in existing]) > MAX_MEMBERS:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, f"最多 {MAX_MEMBERS} 人", "user_ids")
+    users = (await db.scalars(select(User).where(User.id.in_(body.user_ids)))).all()
+    added = 0
+    for target in users:
+        if target.id in existing:
+            continue
+        db.add(GroupDmMember(group_id=group.id, user_id=target.id))
+        added += 1
+    await db.flush()
+    summary = await _summary(db, group, user.id)
+    for member in await _members(db, group.id):
+        outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
+    await db.commit()
+    _ = added
+    return summary
+
+
+@router.delete("/group-dms/{group_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_member(
+    group_id: str,
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    if user.id != user_id and group.owner_id != user.id:
+        raise not_found("群组私信")
+    target = await db.get(GroupDmMember, (group.id, user_id))
+    if target is None:
+        return
+    await db.delete(target)
+    await db.flush()
+    remaining = await _members(db, group.id)
+    if not remaining:
+        await db.delete(group)
+        await db.commit()
+        return
+    if group.owner_id == user_id:
+        group.owner_id = remaining[0].id
+    for member in remaining:
+        outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
+    outbox.queue(db, "user", user_id, Event.GROUP_DM_REMOVE, {"id": group.id})
+    await db.commit()
 
 
 __all__ = ["router"]

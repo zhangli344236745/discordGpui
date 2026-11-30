@@ -1193,10 +1193,6 @@ fn message_row(
             let thread_id = format!("msg-thread-{index}");
             let more_id = format!("msg-more-{index}");
             let menu_open = app.menu_message == Some(index);
-            let reply_id = format!("msg-reply-{index}");
-            let thread_id = format!("msg-thread-{index}");
-            let more_id = format!("msg-more-{index}");
-            let menu_open = app.menu_message == Some(index);
             content = content.child(
                 h_flex()
                     .relative()
