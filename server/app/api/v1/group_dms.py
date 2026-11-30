@@ -26,7 +26,7 @@ from app.models import (
 from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
-from app.services import ratelimit
+from app.services import notifications, ratelimit
 from app.services.storage import storage
 
 router = APIRouter(tags=["group-dms"])
@@ -232,6 +232,16 @@ async def list_groups(
     return [await _summary(db, group, user.id) for group in groups]
 
 
+@router.get("/group-dms/{group_id}")
+async def group_detail(
+    group_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    return await _summary(db, group, user.id)
+
+
 @router.get("/group-dms/{group_id}/messages")
 async def list_messages(
     group_id: str,
@@ -319,6 +329,17 @@ async def send_message(
     data = await _message_out(db, message)
     members = await _members(db, group.id)
     for member_user in members:
+        if member_user.id != user.id:
+            notifications.create(
+                db,
+                member_user.id,
+                "dm",
+                "group",
+                group.id,
+                title=group.name or "群组私信",
+                body=f"{user.display_name}: {message.content[:160] or '[附件]'}",
+                actor_id=user.id,
+            )
         outbox.queue(db, "user", member_user.id, Event.GROUP_DM_MESSAGE_CREATE, data)
     await db.commit()
     return data

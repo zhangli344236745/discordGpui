@@ -1742,6 +1742,7 @@ pub enum NotificationKind {
 pub enum NotificationTarget {
     Channel { server: usize, channel: String },
     Dm(String),
+    Group { id: String },
     Friends,
 }
 

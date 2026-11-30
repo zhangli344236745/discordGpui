@@ -1008,6 +1008,10 @@ pub fn create_group_dm(name: &str, member_ids: &[String]) -> ApiRequest {
     }))
 }
 
+pub fn group_dm(group_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/group-dms/{group_id}"))
+}
+
 pub fn group_messages(group_id: &str, before: Option<&str>, limit: u32) -> ApiRequest {
     let mut path = format!("/api/v1/group-dms/{group_id}/messages?limit={limit}");
     if let Some(before) = before {

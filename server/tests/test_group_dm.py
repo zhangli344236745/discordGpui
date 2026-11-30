@@ -224,3 +224,38 @@ async def test_group_message_edit_delete_and_reactions(client: AsyncClient) -> N
     history = await client.get(f"/api/v1/group-dms/{group_id}/messages", headers=alice)
     assert history.json()["items"] == []
     _ = alice_me
+
+
+async def test_group_notification_and_summary(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "group4-alice@example.com")
+    bob, bob_me = await _user(client, "group4-bob@example.com")
+
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "通知群", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    sent = await client.post(
+        f"/api/v1/group-dms/{group_id}/messages",
+        headers=alice,
+        json={"content": "开会了"},
+    )
+    assert sent.status_code == 201
+
+    notifications = (await client.get("/api/v1/notifications", headers=bob)).json()
+    items = notifications.get("items", notifications)
+    group_items = [
+        item for item in items if item.get("target_kind") == "group" and item.get("target_id") == group_id
+    ]
+    assert group_items, items
+    assert "开会了" in group_items[0]["body"]
+
+    summary = await client.get(f"/api/v1/group-dms/{group_id}", headers=bob)
+    assert summary.status_code == 200
+    assert summary.json()["unread"] == 1
+
+    await client.post(f"/api/v1/group-dms/{group_id}/read", headers=bob, json={})
+    summary = await client.get(f"/api/v1/group-dms/{group_id}", headers=bob)
+    assert summary.json()["unread"] == 0
+    _ = (alice_me, bob)

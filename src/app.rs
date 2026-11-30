@@ -1682,6 +1682,7 @@ fn contains_mention_handle(text: &str, handle: &str) -> bool {
 fn target_matches_server(target: &NotificationTarget, filter: Option<usize>) -> bool {
     filter.map_or(true, |index| {
         matches!(target, NotificationTarget::Channel { server, .. } if *server == index)
+            || matches!(target, NotificationTarget::Group { .. })
     })
 }
 
@@ -3342,6 +3343,7 @@ impl DiscordApp {
                 format!("channel:{server}:{channel}")
             }
             NotificationTarget::Dm(friend) => format!("dm:{friend}"),
+            NotificationTarget::Group { id, .. } => format!("group:{id}"),
             NotificationTarget::Friends => "friends".into(),
         }
     }
@@ -3358,6 +3360,7 @@ impl DiscordApp {
                 format!("channel:{server_name}:{channel}")
             }
             NotificationTarget::Dm(friend) => format!("dm:{friend}"),
+            NotificationTarget::Group { id, .. } => format!("group:{id}"),
             NotificationTarget::Friends => "friends".into(),
         }
     }
@@ -3449,6 +3452,9 @@ impl DiscordApp {
                 .unwrap_or(NotificationTarget::Friends),
             // 私信通知的 title 是发送者显示名，直接用于打开会话。
             "dm" => NotificationTarget::Dm(title.to_string()),
+            "group" => NotificationTarget::Group {
+                id: target_id.to_string(),
+            },
             _ => NotificationTarget::Friends,
         }
     }
@@ -3811,6 +3817,7 @@ impl DiscordApp {
                 self.reset_session(window, cx);
             }
             NotificationTarget::Dm(friend) => self.open_dm(friend, window, cx),
+            NotificationTarget::Group { id, .. } => self.open_group(id, window, cx),
             NotificationTarget::Friends => {
                 self.view_mode = ViewMode::Friends;
                 self.friend_tab = FriendTab::Pending;
@@ -4025,6 +4032,28 @@ impl DiscordApp {
             if let Ok(rows) = result {
                 let _ = this.update(cx, |app, cx| {
                     app.group_dms = rows;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn refresh_group_summary(&mut self, group_id: String, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::GroupDmDto>(api::group_dm(&group_id), true)
+                .await;
+            if let Ok(summary) = result {
+                let _ = this.update(cx, |app, cx| {
+                    if let Some(existing) =
+                        app.group_dms.iter_mut().find(|item| item.id == summary.id)
+                    {
+                        *existing = summary;
+                    }
                     cx.notify();
                 });
             }
@@ -15406,10 +15435,8 @@ impl DiscordApp {
                         if self.is_at_bottom() {
                             self.mark_group_read(group_id, cx);
                         }
-                    } else if let Some(group) =
-                        self.group_dms.iter_mut().find(|item| item.id == group_id)
-                    {
-                        group.unread = group.unread.saturating_add(1);
+                    } else {
+                        self.refresh_group_summary(group_id, cx);
                     }
                     cx.notify();
                 }
