@@ -4,6 +4,7 @@ use gpui_kit::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
+use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::DiscordApp;
 use crate::ui::ico;
@@ -186,6 +187,31 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 }),
         )
         .child(grid)
+        .when(app.discover_has_more, |el| {
+            el.child(
+                h_flex().w_full().justify_center().pt_2().child(
+                    div()
+                        .h(px(32.))
+                        .px_4()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                        .id("discover-load-more")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.load_more_discover(cx);
+                        }))
+                        .child(if app.discover_loading {
+                            "加载中…"
+                        } else {
+                            "加载更多"
+                        }),
+                ),
+            )
+        })
 }
 
 /// 单张服务器卡片：徽标、名称、分类、简介、成员数与加入按钮。
@@ -263,6 +289,15 @@ fn card(
                         .text_color(rgb(palette::text_secondary()))
                         .child(entry.description.clone()),
                 )
+                .when(!entry.tags.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .truncate()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(entry.tags.join(" · ")),
+                    )
+                })
                 .child(
                     h_flex()
                         .justify_between()

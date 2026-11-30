@@ -1149,6 +1149,8 @@ pub struct DiscordApp {
     pub(crate) discover_filter: String,
     /// None 表示「全部」分类。
     pub(crate) discover_category: Option<&'static str>,
+    pub(crate) discover_has_more: bool,
+    pub(crate) discover_loading: bool,
 
     // 搜索中心：把聊天主区域替换为跨频道 / 私信的结果页。
     /// 成员上下文菜单（右键成员行）：目标成员 + 锚点。
@@ -2874,6 +2876,8 @@ impl DiscordApp {
             discover_search,
             discover_filter: String::new(),
             discover_category: None,
+            discover_has_more: false,
+            discover_loading: false,
             member_menu: None,
             show_search_center: false,
             search_center_input,
@@ -13131,6 +13135,9 @@ impl DiscordApp {
         self.member_menu = None;
         self.discover_category = None;
         self.discover_filter.clear();
+        self.discover_servers.clear();
+        self.discover_has_more = false;
+        self.refresh_discover(true, cx);
         self.discover_search
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.profile_target = None;
@@ -13164,7 +13171,50 @@ impl DiscordApp {
         cx.notify();
     }
 
-    /// 加入探索服务器：已加入则直接切换，否则按卡片信息建一个服务器再进入。
+    /// 拉取探索服务器；reset 从头加载，否则追加下一页。
+    pub(crate) fn refresh_discover(&mut self, reset: bool, cx: &mut Context<Self>) {
+        if self.discover_loading || !self.is_online() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let offset = if reset { 0 } else { self.discover_servers.len() };
+        self.discover_loading = true;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::DiscoverServerDto>>(
+                    api::discover_servers("", "", "members", offset, 20),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.discover_loading = false;
+                if let Ok(rows) = result {
+                    let more = rows.len() == 20;
+                    let mapped: Vec<_> = rows
+                        .iter()
+                        .map(crate::net::hydrate::discover_server_from)
+                        .collect();
+                    if reset {
+                        app.discover_servers = mapped;
+                    } else {
+                        app.discover_servers.extend(mapped);
+                    }
+                    app.discover_has_more = more;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn load_more_discover(&mut self, cx: &mut Context<Self>) {
+        self.refresh_discover(false, cx);
+    }
+
+    /// 加入探索服务器：在线走服务端加入，离线回退本地演示。
     pub(crate) fn join_discover_server(
         &mut self,
         index: usize,
@@ -13174,22 +13224,52 @@ impl DiscordApp {
         let Some(entry) = self.discover_servers.get(index).cloned() else {
             return;
         };
-
         if let Some(existing) = self.servers.iter().position(|server| server.name == entry.name) {
             self.select_server(existing, window, cx);
             return;
         }
-
-        let mut server = Server::new(entry.name.clone(), entry.color);
-        server.description = entry.description.clone();
-        self.servers.push(server);
-        let position = self.servers.len() - 1;
-        if let Some(target) = self.discover_servers.get_mut(index) {
-            target.joined = true;
+        if entry.id.is_empty() {
+            let mut server = Server::new(entry.name.clone(), entry.color);
+            server.description = entry.description.clone();
+            self.servers.push(server);
+            let position = self.servers.len() - 1;
+            if let Some(target) = self.discover_servers.get_mut(index) {
+                target.joined = true;
+            }
+            self.select_server(position, window, cx);
+            self.open_welcome(entry.name.clone(), cx);
+            return;
         }
-        self.select_server(position, window, cx);
-        // 新加入的服务器先走一遍欢迎屏幕（介绍 + 规则 + 推荐频道）。
-        self.open_welcome(entry.name.clone(), cx);
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let server_id = entry.id.clone();
+        let server_name = entry.name.clone();
+        self.pending_server_id = Some(server_id.clone());
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::join_discover_server(&server_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.refresh_structure(cx);
+                    app.open_welcome(server_name.clone(), cx);
+                }
+                Err(error) => {
+                    app.automod_notice = Some(format!("加入失败：{}", error.user_message()));
+                }
+            });
+            let _ = this.update(cx, |app, cx| {
+                if let Some(entry) =
+                    app.discover_servers.iter_mut().find(|item| item.id == server_id)
+                {
+                    entry.joined = true;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     // -----------------------------------------------------------------------

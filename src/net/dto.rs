@@ -65,6 +65,25 @@ pub struct UserDto {
     pub email: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DiscoverServerDto {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub icon_color: u32,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub member_count: u64,
+    #[serde(default)]
+    pub joined: bool,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct ServerDto {
     pub id: String,
@@ -78,6 +97,8 @@ pub struct ServerDto {
     pub is_public: bool,
     #[serde(default)]
     pub category: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
     #[serde(default)]
     pub member_count: u32,
     #[serde(default)]

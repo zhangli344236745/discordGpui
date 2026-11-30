@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
@@ -199,6 +199,15 @@ async def patch_server(
         audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_SERVER, "更新了服务器颜色")
     if body.is_public is not None:
         ctx.server.is_public = body.is_public
+    if body.category is not None:
+        ctx.server.category = body.category.strip() or "other"
+    if body.tags is not None:
+        seen: list[str] = []
+        for tag in body.tags:
+            value = tag.strip()
+            if value and value not in seen:
+                seen.append(value)
+        ctx.server.tags = seen[:5]
     if body.notify_level is not None:
         ctx.server.notify_level = body.notify_level
 
@@ -278,6 +287,9 @@ async def apply_template(
 async def discover(
     q: str = "",
     category: str = "",
+    tag: str = "",
+    sort: str = "members",
+    offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, le=50),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
@@ -287,7 +299,17 @@ async def discover(
         stmt = stmt.where(func.lower(Server.name).contains(q.lower()))
     if category and category != "all":
         stmt = stmt.where(Server.category == category)
-    rows = (await db.scalars(stmt.order_by(Server.member_count.desc()).limit(limit))).all()
+    if tag:
+        stmt = stmt.where(
+            or_(
+                Server.category == tag,
+                cast(Server.tags, String).contains(f'"{tag}"'),
+            )
+        )
+    order = Server.created_at.desc() if sort == "new" else Server.member_count.desc()
+    rows = (
+        await db.scalars(stmt.order_by(order).offset(offset).limit(limit))
+    ).all()
 
     joined = set((await db.scalars(select(ServerMember.server_id).where(ServerMember.user_id == user.id))).all())
     return [

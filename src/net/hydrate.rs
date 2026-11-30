@@ -8,13 +8,13 @@
 use std::collections::HashMap;
 
 use crate::data::{
-    AttachmentKind, Category, Channel, ChannelKind, DmConversation, Friend,
+    AttachmentKind, Category, Channel, ChannelKind, DiscoverServer, DmConversation, Friend,
     FriendRequest, Member, Message, MessageRequest, MyProfile, Notification, NotificationKind,
     NotificationTarget, NotifyLevel, PermissionGrant, PermissionState, ReplyRef, Role, Server,
 };
 
 use super::dto::{
-    AttachmentDto, AuditDto, AutoModRuleDto, BookmarkDto, BoostDto, ChannelDto, ChannelUnreadDto, DmDto, DmMessageDto, FriendDto, FriendGroupDto,
+    AttachmentDto, AuditDto, AutoModRuleDto, BookmarkDto, BoostDto, ChannelDto, ChannelUnreadDto, DiscoverServerDto, DmDto, DmMessageDto, FriendDto, FriendGroupDto,
     FriendRequestDto, ForumPostDto, InviteDto, MemberDto, MessageDto, MessageRequestDto,
     NotificationDto, PermissionMatrixDto, RoleDto, ServerDto, ServerEventDto, ServerTreeDto,
     UnreadCountsDto, UserDto, WelcomeDto,
@@ -111,6 +111,20 @@ pub(crate) fn short_time(iso: &str) -> &'static str {
         return leak(rest[..5].to_string());
     }
     "刚刚"
+}
+
+pub(crate) fn discover_server_from(dto: &DiscoverServerDto) -> DiscoverServer {
+    DiscoverServer {
+        id: dto.id.clone(),
+        name: dto.name.clone(),
+        badge: dto.name.chars().next().unwrap_or('?').to_string(),
+        color: dto.icon_color,
+        category: leak(dto.category.clone()),
+        members: dto.member_count as usize,
+        description: dto.description.clone(),
+        tags: dto.tags.clone(),
+        joined: dto.joined,
+    }
 }
 
 fn online(status: &str) -> bool {

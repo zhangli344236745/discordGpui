@@ -11,6 +11,7 @@ class ServerOut(BaseModel):
     owner_id: str
     is_public: bool
     category: str
+    tags: list[str] = Field(default_factory=list)
     member_count: int
     notify_level: str
 
@@ -27,6 +28,8 @@ class ServerPatch(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     icon_color: int | None = Field(default=None, ge=0, le=0xFFFFFF)
     is_public: bool | None = None
+    category: str | None = Field(default=None, max_length=32)
+    tags: list[str] | None = Field(default=None, max_length=5)
     notify_level: str | None = Field(default=None, pattern="^(all|mentions|none)$")
 
 

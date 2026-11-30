@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     ForeignKey,
@@ -25,6 +26,7 @@ class Server(Base, IdMixin, CreatedAtMixin):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     is_public: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     category: Mapped[str] = mapped_column(String(32), default="other", nullable=False)
+    tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     template_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
     member_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notify_level: Mapped[str] = mapped_column(String(16), default="all", nullable=False)

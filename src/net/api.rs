@@ -192,6 +192,28 @@ pub fn toggle_boost(server_id: &str, active: bool) -> ApiRequest {
         .with_body(json!({ "active": active }))
 }
 
+pub fn discover_servers(
+    category: &str,
+    tag: &str,
+    sort: &str,
+    offset: usize,
+    limit: usize,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!(
+            "/api/v1/discover/servers?category={category}&tag={tag}&sort={sort}&offset={offset}&limit={limit}"
+        ),
+    )
+}
+
+pub fn join_discover_server(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/discover/servers/{server_id}/join"),
+    )
+}
+
 pub fn soundboard(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

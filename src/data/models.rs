@@ -1010,12 +1010,14 @@ impl SearchHit {
 /// 探索页里的公开服务器卡片。joined 表示是否已加入（加入后会进入服务器栏）。
 #[derive(Clone)]
 pub struct DiscoverServer {
+    pub id: String,
     pub name: String,
     pub badge: String,
     pub color: u32,
     pub category: &'static str,
     pub members: usize,
     pub description: String,
+    pub tags: Vec<String>,
     pub joined: bool,
 }
 
@@ -1028,12 +1030,14 @@ impl DiscoverServer {
         description: &str,
     ) -> Self {
         Self {
+            id: String::new(),
             name: name.into(),
             badge: name.chars().next().unwrap_or('?').to_string(),
             color,
             category,
             members,
             description: description.into(),
+            tags: Vec::new(),
             joined: false,
         }
     }
