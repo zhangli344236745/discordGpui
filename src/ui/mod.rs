@@ -13,6 +13,7 @@ pub mod friend_group_dialog;
 pub mod friend_group_menu;
 pub mod forum;
 pub mod friends;
+pub mod group_call_invite;
 pub mod help_center;
 pub mod invite_dialog;
 pub mod login;

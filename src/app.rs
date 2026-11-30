@@ -768,6 +768,9 @@ pub struct DiscordApp {
     pub(crate) group_info_notice: Option<String>,
     pub(crate) group_call: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_call_connected: bool,
+    /// 其他群发起的来电邀请（浮层 + 铃声）。
+    pub(crate) group_call_invite: Option<crate::net::dto::GroupCallDto>,
+    pub(crate) group_invite_ring: Option<crate::ui::sound::CallRing>,
 
     pub(crate) show_message_requests: bool,
     pub(crate) message_request_filter: MessageRequestFilter,
@@ -2546,6 +2549,8 @@ impl DiscordApp {
             group_info_notice: None,
             group_call: None,
             group_call_connected: false,
+            group_call_invite: None,
+            group_invite_ring: None,
             message_requests: seed_message_requests(),
             show_message_requests: false,
             message_request_filter: MessageRequestFilter::Pending,
@@ -4073,6 +4078,14 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.view_mode = ViewMode::DirectMessage;
+        if self
+            .group_call_invite
+            .as_ref()
+            .is_some_and(|invite| invite.group_id == group_id)
+        {
+            self.group_call_invite = None;
+            self.group_invite_ring = None;
+        }
         self.active_group = Some(group_id.clone());
         self.active_dm = None;
         self.reset_session(window, cx);
@@ -4248,6 +4261,25 @@ impl DiscordApp {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn accept_group_call_invite(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(call) = self.group_call_invite.take() else {
+            return;
+        };
+        self.group_invite_ring = None;
+        self.open_group(call.group_id.clone(), window, cx);
+        self.join_group_call(cx);
+    }
+
+    pub(crate) fn dismiss_group_call_invite(&mut self, cx: &mut Context<Self>) {
+        self.group_call_invite = None;
+        self.group_invite_ring = None;
         cx.notify();
     }
 
@@ -15674,8 +15706,33 @@ impl DiscordApp {
                                 self.stop_group_voice();
                             }
                         }
-                        cx.notify();
+                    } else if event == "GROUP_CALL_START"
+                        && call.state == "active"
+                        && call.started_by != self.remote.me_id
+                        && self.group_dms.iter().any(|group| group.id == call.group_id)
+                    {
+                        self.group_call_invite = Some(call);
+                        if self.group_invite_ring.is_none() && !self.dnd_active() {
+                            self.group_invite_ring =
+                                Some(crate::ui::sound::CallRing::start(0.7));
+                        }
+                    } else if event == "GROUP_CALL_UPDATE" {
+                        if let Some(invite) = self.group_call_invite.as_mut()
+                            && invite.id == call.id
+                        {
+                            *invite = call;
+                        }
+                    } else if event == "GROUP_CALL_END" {
+                        if self
+                            .group_call_invite
+                            .as_ref()
+                            .is_some_and(|invite| invite.id == call.id)
+                        {
+                            self.group_call_invite = None;
+                            self.group_invite_ring = None;
+                        }
                     }
+                    cx.notify();
                 }
             }
             "GROUP_DM_MESSAGE_UPDATE" => {
@@ -18677,6 +18734,9 @@ impl Render for DiscordApp {
             })
             .when(self.group_call.is_some(), |el| {
                 el.child(chat::group_call_panel::render(self, cx))
+            })
+            .when(self.group_call_invite.is_some(), |el| {
+                el.child(crate::ui::group_call_invite::render(self, cx))
             })
             .when(self.auth_status == AuthStatus::Demo, |el| {
                 el.child(
