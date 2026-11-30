@@ -4326,6 +4326,14 @@ impl DiscordApp {
                     if !url.is_empty() && !token.is_empty() {
                         app.start_voice_engine(url, token, cx);
                         app.group_call_connected = true;
+                        if app.group_call.as_ref().is_some_and(|call| call.kind == "video") {
+                            app.voice_camera_on = true;
+                            if let Some(handle) = &app.voice_handle {
+                                let _ = handle
+                                    .commands
+                                    .send_blocking(crate::voice::VoiceCommand::SetCamera(true));
+                            }
+                        }
                     }
                     cx.notify();
                 }
@@ -4362,6 +4370,14 @@ impl DiscordApp {
                     if !url.is_empty() && !token.is_empty() {
                         app.start_voice_engine(url, token, cx);
                         app.group_call_connected = true;
+                        if app.group_call.as_ref().is_some_and(|call| call.kind == "video") {
+                            app.voice_camera_on = true;
+                            if let Some(handle) = &app.voice_handle {
+                                let _ = handle
+                                    .commands
+                                    .send_blocking(crate::voice::VoiceCommand::SetCamera(true));
+                            }
+                        }
                     }
                     cx.notify();
                 }
@@ -11692,6 +11708,29 @@ impl DiscordApp {
         self.request_screen_share(cx);
     }
 
+    /// 群通话内摄像头开关。
+    pub(crate) fn toggle_group_call_camera(&mut self, cx: &mut Context<Self>) {
+        self.voice_camera_on = !self.voice_camera_on;
+        if !self.voice_camera_on {
+            self.voice_screen_on = false;
+        }
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetCamera(self.voice_camera_on));
+        }
+        if !self.voice_camera_on {
+            self.video_frames
+                .remove(&("你".to_string(), "camera".to_string()));
+        }
+        cx.notify();
+    }
+
+    /// 群通话内屏幕分享。
+    pub(crate) fn toggle_group_call_screen(&mut self, cx: &mut Context<Self>) {
+        self.request_screen_share(cx);
+    }
+
     /// 把某位参与者移出语音房间（Demo：仅从列表移除）。
     pub(crate) fn remove_voice_participant(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.voice_participants.len() {
@@ -18635,6 +18674,9 @@ impl Render for DiscordApp {
             // 通话浮窗挂在根层：切频道、开设置/探索页时仍保持可见。
             .when(self.dm_call.is_some(), |el| {
                 el.child(dm_call_panel::render(self, cx))
+            })
+            .when(self.group_call.is_some(), |el| {
+                el.child(chat::group_call_panel::render(self, cx))
             })
             .when(self.auth_status == AuthStatus::Demo, |el| {
                 el.child(

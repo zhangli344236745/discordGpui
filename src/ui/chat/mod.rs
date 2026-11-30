@@ -12,6 +12,7 @@ pub mod forward_dialog;
 pub mod header;
 pub mod inbox_panel;
 pub mod message_menu;
+pub mod group_call_panel;
 pub mod group_create;
 pub mod group_info;
 pub mod messages;
