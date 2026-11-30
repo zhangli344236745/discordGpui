@@ -24,6 +24,7 @@ from app.api.v1 import (
     servers,
     social,
     soundboard,
+    support,
     system,
     uploads,
     users,
@@ -44,6 +45,7 @@ api_router.include_router(uploads.router)
 api_router.include_router(emojis.router)
 api_router.include_router(voice.router)
 api_router.include_router(soundboard.router)
+api_router.include_router(support.router)
 api_router.include_router(reminders.router)
 api_router.include_router(social.router)
 api_router.include_router(dms.router)

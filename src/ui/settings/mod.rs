@@ -22,6 +22,7 @@ pub(crate) const SECTIONS: &[(SettingsSection, &str, IconName)] = &[
     (SettingsSection::Keybinds, "快捷键", IconName::Keyboard),
     (SettingsSection::Language, "语言", IconName::Globe),
     (SettingsSection::Data, "数据与存储", IconName::Database),
+    (SettingsSection::Support, "支持与状态", IconName::LifeBuoy),
 ];
 
 /// 当前分类的标题文案。

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +35,41 @@ HELP_ARTICLES = [
     ("语音", "私信通话", "私信标题栏的电话 / 摄像头按钮。", "通话与语音频道互斥。"),
     ("设置", "主题与数据", "设置 → 外观 / 数据与存储。", "浅色主题会真正切换整套色板。"),
 ]
+
+
+@router.get("/status")
+async def service_status(db: AsyncSession = Depends(get_db)) -> dict:
+    db_ok = True
+    try:
+        await db.execute(text("SELECT 1"))
+    except Exception:  # pragma: no cover - 只在 DB 故障时触发
+        db_ok = False
+    components = [
+        {"key": "api", "name": "API", "status": "operational"},
+        {
+            "key": "database",
+            "name": "数据库",
+            "status": "operational" if db_ok else "degraded",
+        },
+        {
+            "key": "realtime",
+            "name": "实时网关",
+            "status": "operational",
+            "detail": f"{bus.size} 个连接",
+        },
+        {
+            "key": "voice",
+            "name": "语音与视频",
+            "status": "operational" if settings.livekit_url else "degraded",
+        },
+        {"key": "media", "name": "附件与图片", "status": "operational"},
+    ]
+    degraded = any(item["status"] != "operational" for item in components)
+    return {
+        "status": "degraded" if degraded else "operational",
+        "components": components,
+        "checked_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+    }
 
 
 @router.get("/health")

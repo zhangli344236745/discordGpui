@@ -192,6 +192,22 @@ pub fn toggle_boost(server_id: &str, active: bool) -> ApiRequest {
         .with_body(json!({ "active": active }))
 }
 
+pub fn support_tickets() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/support/tickets")
+}
+
+pub fn create_support_ticket(category: &str, subject: &str, body: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/support/tickets").with_body(json!({
+        "category": category,
+        "subject": subject,
+        "body": body,
+    }))
+}
+
+pub fn service_status() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/status")
+}
+
 pub fn invite_analytics(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

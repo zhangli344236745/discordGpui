@@ -21,6 +21,21 @@ class Notification(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (Index("ix_notifications_user_read", "user_id", "read", "id"),)
 
 
+class SupportTicket(Base, IdMixin, CreatedAtMixin):
+    __tablename__ = "support_tickets"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    category: Mapped[str] = mapped_column(String(16), nullable=False)
+    subject: Mapped[str] = mapped_column(String(120), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="open", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
 class SoundboardSound(Base, IdMixin, CreatedAtMixin):
     __tablename__ = "soundboard_sounds"
 

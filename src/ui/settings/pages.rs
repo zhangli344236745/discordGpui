@@ -28,6 +28,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         SettingsSection::Keybinds => keybinds(),
         SettingsSection::Language => language(),
         SettingsSection::Data => data(app, cx),
+        SettingsSection::Support => support(app, cx),
     }
 }
 
@@ -1451,4 +1452,196 @@ mod tests {
             );
         }
     }
+}
+
+fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell(
+        "支持与状态",
+        "查看服务状态、提交问题工单，并跟踪处理进度。",
+    );
+
+    let mut status_rows = v_flex().gap_1();
+    if let Some(status) = app.service_status.as_ref() {
+        status_rows = status_rows.child(
+            div()
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if status.status == "operational" {
+                    rgb(palette::success())
+                } else {
+                    rgb(palette::danger())
+                })
+                .child(if status.status == "operational" {
+                    "所有系统运行正常"
+                } else {
+                    "部分系统降级"
+                }),
+        );
+        for component in &status.components {
+            status_rows = status_rows.child(
+                h_flex()
+                    .h(px(26.))
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .w(px(8.))
+                            .h(px(8.))
+                            .rounded_full()
+                            .bg(rgb(if component.status == "operational" {
+                                palette::success()
+                            } else {
+                                palette::danger()
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(component.name.clone()),
+                    )
+                    .when(component.detail.is_some(), |el| {
+                        el.child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(component.detail.clone().unwrap_or_default()),
+                        )
+                    }),
+            );
+        }
+    } else {
+        status_rows = status_rows.child(note_row("正在获取服务状态…"));
+    }
+    page = page.child(
+        v_flex()
+            .w_full()
+            .gap_2()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(group("服务状态"))
+            .child(status_rows),
+    );
+
+    let mut categories = h_flex().flex_wrap().gap_2();
+    for (key, label) in [
+        ("bug", "问题反馈"),
+        ("account", "账号"),
+        ("security", "安全"),
+        ("other", "其他"),
+    ] {
+        categories = categories.child(filter_chip(
+            label,
+            app.support_category == key,
+            format!("support-category-{key}"),
+            Box::new(move |this: &mut DiscordApp, _, cx| {
+                this.set_support_category(key, cx);
+            }),
+            cx,
+        ));
+    }
+
+    let mut form = v_flex()
+            .w_full()
+            .gap_2()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+        .child(group("提交工单"))
+        .child(categories)
+        .child(form_field(
+            "标题",
+            "一句话说明问题，例如「语音通话无法加入」",
+            <Input as Sizable>::with_size(Input::new(&app.support_subject), Size::Small).w_full(),
+        ))
+        .child(form_field(
+            "描述",
+            "复现步骤、发生时间、期望结果与相关截图说明",
+            <Input as Sizable>::with_size(Input::new(&app.support_body), Size::Small).w_full(),
+        ))
+        .child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(note_row("提交后会通过账号邮箱联系你"))
+                .child(
+                    div()
+                        .h(px(30.))
+                        .px_4()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::WHITE))
+                        .id("support-submit")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.submit_support_ticket(cx);
+                        }))
+                        .child("提交工单"),
+                ),
+        );
+    if let Some(notice) = &app.support_notice {
+        form = form.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(notice.clone()),
+        );
+    }
+    page = page.child(form);
+
+    let mut tickets = v_flex().gap_1();
+    if app.support_tickets.is_empty() {
+        tickets = tickets.child(note_row("你还没有提交过工单。"));
+    }
+    for ticket in &app.support_tickets {
+        tickets = tickets.child(
+            h_flex()
+                .h(px(30.))
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .w(px(64.))
+                        .text_size(px(10.))
+                        .text_color(if ticket.status == "open" {
+                            rgb(palette::accent())
+                        } else {
+                            rgb(palette::text_dim())
+                        })
+                        .child(if ticket.status == "open" {
+                            "处理中"
+                        } else {
+                            "已关闭"
+                        }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(ticket.subject.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(ticket.created_at.get(0..16).unwrap_or("").replace('T', " ")),
+                ),
+        );
+    }
+    page.child(
+        v_flex()
+            .w_full()
+            .gap_2()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(group("我的工单"))
+            .child(tickets),
+    )
 }

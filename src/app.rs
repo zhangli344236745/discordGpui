@@ -578,6 +578,7 @@ pub(crate) enum SettingsSection {
     Keybinds,
     Language,
     Data,
+    Support,
 }
 
 /// 外观主题选项。浅色会真正切换色板；「跟随系统」在 Demo 里等同深色（不读系统外观）。
@@ -834,6 +835,12 @@ pub struct DiscordApp {
     pub(crate) email_token_input: Entity<InputState>,
     pub(crate) email_verify_notice: Option<String>,
     pub(crate) email_verified: bool,
+    pub(crate) support_subject: Entity<InputState>,
+    pub(crate) support_body: Entity<InputState>,
+    pub(crate) support_category: String,
+    pub(crate) support_notice: Option<String>,
+    pub(crate) support_tickets: Vec<crate::net::dto::SupportTicketDto>,
+    pub(crate) service_status: Option<crate::net::dto::ServiceStatusDto>,
     pub(crate) login_remember: bool,
     pub(crate) login_busy: bool,
     pub(crate) login_error: Option<String>,
@@ -2182,6 +2189,10 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("新密码（至少 8 位）"));
         let email_token_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("邮件中的验证码"));
+        let support_subject =
+            cx.new(|cx| InputState::new(window, cx).placeholder("一句话描述问题"));
+        let support_body =
+            cx.new(|cx| InputState::new(window, cx).placeholder("复现步骤、期望结果与截图说明"));
         let server_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器名称"));
         let command_name_edit =
@@ -2674,6 +2685,12 @@ impl DiscordApp {
             email_token_input,
             email_verify_notice: None,
             email_verified: false,
+            support_subject,
+            support_body,
+            support_category: "bug".into(),
+            support_notice: None,
+            support_tickets: Vec::new(),
+            service_status: None,
             login_remember: false,
             login_busy: false,
             login_error: None,
@@ -13380,6 +13397,7 @@ impl DiscordApp {
         }
         self.commands_notice = None;
         self.integrations_notice = None;
+        self.support_notice = None;
         self.soundboard_notice = None;
         if section == ServerSettingsSection::Soundboard {
             self.refresh_soundboard(cx);
@@ -15822,6 +15840,68 @@ impl DiscordApp {
     }
 
     /// 切换设置页左侧分类。
+    pub(crate) fn refresh_support(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let status = net
+                .execute_as::<crate::net::dto::ServiceStatusDto>(api::service_status(), false)
+                .await;
+            let tickets = net
+                .execute_as::<Vec<crate::net::dto::SupportTicketDto>>(
+                    api::support_tickets(),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(data) = status {
+                    app.service_status = Some(data);
+                }
+                if let Ok(rows) = tickets {
+                    app.support_tickets = rows;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn set_support_category(&mut self, category: &str, cx: &mut Context<Self>) {
+        self.support_category = category.to_string();
+        cx.notify();
+    }
+
+    pub(crate) fn submit_support_ticket(&mut self, cx: &mut Context<Self>) {
+        let subject = self.support_subject.read(cx).value().trim().to_string();
+        let body = self.support_body.read(cx).value().trim().to_string();
+        if subject.chars().count() < 3 || body.chars().count() < 5 {
+            self.support_notice = Some("标题至少 3 字，描述至少 5 字".into());
+            cx.notify();
+            return;
+        }
+        let (Some(net), category) = (self.net.clone(), self.support_category.clone()) else {
+            self.support_notice = Some("离线模式无法提交工单".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::create_support_ticket(&category, &subject, &body), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.support_notice = Some(match result {
+                    Ok(_) => "工单已提交，我们会通过账号邮箱联系你".into(),
+                    Err(error) => format!("提交失败：{}", error.user_message()),
+                });
+                app.refresh_support(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn select_settings_section(
         &mut self,
         section: SettingsSection,
@@ -15831,6 +15911,9 @@ impl DiscordApp {
         self.security_notice = None;
         if section == SettingsSection::Privacy {
             self.refresh_security(cx);
+        }
+        if section == SettingsSection::Support {
+            self.refresh_support(cx);
         }
         cx.notify();
     }
