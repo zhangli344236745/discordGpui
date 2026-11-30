@@ -714,6 +714,7 @@ pub fn patch_channel(
     name: Option<&str>,
     topic: Option<&str>,
     category_id: Option<&str>,
+    slowmode_seconds: Option<u64>,
 ) -> ApiRequest {
     let mut body = serde_json::Map::new();
     if let Some(value) = name {
@@ -724,6 +725,9 @@ pub fn patch_channel(
     }
     if let Some(value) = category_id {
         body.insert("category_id".into(), Value::String(value.into()));
+    }
+    if let Some(value) = slowmode_seconds {
+        body.insert("slowmode_seconds".into(), Value::from(value));
     }
     ApiRequest::new(Method::Patch, format!("/api/v1/channels/{channel_id}"))
         .with_body(Value::Object(body))

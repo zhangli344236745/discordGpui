@@ -770,6 +770,7 @@ pub struct DiscordApp {
     pub(crate) group_call_connected: bool,
     /// 其他群发起的来电邀请（浮层 + 铃声）。
     pub(crate) group_call_page: usize,
+    pub(crate) slowmode_until: HashMap<String, std::time::Instant>,
     pub(crate) group_invite_seconds: u32,
     pub(crate) group_call_invite: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_invite_ring: Option<crate::ui::sound::CallRing>,
@@ -2590,6 +2591,7 @@ impl DiscordApp {
             group_call: None,
             group_call_connected: false,
             group_call_page: 0,
+            slowmode_until: HashMap::new(),
             group_invite_seconds: 0,
             group_call_invite: None,
             group_invite_ring: None,
@@ -5205,6 +5207,53 @@ impl DiscordApp {
         Some(self.servers[self.active_server].categories[ci].channels[chi].kind)
     }
 
+    /// 频道慢速模式秒数。
+    pub(crate) fn channel_slowmode_of(&self, name: &str) -> u64 {
+        let key = format!("{}/{}", self.active_server_name(), name);
+        self.remote
+            .slowmode_channels
+            .get(&key)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// 设置频道慢速模式：本地立即更新，失败时回滚并提示。
+    pub(crate) fn set_channel_slowmode(&mut self, seconds: u64, cx: &mut Context<Self>) {
+        let Some(name) = self.channel_menu.as_ref().map(|menu| menu.name.clone()) else {
+            return;
+        };
+        let key = format!("{}/{}", self.active_server_name(), name);
+        let previous = self
+            .remote
+            .slowmode_channels
+            .insert(key.clone(), seconds)
+            .unwrap_or(0);
+        if self.is_online()
+            && let (Some(channel_id), Some(net)) = (
+                self.remote.channels.get(&key).cloned(),
+                self.net.clone(),
+            )
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_channel(&channel_id, None, None, None, Some(seconds)),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.remote.slowmode_channels.insert(key.clone(), previous);
+                        app.automod_notice = Some(format!("慢速模式设置失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     /// 频道主题，供菜单与编辑弹层展示。
     pub(crate) fn channel_topic_of(&self, name: &str) -> String {
         self.channel_position(name)
@@ -5782,7 +5831,7 @@ impl DiscordApp {
             let topic_value = topic.clone();
             cx.spawn(async move |this, cx| {
                 let result = net
-                    .execute(api::patch_channel(&channel_id, None, Some(&topic_value), None), true)
+                    .execute(api::patch_channel(&channel_id, None, Some(&topic_value), None, None), true)
                     .await;
                 let _ = this.update(cx, |app, cx| {
                     if let Err(error) = result {
@@ -6460,6 +6509,19 @@ impl DiscordApp {
             }
         }
 
+        let slowmode_key = self.session_key();
+        if let Some(until) = self.slowmode_until.get(&slowmode_key) {
+            let remaining = until
+                .saturating_duration_since(std::time::Instant::now())
+                .as_secs()
+                + 1;
+            if remaining > 0 {
+                self.automod_notice = Some(format!("慢速模式：还需等待 {remaining} 秒"));
+                cx.notify();
+                return;
+            }
+        }
+
         self.composer
             .update(cx, |input, cx| input.set_value("", window, cx));
         // 已发送的文本不再算草稿，清掉侧栏可能的草稿标记。
@@ -6479,6 +6541,24 @@ impl DiscordApp {
         }
 
         let key = self.session_key();
+        let slowmode_seconds = self.remote.slowmode_channels.get(&key).copied().unwrap_or(0);
+        if slowmode_seconds > 0 {
+            self.slowmode_until.insert(
+                key.clone(),
+                std::time::Instant::now() + std::time::Duration::from_secs(slowmode_seconds),
+            );
+            let slowmode_key = key.clone();
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(slowmode_seconds))
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.slowmode_until.remove(&slowmode_key);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         let channel_id = self.remote.channels.get(&key).cloned();
         let pending = std::mem::take(&mut self.pending_uploads);
         let online_send =

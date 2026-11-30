@@ -107,6 +107,8 @@ pub struct ChannelDto {
     #[serde(default)]
     pub position: i32,
     #[serde(default)]
+    pub slowmode_seconds: u64,
+    #[serde(default)]
     pub notify_level: String,
     #[serde(default)]
     pub last_read_message_id: Option<String>,

@@ -17,8 +17,8 @@
 | 顺序 | 里程碑 | Discord 对标 | OpenSpec change | 状态 |
 | --- | --- | --- | --- | --- |
 | M1 | 自定义状态 | Custom Status | `custom-status` | ✅ 已完成 |
-| M2 | 频道慢速模式 | Slowmode | `channel-slowmode` | ⏳ 下一项 |
-| M3 | 消息提醒 | Remind Me | `message-reminders` | 计划中 |
+| M2 | 频道慢速模式 | Slowmode | `channel-slowmode` | ✅ 已完成 |
+| M3 | 消息提醒 | Remind Me | `message-reminders` | ⏳ 下一项 |
 | M4 | 语音音板 | Soundboard | `voice-soundboard` | 计划中 |
 | M5 | 服务器发现分类 | Server Discovery | `server-discovery-tags` | 计划中 |
 | M6 | 邀请增长分析 | Invite Analytics | `invite-analytics` | 计划中 |

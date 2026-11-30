@@ -27,6 +27,7 @@ class Channel(Base, IdMixin, CreatedAtMixin):
     topic: Mapped[str] = mapped_column(Text, default="", nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     nsfw: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    slowmode_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

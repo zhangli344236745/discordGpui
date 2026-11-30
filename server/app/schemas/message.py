@@ -23,6 +23,7 @@ class ChannelOut(BaseModel):
     kind: str
     topic: str
     position: int
+    slowmode_seconds: int = 0
     notify_level: str = "inherit"
     last_read_message_id: str | None = None
 
@@ -39,6 +40,7 @@ class ChannelPatch(BaseModel):
     topic: str | None = Field(default=None, max_length=2000)
     category_id: str | None = None
     position: int | None = None
+    slowmode_seconds: int | None = Field(default=None, ge=0, le=21600)
 
 
 class ChannelNotifyPatch(BaseModel):

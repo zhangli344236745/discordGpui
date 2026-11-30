@@ -34,6 +34,8 @@ pub struct RemoteIndex {
     pub friend_groups: HashMap<String, String>,
     pub blocks: HashMap<String, String>,
     pub dms: HashMap<String, String>,
+    /// 频道键（server/channel）→ 慢速模式秒数。
+    pub slowmode_channels: HashMap<String, u64>,
 }
 
 pub struct BootData {
@@ -601,6 +603,10 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 index.channels.insert(
                     format!("{}/{}", server_dto.name, channel.name),
                     channel.id.clone(),
+                );
+                index.slowmode_channels.insert(
+                    format!("{}/{}", server_dto.name, channel.name),
+                    channel.slowmode_seconds,
                 );
                 if let Some(last) = &channel.last_read_message_id {
                     last_read.insert(

@@ -121,6 +121,7 @@ async def channel_tree(
                 kind=ch.kind,
                 topic=ch.topic,
                 position=ch.position,
+                slowmode_seconds=ch.slowmode_seconds,
                 notify_level=st.notify_level if st else "inherit",
                 last_read_message_id=st.last_read_message_id if st else None,
             )
@@ -243,6 +244,14 @@ async def patch_channel(
         channel.category_id = body.category_id or None
     if body.position is not None:
         channel.position = body.position
+    if body.slowmode_seconds is not None:
+        channel.slowmode_seconds = body.slowmode_seconds
+        label = (
+            "关闭慢速模式"
+            if body.slowmode_seconds == 0
+            else f"设置慢速模式 {body.slowmode_seconds} 秒"
+        )
+        audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"{label} / #{channel.name}")
     await db.commit()
     await bus.to_server(
         ctx.server_id,

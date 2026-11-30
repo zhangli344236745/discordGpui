@@ -242,6 +242,37 @@ async def send_message(
     if channel.kind != "text":
         raise conflict("该频道不接受消息", "kind")
 
+    if (
+        channel.slowmode_seconds > 0
+        and "MANAGE_MESSAGES" not in perms
+        and "MANAGE_CHANNELS" not in perms
+    ):
+        last_at = await db.scalar(
+            select(Message.created_at)
+            .where(
+                Message.channel_id == channel.id,
+                Message.author_id == user.id,
+                Message.deleted_at.is_(None),
+            )
+            .order_by(Message.id.desc())
+            .limit(1)
+        )
+        if last_at is not None:
+            now = utcnow()
+            if last_at.tzinfo is None:
+                last_at = last_at.replace(tzinfo=now.tzinfo)
+            elapsed = (now - last_at).total_seconds()
+            remaining = channel.slowmode_seconds - elapsed
+            if remaining > 0:
+                retry_after = max(1, int(remaining) + 1)
+                raise ApiError(
+                    429,
+                    ErrorCode.RATE_LIMITED,
+                    f"慢速模式：还需等待 {retry_after} 秒",
+                    extra={"retry_after": retry_after},
+                    headers={"Retry-After": str(retry_after)},
+                )
+
     ratelimit.check(
         f"msg:{user.id}", settings.rate_limit_messages, settings.rate_limit_window_seconds
     )

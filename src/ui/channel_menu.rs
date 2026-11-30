@@ -33,6 +33,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let is_forum = kind == Some(ChannelKind::Forum);
     let unread = app.channel_unread_of(&name);
     let topic = app.channel_topic_of(&name);
+    let slowmode = app.channel_slowmode_of(&name);
     let level = app.channel_notify_of(&name);
     let resolved = app.effective_notify_of(&name);
 
@@ -61,7 +62,17 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
 
     card = match page {
         ChannelMenuPage::Actions => {
-            actions_page(card, name.clone(), is_voice, is_forum, unread, topic, level, cx)
+            actions_page(
+                card,
+                name.clone(),
+                is_voice,
+                is_forum,
+                unread,
+                topic,
+                slowmode,
+                level,
+                cx,
+            )
         }
         ChannelMenuPage::Notify => notify_page(card, name.clone(), level, resolved, cx),
     };
@@ -96,6 +107,7 @@ fn actions_page(
     is_forum: bool,
     unread: usize,
     topic: String,
+    slowmode: u64,
     level: NotifyLevel,
     cx: &mut Context<DiscordApp>,
 ) -> Div {
@@ -196,6 +208,36 @@ fn actions_page(
             Box::new(|this, window, cx| this.open_topic_editor(window, cx)),
             cx,
         ));
+    }
+
+    if !is_voice {
+        card = card
+            .child(menu_divider())
+            .child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child("慢速模式"),
+            );
+        for (seconds, label) in [(0u64, "关闭"), (10, "10 秒"), (60, "1 分钟"), (300, "5 分钟")] {
+            let trailing = (slowmode == seconds).then(|| {
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::accent()))
+                    .child("✓")
+                    .into_any_element()
+            });
+            card = card.child(menu_item(
+                IconName::Clock,
+                label,
+                trailing,
+                format!("channel-menu-slowmode-{seconds}"),
+                Box::new(move |this, _, cx| this.set_channel_slowmode(seconds, cx)),
+                cx,
+            ));
+        }
     }
 
     card.child(menu_divider()).child(
