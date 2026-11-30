@@ -741,6 +741,20 @@ pub struct GroupMessageDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct SoundboardSoundDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub mime: String,
+    #[serde(default)]
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct ReminderDto {
     #[serde(default)]
     pub id: String,

@@ -192,6 +192,28 @@ pub fn toggle_boost(server_id: &str, active: bool) -> ApiRequest {
         .with_body(json!({ "active": active }))
 }
 
+pub fn soundboard(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/soundboard"),
+    )
+}
+
+pub fn create_sound(server_id: &str, name: &str, attachment_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/soundboard"),
+    )
+    .with_body(json!({ "name": name, "attachment_id": attachment_id }))
+}
+
+pub fn delete_sound(server_id: &str, sound_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/soundboard/{sound_id}"),
+    )
+}
+
 pub fn create_reminder(kind: &str, message_id: &str, minutes: u32) -> ApiRequest {
     ApiRequest::new(Method::Post, "/api/v1/reminders").with_body(json!({
         "kind": kind,

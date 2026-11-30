@@ -625,6 +625,7 @@ pub(crate) enum ServerSettingsSection {
     Reports,
     Retention,
     Emoji,
+    Soundboard,
     Invites,
     Members,
     Commands,
@@ -1088,6 +1089,9 @@ pub struct DiscordApp {
     /// join 请求在途：避免 READY 重连校准与首次加入并发重复 join。
     pub(crate) voice_joining: bool,
     pub(crate) voice_can_moderate: bool,
+    pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
+    pub(crate) soundboard_open: bool,
+    pub(crate) soundboard_notice: Option<String>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
     pub(crate) voice_devices: Option<crate::voice::DeviceList>,
     pub(crate) voice_input_device: Option<(String, String)>,
@@ -2838,6 +2842,9 @@ impl DiscordApp {
             voice_autojoin_done: false,
             voice_joining: false,
             voice_can_moderate: false,
+            soundboard_sounds: Vec::new(),
+            soundboard_open: false,
+            soundboard_notice: None,
             voice_devices: None,
             voice_input_device: None,
             voice_output_device: None,
@@ -11348,6 +11355,7 @@ impl DiscordApp {
                                 });
                             }
                             app.fetch_voice_permissions(cx);
+                            app.refresh_soundboard(cx);
                         }
                         Err(error) => app.automod_notice = Some(format!("加入语音失败：{}", error.user_message())),
                     }
@@ -11528,6 +11536,10 @@ impl DiscordApp {
                             app.voice_notice = Some("语音已恢复".to_string());
                             app.resync_voice(cx);
                         }
+                        crate::voice::VoiceEvent::Soundboard { name, url } => {
+                            app.voice_notice = Some(format!("{name} 播放了音效"));
+                            crate::ui::sound::play_remote(url.clone());
+                        }
                         crate::voice::VoiceEvent::ParticipantJoined(name) => {
                             app.voice_notice = Some(format!("{name} 加入了语音"));
                         }
@@ -11670,6 +11682,147 @@ impl DiscordApp {
                 screen: false,
             })
             .collect()
+    }
+
+    /// 拉取当前服务器音板。
+    pub(crate) fn refresh_soundboard(&mut self, cx: &mut Context<Self>) {
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::SoundboardSoundDto>>(
+                    api::soundboard(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(rows) = result {
+                    app.soundboard_sounds = rows;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn toggle_soundboard(&mut self, cx: &mut Context<Self>) {
+        self.soundboard_open = !self.soundboard_open;
+        if self.soundboard_open {
+            self.refresh_soundboard(cx);
+        }
+        cx.notify();
+    }
+
+    /// 播放音板：本地立即播放，同时通过 LiveKit 数据通道广播给房间。
+    pub(crate) fn play_soundboard(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(sound) = self.soundboard_sounds.get(index).cloned() else {
+            return;
+        };
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::PlaySoundboard {
+                    name: sound.name.clone(),
+                    url: sound.url.clone(),
+                });
+        }
+        crate::ui::sound::play_remote(sound.url.clone());
+        self.voice_notice = Some(format!("播放音效：{}", sound.name));
+        cx.notify();
+    }
+
+    /// 选择音频并上传为服务器音板音效（名称取文件名）。
+    pub(crate) fn upload_soundboard(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("音频", &["mp3", "wav", "m4a", "ogg", "aac"])
+            .pick_file()
+        else {
+            return;
+        };
+        let name: String = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("sound")
+            .chars()
+            .take(32)
+            .collect();
+        if name.trim().is_empty() {
+            self.soundboard_notice = Some("文件名不能为空".into());
+            cx.notify();
+            return;
+        }
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            self.soundboard_notice = Some("离线模式无法上传音效".into());
+            cx.notify();
+            return;
+        };
+        let filename = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("sound.mp3")
+            .to_string();
+        let mime = mime_for_path(&path).to_string();
+        self.soundboard_notice = Some("正在上传音效…".into());
+        cx.spawn(async move |this, cx| {
+            let result = net.upload_attachment(path, filename, mime).await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(file_id) => {
+                    let Some(net) = app.net.clone() else {
+                        return;
+                    };
+                    let request = api::create_sound(&server_id, &name, &file_id);
+                    cx.spawn(async move |this, cx| {
+                        let created = net.execute(request, true).await;
+                        let _ = this.update(cx, |app, cx| {
+                            app.soundboard_notice = Some(match created {
+                                Ok(_) => "音效已上传".into(),
+                                Err(error) => {
+                                    format!("上传失败：{}", error.user_message())
+                                }
+                            });
+                            app.refresh_soundboard(cx);
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                }
+                Err(error) => {
+                    app.soundboard_notice = Some(format!("上传失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn delete_soundboard(&mut self, sound_id: String, cx: &mut Context<Self>) {
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::delete_sound(&server_id, &sound_id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.soundboard_notice = Some(match result {
+                    Ok(_) => "音效已删除".into(),
+                    Err(error) => format!("删除失败：{}", error.user_message()),
+                });
+                app.refresh_soundboard(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     /// 语音房间面板显隐：仅连接语音时可用。
@@ -13112,6 +13265,10 @@ impl DiscordApp {
         }
         self.commands_notice = None;
         self.integrations_notice = None;
+        self.soundboard_notice = None;
+        if section == ServerSettingsSection::Soundboard {
+            self.refresh_soundboard(cx);
+        }
         if section == ServerSettingsSection::Commands {
             self.refresh_server_commands(cx);
         }

@@ -55,6 +55,7 @@ from app.models.misc import (
     MessageReminder,
     MessageRequest,
     Notification,
+    SoundboardSound,
 )
 from app.models.moderation import (
     AuditEntry,
@@ -115,6 +116,7 @@ __all__ = [
     "Message",
     "MessageEdit",
     "MessageReminder",
+    "SoundboardSound",
     "MessageRequest",
     "Notification",
     "PermissionGrant",

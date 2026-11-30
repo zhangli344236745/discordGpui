@@ -21,6 +21,25 @@ class Notification(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (Index("ix_notifications_user_read", "user_id", "read", "id"),)
 
 
+class SoundboardSound(Base, IdMixin, CreatedAtMixin):
+    __tablename__ = "soundboard_sounds"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(32), nullable=False)
+    attachment_id: Mapped[str] = mapped_column(
+        ForeignKey("attachments.id", ondelete="CASCADE"), nullable=False
+    )
+    uploader_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ux_soundboard_server_name", "server_id", "name", unique=True),
+    )
+
+
 class MessageReminder(Base, IdMixin, CreatedAtMixin):
     """用户对某条消息设置的提醒；到点由后台扫描投递通知。"""
 

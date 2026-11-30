@@ -36,6 +36,7 @@ pub(crate) const SECTIONS: &[(ServerSettingsSection, &str, IconName)] = &[
         "表情",
         IconName::FaceSlightlySmiling,
     ),
+    (ServerSettingsSection::Soundboard, "音板", IconName::Music),
     (ServerSettingsSection::Invites, "邀请", IconName::Link),
     (ServerSettingsSection::Members, "成员", IconName::Users),
     (ServerSettingsSection::Commands, "斜杠命令", IconName::Hash),

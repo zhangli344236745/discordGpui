@@ -44,6 +44,8 @@ pub enum VoiceEvent {
     QualityChanged { low: bool },
     /// 当前正在发言的参与者显示名。
     ActiveSpeakers(Vec<String>),
+    /// 收到远端音板播放指令。
+    Soundboard { name: String, url: String },
     Failed(String),
 }
 
@@ -80,6 +82,8 @@ pub enum VoiceCommand {
     SetScreen(bool),
     /// 共享指定显示器或窗口。
     SetScreenTarget(ScreenTarget),
+    /// 向房间广播并播放音板音效。
+    PlaySoundboard { name: String, url: String },
     ListScreenTargets {
         reply: Sender<Result<Vec<ScreenTarget>, String>>,
     },
@@ -598,6 +602,21 @@ async fn run(
                             let _ = reply.send(Err("当前平台不支持屏幕共享".into())).await;
                         }
                     }
+                    Ok(VoiceCommand::PlaySoundboard { name, url }) => {
+                        let payload = serde_json::json!({
+                            "name": name,
+                            "url": url,
+                        })
+                        .to_string()
+                        .into_bytes();
+                        let packet = livekit::prelude::DataPacket {
+                            payload,
+                            topic: Some("soundboard".into()),
+                            reliable: true,
+                            destination_identities: Vec::new(),
+                        };
+                        let _ = room.local_participant().publish_data(packet).await;
+                    }
                     Ok(VoiceCommand::Disconnect) | Err(_) => {
                         let _ = room.close().await;
                         let _ = events.send(VoiceEvent::Disconnected("已离开".into())).await;
@@ -647,6 +666,25 @@ async fn run(
                                 false,
                                 frames.clone(),
                             );
+                        }
+                    }
+                    RoomEvent::DataReceived {
+                        payload, topic, ..
+                    } => {
+                        if topic.as_deref() == Some("soundboard")
+                            && let Ok(value) =
+                                serde_json::from_slice::<serde_json::Value>(&payload)
+                            && let (Some(name), Some(url)) = (
+                                value.get("name").and_then(|item| item.as_str()),
+                                value.get("url").and_then(|item| item.as_str()),
+                            )
+                        {
+                            let _ = events
+                                .send(VoiceEvent::Soundboard {
+                                    name: name.to_string(),
+                                    url: url.to_string(),
+                                })
+                                .await;
                         }
                     }
                     RoomEvent::ActiveSpeakersChanged { speakers } => {

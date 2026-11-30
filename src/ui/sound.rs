@@ -63,6 +63,44 @@ fn throttle_then(action: impl FnOnce()) {
     action();
 }
 
+/// 下载并播放远端音频（音板）；非 macOS 为空操作。
+pub fn play_remote(url: String) {
+    #[cfg(target_os = "macos")]
+    {
+        std::thread::Builder::new()
+            .name("dgpui-soundboard".into())
+            .spawn(move || {
+                use std::io::Read;
+                let Ok(response) = ureq::get(&url).call() else {
+                    return;
+                };
+                let mut data = Vec::new();
+                if response.into_reader().read_to_end(&mut data).is_err() || data.is_empty() {
+                    return;
+                }
+                let stamp = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|duration| duration.as_millis())
+                    .unwrap_or_default();
+                let path = std::env::temp_dir().join(format!("dgpui-sound-{stamp}.audio"));
+                if std::fs::write(&path, &data).is_err() {
+                    return;
+                }
+                let _ = std::process::Command::new("/usr/bin/afplay")
+                    .arg(&path)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
+                let _ = std::fs::remove_file(path);
+            })
+            .ok();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = url;
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn play_file(path: &'static str, volume: f32) {
     let volume = volume.clamp(0.0, 1.0);

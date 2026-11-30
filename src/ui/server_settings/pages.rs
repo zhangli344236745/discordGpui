@@ -29,6 +29,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ServerSettingsSection::Reports => reports(app, cx),
         ServerSettingsSection::Retention => retention(app, cx),
         ServerSettingsSection::Emoji => emoji(app, cx),
+        ServerSettingsSection::Soundboard => soundboard(app, cx),
         ServerSettingsSection::Invites => invites(app, cx),
         ServerSettingsSection::Members => members(app, cx),
         ServerSettingsSection::Commands => commands(app, cx),
@@ -1766,6 +1767,89 @@ fn action_button(
 // ---------------------------------------------------------------------------
 // 表情
 // ---------------------------------------------------------------------------
+
+fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut rows = v_flex().gap_1();
+    if app.soundboard_sounds.is_empty() {
+        rows = rows.child(hint("还没有音效。上传 5 秒以内的 mp3/wav/m4a，成员可在语音房间播放。"));
+    }
+    for (index, sound) in app.soundboard_sounds.iter().enumerate() {
+        let id = sound.id.clone();
+        rows = rows.child(
+            h_flex()
+                .h(px(36.))
+                .px_2()
+                .gap_2()
+                .items_center()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(ico(IconName::Music, Size::XSmall))
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(sound.name.clone()),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!("{} KB", sound.size / 1024)),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::danger()))
+                        .id(format!("soundboard-delete-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.delete_soundboard(id.clone(), cx);
+                        }))
+                        .child("删除"),
+                ),
+        );
+    }
+
+    let mut page = shell(
+        "音板",
+        "服务器音效：上传 2MB 以内的短音频，成员在语音房间点击即可播放。管理需要 MANAGE_CHANNELS。",
+    )
+    .child(
+        card()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_primary()))
+                            .child(format!("音效 ({})", app.soundboard_sounds.len())),
+                    )
+                    .child(command_action(
+                        "上传音效",
+                        "soundboard-upload".to_string(),
+                        false,
+                        Box::new(|this, _, cx| this.upload_soundboard(cx)),
+                        cx,
+                    )),
+            )
+            .child(rows),
+    );
+    if let Some(notice) = &app.soundboard_notice {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(notice.clone()),
+        );
+    }
+    page
+}
 
 fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     if app.is_online() {

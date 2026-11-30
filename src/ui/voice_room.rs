@@ -432,6 +432,60 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     }),
             )
         })
+        .when(app.soundboard_open, |el| {
+            let mut grid = h_flex().flex_wrap().gap_1();
+            for (index, sound) in app.soundboard_sounds.iter().enumerate() {
+                grid = grid.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(10.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| {
+                            el.bg(rgb(palette::bg_channel_hover()))
+                                .text_color(rgb(palette::text_primary()))
+                        })
+                        .id(format!("voice-soundboard-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.play_soundboard(index, cx);
+                        }))
+                        .child(format!("♪ {}", sound.name)),
+                );
+            }
+            if app.soundboard_sounds.is_empty() {
+                grid = grid.child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child("暂无音效，可在服务器设置 → 音板上传"),
+                );
+            }
+            el.child(
+                v_flex()
+                    .gap_1()
+                    .p_1()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_sidebar()))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(palette::text_muted()))
+                            .child("音板"),
+                    )
+                    .child(grid)
+                    .when(app.soundboard_notice.is_some(), |el| {
+                        el.child(
+                            div()
+                                .text_size(px(9.5))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(app.soundboard_notice.clone().unwrap_or_default()),
+                        )
+                    }),
+            )
+        })
         .child(panel)
         .child(rows)
         .child(div().h(px(1.)).bg(rgb(palette::bg_divider())))
@@ -439,6 +493,29 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             h_flex()
                 .gap_2()
                 .items_center()
+                .child(
+                    div()
+                        .w(px(30.))
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .bg(if app.soundboard_open {
+                            rgb(palette::accent())
+                        } else {
+                            rgb(palette::bg_rail())
+                        })
+                        .text_color(if app.soundboard_open {
+                            rgb(palette::WHITE)
+                        } else {
+                            rgb(palette::text_secondary())
+                        })
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .child(ico(IconName::Music, Size::XSmall))
+                        .id("voice-room-soundboard")
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_soundboard(cx))),
+                )
                 .child(
                     h_flex()
                         .flex_1()
