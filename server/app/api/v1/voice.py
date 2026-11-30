@@ -89,6 +89,22 @@ async def leave_voice(ctx: ChannelContext = Depends(channel_context), db: AsyncS
     )
 
 
+@router.get("/channels/{channel_id}/voice/permissions")
+async def voice_permissions(
+    ctx: ChannelContext = Depends(channel_context), db: AsyncSession = Depends(get_db)
+) -> dict:
+    if ctx.channel.kind != "voice":
+        raise not_found("语音频道")
+    ctx.require("CONNECT_VOICE")
+    from app.services.permissions import has_permission
+
+    return {
+        "manage_channels": await has_permission(
+            db, ctx.server_id, ctx.user.id, "MANAGE_CHANNELS"
+        )
+    }
+
+
 @router.get("/channels/{channel_id}/voice/participants")
 async def voice_participants(
     ctx: ChannelContext = Depends(channel_context), db: AsyncSession = Depends(get_db)

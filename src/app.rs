@@ -1082,6 +1082,7 @@ pub struct DiscordApp {
     pub(crate) voice_autojoin_done: bool,
     /// join 请求在途：避免 READY 重连校准与首次加入并发重复 join。
     pub(crate) voice_joining: bool,
+    pub(crate) voice_can_moderate: bool,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
     pub(crate) voice_devices: Option<crate::voice::DeviceList>,
     pub(crate) voice_input_device: Option<(String, String)>,
@@ -2793,6 +2794,7 @@ impl DiscordApp {
             voice_channel_id: None,
             voice_autojoin_done: false,
             voice_joining: false,
+            voice_can_moderate: false,
             voice_devices: None,
             voice_input_device: None,
             voice_output_device: None,
@@ -11105,6 +11107,7 @@ impl DiscordApp {
                                     screen: participant.screen,
                                 });
                             }
+                            app.fetch_voice_permissions(cx);
                         }
                         Err(error) => app.automod_notice = Some(format!("加入语音失败：{}", error.user_message())),
                     }
@@ -11133,6 +11136,7 @@ impl DiscordApp {
         self.voice_room = None;
         self.voice_camera_on = false;
         self.voice_screen_on = false;
+        self.voice_can_moderate = false;
         self.screen_paused = false;
         self.screen_target_last = None;
         self.voice_participants.clear();
@@ -11400,6 +11404,7 @@ impl DiscordApp {
                                 screen: participant.screen,
                             });
                         }
+                        app.fetch_voice_permissions(cx);
                         cx.notify();
                     }
                 });
@@ -12085,6 +12090,29 @@ impl DiscordApp {
         })
         .detach();
         cx.notify();
+    }
+
+    /// 拉取当前用户在语音频道的治理权限，用于隐藏无权限操作。
+    fn fetch_voice_permissions(&mut self, cx: &mut Context<Self>) {
+        let (Some(channel_id), Some(net)) = (self.voice_channel_id.clone(), self.net.clone())
+        else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::VoicePermissionsDto>(
+                    api::voice_permissions(&channel_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(permissions) = result {
+                    app.voice_can_moderate = permissions.manage_channels;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// 重新拉取当前语音频道参与者，事件丢失时兜底。

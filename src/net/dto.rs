@@ -471,6 +471,12 @@ fn default_true() -> bool {
     true
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct VoicePermissionsDto {
+    #[serde(default)]
+    pub manage_channels: bool,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct VoiceJoinDto {
     #[serde(default)]

@@ -64,3 +64,11 @@ async def test_gateway_rejects_bad_token() -> None:
     from app.realtime.gateway import _authorize
 
     assert await _authorize("not-a-token") is None
+
+
+async def test_voice_permissions_for_owner(client: AsyncClient) -> None:
+    headers = await auth_headers(client)
+    _, channel_id = await _voice_channel(client, headers)
+    resp = await client.get(f"/api/v1/channels/{channel_id}/voice/permissions", headers=headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"manage_channels": True}

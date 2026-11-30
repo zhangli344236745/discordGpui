@@ -241,6 +241,13 @@ pub fn moderate_voice_participant(room: &str, user_id: &str, action: &str) -> Ap
     .with_body(json!({ "action": action }))
 }
 
+pub fn voice_permissions(channel_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/channels/{channel_id}/voice/permissions"),
+    )
+}
+
 pub fn voice_participants(channel_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

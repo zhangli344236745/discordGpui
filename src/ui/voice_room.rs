@@ -141,12 +141,17 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     let mut rows = v_flex().gap_1();
 
     // 自己：状态取自底部用户栏的麦克风开关。
+    let self_speaking = app
+        .active_speakers
+        .iter()
+        .any(|name| name == "你" || name == &app.me.display_name);
     rows = rows.child(
         h_flex()
             .gap_2()
             .px_2()
             .py_1()
             .rounded(px(4.))
+            .when(self_speaking, |el| el.bg(rgb(palette::bg_channel_hover())))
             .child(avatar('你', palette::accent(), px(26.), false))
             .child(
                 div()
@@ -154,7 +159,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     .min_w_0()
                     .truncate()
                     .text_size(px(12.))
-                    .text_color(rgb(palette::text_primary()))
+                    .text_color(rgb(if self_speaking {
+                        palette::accent()
+                    } else {
+                        palette::text_primary()
+                    }))
                     .child("你"),
             )
             .child(
@@ -179,7 +188,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         let muted = participant.muted;
         let camera = participant.camera;
         let screen = participant.screen;
-        let manageable = !participant.user_id.is_empty();
+        let speaking = app
+            .active_speakers
+            .iter()
+            .any(|name| name == participant.name);
+        let manageable = !participant.user_id.is_empty() && app.voice_can_moderate;
         rows = rows.child(
             h_flex()
                 .gap_2()
@@ -187,6 +200,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .py_1()
                 .rounded(px(4.))
                 .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .when(speaking, |el| el.bg(rgb(palette::bg_channel_hover())))
                 .child(avatar(
                     participant.name.chars().next().unwrap_or('?'),
                     participant.color,
@@ -199,7 +213,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .min_w_0()
                         .truncate()
                         .text_size(px(12.))
-                        .text_color(rgb(palette::text_secondary()))
+                        .text_color(rgb(if speaking {
+                            palette::accent()
+                        } else {
+                            palette::text_secondary()
+                        }))
                         .child(participant.name),
                 )
                 .when(camera, |el| {
