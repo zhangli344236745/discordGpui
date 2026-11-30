@@ -769,6 +769,7 @@ pub struct DiscordApp {
     pub(crate) group_call: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_call_connected: bool,
     /// 其他群发起的来电邀请（浮层 + 铃声）。
+    pub(crate) group_call_page: usize,
     pub(crate) group_call_invite: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_invite_ring: Option<crate::ui::sound::CallRing>,
 
@@ -2549,6 +2550,7 @@ impl DiscordApp {
             group_info_notice: None,
             group_call: None,
             group_call_connected: false,
+            group_call_page: 0,
             group_call_invite: None,
             group_invite_ring: None,
             message_requests: seed_message_requests(),
@@ -4326,6 +4328,12 @@ impl DiscordApp {
                 .send_blocking(crate::voice::VoiceCommand::Disconnect);
         }
         self.group_call_connected = false;
+        self.group_call_page = 0;
+        if let Some((identity, _)) = &self.video_focus
+            && self.video_frames.keys().all(|(who, _)| who != identity)
+        {
+            self.video_focus = None;
+        }
     }
 
     pub(crate) fn start_group_call(&mut self, kind: &'static str, cx: &mut Context<Self>) {
@@ -11758,6 +11766,64 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn set_group_call_page(&mut self, page: usize, cx: &mut Context<Self>) {
+        self.group_call_page = page;
+        cx.notify();
+    }
+
+    pub(crate) fn set_group_call_muted(
+        &mut self,
+        user_id: String,
+        muted: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::mute_group_participant(&group_id, &user_id, muted), true)
+                .await;
+            if let Err(error) = result {
+                let _ = this.update(cx, |app, cx| {
+                    app.automod_notice = Some(format!("静音失败：{}", error.user_message()));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn remove_group_call_participant(
+        &mut self,
+        user_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::remove_group_participant(&group_id, &user_id), true)
+                .await;
+            if let Err(error) = result {
+                let _ = this.update(cx, |app, cx| {
+                    app.automod_notice = Some(format!("移出失败：{}", error.user_message()));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// 群通话内屏幕分享。
     pub(crate) fn toggle_group_call_screen(&mut self, cx: &mut Context<Self>) {
         self.request_screen_share(cx);
@@ -15699,6 +15765,20 @@ impl DiscordApp {
                 {
                     if self.active_group.as_deref() == Some(call.group_id.as_str()) {
                         if call.state == "active" {
+                            if let Some(me) = call
+                                .participants
+                                .iter()
+                                .find(|member| member.id == self.remote.me_id)
+                                && me.muted
+                                && self.mic_on
+                            {
+                                self.mic_on = false;
+                                if let Some(handle) = &self.voice_handle {
+                                    let _ = handle
+                                        .commands
+                                        .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+                                }
+                            }
                             self.group_call = Some(call);
                         } else {
                             self.group_call = None;
@@ -15732,6 +15812,18 @@ impl DiscordApp {
                             self.group_invite_ring = None;
                         }
                     }
+                    cx.notify();
+                }
+            }
+            "GROUP_CALL_KICKED" => {
+                if data.get("user_id").and_then(|value| value.as_str())
+                    == Some(self.remote.me_id.as_str())
+                    && self.active_group.as_deref()
+                        == data.get("group_id").and_then(|value| value.as_str())
+                {
+                    self.stop_group_voice();
+                    self.group_call = None;
+                    self.automod_notice = Some("你已被移出群通话".into());
                     cx.notify();
                 }
             }

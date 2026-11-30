@@ -56,39 +56,111 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         return div().into_any_element();
     };
     let can_end = call.started_by == app.remote.me_id || group.owner_id == app.remote.me_id;
-    let (tiles, more) = app.video_tiles(6);
+    let (tiles, _) = app.video_tiles(16);
+    let focus = app.video_focus.clone();
+    let focused = focus.as_ref().and_then(|(identity, kind)| {
+        tiles
+            .iter()
+            .find(|tile| &tile.identity == identity && &tile.kind == kind)
+            .cloned()
+    });
+    let per_page = 4usize;
+    let total_pages = tiles.len().div_ceil(per_page).max(1);
+    let page = app.group_call_page.min(total_pages - 1);
+    let page_tiles: Vec<_> = tiles
+        .iter()
+        .skip(page * per_page)
+        .take(per_page)
+        .cloned()
+        .collect();
 
     let body: AnyElement = if app.group_call_connected && !tiles.is_empty() {
-        let mut grid = v_flex().gap_1();
-        for row in tiles.chunks(2) {
-            let mut line = h_flex().gap_1();
-            for tile in row {
-                line = line.child(
-                    div()
-                        .w(px(158.))
-                        .h(px(92.))
-                        .rounded(px(6.))
-                        .overflow_hidden()
-                        .bg(rgb(palette::bg_rail()))
+        if let Some(tile) = focused {
+            let key = (tile.identity.clone(), tile.kind.clone());
+            div()
+                .w_full()
+                .h(px(180.))
+                .rounded(px(6.))
+                .overflow_hidden()
+                .id("group-call-focus")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.toggle_video_focus(&key.0, &key.1, cx);
+                }))
+                .child(
+                    img(ImageSource::Render(tile.frame.clone()))
+                        .w_full()
+                        .h_full()
+                        .object_fit(ObjectFit::Cover),
+                )
+                .into_any_element()
+        } else {
+            let mut grid = v_flex().gap_1();
+            for row in page_tiles.chunks(2) {
+                let mut line = h_flex().gap_1();
+                for tile in row {
+                    let key = (tile.identity.clone(), tile.kind.clone());
+                    line = line.child(
+                        div()
+                            .w(px(158.))
+                            .h(px(92.))
+                            .rounded(px(6.))
+                            .overflow_hidden()
+                            .bg(rgb(palette::bg_rail()))
+                            .id(format!("group-call-tile-{}-{}", tile.identity, tile.kind))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_video_focus(&key.0, &key.1, cx);
+                            }))
+                            .child(
+                                img(ImageSource::Render(tile.frame.clone()))
+                                    .w_full()
+                                    .h_full()
+                                    .object_fit(ObjectFit::Cover),
+                            ),
+                    );
+                }
+                grid = grid.child(line);
+            }
+            if total_pages > 1 {
+                grid = grid.child(
+                    h_flex()
+                        .w_full()
+                        .justify_between()
+                        .items_center()
                         .child(
-                            img(ImageSource::Render(tile.frame.clone()))
-                                .w_full()
-                                .h_full()
-                                .object_fit(ObjectFit::Cover),
+                            div()
+                                .px_2()
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id("group-call-page-prev")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_group_call_page(page.saturating_sub(1), cx);
+                                }))
+                                .child("‹ 上一页"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!("{}/{}", page + 1, total_pages)),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id("group-call-page-next")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_group_call_page(
+                                        (page + 1).min(total_pages - 1),
+                                        cx,
+                                    );
+                                }))
+                                .child("下一页 ›"),
                         ),
                 );
             }
-            grid = grid.child(line);
+            grid.into_any_element()
         }
-        if more > 0 {
-            grid = grid.child(
-                div()
-                    .text_size(px(10.))
-                    .text_color(rgb(palette::text_dim()))
-                    .child(format!("还有 {more} 路画面")),
-            );
-        }
-        grid.into_any_element()
     } else {
         let mut people = h_flex().flex_wrap().gap_2();
         for member in &call.participants {
@@ -233,6 +305,74 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     cx,
                 ))
             }),
+    );
+    let me_id = app.remote.me_id.clone();
+    let mut people = v_flex().gap_1();
+    for participant in &call.participants {
+        let id = participant.id.clone();
+        let muted = participant.muted;
+        let mute_id = id.clone();
+        let remove_id = id.clone();
+        people = people.child(
+            h_flex()
+                .h(px(28.))
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(11.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(participant.name.clone()),
+                )
+                .when(muted, |el| {
+                    el.child(
+                        div()
+                            .text_size(px(9.5))
+                            .text_color(rgb(palette::danger()))
+                            .child("已静音"),
+                    )
+                })
+                .when(can_end && participant.id != me_id, |el| {
+                    el.child(
+                        div()
+                            .px_1()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .id(format!("group-call-mute-{id}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_group_call_muted(mute_id.clone(), !muted, cx);
+                            }))
+                            .child(if muted { "取消静音" } else { "静音" }),
+                    )
+                    .child(
+                        div()
+                            .px_1()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::danger()))
+                            .id(format!("group-call-kick-{id}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.remove_group_call_participant(remove_id.clone(), cx);
+                            }))
+                            .child("移出"),
+                    )
+                }),
+        );
+    }
+    card = card.child(
+        v_flex()
+            .gap_1()
+            .pt_1()
+            .border_t_1()
+            .border_color(rgb(palette::border_default()))
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(rgb(palette::text_dim()))
+                    .child("参与者"),
+            )
+            .child(people),
     );
     card.into_any_element()
 }

@@ -69,6 +69,10 @@ class GroupCallIn(BaseModel):
     kind: str = Field(default="voice", pattern="^(voice|video)$")
 
 
+class GroupCallParticipantIn(BaseModel):
+    muted: bool
+
+
 class GroupReadIn(BaseModel):
     last_read_message_id: str | None = None
 
@@ -233,6 +237,7 @@ async def _call_payload(db: AsyncSession, call: GroupCall) -> dict:
                 "color": users[row.user_id].avatar_color
                 if row.user_id in users
                 else 0x808080,
+                "muted": bool(row.muted),
             }
             for row in rows
         ],
@@ -577,6 +582,76 @@ async def end_group_call(
     await db.commit()
     await _broadcast_call(db, group, call, Event.GROUP_CALL_END)
     return {"call": await _call_payload(db, call)}
+
+
+@router.patch(
+    "/group-dms/{group_id}/call/participants/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def mute_call_participant(
+    group_id: str,
+    user_id: str,
+    body: GroupCallParticipantIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    if call is None:
+        raise not_found("通话")
+    if call.started_by != user.id and group.owner_id != user.id:
+        raise not_found("通话")
+    participant = await db.get(GroupCallParticipant, (call.id, user_id))
+    if participant is None or participant.left_at is not None:
+        raise not_found("参与者")
+    participant.muted = body.muted
+    await db.commit()
+    await _broadcast_call(db, group, call, Event.GROUP_CALL_UPDATE)
+
+
+@router.delete(
+    "/group-dms/{group_id}/call/participants/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def remove_call_participant(
+    group_id: str,
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    if call is None:
+        raise not_found("通话")
+    if call.started_by != user.id and group.owner_id != user.id:
+        raise not_found("通话")
+    if user_id == user.id:
+        raise not_found("参与者")
+    participant = await db.get(GroupCallParticipant, (call.id, user_id))
+    if participant is None:
+        return
+    participant.left_at = utcnow()
+    await db.commit()
+    await bus.to_user(
+        user_id,
+        Event.GROUP_CALL_KICKED,
+        {"call_id": call.id, "group_id": group.id, "user_id": user_id},
+    )
+    remaining = (
+        await db.scalars(
+            select(GroupCallParticipant).where(
+                GroupCallParticipant.call_id == call.id,
+                GroupCallParticipant.left_at.is_(None),
+            )
+        )
+    ).all()
+    if not remaining:
+        call.state = "ended"
+        call.ended_at = utcnow()
+        await db.commit()
+        await _broadcast_call(db, group, call, Event.GROUP_CALL_END)
+    else:
+        await _broadcast_call(db, group, call, Event.GROUP_CALL_UPDATE)
 
 
 @router.patch("/group-dms/{group_id}")

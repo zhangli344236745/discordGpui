@@ -210,3 +210,4 @@ class GroupCallParticipant(Base):
         DateTime(timezone=True), default=utcnow, nullable=False
     )
     left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    muted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

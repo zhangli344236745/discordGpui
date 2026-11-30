@@ -734,6 +734,8 @@ pub struct GroupCallParticipantDto {
     pub name: String,
     #[serde(default)]
     pub color: u32,
+    #[serde(default)]
+    pub muted: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

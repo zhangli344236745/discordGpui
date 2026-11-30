@@ -307,3 +307,48 @@ async def test_group_call_join_leave_end(client: AsyncClient) -> None:
     assert ended.json()["call"]["state"] == "ended"
     assert (await client.get(f"/api/v1/group-dms/{group_id}/call", headers=alice)).json()["call"] is None
     _ = bob
+
+
+async def test_group_call_mute_and_remove_participant(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "groupcall2-alice@example.com")
+    bob, bob_me = await _user(client, "groupcall2-bob@example.com")
+
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "管理通话", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    await client.post(
+        f"/api/v1/group-dms/{group_id}/call", headers=alice, json={"kind": "voice"}
+    )
+    await client.post(f"/api/v1/group-dms/{group_id}/call/join", headers=bob)
+
+    muted = await client.patch(
+        f"/api/v1/group-dms/{group_id}/call/participants/{bob_me['id']}",
+        headers=alice,
+        json={"muted": True},
+    )
+    assert muted.status_code == 204, muted.text
+    current = (await client.get(f"/api/v1/group-dms/{group_id}/call", headers=bob)).json()[
+        "call"
+    ]
+    bob_state = next(p for p in current["participants"] if p["id"] == bob_me["id"])
+    assert bob_state["muted"] is True
+
+    denied = await client.patch(
+        f"/api/v1/group-dms/{group_id}/call/participants/{alice_me['id']}",
+        headers=bob,
+        json={"muted": True},
+    )
+    assert denied.status_code == 404
+
+    removed = await client.delete(
+        f"/api/v1/group-dms/{group_id}/call/participants/{bob_me['id']}",
+        headers=alice,
+    )
+    assert removed.status_code == 204
+    after = (await client.get(f"/api/v1/group-dms/{group_id}/call", headers=alice)).json()[
+        "call"
+    ]
+    assert [p["id"] for p in after["participants"]] == [alice_me["id"]]

@@ -1108,6 +1108,21 @@ pub fn leave_group_call(group_id: &str) -> ApiRequest {
     )
 }
 
+pub fn mute_group_participant(group_id: &str, user_id: &str, muted: bool) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/group-dms/{group_id}/call/participants/{user_id}"),
+    )
+    .with_body(json!({ "muted": muted }))
+}
+
+pub fn remove_group_participant(group_id: &str, user_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/group-dms/{group_id}/call/participants/{user_id}"),
+    )
+}
+
 pub fn end_group_call(group_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/call/end"))
 }
