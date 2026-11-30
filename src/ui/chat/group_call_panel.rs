@@ -10,6 +10,19 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
 use gpui_kit::prelude::FluentBuilder as _;
 
+fn tile_label(tile: &crate::app::VideoTile) -> String {
+    let who = if tile.local {
+        "你".to_string()
+    } else {
+        tile.identity.clone()
+    };
+    if tile.kind == "screen" {
+        format!("屏幕共享 · {who}")
+    } else {
+        format!("摄像头 · {who}")
+    }
+}
+
 fn control(
     icon: IconName,
     label: &'static str,
@@ -78,6 +91,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         if let Some(tile) = focused {
             let key = (tile.identity.clone(), tile.kind.clone());
             div()
+                .relative()
                 .w_full()
                 .h(px(180.))
                 .rounded(px(6.))
@@ -92,6 +106,32 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .h_full()
                         .object_fit(ObjectFit::Cover),
                 )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(6.))
+                        .left(px(6.))
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgba(0x000000AA))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::WHITE))
+                        .child(tile_label(&tile)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .bottom(px(6.))
+                        .right(px(6.))
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgba(0x000000AA))
+                        .text_size(px(9.))
+                        .text_color(rgb(palette::WHITE))
+                        .child("点击还原"),
+                )
                 .into_any_element()
         } else {
             let mut grid = v_flex().gap_1();
@@ -99,8 +139,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 let mut line = h_flex().gap_1();
                 for tile in row {
                     let key = (tile.identity.clone(), tile.kind.clone());
+                    let label = tile_label(tile);
                     line = line.child(
                         div()
+                            .relative()
                             .w(px(158.))
                             .h(px(92.))
                             .rounded(px(6.))
@@ -115,6 +157,19 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     .w_full()
                                     .h_full()
                                     .object_fit(ObjectFit::Cover),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .bottom(px(4.))
+                                    .left(px(4.))
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .rounded(px(3.))
+                                    .bg(rgba(0x000000AA))
+                                    .text_size(px(9.))
+                                    .text_color(rgb(palette::WHITE))
+                                    .child(label),
                             ),
                     );
                 }
@@ -227,6 +282,39 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         )
         .child(body);
 
+    if let Some(tile) = tiles.iter().find(|tile| tile.kind == "screen").cloned() {
+        let key = (tile.identity.clone(), tile.kind.clone());
+        let focused_share = app
+            .video_focus
+            .as_ref()
+            .is_some_and(|(identity, kind)| identity == &key.0 && kind == &key.1);
+        card = card.child(
+            h_flex()
+                .h(px(24.))
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(10.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(tile_label(&tile)),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::accent()))
+                        .id("group-call-focus-share")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_video_focus(&key.0, &key.1, cx);
+                        }))
+                        .child(if focused_share { "还原" } else { "聚焦" }),
+                ),
+        );
+    }
+
     if !app.group_call_connected {
         card = card.child(
             h_flex().w_full().justify_center().child(
@@ -278,13 +366,28 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             })
             .child(control(
                 IconName::Monitor,
-                "共享",
+                if app.screen_paused { "停止" } else { "共享" },
                 "group-call-screen",
                 app.voice_screen_on,
                 false,
                 Box::new(|this, _, cx| this.toggle_group_call_screen(cx)),
                 cx,
             ))
+            .when(app.voice_screen_on, |el| {
+                el.child(control(
+                    if app.screen_paused {
+                        IconName::MonitorPlay
+                    } else {
+                        IconName::MonitorPause
+                    },
+                    if app.screen_paused { "恢复" } else { "暂停" },
+                    "group-call-screen-pause",
+                    app.screen_paused,
+                    false,
+                    Box::new(|this, _, cx| this.toggle_group_screen_pause(cx)),
+                    cx,
+                ))
+            })
             .child(control(
                 IconName::PhoneOff,
                 "离开",

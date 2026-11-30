@@ -1090,6 +1090,8 @@ pub struct DiscordApp {
     /// 频道语音内的摄像头/屏幕共享开关。
     pub(crate) voice_camera_on: bool,
     pub(crate) voice_screen_on: bool,
+    pub(crate) screen_paused: bool,
+    pub(crate) screen_target_last: Option<crate::voice::ScreenTarget>,
     /// 屏幕共享目标选择：候选列表、弹层显隐与失败提示。
     pub(crate) screen_targets: Vec<crate::voice::ScreenTarget>,
     pub(crate) screen_picker_open: bool,
@@ -2807,6 +2809,8 @@ impl DiscordApp {
             call_ring: None,
             voice_camera_on: false,
             voice_screen_on: false,
+            screen_paused: false,
+            screen_target_last: None,
             screen_targets: Vec::new(),
             screen_picker_open: false,
             screen_picker_note: None,
@@ -11072,6 +11076,8 @@ impl DiscordApp {
         self.voice_room = None;
         self.voice_camera_on = false;
         self.voice_screen_on = false;
+        self.screen_paused = false;
+        self.screen_target_last = None;
         self.voice_participants.clear();
         self.show_voice_room = false;
     }
@@ -11802,21 +11808,55 @@ impl DiscordApp {
         self.request_screen_share(cx);
     }
 
-    /// 群通话内摄像头开关。
+    /// 群通话内摄像头开关；关闭摄像头时一并停止仍在进行的屏幕共享。
     pub(crate) fn toggle_group_call_camera(&mut self, cx: &mut Context<Self>) {
         self.voice_camera_on = !self.voice_camera_on;
         if !self.voice_camera_on {
-            self.voice_screen_on = false;
+            if self.voice_screen_on {
+                self.stop_screen_share(cx);
+            }
+            self.video_frames
+                .remove(&("你".to_string(), "camera".to_string()));
         }
         if let Some(handle) = &self.voice_handle {
             let _ = handle
                 .commands
                 .send_blocking(crate::voice::VoiceCommand::SetCamera(self.voice_camera_on));
         }
-        if !self.voice_camera_on {
-            self.video_frames
-                .remove(&("你".to_string(), "camera".to_string()));
+        cx.notify();
+    }
+
+    /// 暂停/恢复群通话屏幕共享：暂停时保留目标，恢复无需重新选择。
+    pub(crate) fn toggle_group_screen_pause(&mut self, cx: &mut Context<Self>) {
+        if self.screen_paused {
+            if let Some(handle) = &self.voice_handle {
+                let command = match &self.screen_target_last {
+                    Some(target) => crate::voice::VoiceCommand::SetScreenTarget(target.clone()),
+                    None => crate::voice::VoiceCommand::SetScreen(true),
+                };
+                let _ = handle.commands.send_blocking(command);
+            }
+            self.screen_paused = false;
+            self.voice_screen_on = true;
+            self.sync_voice_state(cx);
+            cx.notify();
+            return;
         }
+        if !self.voice_screen_on {
+            return;
+        }
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetScreen(false));
+        }
+        self.screen_paused = true;
+        self.video_frames
+            .remove(&("你".to_string(), "screen".to_string()));
+        if self.video_focus.as_ref() == Some(&("你".to_string(), "screen".to_string())) {
+            self.video_focus = None;
+        }
+        self.sync_voice_state(cx);
         cx.notify();
     }
 
@@ -18539,8 +18579,10 @@ impl DiscordApp {
         if let Some(handle) = &self.voice_handle {
             let _ = handle
                 .commands
-                .send_blocking(crate::voice::VoiceCommand::SetScreenTarget(target));
+                .send_blocking(crate::voice::VoiceCommand::SetScreenTarget(target.clone()));
         }
+        self.screen_target_last = Some(target);
+        self.screen_paused = false;
         self.screen_picker_open = false;
         self.set_screen_shared(true, cx);
     }
@@ -18595,6 +18637,8 @@ impl DiscordApp {
                 .commands
                 .send_blocking(crate::voice::VoiceCommand::SetScreen(true));
         }
+        self.screen_target_last = None;
+        self.screen_paused = false;
         self.set_screen_shared(true, cx);
     }
 
@@ -18611,6 +18655,8 @@ impl DiscordApp {
             self.sync_voice_state(cx);
         }
         if !shared {
+            self.screen_paused = false;
+            self.screen_target_last = None;
             self.video_frames
                 .remove(&("你".to_string(), "screen".to_string()));
             if self.video_focus.as_ref() == Some(&("你".to_string(), "screen".to_string())) {
@@ -18636,7 +18682,7 @@ impl DiscordApp {
         }
         let mic = self.mic_on;
         let camera = self.voice_camera_on;
-        let screen = self.voice_screen_on;
+        let screen = self.voice_screen_on && !self.screen_paused;
         cx.spawn(async move |_, _| {
             let _ = net
                 .execute(api::voice_set_state(&room, mic, camera, screen), true)
