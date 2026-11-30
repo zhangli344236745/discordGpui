@@ -16376,6 +16376,7 @@ impl DiscordApp {
                 if room.is_some() && room == self.voice_room.as_deref() {
                     if let Some(participants) = data.get("participants").and_then(|value| value.as_array()) {
                         self.voice_participants.clear();
+                        let mut self_mic = None;
                         for participant in participants {
                             let name = participant
                                 .get("name")
@@ -16399,6 +16400,11 @@ impl DiscordApp {
                                 .get("screen")
                                 .and_then(|value| value.as_bool())
                                 .unwrap_or(false);
+                            if !self.remote.me_id.is_empty()
+                                && user_id == self.remote.me_id
+                            {
+                                self_mic = Some(mic);
+                            }
                             self.voice_participants.push(VoiceParticipant {
                                 user_id,
                                 name: crate::data::persist::leak(name.to_string()),
@@ -16407,6 +16413,14 @@ impl DiscordApp {
                                 camera,
                                 screen,
                             });
+                        }
+                        if self_mic == Some(false) && self.mic_on {
+                            self.mic_on = false;
+                            if let Some(handle) = &self.voice_handle {
+                                let _ = handle
+                                    .commands
+                                    .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+                            }
                         }
                         cx.notify();
                     }
