@@ -24,6 +24,7 @@ from app.models import (
     GroupDm,
     GroupDmMember,
     GroupDmMessage,
+    GroupDmMessageEdit,
     GroupDmReaction,
     User,
 )
@@ -791,6 +792,15 @@ async def edit_message(
         raise not_found("消息")
     if message.author_id != user.id:
         raise not_found("消息")
+    if body.content != message.content:
+        db.add(
+            GroupDmMessageEdit(
+                id=new_id(),
+                message_id=message.id,
+                content=message.content,
+                edited_by=user.id,
+            )
+        )
     message.content = body.content
     message.edited_at = utcnow()
     message.version += 1
@@ -806,6 +816,34 @@ async def edit_message(
         )
     await db.commit()
     return data
+
+
+@router.get("/group-dms/{group_id}/messages/{message_id}/edits")
+async def group_message_edits(
+    group_id: str,
+    message_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> list[dict]:
+    group = await _require_group(db, group_id, user.id)
+    message = await db.get(GroupDmMessage, message_id)
+    if message is None or message.group_id != group.id:
+        raise not_found("消息")
+    rows = (
+        await db.scalars(
+            select(GroupDmMessageEdit)
+            .where(GroupDmMessageEdit.message_id == message_id)
+            .order_by(GroupDmMessageEdit.id.desc())
+        )
+    ).all()
+    return [
+        {
+            "content": row.content,
+            "edited_by": row.edited_by,
+            "created_at": _iso(row.created_at),
+        }
+        for row in rows
+    ]
 
 
 @router.delete(

@@ -280,6 +280,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         dto.author.color,
     );
     message.id = dto.id.clone();
+    message.edited = dto.edited_at.is_some();
     message.client_nonce = dto.client_nonce.clone();
     message.is_bot = dto.author.bot;
     message.webhook_name = dto
@@ -373,6 +374,7 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
         dto.author.color,
     );
     message.id = dto.id.clone();
+    message.edited = dto.edited_at.is_some();
     message.client_nonce = dto.client_nonce.clone();
     message.is_bot = dto.author.bot;
     message.webhook_name = dto
@@ -401,6 +403,7 @@ pub(crate) fn group_message_from(dto: &crate::net::dto::GroupMessageDto) -> Mess
         dto.author.color,
     );
     message.id = dto.id.clone();
+    message.edited = dto.edited_at.is_some();
     message.client_nonce = dto.client_nonce.clone();
     message.is_bot = dto.author.bot;
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());

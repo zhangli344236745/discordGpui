@@ -39,9 +39,9 @@
 | 保留策略与法务持有 | ✅ | 服务器设置新增保留与法务页：天数步进保存、持有列表/新增/解除 |
 | 附件保存到本地 | ✅ | 预览弹层后台下载并另存，显示下载中/成功/失败 |
 | 自定义表情补全 | ✅ | 输入 `:前缀` 提示服务器表情，点击插入完整 token |
-| 群组私信 | ✅ | 创建/成员管理/附件/回应/编辑/删除/回复/typing/历史/通知/未读/通话/视频宫格/来电邀请与倒计时/拒绝超时记录/参与者静音移出/宫格分页聚焦/屏幕共享暂停恢复与共享者标识 |
+| 群组私信 | ✅ | 创建/成员管理/附件/回应/编辑/删除/回复/typing/历史/通知/未读/通话/视频宫格/来电邀请与倒计时/拒绝超时记录/参与者静音移出/宫格分页聚焦/屏幕共享暂停恢复与共享者标识/编辑历史持久化/群主删除入口 |
 
-相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`、`link-previews`、`upload-progress-cancel`、`chat-history-cap`、`dm-history-pagination`、`clickable-links`、`virtual-message-list`、`attachment-preview-real`、`custom-emoji-picker`、`privacy-data-export-delete`、`dm-typing`、`report-moderation`、`retention-legal-hold`、`attachment-download`、`emoji-autocomplete`、`group-dms`、`group-dm-v2`、`group-message-actions`、`group-notifications-unread`、`group-calls`、`group-call-panel`、`group-call-ringing`、`group-call-participant-management`、`group-call-invite-timeout`、`group-screen-share-polish`。
+相关变更：`complete-forwarding-and-receipts`、`add-dm-read-receipts`、`add-webpush-delivery`、`add-live-read-receipts`、`add-server-emojis`、`forward-attachment-completeness`、`real-sticker-gif-assets`、`dm-attachments`、`attachment-preview-multi`、`multi-attachment-upload`、`dm-sticker-gif`、`desktop-notifications`、`notification-click-jump`、`fix-duplicate-echo`、`recover-gateway-gaps`、`search-pagination`、`link-previews`、`upload-progress-cancel`、`chat-history-cap`、`dm-history-pagination`、`clickable-links`、`virtual-message-list`、`attachment-preview-real`、`custom-emoji-picker`、`privacy-data-export-delete`、`dm-typing`、`report-moderation`、`retention-legal-hold`、`attachment-download`、`emoji-autocomplete`、`group-dms`、`group-dm-v2`、`group-message-actions`、`group-notifications-unread`、`group-calls`、`group-call-panel`、`group-call-ringing`、`group-call-participant-management`、`group-call-invite-timeout`、`group-screen-share-polish`、`group-message-edit-history`。
 
 ## 仍待完善
 

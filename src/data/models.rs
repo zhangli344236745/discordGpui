@@ -426,6 +426,9 @@ pub struct Message {
     pub link_preview: Option<LinkPreview>,
     /// 编辑历史：每次成功编辑前把旧正文存一份；非空即显示「已编辑」。
     pub edit_history: Vec<EditRevision>,
+    /// 服务端标记曾经编辑过；历史按需拉取，避免列表首屏过大。
+    #[serde(default)]
+    pub edited: bool,
     /// 转发来源；Some 时正文上方显示「转发自 …」。
     pub forwarded: Option<ForwardOrigin>,
     /// 回复引用；Some 时正文上方显示「回复 @作者：摘要」。
@@ -458,6 +461,7 @@ impl Message {
             gif: None,
             link_preview: None,
             edit_history: Vec::new(),
+            edited: false,
             forwarded: None,
             reply_to: None,
             delivery: DeliveryStatus::Sent,
@@ -514,7 +518,7 @@ impl Message {
 
     /// 是否编辑过（有历史版本即视为编辑过）。
     pub fn is_edited(&self) -> bool {
-        !self.edit_history.is_empty()
+        self.edited || !self.edit_history.is_empty()
     }
 
     pub fn attachment(mut self, attachment: Attachment) -> Self {

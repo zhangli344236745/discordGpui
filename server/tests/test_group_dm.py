@@ -396,3 +396,49 @@ async def test_group_call_invite_decline_and_accept(client: AsyncClient) -> None
         alice_me["id"],
         bob_me["id"],
     ]
+
+
+async def test_group_message_edit_history(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "groupedit-alice@example.com")
+    bob, bob_me = await _user(client, "groupedit-bob@example.com")
+
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "编辑历史", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    sent = await client.post(
+        f"/api/v1/group-dms/{group_id}/messages",
+        headers=alice,
+        json={"content": "第一版"},
+    )
+    message_id = sent.json()["id"]
+
+    empty = await client.get(
+        f"/api/v1/group-dms/{group_id}/messages/{message_id}/edits", headers=bob
+    )
+    assert empty.status_code == 200
+    assert empty.json() == []
+
+    for content in ("第二版", "第三版"):
+        edited = await client.patch(
+            f"/api/v1/group-dms/{group_id}/messages/{message_id}",
+            headers=alice,
+            json={"content": content},
+        )
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["edited_at"] is not None
+
+    edits = await client.get(
+        f"/api/v1/group-dms/{group_id}/messages/{message_id}/edits", headers=bob
+    )
+    assert edits.status_code == 200
+    assert [row["content"] for row in edits.json()] == ["第二版", "第一版"]
+    assert {row["edited_by"] for row in edits.json()} == {alice_me["id"]}
+
+    stranger, _ = await _user(client, "groupedit-stranger@example.com")
+    denied = await client.get(
+        f"/api/v1/group-dms/{group_id}/messages/{message_id}/edits", headers=stranger
+    )
+    assert denied.status_code == 404

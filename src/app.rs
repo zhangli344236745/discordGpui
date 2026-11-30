@@ -9984,6 +9984,43 @@ impl DiscordApp {
         self.close_message_menu();
         self.close_read_receipts();
         self.edit_history = Some((index, x, y));
+        if let Some(group_id) = self.active_group.clone()
+            && let Some(message_id) = self
+                .current_messages()
+                .get(index)
+                .map(|message| message.id.clone())
+                .filter(|id| !id.is_empty())
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute_as::<Vec<crate::net::dto::GroupMessageEditDto>>(
+                        api::group_message_edits(&group_id, &message_id),
+                        true,
+                    )
+                    .await;
+                if let Ok(rows) = result {
+                    let _ = this.update(cx, |app, cx| {
+                        if let Some(list) = app.group_messages.get_mut(&group_id)
+                            && let Some(message) =
+                                list.iter_mut().find(|message| message.id == message_id)
+                        {
+                            message.edit_history = rows
+                                .iter()
+                                .rev()
+                                .map(|row| EditRevision {
+                                    text: row.content.clone(),
+                                    time: crate::net::hydrate::short_time(&row.created_at),
+                                })
+                                .collect();
+                            message.edited = true;
+                        }
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
         cx.notify();
     }
 
@@ -10406,6 +10443,7 @@ impl DiscordApp {
                         text: previous,
                         time: "刚刚",
                     });
+                    message.edited = true;
                     message.text = text.clone();
                 }
             }
@@ -10443,6 +10481,20 @@ impl DiscordApp {
             .get(index)
             .map(|m| m.author == "你")
             .unwrap_or(false)
+    }
+
+    /// 删除入口：本人消息始终可删；群组内群主可删他人消息；频道沿用服务端权限判断。
+    pub(crate) fn can_delete_message(&self, index: usize) -> bool {
+        if self.is_mine(index) || !self.is_group() {
+            return true;
+        }
+        let Some(group_id) = self.active_group.as_ref() else {
+            return false;
+        };
+        self.group_dms
+            .iter()
+            .find(|group| &group.id == group_id)
+            .is_some_and(|group| group.owner_id == self.remote.me_id)
     }
 
     // -----------------------------------------------------------------------
@@ -15938,6 +15990,20 @@ impl DiscordApp {
                         && let Some(existing) =
                             list.iter_mut().find(|item| item.id == converted.id)
                     {
+                        let previous = existing.text.clone();
+                        converted.edit_history = existing.edit_history.clone();
+                        if converted.edited
+                            && previous != converted.text
+                            && !converted
+                                .edit_history
+                                .iter()
+                                .any(|revision| revision.text == previous)
+                        {
+                            converted.edit_history.push(EditRevision {
+                                text: previous,
+                                time: existing.time,
+                            });
+                        }
                         *existing = converted;
                     }
                     cx.notify();

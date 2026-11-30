@@ -507,6 +507,8 @@ pub struct MessageOwned {
     #[serde(default)]
     pub edit_history: Vec<EditRevisionOwned>,
     #[serde(default)]
+    pub edited: bool,
+    #[serde(default)]
     pub forwarded: Option<super::models::ForwardOrigin>,
     #[serde(default)]
     pub reply_to: Option<ReplyRefOwned>,
@@ -542,6 +544,7 @@ impl From<MessageOwned> for super::models::Message {
             gif: value.gif.map(Into::into),
             link_preview: value.link_preview.map(Into::into),
             edit_history: value.edit_history.into_iter().map(Into::into).collect(),
+            edited: value.edited,
             forwarded: value.forwarded,
             reply_to: value.reply_to.map(Into::into),
             delivery: value.delivery,

@@ -200,14 +200,16 @@ fn menu_items(index: usize, app: &DiscordApp, cx: &mut Context<DiscordApp>) -> i
             ))
         })
         .child(div().h(px(1.)).my(px(2.)).bg(rgb(palette::bg_divider())))
-        .child(menu_row(
-            IconName::Trash,
-            "删除消息",
+        .when(app.can_delete_message(index), |el| {
+            el.child(menu_row(
+                IconName::Trash,
+                "删除消息",
             format!("msg-menu-delete-{index}"),
             true,
             cx,
-            move |this, _, cx| this.delete_message(index, cx),
-        ))
+                move |this, _, cx| this.delete_message(index, cx),
+            ))
+        })
 }
 
 /// 行内菜单：由消息工具栏的省略号按钮触发，贴在消息右上角。

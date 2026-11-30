@@ -1038,6 +1038,13 @@ pub fn send_group_message(
     )
 }
 
+pub fn group_message_edits(group_id: &str, message_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/group-dms/{group_id}/messages/{message_id}/edits"),
+    )
+}
+
 pub fn edit_group_message(group_id: &str, message_id: &str, content: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Patch,

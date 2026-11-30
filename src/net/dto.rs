@@ -727,6 +727,16 @@ pub struct GroupMessageDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GroupMessageEditDto {
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub edited_by: String,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct GroupCallParticipantDto {
     #[serde(default)]
     pub id: String,
