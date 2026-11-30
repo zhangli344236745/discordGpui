@@ -726,6 +726,34 @@ pub struct GroupMessageDto {
     pub reactions: Vec<serde_json::Value>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GroupCallParticipantDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GroupCallDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub group_id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub started_by: String,
+    #[serde(default)]
+    pub participants: Vec<GroupCallParticipantDto>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct RetentionDto {
     #[serde(default)]

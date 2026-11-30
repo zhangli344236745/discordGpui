@@ -1085,6 +1085,33 @@ pub fn remove_group_member(group_id: &str, user_id: &str) -> ApiRequest {
     )
 }
 
+pub fn group_call(group_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/group-dms/{group_id}/call"))
+}
+
+pub fn start_group_call(group_id: &str, kind: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/call"))
+        .with_body(json!({ "kind": kind }))
+}
+
+pub fn join_group_call(group_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/group-dms/{group_id}/call/join"),
+    )
+}
+
+pub fn leave_group_call(group_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/group-dms/{group_id}/call/leave"),
+    )
+}
+
+pub fn end_group_call(group_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/call/end"))
+}
+
 pub fn group_read(group_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/group-dms/{group_id}/read")).with_body(json!({}))
 }

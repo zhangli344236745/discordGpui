@@ -183,3 +183,30 @@ class GroupDmReaction(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
+
+
+class GroupCall(Base, IdMixin, CreatedAtMixin):
+    __tablename__ = "group_calls"
+
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("group_dms.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(8), default="voice", nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="active", nullable=False)
+    started_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class GroupCallParticipant(Base):
+    __tablename__ = "group_call_participants"
+
+    call_id: Mapped[str] = mapped_column(
+        ForeignKey("group_calls.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

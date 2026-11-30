@@ -259,3 +259,51 @@ async def test_group_notification_and_summary(client: AsyncClient) -> None:
     summary = await client.get(f"/api/v1/group-dms/{group_id}", headers=bob)
     assert summary.json()["unread"] == 0
     _ = (alice_me, bob)
+
+
+async def test_group_call_join_leave_end(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "groupcall-alice@example.com")
+    bob, bob_me = await _user(client, "groupcall-bob@example.com")
+
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "通话群", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+
+    empty = await client.get(f"/api/v1/group-dms/{group_id}/call", headers=alice)
+    assert empty.json()["call"] is None
+
+    started = await client.post(
+        f"/api/v1/group-dms/{group_id}/call", headers=alice, json={"kind": "voice"}
+    )
+    assert started.status_code == 200, started.text
+    body = started.json()
+    assert body["call"]["kind"] == "voice"
+    assert [p["id"] for p in body["call"]["participants"]] == [alice_me["id"]]
+    assert body["token"] and body["url"]
+
+    joined = await client.post(
+        f"/api/v1/group-dms/{group_id}/call/join", headers=bob
+    )
+    assert joined.status_code == 200, joined.text
+    assert {p["id"] for p in joined.json()["call"]["participants"]} == {
+        alice_me["id"],
+        bob_me["id"],
+    }
+
+    left = await client.post(
+        f"/api/v1/group-dms/{group_id}/call/leave", headers=bob
+    )
+    assert left.status_code == 200
+    assert [p["id"] for p in left.json()["call"]["participants"]] == [alice_me["id"]]
+
+    denied = await client.post(f"/api/v1/group-dms/{group_id}/call/end", headers=bob)
+    assert denied.status_code == 404
+
+    ended = await client.post(f"/api/v1/group-dms/{group_id}/call/end", headers=alice)
+    assert ended.status_code == 200
+    assert ended.json()["call"]["state"] == "ended"
+    assert (await client.get(f"/api/v1/group-dms/{group_id}/call", headers=alice)).json()["call"] is None
+    _ = bob

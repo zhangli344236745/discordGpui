@@ -766,6 +766,8 @@ pub struct DiscordApp {
     pub(crate) show_group_info: bool,
     pub(crate) group_rename_input: Entity<InputState>,
     pub(crate) group_info_notice: Option<String>,
+    pub(crate) group_call: Option<crate::net::dto::GroupCallDto>,
+    pub(crate) group_call_connected: bool,
 
     pub(crate) show_message_requests: bool,
     pub(crate) message_request_filter: MessageRequestFilter,
@@ -2542,6 +2544,8 @@ impl DiscordApp {
             show_group_info: false,
             group_rename_input,
             group_info_notice: None,
+            group_call: None,
+            group_call_connected: false,
             message_requests: seed_message_requests(),
             show_message_requests: false,
             message_request_filter: MessageRequestFilter::Pending,
@@ -4074,7 +4078,8 @@ impl DiscordApp {
         self.reset_session(window, cx);
         self.ensure_group_loaded(group_id.clone(), cx);
         self.position_after_open(cx);
-        self.mark_group_read(group_id, cx);
+        self.mark_group_read(group_id.clone(), cx);
+        self.refresh_group_call(group_id, cx);
         cx.notify();
     }
 
@@ -4243,6 +4248,182 @@ impl DiscordApp {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_group_call(&mut self, group_id: String, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<serde_json::Value>(api::group_call(&group_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if app.active_group.as_deref() != Some(group_id.as_str()) {
+                    return;
+                }
+                match result {
+                    Ok(value) => {
+                        app.group_call = value
+                            .get("call")
+                            .filter(|call| !call.is_null())
+                            .and_then(|call| {
+                                serde_json::from_value::<crate::net::dto::GroupCallDto>(
+                                    call.clone(),
+                                )
+                                .ok()
+                            });
+                        if app.group_call.is_none() {
+                            app.group_call_connected = false;
+                        }
+                    }
+                    Err(_) => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn stop_group_voice(&mut self) {
+        if let Some(handle) = self.voice_handle.take() {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::Disconnect);
+        }
+        self.group_call_connected = false;
+    }
+
+    pub(crate) fn start_group_call(&mut self, kind: &'static str, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.leave_voice(cx);
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::start_group_call(&group_id, kind), true)
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(value) => {
+                    if let Some(call) = value
+                        .get("call")
+                        .and_then(|call| {
+                            serde_json::from_value::<crate::net::dto::GroupCallDto>(
+                                call.clone(),
+                            )
+                            .ok()
+                        })
+                    {
+                        app.group_call = Some(call);
+                    }
+                    let url = value.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                    let token = value.get("token").and_then(|v| v.as_str()).unwrap_or("");
+                    if !url.is_empty() && !token.is_empty() {
+                        app.start_voice_engine(url, token, cx);
+                        app.group_call_connected = true;
+                    }
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.automod_notice = Some(format!("发起通话失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn join_group_call(&mut self, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.leave_voice(cx);
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::join_group_call(&group_id), true).await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(value) => {
+                    if let Some(call) = value.get("call").and_then(|call| {
+                        serde_json::from_value::<crate::net::dto::GroupCallDto>(call.clone())
+                            .ok()
+                    }) {
+                        app.group_call = Some(call);
+                    }
+                    let url = value.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                    let token = value.get("token").and_then(|v| v.as_str()).unwrap_or("");
+                    if !url.is_empty() && !token.is_empty() {
+                        app.start_voice_engine(url, token, cx);
+                        app.group_call_connected = true;
+                    }
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.automod_notice = Some(format!("加入通话失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn leave_group_call(&mut self, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        self.stop_group_voice();
+        if let Some(net) = self.net.clone() {
+            cx.spawn(async move |this, cx| {
+                let result = net.execute(api::leave_group_call(&group_id), true).await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Ok(value) = result {
+                        let call = value
+                            .get("call")
+                            .filter(|call| !call.is_null())
+                            .and_then(|call| {
+                                serde_json::from_value::<crate::net::dto::GroupCallDto>(
+                                    call.clone(),
+                                )
+                                .ok()
+                            });
+                        if call.as_ref().is_some_and(|call| call.state == "active") {
+                            app.group_call = call;
+                        } else {
+                            app.group_call = None;
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn end_group_call(&mut self, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        self.stop_group_voice();
+        if let Some(net) = self.net.clone() {
+            cx.spawn(async move |this, cx| {
+                let _ = net.execute(api::end_group_call(&group_id), true).await;
+                let _ = this.update(cx, |app, cx| {
+                    app.group_call = None;
+                    app.group_call_connected = false;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         cx.notify();
     }
 
@@ -15439,6 +15620,23 @@ impl DiscordApp {
                         self.refresh_group_summary(group_id, cx);
                     }
                     cx.notify();
+                }
+            }
+            "GROUP_CALL_START" | "GROUP_CALL_UPDATE" | "GROUP_CALL_END" => {
+                if let Ok(call) =
+                    serde_json::from_value::<crate::net::dto::GroupCallDto>(data.clone())
+                {
+                    if self.active_group.as_deref() == Some(call.group_id.as_str()) {
+                        if call.state == "active" {
+                            self.group_call = Some(call);
+                        } else {
+                            self.group_call = None;
+                            if self.group_call_connected {
+                                self.stop_group_voice();
+                            }
+                        }
+                        cx.notify();
+                    }
                 }
             }
             "GROUP_DM_MESSAGE_UPDATE" => {

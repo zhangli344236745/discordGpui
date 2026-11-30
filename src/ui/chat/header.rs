@@ -20,6 +20,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .map(|call| call.mode);
     let is_group = app.is_group();
     let group_members = app.active_group_member_count();
+    let group_call = app.group_call.clone();
+    let group_owner = app
+        .active_group
+        .as_ref()
+        .and_then(|id| app.group_dms.iter().find(|group| &group.id == id))
+        .map(|group| group.owner_id.clone())
+        .unwrap_or_default();
+    let can_end_call = group_call
+        .as_ref()
+        .is_some_and(|call| call.started_by == app.remote.me_id || group_owner == app.remote.me_id);
     let title_icon = if is_dm {
         IconName::AtSign
     } else {
@@ -195,6 +205,103 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         Box::new(|this, window, cx| this.open_group_info(window, cx)),
                         cx,
                     ))
+                })
+                .when(is_group, |el| {
+                    let mut row = h_flex().gap_1().items_center();
+                    if let Some(call) = &group_call {
+                        row = row.child(
+                            div()
+                                .px_2()
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(format!(
+                                    "{} · {} 人",
+                                    if call.kind == "video" { "视频通话" } else { "语音通话" },
+                                    call.participants.len()
+                                )),
+                        );
+                        if app.group_call_connected {
+                            row = row.child(crate::ui::icon_button(
+                                if app.mic_on { IconName::Mic } else { IconName::MicOff },
+                                Size::Small,
+                                px(24.),
+                                "chat-group-call-mic",
+                                !app.mic_on,
+                                Box::new(|this, _, cx| this.toggle_mic(cx)),
+                                cx,
+                            ))
+                            .child(crate::ui::icon_button(
+                                IconName::PhoneOff,
+                                Size::Small,
+                                px(24.),
+                                "chat-group-call-leave",
+                                true,
+                                Box::new(|this, _, cx| this.leave_group_call(cx)),
+                                cx,
+                            ));
+                        } else {
+                            row = row.child(
+                                div()
+                                    .px_2()
+                                    .h(px(24.))
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::success()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::WHITE))
+                                    .id("chat-group-call-join")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.join_group_call(cx);
+                                    }))
+                                    .child("加入通话"),
+                            );
+                        }
+                        if can_end_call {
+                            row = row.child(
+                                div()
+                                    .px_2()
+                                    .h(px(24.))
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_color(rgb(palette::danger()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::danger()))
+                                    .id("chat-group-call-end")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.end_group_call(cx);
+                                    }))
+                                    .child("结束"),
+                            );
+                        }
+                    } else {
+                        row = row.child(crate::ui::icon_button(
+                            IconName::Phone,
+                            Size::Small,
+                            px(24.),
+                            "chat-group-call-voice",
+                            false,
+                            Box::new(|this, _, cx| this.start_group_call("voice", cx)),
+                            cx,
+                        ))
+                        .child(crate::ui::icon_button(
+                            IconName::Video,
+                            Size::Small,
+                            px(24.),
+                            "chat-group-call-video",
+                            false,
+                            Box::new(|this, _, cx| this.start_group_call("video", cx)),
+                            cx,
+                        ));
+                    }
+                    el.child(row)
                 })
                 // 私信通话入口：语音 / 视频；与当前会话的通话状态联动高亮。
                 .when(is_dm && !is_group, |el| {

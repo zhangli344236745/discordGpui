@@ -15,8 +15,11 @@ from app.db import get_db, utcnow
 from app.deps import current_user
 from app.errors import ApiError, ErrorCode, not_found
 from app.ids import new_id
+from app.livekit import token as livekit_token
 from app.models import (
     Attachment,
+    GroupCall,
+    GroupCallParticipant,
     GroupDm,
     GroupDmMember,
     GroupDmMessage,
@@ -60,6 +63,10 @@ class GroupMessageUpdate(BaseModel):
 
 class GroupReactionIn(BaseModel):
     emoji: str = Field(min_length=1, max_length=32)
+
+
+class GroupCallIn(BaseModel):
+    kind: str = Field(default="voice", pattern="^(voice|video)$")
 
 
 class GroupReadIn(BaseModel):
@@ -180,6 +187,82 @@ async def _message_out(
         "created_at": _iso(message.created_at),
         "attachments": attachment_items,
         "reactions": list(reactions.values()),
+    }
+
+
+async def _active_call(db: AsyncSession, group_id: str) -> GroupCall | None:
+    return await db.scalar(
+        select(GroupCall)
+        .where(GroupCall.group_id == group_id, GroupCall.state == "active")
+        .order_by(GroupCall.id.desc())
+        .limit(1)
+    )
+
+
+async def _call_payload(db: AsyncSession, call: GroupCall) -> dict:
+    rows = (
+        await db.scalars(
+            select(GroupCallParticipant).where(
+                GroupCallParticipant.call_id == call.id,
+                GroupCallParticipant.left_at.is_(None),
+            )
+        )
+    ).all()
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(
+                    User.id.in_([row.user_id for row in rows] or [""])
+                )
+            )
+        ).all()
+    }
+    return {
+        "id": call.id,
+        "group_id": call.group_id,
+        "kind": call.kind,
+        "state": call.state,
+        "started_by": call.started_by,
+        "participants": [
+            {
+                "id": row.user_id,
+                "name": users[row.user_id].display_name
+                if row.user_id in users
+                else "已注销用户",
+                "color": users[row.user_id].avatar_color
+                if row.user_id in users
+                else 0x808080,
+            }
+            for row in rows
+        ],
+        "created_at": _iso(call.created_at),
+    }
+
+
+async def _broadcast_call(
+    db: AsyncSession, group: GroupDm, call: GroupCall, event: str
+) -> None:
+    payload = await _call_payload(db, call)
+    for member in await _members(db, group.id):
+        await bus.to_user(member.id, event, payload)
+
+
+async def _join_call(
+    db: AsyncSession, group: GroupDm, call: GroupCall, user: User
+) -> dict:
+    participant = await db.get(GroupCallParticipant, (call.id, user.id))
+    if participant is None:
+        db.add(GroupCallParticipant(call_id=call.id, user_id=user.id))
+    else:
+        participant.left_at = None
+    await db.commit()
+    return {
+        "call": await _call_payload(db, call),
+        "token": livekit_token.build_token(
+            user.id, user.display_name, f"group-call:{call.id}"
+        ),
+        "url": settings.livekit_url,
     }
 
 
@@ -388,6 +471,112 @@ async def typing(
             },
         )
     return {"ok": True}
+
+
+@router.get("/group-dms/{group_id}/call")
+async def get_group_call(
+    group_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    if call is None:
+        return {"call": None}
+    return {"call": await _call_payload(db, call)}
+
+
+@router.post("/group-dms/{group_id}/call")
+async def start_group_call(
+    group_id: str,
+    body: GroupCallIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    created = False
+    if call is None:
+        call = GroupCall(
+            id=new_id(), group_id=group.id, kind=body.kind, started_by=user.id
+        )
+        db.add(call)
+        await db.flush()
+        created = True
+    joined = await _join_call(db, group, call, user)
+    await _broadcast_call(
+        db,
+        group,
+        call,
+        Event.GROUP_CALL_START if created else Event.GROUP_CALL_UPDATE,
+    )
+    return joined
+
+
+@router.post("/group-dms/{group_id}/call/join")
+async def join_group_call(
+    group_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    if call is None:
+        raise not_found("通话")
+    joined = await _join_call(db, group, call, user)
+    await _broadcast_call(db, group, call, Event.GROUP_CALL_UPDATE)
+    return joined
+
+
+@router.post("/group-dms/{group_id}/call/leave")
+async def leave_group_call(
+    group_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    if call is None:
+        return {"call": None}
+    participant = await db.get(GroupCallParticipant, (call.id, user.id))
+    if participant is not None:
+        participant.left_at = utcnow()
+        await db.commit()
+    remaining = (
+        await db.scalars(
+            select(GroupCallParticipant).where(
+                GroupCallParticipant.call_id == call.id,
+                GroupCallParticipant.left_at.is_(None),
+            )
+        )
+    ).all()
+    if not remaining:
+        call.state = "ended"
+        call.ended_at = utcnow()
+        await db.commit()
+        await _broadcast_call(db, group, call, Event.GROUP_CALL_END)
+    else:
+        await _broadcast_call(db, group, call, Event.GROUP_CALL_UPDATE)
+    return {"call": await _call_payload(db, call)}
+
+
+@router.post("/group-dms/{group_id}/call/end")
+async def end_group_call(
+    group_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    if call is None:
+        return {"call": None}
+    if call.started_by != user.id and group.owner_id != user.id:
+        raise not_found("通话")
+    call.state = "ended"
+    call.ended_at = utcnow()
+    await db.commit()
+    await _broadcast_call(db, group, call, Event.GROUP_CALL_END)
+    return {"call": await _call_payload(db, call)}
 
 
 @router.patch("/group-dms/{group_id}")
