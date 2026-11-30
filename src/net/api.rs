@@ -1130,6 +1130,19 @@ pub fn remove_group_participant(group_id: &str, user_id: &str) -> ApiRequest {
     )
 }
 
+pub fn set_group_call_state(
+    group_id: &str,
+    mic: bool,
+    camera: bool,
+    screen: bool,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/group-dms/{group_id}/call/state"),
+    )
+    .with_body(json!({ "mic": mic, "camera": camera, "screen": screen }))
+}
+
 pub fn decline_group_call(group_id: &str, reason: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

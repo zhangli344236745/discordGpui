@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use crate::app::DiscordApp;
 use crate::ui::theme::palette;
-use crate::ui::{avatar, danger_icon_button, icon_button};
+use crate::ui::{avatar, danger_icon_button, ico, icon_button};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
@@ -384,7 +384,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     "group-call-screen-pause",
                     app.screen_paused,
                     false,
-                    Box::new(|this, _, cx| this.toggle_group_screen_pause(cx)),
+                    Box::new(|this, _, cx| this.toggle_screen_pause(cx)),
                     cx,
                 ))
             })
@@ -414,6 +414,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     for participant in &call.participants {
         let id = participant.id.clone();
         let muted = participant.muted;
+        let mic_on = participant.mic_on && !participant.muted;
+        let camera_on = participant.camera_on;
+        let screen_on = participant.screen_on;
         let mute_id = id.clone();
         let remove_id = id.clone();
         people = people.child(
@@ -429,12 +432,28 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_color(rgb(palette::text_secondary()))
                         .child(participant.name.clone()),
                 )
-                .when(muted, |el| {
+                .when(!mic_on, |el| {
                     el.child(
                         div()
-                            .text_size(px(9.5))
                             .text_color(rgb(palette::danger()))
-                            .child("已静音"),
+                            .child(ico(IconName::MicOff, Size::XSmall)),
+                    )
+                })
+                .when(camera_on, |el| {
+                    el.child(
+                        div()
+                            .text_color(rgb(palette::text_dim()))
+                            .child(ico(IconName::Video, Size::XSmall)),
+                    )
+                })
+                .when(screen_on, |el| {
+                    el.child(
+                        h_flex()
+                            .gap_0p5()
+                            .items_center()
+                            .text_color(rgb(palette::accent()))
+                            .child(ico(IconName::ScreenShare, Size::XSmall))
+                            .child(div().text_size(px(9.5)).child("共享中")),
                     )
                 })
                 .when(can_end && participant.id != me_id, |el| {

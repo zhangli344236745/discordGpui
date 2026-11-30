@@ -442,3 +442,45 @@ async def test_group_message_edit_history(client: AsyncClient) -> None:
         f"/api/v1/group-dms/{group_id}/messages/{message_id}/edits", headers=stranger
     )
     assert denied.status_code == 404
+
+
+async def test_group_call_media_state(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "groupmedia-alice@example.com")
+    bob, bob_me = await _user(client, "groupmedia-bob@example.com")
+
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "通话状态", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    await client.post(
+        f"/api/v1/group-dms/{group_id}/call", headers=alice, json={"kind": "video"}
+    )
+
+    early = await client.patch(
+        f"/api/v1/group-dms/{group_id}/call/state",
+        headers=bob,
+        json={"mic": False, "camera": True, "screen": True},
+    )
+    assert early.status_code == 404
+
+    await client.post(f"/api/v1/group-dms/{group_id}/call/join", headers=bob)
+    updated = await client.patch(
+        f"/api/v1/group-dms/{group_id}/call/state",
+        headers=bob,
+        json={"mic": False, "camera": True, "screen": True},
+    )
+    assert updated.status_code == 204, updated.text
+
+    call = (await client.get(f"/api/v1/group-dms/{group_id}/call", headers=alice)).json()[
+        "call"
+    ]
+    bob_state = next(p for p in call["participants"] if p["id"] == bob_me["id"])
+    assert bob_state["mic_on"] is False
+    assert bob_state["camera_on"] is True
+    assert bob_state["screen_on"] is True
+    alice_state = next(p for p in call["participants"] if p["id"] == alice_me["id"])
+    assert alice_state["mic_on"] is True
+    assert alice_state["camera_on"] is False
+    assert alice_state["screen_on"] is False

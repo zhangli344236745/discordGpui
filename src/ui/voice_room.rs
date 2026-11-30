@@ -413,6 +413,40 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .id("voice-room-screen")
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_voice_screen(cx))),
                 )
+                .when(app.voice_screen_on, |el| {
+                    el.child(
+                        div()
+                            .w(px(30.))
+                            .h(px(28.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .bg(if app.screen_paused {
+                                rgb(palette::accent())
+                            } else {
+                                rgb(palette::bg_rail())
+                            })
+                            .text_color(if app.screen_paused {
+                                rgb(palette::WHITE)
+                            } else {
+                                rgb(palette::text_secondary())
+                            })
+                            .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                            .child(ico(
+                                if app.screen_paused {
+                                    IconName::MonitorPlay
+                                } else {
+                                    IconName::MonitorPause
+                                },
+                                Size::XSmall,
+                            ))
+                            .id("voice-room-screen-pause")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_screen_pause(cx)
+                            })),
+                    )
+                })
                 .child(
                     h_flex()
                         .flex_1()

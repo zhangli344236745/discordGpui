@@ -4432,6 +4432,7 @@ impl DiscordApp {
                                     .send_blocking(crate::voice::VoiceCommand::SetCamera(true));
                             }
                         }
+                        app.sync_group_call_state(cx);
                     }
                     cx.notify();
                 }
@@ -4476,6 +4477,7 @@ impl DiscordApp {
                                     .send_blocking(crate::voice::VoiceCommand::SetCamera(true));
                             }
                         }
+                        app.sync_group_call_state(cx);
                     }
                     cx.notify();
                 }
@@ -11875,11 +11877,12 @@ impl DiscordApp {
                 .commands
                 .send_blocking(crate::voice::VoiceCommand::SetCamera(self.voice_camera_on));
         }
+        self.sync_group_call_state(cx);
         cx.notify();
     }
 
     /// 暂停/恢复群通话屏幕共享：暂停时保留目标，恢复无需重新选择。
-    pub(crate) fn toggle_group_screen_pause(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_screen_pause(&mut self, cx: &mut Context<Self>) {
         if self.screen_paused {
             if let Some(handle) = &self.voice_handle {
                 let command = match &self.screen_target_last {
@@ -11891,6 +11894,7 @@ impl DiscordApp {
             self.screen_paused = false;
             self.voice_screen_on = true;
             self.sync_voice_state(cx);
+            self.sync_group_call_state(cx);
             cx.notify();
             return;
         }
@@ -11909,6 +11913,7 @@ impl DiscordApp {
             self.video_focus = None;
         }
         self.sync_voice_state(cx);
+        self.sync_group_call_state(cx);
         cx.notify();
     }
 
@@ -18365,6 +18370,7 @@ impl DiscordApp {
     pub(crate) fn toggle_mic(&mut self, cx: &mut Context<Self>) {
         self.mic_on = !self.mic_on;
         self.sync_voice_state(cx);
+        self.sync_group_call_state(cx);
     }
 
     /// 把远端视频帧转成 GPUI 图像并记录首帧状态（仅 voice-livekit 构建）。
@@ -18719,6 +18725,7 @@ impl DiscordApp {
         } else {
             self.voice_screen_on = shared;
             self.sync_voice_state(cx);
+            self.sync_group_call_state(cx);
         }
         if !shared {
             self.screen_paused = false;
@@ -18730,6 +18737,25 @@ impl DiscordApp {
             }
         }
         cx.notify();
+    }
+
+    /// 群通话中把本端麦克风/摄像头/共享状态写回服务端，供参与者列表展示。
+    fn sync_group_call_state(&mut self, cx: &mut Context<Self>) {
+        if !self.group_call_connected || self.group_call.is_none() {
+            return;
+        }
+        let (Some(group_id), Some(net)) = (self.active_group.clone(), self.net.clone()) else {
+            return;
+        };
+        let mic = self.mic_on;
+        let camera = self.voice_camera_on;
+        let screen = self.voice_screen_on && !self.screen_paused;
+        cx.spawn(async move |_, _| {
+            let _ = net
+                .execute(api::set_group_call_state(&group_id, mic, camera, screen), true)
+                .await;
+        })
+        .detach();
     }
 
     /// 把本端麦克风/摄像头/共享状态写回服务端，供其他端展示。

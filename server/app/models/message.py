@@ -239,3 +239,6 @@ class GroupCallParticipant(Base):
     )
     left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     muted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mic_on: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    camera_on: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    screen_on: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

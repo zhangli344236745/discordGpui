@@ -746,6 +746,12 @@ pub struct GroupCallParticipantDto {
     pub color: u32,
     #[serde(default)]
     pub muted: bool,
+    #[serde(default = "default_true")]
+    pub mic_on: bool,
+    #[serde(default)]
+    pub camera_on: bool,
+    #[serde(default)]
+    pub screen_on: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

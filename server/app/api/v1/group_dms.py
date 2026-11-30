@@ -79,6 +79,12 @@ class GroupCallDeclineIn(BaseModel):
     reason: str = Field(default="declined", pattern="^(declined|timeout)$")
 
 
+class GroupCallStateIn(BaseModel):
+    mic: bool = True
+    camera: bool = False
+    screen: bool = False
+
+
 class GroupReadIn(BaseModel):
     last_read_message_id: str | None = None
 
@@ -248,6 +254,9 @@ async def _call_payload(db: AsyncSession, call: GroupCall) -> dict:
                 if row.user_id in users
                 else 0x808080,
                 "muted": bool(row.muted),
+                "mic_on": bool(row.mic_on),
+                "camera_on": bool(row.camera_on),
+                "screen_on": bool(row.screen_on),
             }
             for row in rows
         ],
@@ -562,6 +571,30 @@ async def join_group_call(
     joined = await _join_call(db, group, call, user)
     await _broadcast_call(db, group, call, Event.GROUP_CALL_UPDATE)
     return joined
+
+
+@router.patch(
+    "/group-dms/{group_id}/call/state",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def update_call_state(
+    group_id: str,
+    body: GroupCallStateIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    call = await _active_call(db, group.id)
+    if call is None:
+        raise not_found("通话")
+    participant = await db.get(GroupCallParticipant, (call.id, user.id))
+    if participant is None or participant.left_at is not None:
+        raise not_found("参与者")
+    participant.mic_on = body.mic
+    participant.camera_on = body.camera
+    participant.screen_on = body.screen
+    await db.commit()
+    await _broadcast_call(db, group, call, Event.GROUP_CALL_UPDATE)
 
 
 @router.post("/group-dms/{group_id}/call/decline")
