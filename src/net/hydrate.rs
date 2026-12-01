@@ -574,7 +574,6 @@ pub fn hydrate(data: BootData) -> Hydrated {
             .filter(|role| !role.is_everyone)
             .map(|role| Role::new(role.name.clone(), role.color))
             .collect();
-        roles.sort_by(|a, b| a.name.cmp(&b.name));
         for role in &role_dtos {
             index
                 .roles

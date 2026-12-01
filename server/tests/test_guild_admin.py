@@ -206,3 +206,45 @@ async def test_second_server_is_isolated(client: AsyncClient, world: dict) -> No
     assert other["id"] != world["server"]["id"]
     members = (await client.get(f"/api/v1/servers/{other['id']}/members", headers=alice)).json()
     assert len(members) == 1
+
+
+async def test_role_hierarchy_reorder(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    first = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=alice, json={"name": "角色甲"}
+    )
+    second = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=alice, json={"name": "角色乙"}
+    )
+    first_id = first.json()["id"]
+    second_id = second.json()["id"]
+
+    reordered = await client.put(
+        f"/api/v1/servers/{server_id}/roles/order",
+        headers=alice,
+        json={"role_ids": [first_id, second_id]},
+    )
+    assert reordered.status_code == 200, reordered.text
+    names = [role["name"] for role in reordered.json()]
+    assert names == ["角色甲", "角色乙"]
+    assert [role["position"] for role in reordered.json()] == [2, 1]
+
+    listed = await client.get(f"/api/v1/servers/{server_id}/roles", headers=alice)
+    assert [role["name"] for role in listed.json()] == ["角色甲", "角色乙", "@everyone"]
+    everyone = next(role for role in listed.json() if role["is_everyone"])
+    assert everyone["position"] == 0
+
+    duplicate = await client.put(
+        f"/api/v1/servers/{server_id}/roles/order",
+        headers=alice,
+        json={"role_ids": [first_id, first_id]},
+    )
+    assert duplicate.status_code == 400
+
+    missing = await client.put(
+        f"/api/v1/servers/{server_id}/roles/order",
+        headers=alice,
+        json={"role_ids": [first_id]},
+    )
+    assert missing.status_code == 400

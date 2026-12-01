@@ -286,17 +286,20 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let selected = app.selected_role.clone();
 
     // 左栏：角色列表（顺序即成员栏分组顺序）+ 新建。
+    let total = app.roles.len();
     let mut list = v_flex().w_full().gap(px(2.));
     for (index, role) in app.roles.iter().enumerate() {
         let name = role.name.clone();
         let is_selected = selected.as_deref() == Some(role.name.as_str());
         let count = app.role_member_count(&role.name);
+        let can_up = index > 0;
+        let can_down = index + 1 < total;
         list = list.child(
             h_flex()
                 .w_full()
                 .h(px(40.))
                 .px_2()
-                .gap_2()
+                .gap_1()
                 .items_center()
                 .rounded(px(6.))
                 .bg(rgb(if is_selected {
@@ -305,26 +308,77 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     palette::bg_sidebar()
                 }))
                 .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
-                .child(div().w(px(8.)).h(px(8.)).rounded_full().bg(rgb(role.color)))
                 .child(
-                    div()
+                    h_flex()
                         .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(px(13.))
-                        .text_color(rgb(role.color))
-                        .child(role.name.clone()),
+                        .h_full()
+                        .gap_2()
+                        .items_center()
+                        .child(div().w(px(8.)).h(px(8.)).rounded_full().bg(rgb(role.color)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(13.))
+                                .text_color(rgb(role.color))
+                                .child(role.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_muted()))
+                                .child(format!("{count} 人")),
+                        )
+                        .id(format!("role-row-{index}"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.select_role(name.clone(), window, cx);
+                        })),
                 )
                 .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(rgb(palette::text_muted()))
-                        .child(format!("{count} 人")),
-                )
-                .id(format!("role-row-{index}"))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.select_role(name.clone(), window, cx);
-                })),
+                    v_flex()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .w(px(18.))
+                                .h(px(16.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(3.))
+                                .text_color(rgb(if can_up {
+                                    palette::text_secondary()
+                                } else {
+                                    palette::text_dim()
+                                }))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .child(ico(IconName::ArrowUp, Size::XSmall))
+                                .id(format!("role-up-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.move_role(index, -1, cx);
+                                })),
+                        )
+                        .child(
+                            div()
+                                .w(px(18.))
+                                .h(px(16.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(3.))
+                                .text_color(rgb(if can_down {
+                                    palette::text_secondary()
+                                } else {
+                                    palette::text_dim()
+                                }))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .child(ico(IconName::ArrowDown, Size::XSmall))
+                                .id(format!("role-down-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.move_role(index, 1, cx);
+                                })),
+                        ),
+                ),
         );
     }
 

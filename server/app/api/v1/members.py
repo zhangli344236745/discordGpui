@@ -28,6 +28,7 @@ from app.schemas.guild_admin import (
     PermissionMatrixIn,
     RoleAssignIn,
     RoleCreate,
+    RoleOrderIn,
     RolePatch,
 )
 from app.services import audit, guild_admin
@@ -206,6 +207,67 @@ async def create_role(
     outbox.queue(db, "server", ctx.server.id, Event.ROLE_CREATE, payload)
     await db.commit()
     return payload
+
+
+@router.put("/servers/{server_id}/roles/order")
+async def reorder_roles(
+    body: RoleOrderIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    """一次提交完整角色顺序；只重排严格低于操作者最高角色的部分。"""
+    ctx.require("MANAGE_ROLES")
+    roles = list(
+        (await db.scalars(select(Role).where(Role.server_id == ctx.server.id))).all()
+    )
+    by_id = {role.id: role for role in roles}
+    if len(set(body.role_ids)) != len(body.role_ids):
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "角色顺序包含重复项", "role_ids")
+    unknown = [role_id for role_id in body.role_ids if role_id not in by_id]
+    if unknown:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "角色顺序包含无效角色", "role_ids")
+
+    actor_top = await guild_admin.member_top_position(
+        db, ctx.server.id, ctx.user.id, ctx.server.owner_id
+    )
+    movable = [role for role in roles if not role.is_everyone and role.position < actor_top]
+    if not movable:
+        raise ApiError(403, ErrorCode.FORBIDDEN, "没有可调整的角色", field="position")
+    movable_ids = {role.id for role in movable}
+    submitted = [role_id for role_id in body.role_ids if role_id in movable_ids]
+    if set(submitted) != movable_ids:
+        raise ApiError(
+            400,
+            ErrorCode.VALIDATION_ERROR,
+            "必须包含全部可调整角色",
+            "role_ids",
+        )
+
+    fixed_positions = [
+        role.position
+        for role in roles
+        if not role.is_everyone and role.position >= actor_top
+    ]
+    start = (
+        min(fixed_positions) - 1
+        if fixed_positions
+        else max(len(movable), max(role.position for role in movable))
+    )
+    if start < len(movable):
+        raise ApiError(409, ErrorCode.CONFLICT, "角色位置空间不足，请先整理角色", "position")
+    for index, role_id in enumerate(submitted):
+        by_id[role_id].position = start - index
+    await db.flush()
+    updates = sorted(
+        (role for role in roles if not role.is_everyone),
+        key=lambda role: role.position,
+        reverse=True,
+    )
+    for role in updates:
+        outbox.queue(db, "server", ctx.server.id, Event.ROLE_UPDATE, _role_out(role))
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_ROLE, "调整了角色层级")
+    await db.commit()
+    return [_role_out(role) for role in updates]
 
 
 @router.patch("/roles/{role_id}")

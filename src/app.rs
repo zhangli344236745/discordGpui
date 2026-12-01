@@ -15800,6 +15800,64 @@ impl DiscordApp {
     }
 
     /// 选中角色并把名称预填到输入框。
+    /// 上移/下移角色并提交完整顺序；失败回滚。
+    pub(crate) fn move_role(&mut self, index: usize, delta: isize, cx: &mut Context<Self>) {
+        let target = index as isize + delta;
+        if target < 0 || target as usize >= self.roles.len() {
+            return;
+        }
+        let target = target as usize;
+        let previous = self.roles.clone();
+        self.roles.swap(index, target);
+        if !self.is_online() {
+            self.role_notice = Some("角色顺序已更新（本地）");
+            cx.notify();
+            return;
+        }
+        let server_name = self.active_server_name();
+        let server_id = self.remote.servers.get(&server_name).cloned();
+        let ids: Vec<String> = self
+            .roles
+            .iter()
+            .filter_map(|role| {
+                self.remote
+                    .roles
+                    .get(&format!("{server_name}/{}", role.name))
+                    .cloned()
+            })
+            .collect();
+        if ids.len() != self.roles.len() {
+            self.roles = previous;
+            self.role_notice = Some("角色顺序尚未同步");
+            cx.notify();
+            return;
+        }
+        let (Some(server_id), Some(net)) = (server_id, self.net.clone()) else {
+            self.roles = previous;
+            self.role_notice = Some("角色顺序暂不可用");
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::reorder_roles(&server_id, &ids), true).await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.role_notice = Some("角色顺序已更新");
+                        app.refresh_structure(cx);
+                    }
+                    Err(error) => {
+                        app.roles = previous;
+                        app.role_notice = Some("角色排序失败");
+                        app.automod_notice = Some(error.user_message());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn select_role(
         &mut self,
         name: String,

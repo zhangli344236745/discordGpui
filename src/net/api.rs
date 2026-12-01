@@ -940,6 +940,15 @@ pub fn create_role(server_id: &str, name: &str, color: u32) -> ApiRequest {
         .with_body(json!({ "name": name, "color": color }))
 }
 
+/// 一次提交服务器角色的完整层级顺序（第一个最高）。
+pub fn reorder_roles(server_id: &str, role_ids: &[String]) -> ApiRequest {
+    ApiRequest::new(
+        Method::Put,
+        format!("/api/v1/servers/{server_id}/roles/order"),
+    )
+    .with_body(json!({ "role_ids": role_ids }))
+}
+
 pub fn patch_role(role_id: &str, name: Option<&str>, color: Option<u32>) -> ApiRequest {
     let mut body = serde_json::Map::new();
     if let Some(value) = name {
