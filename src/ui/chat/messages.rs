@@ -1126,6 +1126,41 @@ fn voice_download_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> im
         )
 }
 
+/// 聊天记录导出提示条：导出中 / 已保存 / 失败。
+fn export_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+    h_flex()
+        .mx_4()
+        .mt_2()
+        .mb_1()
+        .px_3()
+        .h(px(32.))
+        .gap_2()
+        .items_center()
+        .rounded(px(6.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::accent()))
+        .text_size(px(12.))
+        .text_color(rgb(palette::text_secondary()))
+        .child(ico(IconName::Download, Size::XSmall))
+        .child(div().flex_1().child(notice))
+        .child(
+            div()
+                .w(px(18.))
+                .h(px(18.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(3.))
+                .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .child(ico(IconName::X, Size::XSmall))
+                .id("export-notice-close")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.dismiss_export_notice(cx);
+                })),
+        )
+}
+
 /// 消息列表：搜索过滤、频道欢迎页、消息分组与表情回应。
 /// 单条消息行：分组、未读分隔线与行间距都在这里处理，供虚拟列表按需构建。
 fn message_row(
@@ -1575,6 +1610,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     }
     if let Some(notice) = app.voice_download_notice.clone() {
         list = list.child(voice_download_notice_bar(notice, cx));
+    }
+    if let Some(notice) = app.export_notice.clone() {
+        list = list.child(export_notice_bar(notice, cx));
     }
 
     if !query.is_empty() {

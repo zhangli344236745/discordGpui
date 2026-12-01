@@ -486,6 +486,37 @@ async def list_messages(
     }
 
 
+@router.get("/group-dms/{group_id}/messages/export")
+async def export_group_messages(
+    group_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """导出群组私信全部未删除消息；非成员按 404 处理。"""
+    group = await _require_group(db, group_id, user.id)
+    rows = list(
+        (
+            await db.scalars(
+                select(GroupDmMessage)
+                .where(
+                    GroupDmMessage.group_id == group.id,
+                    GroupDmMessage.deleted_at.is_(None),
+                )
+                .order_by(GroupDmMessage.id.asc())
+            )
+        ).all()
+    )
+    items = await _messages_out(db, rows, user.id)
+    return {
+        "export_version": 1,
+        "kind": "group",
+        "exported_at": utcnow().isoformat(),
+        "target": {"id": group.id, "name": group.name or "群组私信"},
+        "message_count": len(items),
+        "messages": items,
+    }
+
+
 @router.post("/group-dms/{group_id}/messages", status_code=status.HTTP_201_CREATED)
 async def send_message(
     group_id: str,

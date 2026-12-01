@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db import SessionLocal, get_db
+from app.db import SessionLocal, get_db, utcnow
 from app.deps import current_user
 from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
 from app.ids import new_id
@@ -220,6 +220,38 @@ async def list_dm_messages(
     if not after:
         rows.reverse()
     return {"items": await dm_service.messages_out(db, rows), "has_more": has_more}
+
+
+@router.get("/dms/{dm_id}/messages/export")
+async def export_dm_messages(
+    dm_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """导出私信全部未删除消息；非成员按 404 处理。"""
+    dm = await dm_service.require_dm(db, dm_id, user.id)
+    partner = await db.get(User, dm_service.partner_id(dm, user.id))
+    rows = list(
+        (
+            await db.scalars(
+                select(DmMessage)
+                .where(DmMessage.dm_id == dm.id, DmMessage.deleted_at.is_(None))
+                .order_by(DmMessage.id.asc())
+            )
+        ).all()
+    )
+    items = await dm_service.messages_out(db, rows)
+    return {
+        "export_version": 1,
+        "kind": "dm",
+        "exported_at": utcnow().isoformat(),
+        "target": {
+            "id": dm.id,
+            "name": partner.display_name if partner else "私信",
+        },
+        "message_count": len(items),
+        "messages": items,
+    }
 
 
 @router.post("/dms/{dm_id}/messages", status_code=status.HTTP_201_CREATED)

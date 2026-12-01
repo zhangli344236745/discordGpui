@@ -1225,6 +1225,8 @@ pub struct DiscordApp {
     pub(crate) attachment_notice: Option<String>,
     /// 语音消息下载进度/结果提示，显示在消息列表顶部。
     pub(crate) voice_download_notice: Option<String>,
+    /// 聊天记录导出进度/结果提示。
+    pub(crate) export_notice: Option<String>,
 
     // 已读回执详情浮层：(消息下标, 点击坐标 x, y)。
     pub(crate) read_receipts: Option<(usize, f32, f32)>,
@@ -3029,6 +3031,7 @@ impl DiscordApp {
             attachment_preview: None,
             attachment_notice: None,
             voice_download_notice: None,
+            export_notice: None,
             read_receipts: None,
             edit_history: None,
             threads: seed_threads(),
@@ -5057,6 +5060,7 @@ impl DiscordApp {
         self.close_forward();
         self.forward_notice = None;
         self.voice_download_notice = None;
+        self.export_notice = None;
         self.automod_notice = None;
         self.close_poll_composer(window, cx);
         self.show_events = false;
@@ -7965,6 +7969,123 @@ impl DiscordApp {
     /// 关闭语音下载提示条。
     pub(crate) fn dismiss_voice_download_notice(&mut self, cx: &mut Context<Self>) {
         self.voice_download_notice = None;
+        cx.notify();
+    }
+
+    /// 导出当前会话聊天记录；在线走后端完整导出，离线导出已加载消息。
+    pub(crate) fn export_chat_history(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.view_mode, ViewMode::Server | ViewMode::DirectMessage) {
+            self.export_notice = Some("当前页面没有可导出的会话".into());
+            cx.notify();
+            return;
+        }
+        let kind;
+        let name;
+        let mut request = None;
+        if self.is_group() {
+            kind = "group";
+            let group_id = self.active_group.clone();
+            name = group_id
+                .as_ref()
+                .and_then(|id| self.group_dms.iter().find(|group| &group.id == id))
+                .map(|group| {
+                    if group.name.is_empty() {
+                        "群组私信".to_string()
+                    } else {
+                        group.name.clone()
+                    }
+                })
+                .unwrap_or_else(|| "群组私信".to_string());
+            if self.is_online() {
+                request = group_id
+                    .as_deref()
+                    .map(|id| crate::net::api::export_group_messages(id));
+            }
+        } else if self.is_dm() {
+            kind = "dm";
+            name = self
+                .active_dm
+                .clone()
+                .unwrap_or_else(|| "私信".to_string());
+            let dm_id = self
+                .active_dm
+                .as_ref()
+                .and_then(|friend| self.remote.dms.get(friend).cloned());
+            if self.is_online() {
+                request = dm_id
+                    .as_deref()
+                    .map(crate::net::api::export_dm_messages);
+            }
+        } else {
+            kind = "channel";
+            name = self.active_channel.clone();
+            let key = format!("{}/{}", self.active_server_ref().name, self.active_channel);
+            let channel_id = self.remote.channels.get(&key).cloned();
+            if self.is_online() {
+                request = channel_id
+                    .as_deref()
+                    .map(crate::net::api::export_channel_messages);
+            }
+        }
+
+        if self.is_online() && request.is_none() {
+            self.export_notice = Some("当前会话尚未同步，暂时无法导出".into());
+            cx.notify();
+            return;
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_secs())
+            .unwrap_or(0);
+        let filename = crate::data::export::default_filename(kind, &name, stamp);
+        let Some(path) = rfd::FileDialog::new().set_file_name(&filename).save_file() else {
+            return;
+        };
+
+        if let Some(request) = request
+            && let Some(net) = self.net.clone()
+        {
+            self.export_notice = Some("正在导出聊天记录…".into());
+            cx.spawn(async move |this, cx| {
+                let result = net.execute(request, true).await;
+                let _ = this.update(cx, |app, cx| {
+                    app.export_notice = Some(match result {
+                        Ok(value) => {
+                            let text = serde_json::to_string_pretty(&value)
+                                .unwrap_or_else(|_| value.to_string());
+                            match std::fs::write(&path, text) {
+                                Ok(_) => format!("聊天记录已导出到 {}", path.display()),
+                                Err(error) => format!("导出写入失败：{error}"),
+                            }
+                        }
+                        Err(error) => format!("导出失败：{}", error.user_message()),
+                    });
+                    cx.notify();
+                });
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
+
+        let snapshot = crate::data::export::local_snapshot(
+            kind,
+            &name,
+            stamp,
+            &self.current_messages(),
+        );
+        let text = serde_json::to_string_pretty(&snapshot).unwrap_or_else(|_| snapshot.to_string());
+        self.export_notice = Some(match std::fs::write(&path, text) {
+            Ok(_) => format!("本地聊天记录已导出到 {}", path.display()),
+            Err(error) => format!("导出写入失败：{error}"),
+        });
+        cx.notify();
+    }
+
+    /// 关闭导出提示条。
+    pub(crate) fn dismiss_export_notice(&mut self, cx: &mut Context<Self>) {
+        self.export_notice = None;
         cx.notify();
     }
 

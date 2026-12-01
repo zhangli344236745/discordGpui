@@ -112,6 +112,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         }), cx,
                     ),
                 )
+                .when(
+                    matches!(app.view_mode, ViewMode::Server | ViewMode::DirectMessage),
+                    |el| {
+                        el.child(crate::ui::icon_button(
+                            IconName::Download,
+                            Size::Small,
+                            px(24.),
+                            "chat-export",
+                            false,
+                            Box::new(|this, _, cx| this.export_chat_history(cx)),
+                            cx,
+                        ))
+                    },
+                )
                 .child(
                     crate::ui::icon_button(
                         IconName::Pin, Size::Small, px(24.), "chat-toggle-pins",

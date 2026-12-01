@@ -1224,12 +1224,32 @@ pub fn delete_message(message_id: &str) -> ApiRequest {
 }
 
 /// 转发消息到频道或私信；两者传一个。
+/// 导出频道聊天记录（只读）。
+pub fn export_channel_messages(channel_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/channels/{channel_id}/messages/export"),
+    )
+}
+
+/// 导出私信聊天记录（只读）。
+pub fn export_dm_messages(dm_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/dms/{dm_id}/messages/export"))
+}
+
+/// 导出群组私信聊天记录（只读）。
+pub fn export_group_messages(group_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/group-dms/{group_id}/messages/export"),
+    )
+}
+
 pub fn forward_message(
     message_id: &str,
     target_channel_id: Option<&str>,
     target_dm_id: Option<&str>,
-) -> ApiRequest {
-    ApiRequest::new(
+) -> ApiRequest {    ApiRequest::new(
         Method::Post,
         format!("/api/v1/messages/{message_id}/forward"),
     )

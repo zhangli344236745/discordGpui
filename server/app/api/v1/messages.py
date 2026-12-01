@@ -241,6 +241,39 @@ async def list_messages(
     return {"items": await serialize(db, rows, user.id), "has_more": has_more}
 
 
+@router.get("/channels/{channel_id}/messages/export")
+async def export_channel_messages(
+    channel_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """导出频道全部未删除消息；只读接口，结构复用消息列表序列化。"""
+    channel = await db.get(Channel, channel_id)
+    if channel is None:
+        raise not_found("频道")
+    perms = await effective_permissions(db, channel.server_id, user.id, channel.id)
+    if "VIEW_CHANNEL" not in perms:
+        raise not_found("频道")
+    rows = list(
+        (
+            await db.scalars(
+                select(Message)
+                .where(Message.channel_id == channel.id, Message.deleted_at.is_(None))
+                .order_by(Message.id.asc())
+            )
+        ).all()
+    )
+    items = await serialize(db, rows, user.id)
+    return {
+        "export_version": 1,
+        "kind": "channel",
+        "exported_at": utcnow().isoformat(),
+        "target": {"id": channel.id, "name": channel.name, "topic": channel.topic},
+        "message_count": len(items),
+        "messages": [item.model_dump() for item in items],
+    }
+
+
 @router.post("/channels/{channel_id}/messages", status_code=status.HTTP_201_CREATED)
 async def send_message(
     channel_id: str,
