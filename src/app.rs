@@ -1110,6 +1110,7 @@ pub struct DiscordApp {
     pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
+    pub(crate) voice_recorder: Option<crate::voice::record::Recorder>,
     pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
     pub(crate) voice_devices: Option<crate::voice::DeviceList>,
@@ -2906,6 +2907,7 @@ impl DiscordApp {
             soundboard_sounds: Vec::new(),
             soundboard_open: false,
             soundboard_notice: None,
+            voice_recorder: None,
             invite_analytics: None,
             voice_devices: None,
             voice_input_device: None,
@@ -6557,6 +6559,161 @@ impl DiscordApp {
     // -----------------------------------------------------------------------
 
     /// 发送当前草稿到当前会话。
+    pub(crate) fn toggle_voice_message(&mut self, cx: &mut Context<Self>) {
+        if let Some(recorder) = self.voice_recorder.take() {
+            let (path, duration_ms) = match recorder.stop() {
+                Ok(value) => value,
+                Err(reason) => {
+                    self.automod_notice = Some(reason);
+                    cx.notify();
+                    return;
+                }
+            };
+            let Some(net) = self.net.clone() else {
+                self.automod_notice = Some("离线模式无法发送语音消息".into());
+                cx.notify();
+                return;
+            };
+            enum VoiceTarget {
+                Channel { key: String, channel_id: String },
+                Group { group_id: String },
+                Dm { friend: String, dm_id: String },
+            }
+            let target = if let Some(group_id) = self.active_group.clone() {
+                VoiceTarget::Group { group_id }
+            } else if self.view_mode == ViewMode::DirectMessage {
+                let Some(friend) = self.active_dm.clone() else {
+                    self.automod_notice = Some("请先打开一个私信".into());
+                    cx.notify();
+                    return;
+                };
+                let Some(dm_id) = self.remote.dms.get(&friend).cloned() else {
+                    self.automod_notice = Some("私信会话不存在".into());
+                    cx.notify();
+                    return;
+                };
+                VoiceTarget::Dm { friend, dm_id }
+            } else {
+                let key = self.session_key();
+                let Some(channel_id) = self.remote.channels.get(&key).cloned() else {
+                    self.automod_notice = Some("当前频道不支持语音消息".into());
+                    cx.notify();
+                    return;
+                };
+                VoiceTarget::Channel { key, channel_id }
+            };
+            let nonce = next_nonce(
+                "v",
+                self.current_messages().len(),
+            );
+            let filename = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("voice-message.m4a")
+                .to_string();
+            self.automod_notice = Some("正在发送语音消息…".into());
+            cx.spawn(async move |this, cx| {
+                let uploaded = net
+                    .upload_attachment(path.clone(), filename, "audio/mp4".to_string())
+                    .await;
+                let _ = std::fs::remove_file(&path);
+                let result: Result<(u8, String, crate::data::Message), crate::net::NetError> =
+                    match uploaded {
+                        Err(error) => Err(error),
+                        Ok(file_id) => match target {
+                            VoiceTarget::Channel { key, channel_id } => net
+                                .execute_as::<crate::net::dto::MessageDto>(
+                                    api::send_voice_channel(
+                                        &channel_id,
+                                        &file_id,
+                                        duration_ms,
+                                        &nonce,
+                                    ),
+                                    true,
+                                )
+                                .await
+                                .map(|dto| {
+                                    let mut message = crate::net::hydrate::message_from(&dto);
+                                    message.author = "你";
+                                    (0, key, message)
+                                }),
+                            VoiceTarget::Group { group_id } => net
+                                .execute_as::<crate::net::dto::GroupMessageDto>(
+                                    api::send_voice_group(
+                                        &group_id,
+                                        &file_id,
+                                        duration_ms,
+                                        &nonce,
+                                    ),
+                                    true,
+                                )
+                                .await
+                                .map(|dto| {
+                                    let mut message =
+                                        crate::net::hydrate::group_message_from(&dto);
+                                    message.author = "你";
+                                    (1, group_id, message)
+                                }),
+                            VoiceTarget::Dm { friend, dm_id } => net
+                                .execute_as::<crate::net::dto::DmMessageDto>(
+                                    api::send_voice_dm(
+                                        &dm_id,
+                                        &file_id,
+                                        duration_ms,
+                                        &nonce,
+                                    ),
+                                    true,
+                                )
+                                .await
+                                .map(|dto| {
+                                    let mut message = crate::net::hydrate::dm_message_from(&dto);
+                                    message.author = "你";
+                                    (2, friend, message)
+                                }),
+                        },
+                    };
+                let _ = this.update(cx, |app, cx| {
+                    match result {
+                        Ok((kind, key, message)) => {
+                            if kind == 0 {
+                                app.upsert_message(&key, message);
+                            } else if kind == 1 {
+                                let list = app.group_messages.entry(key).or_default();
+                                merge_message(list, message);
+                            } else {
+                                let list = app.dm_messages.entry(key).or_default();
+                                merge_message(list, message);
+                            }
+                            app.automod_notice = Some("语音消息已发送".into());
+                        }
+                        Err(error) => {
+                            app.automod_notice =
+                                Some(format!("语音消息发送失败：{}", error.user_message()));
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
+
+        if !self.is_online() {
+            self.automod_notice = Some("离线模式无法录制语音消息".into());
+            cx.notify();
+            return;
+        }
+        match crate::voice::record::Recorder::start() {
+            Ok(recorder) => {
+                self.voice_recorder = Some(recorder);
+                self.automod_notice = Some("录音中…再次点击麦克风发送".into());
+            }
+            Err(reason) => self.automod_notice = Some(reason),
+        }
+        cx.notify();
+    }
+
     pub(crate) fn send_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.composer.read(cx).value().trim().to_string();
         // 服务器频道里的 `/command` 由命令执行器处理，不走普通消息

@@ -49,6 +49,7 @@ class GroupMessageCreate(BaseModel):
     reply_to: str | None = None
     client_nonce: str | None = Field(default=None, max_length=64)
     attachment_ids: list[str] = Field(default_factory=list)
+    voice_duration_ms: int | None = Field(default=None, ge=0, le=600000)
 
 
 class GroupUpdate(BaseModel):
@@ -504,6 +505,14 @@ async def send_message(
         if existing is not None:
             return await _message_out(db, existing)
 
+    voice = body.voice_duration_ms is not None
+    if voice and len(body.attachment_ids) != 1:
+        raise ApiError(
+            400,
+            ErrorCode.VALIDATION_ERROR,
+            "语音消息需要且只能有一个音频附件",
+            "voice_duration_ms",
+        )
     message = GroupDmMessage(
         id=new_id(),
         group_id=group.id,
@@ -511,7 +520,8 @@ async def send_message(
         content=body.content,
         reply_to=body.reply_to,
         client_nonce=body.client_nonce,
-        msg_type="attachment" if body.attachment_ids else "text",
+        msg_type="voice" if voice else ("attachment" if body.attachment_ids else "text"),
+        payload={"duration_ms": body.voice_duration_ms} if voice else None,
     )
     db.add(message)
     if body.attachment_ids:

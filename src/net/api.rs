@@ -1100,6 +1100,55 @@ pub fn send_message_with_attachments(
     )
 }
 
+pub fn send_voice_channel(
+    channel_id: &str,
+    file_id: &str,
+    duration_ms: u32,
+    client_nonce: &str,
+) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/channels/{channel_id}/messages")).with_body(
+        json!({
+            "content": "",
+            "attachment_ids": [file_id],
+            "voice_duration_ms": duration_ms,
+            "client_nonce": client_nonce,
+        }),
+    )
+}
+
+pub fn send_voice_group(
+    group_id: &str,
+    file_id: &str,
+    duration_ms: u32,
+    client_nonce: &str,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/group-dms/{group_id}/messages"),
+    )
+    .with_body(json!({
+        "content": "",
+        "attachment_ids": [file_id],
+        "voice_duration_ms": duration_ms,
+        "client_nonce": client_nonce,
+    }))
+}
+
+pub fn send_voice_dm(
+    dm_id: &str,
+    file_id: &str,
+    duration_ms: u32,
+    client_nonce: &str,
+) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/dms/{dm_id}/messages")).with_body(json!({
+        "content": "",
+        "attachment_ids": [file_id],
+        "type": "voice",
+        "payload": {"duration_ms": duration_ms},
+        "client_nonce": client_nonce,
+    }))
+}
+
 pub fn edit_message(message_id: &str, content: &str, version: Option<i32>) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/messages/{message_id}"))
         .with_body(json!({ "content": content, "version": version }))

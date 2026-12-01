@@ -28,8 +28,8 @@
 | --- | --- | --- | --- | --- |
 | P1 | 服务器验证等级 | Verification Level | `server-verification-levels` | ✅ 已完成 |
 | P2 | 成员超时 | Timeout | `member-timeout` | ✅ 已完成 |
-| P3 | 语音消息 | Voice Messages | `voice-messages` | ⏳ 下一项 |
-| P4 | Stage 频道 | Stage Channels | `stage-channels` | 计划中 |
+| P3 | 语音消息 | Voice Messages | `voice-messages` | ✅ 已完成 |
+| P4 | Stage 频道 | Stage Channels | `stage-channels` | ⏳ 下一项 |
 | P5 | Bot OAuth 与应用目录 | Apps / OAuth2 | `bot-oauth-app-directory` | 计划中 |
 | P6 | 自动安装更新 | Auto Update | `auto-update-install` | 计划中 |
 | P7 | Windows/Linux 正式包 | Desktop Platforms | `desktop-platforms` | 计划中 |
@@ -45,7 +45,7 @@
 4. P 系列按表顺序推进；C2/C8 需用户明确恢复。
 5. 不再要求用户重复描述范围；需要产品决策或外部凭据时才暂停。
 
-## 下一项：P3 语音消息
+## 下一项：P4 Stage 频道
 
 - 服务器成员新增 `timeout_until` / `timeout_reason` / `timeout_by`。
 - 超时期间禁止发送消息、回应、语音发言（至少消息与回应）。

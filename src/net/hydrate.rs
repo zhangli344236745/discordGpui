@@ -127,6 +127,28 @@ pub(crate) fn discover_server_from(dto: &DiscoverServerDto) -> DiscoverServer {
     }
 }
 
+fn apply_voice(
+    message: &mut Message,
+    msg_type: &str,
+    payload: Option<&serde_json::Value>,
+    attachments: &[AttachmentDto],
+) {
+    if msg_type != "voice" {
+        return;
+    }
+    let Some(attachment) = attachments.first() else {
+        return;
+    };
+    let duration_ms = payload
+        .and_then(|value| value.get("duration_ms"))
+        .and_then(|value| value.as_u64())
+        .unwrap_or(0) as u32;
+    message.voice = Some(crate::data::VoiceMessage {
+        url: attachment.url.clone(),
+        duration_ms,
+    });
+}
+
 fn online(status: &str) -> bool {
     !matches!(status, "offline" | "invisible" | "")
 }
@@ -367,6 +389,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         message.poll = Some(converted);
     }
     apply_attachment(&mut message, &dto.attachments);
+    apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
     for reaction in &dto.reactions {
         if let (Some(emoji), Some(count)) = (
             reaction.get("emoji").and_then(|value| value.as_str()),
@@ -403,6 +426,7 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     apply_payload_media(&mut message, dto.payload.as_ref());
     apply_attachment(&mut message, &dto.attachments);
+    apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
         excerpt: String::new(),
@@ -425,6 +449,7 @@ pub(crate) fn group_message_from(dto: &crate::net::dto::GroupMessageDto) -> Mess
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     apply_payload_media(&mut message, dto.payload.as_ref());
     apply_attachment(&mut message, &dto.attachments);
+    apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
     for reaction in &dto.reactions {
         if let (Some(emoji), Some(count)) = (
             reaction.get("emoji").and_then(|value| value.as_str()),

@@ -507,6 +507,8 @@ pub struct MessageOwned {
     #[serde(default)]
     pub link_preview: Option<LinkPreviewOwned>,
     #[serde(default)]
+    pub voice: Option<super::models::VoiceMessage>,
+    #[serde(default)]
     pub edit_history: Vec<EditRevisionOwned>,
     #[serde(default)]
     pub edited: bool,
@@ -545,6 +547,7 @@ impl From<MessageOwned> for super::models::Message {
             sticker: value.sticker.map(Into::into),
             gif: value.gif.map(Into::into),
             link_preview: value.link_preview.map(Into::into),
+            voice: value.voice,
             edit_history: value.edit_history.into_iter().map(Into::into).collect(),
             edited: value.edited,
             forwarded: value.forwarded,

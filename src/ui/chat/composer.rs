@@ -212,6 +212,33 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         this.toggle_attachment_picker(cx);
                     })),
             )
+            .child(
+                div()
+                    .w(px(26.))
+                    .h(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .text_color(if app.voice_recorder.is_some() {
+                        rgb(palette::danger())
+                    } else {
+                        rgb(palette::text_secondary())
+                    })
+                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                    .child(ico(
+                        if app.voice_recorder.is_some() {
+                            IconName::Square
+                        } else {
+                            IconName::Mic
+                        },
+                        Size::Small,
+                    ))
+                    .id("composer-voice")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_voice_message(cx);
+                    })),
+            )
             .child(<Input as Sizable>::with_size(Input::new(&app.composer), Size::Large).flex_1())
             // 礼物按钮直达「礼物」贴纸包，贴纸按钮打开当前包。
             .child(

@@ -473,6 +473,53 @@ fn poll_card(
         .child(footer)
 }
 
+fn voice_card(
+    app: &DiscordApp,
+    voice: &crate::data::VoiceMessage,
+    index: usize,
+    cx: &mut Context<DiscordApp>,
+) -> AnyElement {
+    let _ = app;
+    let url = voice.url.clone();
+    let total = voice.duration_ms / 1000;
+    let label = format!("语音消息  {}:{:02}", total / 60, total % 60);
+    h_flex()
+        .w(px(220.))
+        .h(px(44.))
+        .px_3()
+        .gap_2()
+        .items_center()
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+        .id(format!("voice-message-{index}"))
+        .on_click(cx.listener(move |_, _, _, _| {
+            crate::ui::sound::play_remote(url.clone());
+        }))
+        .child(
+            div()
+                .w(px(28.))
+                .h(px(28.))
+                .rounded_full()
+                .bg(rgb(palette::accent()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(rgb(palette::WHITE))
+                .child(ico(IconName::Play, Size::XSmall)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(label),
+        )
+        .into_any_element()
+}
+
 /// 消息附件卡片：图片给缩略图占位块，其他文件给文件行；整卡点击打开大图/文件预览。
 fn attachment_card(
     app: &DiscordApp,
@@ -1075,18 +1122,22 @@ fn message_row(
             if let Some(embed) = &message.link_preview {
                 content = content.child(link_preview_card(app, embed, cx));
             }
-            let attachments: Vec<&Attachment> = if message.attachments.is_empty() {
-                message.attachment.iter().collect()
+            if let Some(voice) = &message.voice {
+                content = content.child(voice_card(app, voice, index, cx));
             } else {
-                message.attachments.iter().collect()
-            };
-            for (offset, attachment) in attachments.iter().enumerate() {
-                content = content.child(attachment_card(
-                    app,
-                    attachment,
-                    index * 10 + offset,
-                    cx,
-                ));
+                let attachments: Vec<&Attachment> = if message.attachments.is_empty() {
+                    message.attachment.iter().collect()
+                } else {
+                    message.attachments.iter().collect()
+                };
+                for (offset, attachment) in attachments.iter().enumerate() {
+                    content = content.child(attachment_card(
+                        app,
+                        attachment,
+                        index * 10 + offset,
+                        cx,
+                    ));
+                }
             }
             if let Some(sticker) = &message.sticker {
                 content = content.child(sticker_card(app, sticker));

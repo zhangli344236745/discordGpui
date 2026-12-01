@@ -349,7 +349,12 @@ async def send_message(
 
     msg_type = "text"
     payload: dict | None = None
-    if body.attachment_ids:
+    if body.voice_duration_ms is not None:
+        if len(body.attachment_ids) != 1:
+            raise ApiError(400, ErrorCode.VALIDATION_ERROR, "语音消息需要且只能有一个音频附件", "voice_duration_ms")
+        msg_type = "voice"
+        payload = {"duration_ms": body.voice_duration_ms}
+    elif body.attachment_ids:
         msg_type = "attachment"
         payload = {"attachment_ids": body.attachment_ids}
     elif body.sticker_id:

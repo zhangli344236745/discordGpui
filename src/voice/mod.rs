@@ -7,6 +7,8 @@
 
 use async_channel::{Receiver, Sender};
 
+pub mod record;
+
 #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
 mod camera;
 #[cfg(all(feature = "voice-livekit", target_os = "macos"))]

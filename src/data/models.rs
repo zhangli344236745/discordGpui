@@ -178,6 +178,15 @@ impl Gif {
     }
 }
 
+/// 语音消息：音频地址与时长。
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct VoiceMessage {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub duration_ms: u32,
+}
+
 /// 消息的一次历史版本：保存编辑前的正文与编辑时间。
 #[derive(Clone, Serialize)]
 #[serde(from = "crate::data::persist::EditRevisionOwned")]
@@ -424,6 +433,9 @@ pub struct Message {
     pub gif: Option<Gif>,
     /// 链接预览；服务端异步抓取后通过 MESSAGE_UPDATE 补上。
     pub link_preview: Option<LinkPreview>,
+    /// 语音消息：音频地址与时长。
+    #[serde(default)]
+    pub voice: Option<VoiceMessage>,
     /// 编辑历史：每次成功编辑前把旧正文存一份；非空即显示「已编辑」。
     pub edit_history: Vec<EditRevision>,
     /// 服务端标记曾经编辑过；历史按需拉取，避免列表首屏过大。
@@ -460,6 +472,7 @@ impl Message {
             sticker: None,
             gif: None,
             link_preview: None,
+            voice: None,
             edit_history: Vec::new(),
             edited: false,
             forwarded: None,
