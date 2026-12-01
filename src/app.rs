@@ -44,7 +44,7 @@ use crate::ui::{
     help_center, invite_dialog, member_list, member_nick_dialog, message_requests_panel, profile_card,
     server_menu, server_rail,
     login, member_menu, screen_picker, search_center, server_settings, settings, status_menu,
-    topic_dialog, voice_room, voice_status, welcome,
+    stage, topic_dialog, voice_room, voice_status, welcome,
 };
 
 /// 启动 / 登录阶段：检查后端 → 登录页 → 首屏同步 → 主界面。
@@ -945,6 +945,7 @@ pub struct DiscordApp {
     pub(crate) create_template: Option<String>,
     pub(crate) server_name_input: Entity<InputState>,
     pub(crate) channel_name_input: Entity<InputState>,
+    pub(crate) create_channel_kind: String,
 
     // 好友页：标签 + 请求 + 屏蔽列表 + 添加好友输入。
     pub(crate) friend_tab: FriendTab,
@@ -1111,6 +1112,8 @@ pub struct DiscordApp {
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
     pub(crate) voice_recorder: Option<crate::voice::record::Recorder>,
+    pub(crate) stage_data: Option<crate::net::dto::StageDto>,
+    pub(crate) stage_notice: Option<String>,
     pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
     pub(crate) voice_devices: Option<crate::voice::DeviceList>,
@@ -2785,6 +2788,7 @@ impl DiscordApp {
             create_template: None,
             server_name_input,
             channel_name_input,
+            create_channel_kind: "text".into(),
             friend_tab: FriendTab::Online,
             friend_requests: seed_friend_requests(),
             friend_notice: None,
@@ -2908,6 +2912,8 @@ impl DiscordApp {
             soundboard_open: false,
             soundboard_notice: None,
             voice_recorder: None,
+            stage_data: None,
+            stage_notice: None,
             invite_analytics: None,
             voice_devices: None,
             voice_input_device: None,
@@ -4136,6 +4142,9 @@ impl DiscordApp {
         self.ensure_channel_loaded(cx);
         self.position_after_open(cx);
         self.refresh_channel_read_states(cx);
+        if self.is_stage_view() {
+            self.refresh_stage(cx);
+        }
         self.refresh_server_emojis(cx);
         self.refresh_catalog(cx);
     }
@@ -5058,10 +5067,16 @@ impl DiscordApp {
         self.channel_name_input
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.create_channel_category = None;
+        self.create_channel_kind = "text".into();
         self.show_create_channel = true;
         self.show_create_server = false;
         self.channel_menu = None;
         self.show_server_menu = false;
+        cx.notify();
+    }
+
+    pub(crate) fn set_create_channel_kind(&mut self, kind: &str, cx: &mut Context<Self>) {
+        self.create_channel_kind = kind.to_string();
         cx.notify();
     }
 
@@ -5205,13 +5220,14 @@ impl DiscordApp {
                     .update(cx, |input, cx| input.set_value("", window, cx));
                 self.show_create_channel = false;
                 self.pending_channel = Some(name.clone());
+                let kind = self.create_channel_kind.clone();
                 cx.spawn(async move |this, cx| {
                     let result = net
                         .execute(
                             api::create_channel(
                                 &server_id,
                                 &name,
-                                "text",
+                                &kind,
                                 category_id.as_deref(),
                                 &format!("欢迎来到 #{name}"),
                             ),
@@ -9163,10 +9179,179 @@ impl DiscordApp {
     }
 
     // -----------------------------------------------------------------------
+    // Stage 频道
+
+    pub(crate) fn refresh_stage(&mut self, cx: &mut Context<Self>) {
+        if !self.is_stage_view() {
+            self.stage_data = None;
+            return;
+        }
+        let key = self.session_key();
+        let Some(channel_id) = self.remote.channels.get(&key).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::StageResponseDto>(
+                    api::stage(&channel_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(data) = result {
+                    app.stage_data = data.stage;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn start_stage(&mut self, cx: &mut Context<Self>) {
+        let key = self.session_key();
+        let Some(channel_id) = self.remote.channels.get(&key).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let topic = format!("{} 的 Stage", self.active_channel);
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::start_stage(&channel_id, &topic), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.stage_notice = Some("Stage 已开始".into());
+                        app.refresh_stage(cx);
+                    }
+                    Err(error) => {
+                        app.stage_notice = Some(format!("开始失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn join_stage(&mut self, cx: &mut Context<Self>) {
+        let Some(stage) = self.stage_data.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        if self.voice_channel.as_ref().map(|(_, name)| name) != Some(&self.active_channel) {
+            self.toggle_voice(self.active_server, self.active_channel.clone(), cx);
+        }
+        self.mic_on = false;
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+        }
+        let stage_id = stage.id;
+        cx.spawn(async move |this, cx| {
+            let _ = net.execute(api::join_stage(&stage_id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.refresh_stage(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn request_stage_speak(&mut self, cx: &mut Context<Self>) {
+        let Some(stage) = self.stage_data.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let _ = net.execute(api::request_stage_speak(&stage.id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.stage_notice = Some("已申请发言，等待主持人".into());
+                app.refresh_stage(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn promote_stage_member(
+        &mut self,
+        user_id: String,
+        role: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(stage) = self.stage_data.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let _ = net
+                .execute(api::promote_stage_speaker(&stage.id, &user_id, role), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.refresh_stage(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn leave_stage(&mut self, cx: &mut Context<Self>) {
+        let Some(stage) = self.stage_data.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let _ = net.execute(api::leave_stage(&stage.id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.refresh_stage(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn end_stage(&mut self, cx: &mut Context<Self>) {
+        let Some(stage) = self.stage_data.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let _ = net.execute(api::end_stage(&stage.id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.stage_data = None;
+                app.stage_notice = Some("Stage 已结束".into());
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     // 论坛频道
     // -----------------------------------------------------------------------
 
     /// 当前是否停留在论坛频道（服务器视图 + 当前频道为 Forum）。
+    pub(crate) fn is_stage_view(&self) -> bool {
+        self.view_mode == ViewMode::Server
+            && self.channel_kind(&self.active_channel) == Some(ChannelKind::Stage)
+    }
+
     pub(crate) fn is_forum_view(&self) -> bool {
         if self.view_mode != ViewMode::Server {
             return false;
@@ -20333,6 +20518,7 @@ impl DiscordApp {
             && matches!(view_mode, ViewMode::Server | ViewMode::DirectMessage);
         // 论坛频道接管聊天主区域（本身是一张独立的帖子列表页）。
         let forum_open = self.is_forum_view();
+        let stage_open = self.is_stage_view();
 
         let main = if search_open {
             search_center::render(self, cx).into_any_element()
@@ -20340,6 +20526,7 @@ impl DiscordApp {
             match view_mode {
                 ViewMode::Friends => friends::render(self, cx).into_any_element(),
                 ViewMode::Server if forum_open => forum::render(self, cx).into_any_element(),
+                ViewMode::Server if stage_open => stage::render(self, cx).into_any_element(),
                 ViewMode::Server | ViewMode::DirectMessage | ViewMode::Discover => v_flex()
                     .flex_1()
                     .min_w_0()

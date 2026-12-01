@@ -192,6 +192,39 @@ pub fn toggle_boost(server_id: &str, active: bool) -> ApiRequest {
         .with_body(json!({ "active": active }))
 }
 
+pub fn stage(channel_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/channels/{channel_id}/stage"))
+}
+
+pub fn start_stage(channel_id: &str, topic: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/channels/{channel_id}/stage"))
+        .with_body(json!({ "topic": topic }))
+}
+
+pub fn join_stage(stage_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/stages/{stage_id}/join"))
+}
+
+pub fn request_stage_speak(stage_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/stages/{stage_id}/request"))
+}
+
+pub fn promote_stage_speaker(stage_id: &str, user_id: &str, role: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/stages/{stage_id}/speakers/{user_id}"),
+    )
+    .with_body(json!({ "role": role }))
+}
+
+pub fn leave_stage(stage_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/stages/{stage_id}/leave"))
+}
+
+pub fn end_stage(stage_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/stages/{stage_id}/end"))
+}
+
 pub fn latest_release(platform: &str, arch: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

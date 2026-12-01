@@ -30,7 +30,7 @@ class ChannelOut(BaseModel):
 
 class ChannelCreate(BaseModel):
     name: str = Field(min_length=1, max_length=64)
-    kind: str = Field(default="text", pattern="^(text|voice|forum)$")
+    kind: str = Field(default="text", pattern="^(text|voice|forum|stage)$")
     category_id: str | None = None
     topic: str = Field(default="", max_length=2000)
 

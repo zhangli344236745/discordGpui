@@ -44,7 +44,7 @@ async def _participants(db: AsyncSession, room: str) -> list[dict]:
 
 @router.post("/channels/{channel_id}/voice/join")
 async def join_voice(ctx: ChannelContext = Depends(channel_context), db: AsyncSession = Depends(get_db)) -> dict:
-    if ctx.channel.kind != "voice":
+    if ctx.channel.kind not in ("voice", "stage"):
         raise not_found("语音频道")
     ctx.require("CONNECT_VOICE")
 

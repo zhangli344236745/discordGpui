@@ -295,13 +295,54 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
 
 /// 新建频道弹层：在当前服务器第一个分类下创建文字频道。
 pub fn render_channel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+    let mut kinds = h_flex().gap_2();
+    for (key, label) in [
+        ("text", "文字"),
+        ("voice", "语音"),
+        ("forum", "论坛"),
+        ("stage", "Stage"),
+    ] {
+        let active = app.create_channel_kind == key;
+        kinds = kinds.child(
+            div()
+                .flex_1()
+                .h(px(30.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .bg(rgb(if active {
+                    palette::accent()
+                } else {
+                    palette::bg_rail()
+                }))
+                .text_size(px(12.))
+                .text_color(if active {
+                    rgb(palette::WHITE)
+                } else {
+                    rgb(palette::text_secondary())
+                })
+                .id(format!("create-channel-kind-{key}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_create_channel_kind(key, cx);
+                }))
+                .child(label),
+        );
+    }
     dialog(
         "创建频道",
-        format!("在 #{} 下新建一个文字频道。", app.active_server_ref().name),
+        format!("在 {} 下新建文字、语音、论坛或 Stage 频道。", app.active_server_ref().name),
         "频道名称",
         "创建频道",
         IconName::Hash,
-        <Input as Sizable>::with_size(Input::new(&app.channel_name_input), Size::Large).w_full(),
+        v_flex()
+            .w_full()
+            .gap_2()
+            .child(kinds)
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.channel_name_input), Size::Large)
+                    .w_full(),
+            ),
         "create-channel",
         |this, window, cx| this.create_channel(window, cx),
         |this, _, _| this.close_create_channel(),

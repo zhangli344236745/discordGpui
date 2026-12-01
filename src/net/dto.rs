@@ -768,6 +768,50 @@ pub struct GroupMessageDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct StageMemberDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+    #[serde(default)]
+    pub role: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct StageDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub channel_id: String,
+    #[serde(default)]
+    pub server_id: String,
+    #[serde(default)]
+    pub topic: String,
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub started_by: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub members: Vec<StageMemberDto>,
+    #[serde(default)]
+    pub speakers: Vec<StageMemberDto>,
+    #[serde(default)]
+    pub audience: Vec<StageMemberDto>,
+    #[serde(default)]
+    pub requests: Vec<StageMemberDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct StageResponseDto {
+    #[serde(default)]
+    pub stage: Option<StageDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct ReleaseInfoDto {
     #[serde(default)]
     pub version: String,

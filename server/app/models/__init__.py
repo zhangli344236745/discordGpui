@@ -57,6 +57,8 @@ from app.models.misc import (
     MessageRequest,
     Notification,
     SoundboardSound,
+    StageInstance,
+    StageMember,
     SupportTicket,
 )
 from app.models.moderation import (
@@ -122,6 +124,8 @@ __all__ = [
     "ErrorEvent",
     "MessageReminder",
     "SoundboardSound",
+    "StageInstance",
+    "StageMember",
     "SupportTicket",
     "MessageRequest",
     "Notification",

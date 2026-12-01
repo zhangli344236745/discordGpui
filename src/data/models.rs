@@ -616,6 +616,8 @@ pub enum ChannelKind {
     Voice,
     /// 论坛频道：不承载聊天消息，而是展示可按标签/热度排序的帖子列表。
     Forum,
+    /// Stage 频道：语音房间 + 发言者/听众。
+    Stage,
 }
 
 /// 频道通知级别。`Inherit` 表示跟随服务器默认，其余三级各自生效。
@@ -700,6 +702,16 @@ impl Channel {
         Self {
             name: name.into(),
             kind: ChannelKind::Voice,
+            unread: 0,
+            topic: String::new(),
+            notify: NotifyLevel::Inherit,
+        }
+    }
+
+    pub fn stage(name: &str) -> Self {
+        Self {
+            name: name.into(),
+            kind: ChannelKind::Stage,
             unread: 0,
             topic: String::new(),
             notify: NotifyLevel::Inherit,
@@ -2267,6 +2279,7 @@ impl TemplateChannel {
             ChannelKind::Text => Channel::text(self.name, self.topic),
             ChannelKind::Voice => Channel::voice(self.name),
             ChannelKind::Forum => Channel::forum(self.name, self.topic),
+            ChannelKind::Stage => Channel::stage(self.name),
         }
     }
 }

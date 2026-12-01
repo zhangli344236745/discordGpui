@@ -194,7 +194,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         if !is_collapsed {
             for channel in &category.channels {
                 let name = channel.name.clone();
-                let is_voice = channel.kind == ChannelKind::Voice;
+                let is_voice = matches!(channel.kind, ChannelKind::Voice | ChannelKind::Stage);
+                let is_stage = channel.kind == ChannelKind::Stage;
                 let voice_joined = app
                     .voice_channel
                     .as_ref()
@@ -209,6 +210,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     ChannelKind::Text => IconName::Hash,
                     ChannelKind::Voice => IconName::Volume2,
                     ChannelKind::Forum => IconName::MessageSquare,
+                    ChannelKind::Stage => IconName::Radio,
                 };
                 let unread = channel.unread;
                 let muted = channel.notify.is_muted();
@@ -266,7 +268,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 channels = channels.child(
                     row.id(channel_id)
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            if is_voice {
+                            if is_stage {
+                                this.select_channel(click_name.clone(), window, cx);
+                                this.toggle_voice(server_index, click_name.clone(), cx);
+                                cx.notify();
+                            } else if is_voice {
                                 this.toggle_voice(server_index, click_name.clone(), cx);
                                 cx.notify();
                             } else {

@@ -29,7 +29,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let page = menu.page;
     let name = menu.name.clone();
     let kind = app.channel_kind(&name);
-    let is_voice = kind == Some(ChannelKind::Voice);
+    let is_voice = matches!(kind, Some(ChannelKind::Voice) | Some(ChannelKind::Stage));
     let is_forum = kind == Some(ChannelKind::Forum);
     let unread = app.channel_unread_of(&name);
     let topic = app.channel_topic_of(&name);

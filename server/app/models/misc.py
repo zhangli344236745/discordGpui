@@ -43,6 +43,38 @@ class ErrorEvent(Base, IdMixin):
     )
 
 
+class StageInstance(Base, IdMixin, CreatedAtMixin):
+    __tablename__ = "stage_instances"
+
+    channel_id: Mapped[str] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), index=True
+    )
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    topic: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="live", nullable=False)
+    started_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class StageMember(Base):
+    __tablename__ = "stage_members"
+
+    stage_id: Mapped[str] = mapped_column(
+        ForeignKey("stage_instances.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[str] = mapped_column(String(16), default="audience", nullable=False)
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
 class SupportTicket(Base, IdMixin, CreatedAtMixin):
     __tablename__ = "support_tickets"
 

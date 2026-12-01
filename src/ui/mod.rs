@@ -28,6 +28,7 @@ pub mod sound;
 pub mod search_center;
 pub mod server_rail;
 pub mod server_settings;
+pub mod stage;
 pub mod settings;
 pub mod status_menu;
 pub mod theme;

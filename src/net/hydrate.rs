@@ -166,6 +166,7 @@ fn channel_kind(value: &str) -> ChannelKind {
     match value {
         "voice" => ChannelKind::Voice,
         "forum" => ChannelKind::Forum,
+        "stage" => ChannelKind::Stage,
         _ => ChannelKind::Text,
     }
 }
