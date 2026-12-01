@@ -1245,6 +1245,15 @@ pub fn export_group_messages(group_id: &str) -> ApiRequest {
     )
 }
 
+/// 群主设置/取消群成员管理员角色。
+pub fn set_group_member_role(group_id: &str, user_id: &str, role: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/group-dms/{group_id}/members/{user_id}/role"),
+    )
+    .with_body(json!({ "role": role }))
+}
+
 /// 群主设置或清空群公告。
 pub fn update_group_announcement(group_id: &str, text: &str) -> ApiRequest {
     ApiRequest::new(

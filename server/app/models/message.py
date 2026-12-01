@@ -151,6 +151,7 @@ class GroupDmMember(Base):
         DateTime(timezone=True), default=utcnow, nullable=False
     )
     last_read_message_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    role: Mapped[str] = mapped_column(String(16), default="member", nullable=False)
 
 
 class GroupDmMessage(Base, IdMixin, CreatedAtMixin):

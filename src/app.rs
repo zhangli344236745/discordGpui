@@ -4463,6 +4463,48 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 群主设置或取消管理员。
+    pub(crate) fn set_group_member_role(
+        &mut self,
+        user_id: String,
+        role: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let promote = role == "admin";
+        if let Some(group) = self.group_dms.iter_mut().find(|group| group.id == group_id)
+            && let Some(member) = group.members.iter_mut().find(|member| member.id == user_id)
+        {
+            member.role = role.clone();
+        }
+        self.group_info_notice = Some(if promote {
+            "正在设置管理员…".into()
+        } else {
+            "正在取消管理员…".into()
+        });
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::set_group_member_role(&group_id, &user_id, &role), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) if promote => "已设为管理员".into(),
+                    Ok(_) => "已取消管理员".into(),
+                    Err(error) => format!("角色修改失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn add_group_member(&mut self, user_id: String, cx: &mut Context<Self>) {
         let Some(group_id) = self.active_group.clone() else {
             return;

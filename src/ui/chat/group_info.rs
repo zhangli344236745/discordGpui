@@ -24,12 +24,23 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     };
     let is_owner = group.owner_id == app.remote.me_id;
     let me_id = app.remote.me_id.clone();
+    let my_role = group
+        .members
+        .iter()
+        .find(|member| member.id == me_id)
+        .map(|member| member.role.as_str())
+        .unwrap_or("member");
+    let can_manage = is_owner || my_role == "admin";
 
     let mut members = v_flex().gap_1();
     for member in &group.members {
         let id = member.id.clone();
         let is_me = member.id == me_id;
-        let can_remove = is_owner && !is_me;
+        let is_admin = member.role == "admin";
+        let can_remove = !is_me && (is_owner || (my_role == "admin" && member.role == "member"));
+        let can_set_role = is_owner && !is_me;
+        let next_role = if is_admin { "member" } else { "admin" };
+        let role_action = if is_admin { "取消管理员" } else { "设为管理员" };
         members = members.child(
             h_flex()
                 .h(px(40.))
@@ -60,6 +71,42 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .text_size(px(9.5))
                             .text_color(rgb(palette::text_dim()))
                             .child("群主"),
+                    )
+                })
+                .when(member.id != group.owner_id && is_admin, |el| {
+                    el.child(
+                        div()
+                            .px_1()
+                            .rounded(px(3.))
+                            .bg(rgb(palette::bg_channel_hover()))
+                            .text_size(px(9.5))
+                            .text_color(rgb(palette::accent()))
+                            .child("管理员"),
+                    )
+                })
+                .when(can_set_role, |el| {
+                    let role_id = id.clone();
+                    el.child(
+                        div()
+                            .px_2()
+                            .h(px(24.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::accent()))
+                            .hover(|el| {
+                                el.bg(rgb(palette::bg_channel_hover()))
+                            })
+                            .id(format!("group-member-role-{id}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_group_member_role(
+                                    role_id.clone(),
+                                    next_role.to_string(),
+                                    cx,
+                                );
+                            }))
+                            .child(role_action),
                     )
                 })
                 .when(can_remove || is_me, |el| {
@@ -209,7 +256,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_color(rgb(palette::text_dim()))
                                 .child("群公告"),
                         )
-                        .when(!is_owner, |el| {
+                        .when(!can_manage, |el| {
                             el.child(
                                 div()
                                     .max_h(px(80.))
@@ -227,7 +274,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     }),
                             )
                         })
-                        .when(is_owner, |el| {
+                        .when(can_manage, |el| {
                             el.child(
                                 h_flex()
                                     .gap_2()
@@ -256,7 +303,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     ),
                             )
                         })
-                        .when(is_owner, |el| {
+                        .when(can_manage, |el| {
                             el.child(
                                 h_flex()
                                     .gap_2()

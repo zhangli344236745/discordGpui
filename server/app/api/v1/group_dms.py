@@ -61,6 +61,10 @@ class GroupAnnouncementUpdate(BaseModel):
     text: str = Field(default="", max_length=1000)
 
 
+class GroupMemberRoleIn(BaseModel):
+    role: str = Field(pattern="^(admin|member)$")
+
+
 class GroupMembersIn(BaseModel):
     user_ids: list[str] = Field(min_length=1, max_length=MAX_MEMBERS)
 
@@ -122,6 +126,13 @@ async def _members(db: AsyncSession, group_id: str) -> list[User]:
     )
 
 
+def _can_manage(group: GroupDm, member: GroupDmMember | None, user_id: str) -> bool:
+    """群主或管理员可管理群组；普通成员不可。"""
+    return group.owner_id == user_id or (
+        member is not None and member.role == "admin"
+    )
+
+
 async def _summaries(
     db: AsyncSession, groups: list[GroupDm], viewer_id: str
 ) -> list[dict]:
@@ -139,8 +150,10 @@ async def _summaries(
         )
     ).all()
     members_by_group: dict[str, list[User]] = {}
+    roles_by_group: dict[str, dict[str, str]] = {}
     for member, user in member_rows:
         members_by_group.setdefault(member.group_id, []).append(user)
+        roles_by_group.setdefault(member.group_id, {})[user.id] = member.role
 
     unread_rows = (
         await db.execute(
@@ -183,6 +196,7 @@ async def _summaries(
     result = []
     for group in groups:
         members = members_by_group.get(group.id, [])
+        roles = roles_by_group.get(group.id, {})
         last = last_by_group.get(group.id)
         names = [member.display_name for member in members if member.id != viewer_id] or [
             member.display_name for member in members
@@ -200,6 +214,7 @@ async def _summaries(
                         "id": member.id,
                         "name": member.display_name,
                         "color": member.avatar_color,
+                        "role": "owner" if member.id == group.owner_id else roles.get(member.id, "member"),
                     }
                     for member in members
                 ],
@@ -890,7 +905,8 @@ async def rename_group(
     user: User = Depends(current_user),
 ) -> dict:
     group = await _require_group(db, group_id, user.id)
-    if group.owner_id != user.id:
+    actor = await db.get(GroupDmMember, (group.id, user.id))
+    if not _can_manage(group, actor, user.id):
         raise not_found("群组私信")
     group.name = body.name.strip()
     await db.commit()
@@ -910,12 +926,44 @@ async def update_group_announcement(
 ) -> dict:
     """群主设置或清空群公告；非群主按 404 处理。"""
     group = await _require_group(db, group_id, user.id)
-    if group.owner_id != user.id:
+    actor = await db.get(GroupDmMember, (group.id, user.id))
+    if not _can_manage(group, actor, user.id):
         raise not_found("群组私信")
     text = body.text.strip()
     group.announcement = text
     group.announcement_by = user.id if text else None
     group.announcement_updated_at = utcnow() if text else None
+    await db.flush()
+    for member in await _members(db, group.id):
+        outbox.queue(
+            db,
+            "user",
+            member.id,
+            Event.GROUP_DM_UPDATE,
+            await _summary(db, group, member.id),
+        )
+    await db.commit()
+    return await _summary(db, group, user.id)
+
+
+@router.patch("/group-dms/{group_id}/members/{user_id}/role")
+async def set_group_member_role(
+    group_id: str,
+    user_id: str,
+    body: GroupMemberRoleIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """群主设置/取消管理员；群主角色不可修改。"""
+    group = await _require_group(db, group_id, user.id)
+    if group.owner_id != user.id:
+        raise not_found("群组私信")
+    if user_id == group.owner_id:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "群主角色不可修改", "role")
+    target = await db.get(GroupDmMember, (group.id, user_id))
+    if target is None:
+        raise not_found("成员")
+    target.role = body.role
     await db.flush()
     for member in await _members(db, group.id):
         outbox.queue(
@@ -964,11 +1012,22 @@ async def remove_member(
     user: User = Depends(current_user),
 ) -> None:
     group = await _require_group(db, group_id, user.id)
-    if user.id != user_id and group.owner_id != user.id:
-        raise not_found("群组私信")
     target = await db.get(GroupDmMember, (group.id, user_id))
     if target is None:
         return
+    if user.id != user_id:
+        actor = await db.get(GroupDmMember, (group.id, user.id))
+        if group.owner_id == user.id:
+            pass
+        elif (
+            actor is not None
+            and actor.role == "admin"
+            and target.role == "member"
+            and target.user_id != group.owner_id
+        ):
+            pass
+        else:
+            raise not_found("群组私信")
     await db.delete(target)
     await db.flush()
     remaining = await _members(db, group.id)

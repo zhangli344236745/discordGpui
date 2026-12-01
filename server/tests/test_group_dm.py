@@ -619,3 +619,85 @@ async def test_group_announcement_owner_only(client: AsyncClient) -> None:
     assert cleared.json()["announcement"] == ""
     assert cleared.json()["announcement_by"] is None
     assert cleared.json()["announcement_updated_at"] is None
+
+
+async def test_group_member_roles_permissions(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "role-alice@example.com")
+    bob, bob_me = await _user(client, "role-bob@example.com")
+    carol, carol_me = await _user(client, "role-carol@example.com")
+    dave, dave_me = await _user(client, "role-dave@example.com")
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "角色群", "member_ids": [bob_me["id"], carol_me["id"], dave_me["id"]]},
+    )
+    assert created.status_code == 201, created.text
+    group_id = created.json()["id"]
+
+    promoted = await client.patch(
+        f"/api/v1/group-dms/{group_id}/members/{bob_me['id']}/role",
+        headers=alice,
+        json={"role": "admin"},
+    )
+    assert promoted.status_code == 200, promoted.text
+    roles = {m["id"]: m["role"] for m in promoted.json()["members"]}
+    assert roles[alice_me["id"]] == "owner"
+    assert roles[bob_me["id"]] == "admin"
+    assert roles[carol_me["id"]] == "member"
+
+    # 管理员可改名、发公告、移除普通成员。
+    renamed = await client.patch(
+        f"/api/v1/group-dms/{group_id}", headers=bob, json={"name": "管理员改名"}
+    )
+    assert renamed.status_code == 200, renamed.text
+    announcement = await client.patch(
+        f"/api/v1/group-dms/{group_id}/announcement",
+        headers=bob,
+        json={"text": "管理员公告"},
+    )
+    assert announcement.status_code == 200, announcement.text
+    removed = await client.delete(
+        f"/api/v1/group-dms/{group_id}/members/{carol_me['id']}", headers=bob
+    )
+    assert removed.status_code == 204
+
+    # 管理员不能移除其他管理员，也不能设置角色。
+    await client.patch(
+        f"/api/v1/group-dms/{group_id}/members/{dave_me['id']}/role",
+        headers=alice,
+        json={"role": "admin"},
+    )
+    denied_remove = await client.delete(
+        f"/api/v1/group-dms/{group_id}/members/{dave_me['id']}", headers=bob
+    )
+    assert denied_remove.status_code == 404
+    denied_promote = await client.patch(
+        f"/api/v1/group-dms/{group_id}/members/{dave_me['id']}/role",
+        headers=bob,
+        json={"role": "member"},
+    )
+    assert denied_promote.status_code == 404
+
+    # 群主角色不可修改；群主可移除管理员。
+    own_role = await client.patch(
+        f"/api/v1/group-dms/{group_id}/members/{alice_me['id']}/role",
+        headers=alice,
+        json={"role": "member"},
+    )
+    assert own_role.status_code == 400
+    removed_admin = await client.delete(
+        f"/api/v1/group-dms/{group_id}/members/{dave_me['id']}", headers=alice
+    )
+    assert removed_admin.status_code == 204
+
+    # 取消管理员后恢复普通成员权限。
+    demoted = await client.patch(
+        f"/api/v1/group-dms/{group_id}/members/{bob_me['id']}/role",
+        headers=alice,
+        json={"role": "member"},
+    )
+    assert demoted.status_code == 200
+    denied_rename = await client.patch(
+        f"/api/v1/group-dms/{group_id}", headers=bob, json={"name": "越权"}
+    )
+    assert denied_rename.status_code == 404
