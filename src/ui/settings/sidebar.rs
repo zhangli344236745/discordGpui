@@ -31,7 +31,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child("用户设置"),
         );
 
-    for (index, (section, label, icon)) in SECTIONS.iter().enumerate() {
+    for (index, (section, _label, icon)) in SECTIONS.iter().enumerate() {
+        let label = crate::i18n::settings_section_label(app.language, *section);
         let active = app.settings_section == *section;
         let value = *section;
         let id = format!("settings-section-{index}");
@@ -57,7 +58,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 })
                 .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
                 .child(ico(*icon, Size::Small))
-                .child(*label)
+                .child(label)
                 .when(active, |el| {
                     el.child(
                         div()

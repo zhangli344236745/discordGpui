@@ -26,17 +26,16 @@ pub(crate) const SECTIONS: &[(SettingsSection, &str, IconName)] = &[
 ];
 
 /// 当前分类的标题文案。
-pub(crate) fn section_title(section: SettingsSection) -> &'static str {
-    SECTIONS
-        .iter()
-        .find(|(value, _, _)| *value == section)
-        .map(|(_, label, _)| *label)
-        .unwrap_or("用户设置")
+pub(crate) fn section_title(
+    section: SettingsSection,
+    language: crate::i18n::Language,
+) -> &'static str {
+    crate::i18n::settings_section_label(language, section)
 }
 
 /// 设置页全屏骨架。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
-    let title = section_title(app.settings_section);
+    let title = section_title(app.settings_section, app.language);
 
     h_flex()
         .size_full()

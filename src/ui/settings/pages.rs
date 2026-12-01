@@ -26,7 +26,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         SettingsSection::Notifications => notifications(app, cx),
         SettingsSection::TextImage => text_image(app, cx),
         SettingsSection::Keybinds => keybinds(),
-        SettingsSection::Language => language(),
+        SettingsSection::Language => language(app, cx),
         SettingsSection::Data => data(app, cx),
         SettingsSection::Support => support(app, cx),
     }
@@ -1048,6 +1048,8 @@ const KEYBOARD_SHORTCUTS: &[(&str, &str)] = &[
     ("Enter", "发送消息 / 保存编辑 / 发送话题回复 / 选择搜索结果"),
     ("Shift + Enter", "输入框内换行"),
     ("Ctrl/⌘ + K", "打开或关闭频道 / 私信快速切换器"),
+    ("Ctrl/⌘ + ,", "打开或关闭用户设置"),
+    ("Ctrl/⌘ + /", "打开帮助中心"),
     ("↑ / ↓", "快速切换器里循环选择目标"),
     ("Alt + ↓ / Alt + ↑", "跳到下一条 / 上一条 @提及"),
     ("Esc", "按最上层优先关闭浮层或整屏页面"),
@@ -1112,9 +1114,12 @@ fn keybinds() -> Div {
     page.child(note_row("快捷键与鼠标操作会随新功能持续补充。"))
 }
 
-fn language() -> Div {
-    let mut page = shell("语言", "选择界面显示语言。").child(group("界面语言"));
-    for (name, selected) in [("简体中文（中国大陆）", true), ("English (US)", false)] {
+fn language(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell("语言", "选择界面显示语言；英文翻译仍在逐步覆盖。").child(group("界面语言"));
+    for (index, language) in crate::i18n::Language::ALL.iter().enumerate() {
+        let name = language.label();
+        let selected = app.language == *language;
+        let value = *language;
         page = page.child(
             h_flex()
                 .w_full()
@@ -1124,6 +1129,10 @@ fn language() -> Div {
                 .py(px(14.))
                 .rounded(px(8.))
                 .bg(rgb(palette::bg_sidebar()))
+                .id(format!("settings-language-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_language(value, cx);
+                }))
                 .child(
                     div()
                         .text_size(px(14.))
@@ -1139,7 +1148,9 @@ fn language() -> Div {
                 }),
         );
     }
-    page = page.child(note_row("更多语言将在后续版本加入。"));
+    page = page.child(note_row(
+        "English UI is rolling out; settings content may still show Chinese.",
+    ));
     page
 }
 

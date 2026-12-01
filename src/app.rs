@@ -921,6 +921,7 @@ pub struct DiscordApp {
     pub(crate) show_settings: bool,
     pub(crate) settings_section: SettingsSection,
     pub(crate) theme_choice: ThemeChoice,
+    pub(crate) language: crate::i18n::Language,
     pub(crate) compact_messages: bool,
     pub(crate) show_timestamps: bool,
     pub(crate) notification_sound: bool,
@@ -2765,6 +2766,7 @@ impl DiscordApp {
             show_settings: false,
             settings_section: SettingsSection::Account,
             theme_choice: ThemeChoice::Dark,
+            language: crate::i18n::Language::Zh,
             compact_messages: false,
             show_timestamps: true,
             notification_sound: true,
@@ -5548,6 +5550,10 @@ impl DiscordApp {
             self.output_volume = Self::clamp_volume(value as i16);
             applied += 1;
         }
+        if let Some(value) = prefs.language.as_deref() {
+            self.language = crate::i18n::Language::from_key(value);
+            applied += 1;
+        }
         let theme = prefs.theme.as_deref().map(|key| {
             applied += 1;
             ThemeChoice::from_key(key)
@@ -7362,6 +7368,22 @@ impl DiscordApp {
     ) {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
+
+        if key == "," && (modifiers.control || modifiers.platform) {
+            if self.show_settings {
+                self.close_settings();
+            } else {
+                self.open_settings(window, cx);
+            }
+            cx.notify();
+            return;
+        }
+
+        if key == "/" && (modifiers.control || modifiers.platform) {
+            self.open_help_center(window, cx);
+            cx.notify();
+            return;
+        }
 
         if key == "k" && (modifiers.control || modifiers.platform) {
             if self.show_quick_switcher {
@@ -15970,6 +15992,11 @@ impl DiscordApp {
 
     /// 切换主题：同时改自定义色板与 gpui-component 的组件主题（输入框等控件读后者）。
     /// 色板是原子量，`cx.notify()` 后整棵树会用新颜色重建。
+    pub(crate) fn set_language(&mut self, language: crate::i18n::Language, cx: &mut Context<Self>) {
+        self.language = language;
+        cx.notify();
+    }
+
     pub(crate) fn set_theme(
         &mut self,
         theme: ThemeChoice,
@@ -18949,6 +18976,7 @@ impl DiscordApp {
         persist::Preferences {
             version: 1,
             theme: Some(self.theme_choice.key().to_string()),
+            language: Some(self.language.key().to_string()),
             compact_messages: Some(self.compact_messages),
             show_timestamps: Some(self.show_timestamps),
             show_emoji: Some(self.show_emoji),

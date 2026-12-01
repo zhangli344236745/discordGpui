@@ -11,12 +11,14 @@ use crate::ui::theme::palette;
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let register = app.login_mode == LoginMode::Register;
     let forgot = app.login_mode == LoginMode::Forgot;
+    let lang = app.language;
+    let tr = |key: &str| crate::i18n::tr(lang, key);
     let (title, subtitle) = match app.auth_status {
-        AuthStatus::Checking => ("正在连接", "检查后端是否可达…"),
-        AuthStatus::Booting => ("正在同步", "拉取账号、服务器与私信数据"),
-        AuthStatus::Login if forgot => ("找回密码", "输入邮箱获取重置码，再设置新密码"),
-        AuthStatus::Login if register => ("创建账号", "只需要邮箱、密码和用户名"),
-        AuthStatus::Login => ("欢迎回来", "登录后开始聊天"),
+        AuthStatus::Checking => (tr("login.checking"), tr("login.checking.sub")),
+        AuthStatus::Booting => (tr("login.booting"), tr("login.booting.sub")),
+        AuthStatus::Login if forgot => (tr("login.forgot"), tr("login.forgot.sub")),
+        AuthStatus::Login if register => (tr("login.register"), tr("login.register.sub")),
+        AuthStatus::Login => (tr("login.welcome"), tr("login.welcome.sub")),
         AuthStatus::Demo | AuthStatus::Ready => ("Discord", ""),
     };
 
@@ -57,13 +59,21 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         div()
                             .text_size(px(14.))
                             .text_color(rgb(palette::text_secondary()))
-                            .child("正在探测 /api/v1/health…"),
+                            .child(if lang == crate::i18n::Language::En {
+                                "Probing /api/v1/health…"
+                            } else {
+                                "正在探测 /api/v1/health…"
+                            }),
                     )
                     .child(
                         div()
                             .text_size(px(12.))
                             .text_color(rgb(palette::text_dim()))
-                            .child("如果后端未启动，会自动进入离线演示模式。"),
+                            .child(if lang == crate::i18n::Language::En {
+                                "If the backend is down, offline demo mode starts automatically."
+                            } else {
+                                "如果后端未启动，会自动进入离线演示模式。"
+                            }),
                     ),
             );
         }
@@ -82,26 +92,30 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         div()
                             .text_size(px(12.))
                             .text_color(rgb(palette::text_dim()))
-                            .child("同步完成后进入主界面。"),
+                            .child(if lang == crate::i18n::Language::En {
+                                "The main window opens when sync completes."
+                            } else {
+                                "同步完成后进入主界面。"
+                            }),
                     ),
             );
         }
         AuthStatus::Login => {
             card = card
                 .child(field(
-                    "邮箱",
+                    tr("login.email"),
                     <Input as Sizable>::with_size(Input::new(&app.login_email), Size::Small).w_full(),
                 ))
                 .when(!forgot, |el| {
                     el.child(field(
-                        "密码",
+                        tr("login.password"),
                         <Input as Sizable>::with_size(Input::new(&app.login_password), Size::Small)
                             .w_full(),
                     ))
                 });
             if register {
                 card = card.child(field(
-                    "用户名",
+                    tr("login.username"),
                     <Input as Sizable>::with_size(Input::new(&app.login_username), Size::Small)
                         .w_full(),
                 ));
@@ -109,12 +123,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             if forgot {
                 card = card
                     .child(field(
-                        "重置码",
+                        tr("login.reset_code"),
                         <Input as Sizable>::with_size(Input::new(&app.login_reset_token), Size::Small)
                             .w_full(),
                     ))
                     .child(field(
-                        "新密码",
+                        tr("login.new_password"),
                         <Input as Sizable>::with_size(
                             Input::new(&app.login_new_password),
                             Size::Small,
@@ -172,7 +186,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(palette::text_secondary()))
-                                .child("记住我（保存 refresh token）"),
+                                .child(tr("login.remember")),
                         ),
                 )
                 .when(forgot, |el| {
@@ -195,7 +209,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.send_password_reset(cx)
                                     }))
-                                    .child("发送重置码"),
+                                    .child(tr("login.send_reset")),
                             )
                             .child(
                                 div()
@@ -220,7 +234,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     .child(if app.login_busy {
                                         "请稍候…"
                                     } else {
-                                        "重置密码"
+                                        tr("login.reset_submit")
                                     }),
                             ),
                     )
@@ -247,9 +261,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .child(if app.login_busy {
                                 "请稍候…"
                             } else if register {
-                                "注册并进入"
+                                tr("login.register_submit")
                             } else {
-                                "登录"
+                                tr("login.submit")
                             }),
                     )
                 })
@@ -271,9 +285,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         }
                                     }))
                                     .child(if forgot {
-                                        "返回登录"
+                                        tr("login.back")
                                     } else {
-                                        "忘记密码？"
+                                        tr("login.forgot_link")
                                     }),
                             )
                         })
@@ -287,9 +301,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                             .text_size(px(12.))
                                             .text_color(rgb(palette::text_muted()))
                                             .child(if register {
-                                                "已有账号？"
+                                                tr("login.have_account")
                                             } else {
-                                                "还没有账号？"
+                                                tr("login.no_account")
                                             }),
                                     )
                                     .child(
@@ -300,7 +314,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.toggle_login_mode(cx)
                                             }))
-                                            .child(if register { "去登录" } else { "注册" }),
+                                            .child(if register {
+                                                tr("login.go_login")
+                                            } else {
+                                                tr("login.register_link")
+                                            }),
                                     ),
                             )
                         }),
@@ -314,7 +332,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.fill_demo_account(window, cx)
                             }))
-                            .child("使用演示账号：demo@example.com / password123"),
+                            .child(tr("login.demo")),
                     )
                 });
             if app
@@ -328,7 +346,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_color(rgb(palette::accent()))
                         .id("login-retry-boot")
                         .on_click(cx.listener(|this, _, _, cx| this.retry_boot(cx)))
-                        .child("重试首屏同步"),
+                        .child(tr("login.retry")),
                 );
             }
         }

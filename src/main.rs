@@ -1,5 +1,6 @@
 mod app;
 mod data;
+mod i18n;
 mod net;
 mod ui;
 mod voice;

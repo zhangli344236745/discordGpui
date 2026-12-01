@@ -8,12 +8,22 @@
 
 ### Requirement: 快捷键与操作说明
 
-客户端 SHALL 在用户设置中提供快捷键说明页，覆盖当前实际生效的键盘快捷键与常用鼠标入口，并按键盘 / 鼠标分组展示。
+客户端 SHALL 在用户设置中提供快捷键说明页，覆盖当前实际生效的键盘快捷键与常用鼠标入口，并按键盘 / 鼠标分组展示；全局键盘 MUST 提供设置与帮助中心入口。
 
 #### Scenario: 查看键盘快捷键
 
 - **WHEN** 用户打开设置 → 快捷键
-- **THEN** 「键盘」组列出 Enter、Shift+Enter、Ctrl/⌘+K、↑/↓、Alt+↓/Alt+↑、Esc 及其中文说明
+- **THEN** 「键盘」组列出 Enter、Shift+Enter、Ctrl/⌘+K、Ctrl/⌘+,、Ctrl/⌘+/、↑/↓、Alt+↓/Alt+↑、Esc 及说明
+
+#### Scenario: 打开设置
+
+- **WHEN** 用户按 Ctrl/⌘ + ,
+- **THEN** 打开用户设置；再次按下关闭
+
+#### Scenario: 打开帮助中心
+
+- **WHEN** 用户按 Ctrl/⌘ + /
+- **THEN** 打开帮助中心
 
 #### Scenario: 查看鼠标入口
 
