@@ -45,6 +45,11 @@ class ServerMember(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     nickname: Mapped[str] = mapped_column(String(32), default="", nullable=False)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    timeout_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    timeout_reason: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    timeout_by: Mapped[str | None] = mapped_column(String(24), nullable=True)
 
     __table_args__ = (Index("ix_server_members_user", "user_id"),)
 

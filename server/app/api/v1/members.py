@@ -1,6 +1,6 @@
 """成员、角色、权限矩阵、频道覆盖与封禁。"""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import delete, func, select
@@ -24,6 +24,7 @@ from app.realtime.events import Event
 from app.schemas.guild_admin import (
     BanIn,
     MemberPatch,
+    MemberTimeoutIn,
     PermissionMatrixIn,
     RoleAssignIn,
     RoleCreate,
@@ -95,6 +96,42 @@ async def patch_member(
     member = await guild_admin.get_member(db, server_id, user_id)
     member.nickname = body.nickname.strip()
     audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"修改了成员昵称 / {user_id}")
+    payload = await _member_out(db, server_id, user_id, ctx.server.owner_id)
+    outbox.queue(db, "server", server_id, Event.MEMBER_UPDATE, payload)
+    await db.commit()
+    return payload
+
+
+@router.patch("/servers/{server_id}/members/{user_id}/timeout")
+async def timeout_member(
+    server_id: str,
+    user_id: str,
+    body: MemberTimeoutIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("KICK_MEMBERS")
+    target = await guild_admin.get_member(db, server_id, user_id)
+    if user_id == ctx.server.owner_id:
+        raise forbidden("KICK_MEMBERS")
+    actor_top = await guild_admin.member_top_position(
+        db, server_id, ctx.user.id, ctx.server.owner_id
+    )
+    target_top = await guild_admin.member_top_position(
+        db, server_id, user_id, ctx.server.owner_id
+    )
+    assert_can_act(actor_top, target_top, "禁言")
+    if body.minutes in (None, 0):
+        target.timeout_until = None
+        target.timeout_reason = ""
+        target.timeout_by = None
+        detail = "解除了成员禁言"
+    else:
+        target.timeout_until = datetime.now(UTC) + timedelta(minutes=body.minutes)
+        target.timeout_reason = body.reason.strip()
+        target.timeout_by = ctx.user.id
+        detail = f"禁言成员 {body.minutes} 分钟"
+    audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"{detail} / {user_id}")
     payload = await _member_out(db, server_id, user_id, ctx.server.owner_id)
     outbox.queue(db, "server", server_id, Event.MEMBER_UPDATE, payload)
     await db.commit()

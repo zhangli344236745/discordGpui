@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db import utcnow
 from app.errors import ApiError, ErrorCode, not_found
 from app.models import Ban, Channel, MemberRole, Message, Role, ServerMember, User
 from app.services.permissions import assert_can_act
@@ -54,6 +55,18 @@ async def members_payload(db: AsyncSession, server_id: str, owner_id: str) -> li
             "custom_status": user.custom_status,
             "role_ids": roles_by_user.get(user.id, []),
             "joined_at": iso(member.joined_at),
+            "timeout_until": (
+                iso(member.timeout_until)
+                if member.timeout_until is not None
+                and (
+                    member.timeout_until.replace(tzinfo=UTC)
+                    if member.timeout_until.tzinfo is None
+                    else member.timeout_until
+                )
+                > utcnow()
+                else None
+            ),
+            "timeout_reason": member.timeout_reason,
             "is_owner": user.id == owner_id,
         }
         for member, user in rows

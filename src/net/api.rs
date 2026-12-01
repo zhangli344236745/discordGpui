@@ -928,6 +928,19 @@ pub fn patch_member(server_id: &str, user_id: &str, nickname: &str) -> ApiReques
     .with_body(json!({ "nickname": nickname }))
 }
 
+pub fn timeout_member(
+    server_id: &str,
+    user_id: &str,
+    minutes: Option<u32>,
+    reason: &str,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/servers/{server_id}/members/{user_id}/timeout"),
+    )
+    .with_body(json!({ "minutes": minutes, "reason": reason }))
+}
+
 pub fn kick_member(server_id: &str, user_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Delete,

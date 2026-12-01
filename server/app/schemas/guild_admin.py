@@ -20,6 +20,11 @@ class MemberPatch(BaseModel):
     nickname: str = Field(default="", max_length=32)
 
 
+class MemberTimeoutIn(BaseModel):
+    minutes: int | None = Field(default=None, ge=0, le=7 * 24 * 60)
+    reason: str = Field(default="", max_length=200)
+
+
 class RoleCreate(BaseModel):
     name: str = Field(min_length=1, max_length=32)
     color: int = Field(default=0x99AAB5, ge=0, le=0xFFFFFF)

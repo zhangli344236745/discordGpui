@@ -239,6 +239,10 @@ pub struct MemberDto {
     #[serde(default)]
     pub joined_at: String,
     #[serde(default)]
+    pub timeout_until: Option<String>,
+    #[serde(default)]
+    pub timeout_reason: String,
+    #[serde(default)]
     pub is_owner: bool,
 }
 

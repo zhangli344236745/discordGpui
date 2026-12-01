@@ -584,6 +584,8 @@ pub fn hydrate(data: BootData) -> Hydrated {
                         Some(leak(display))
                     },
                     joined_minutes: 0,
+                    timeout_until: member.timeout_until.as_deref().map(|value| leak(value.to_string())),
+                    timeout_reason: leak(member.timeout_reason.clone()),
                 }
             })
             .collect();

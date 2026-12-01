@@ -15570,6 +15570,38 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn timeout_member(
+        &mut self,
+        name: &str,
+        minutes: Option<u32>,
+        cx: &mut Context<Self>,
+    ) {
+        if let (Some(server_id), Some(user_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.remote
+                .members
+                .get(&format!("{}/{}", self.active_server_name(), name))
+                .cloned(),
+            self.net.clone(),
+        ) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::timeout_member(&server_id, &user_id, minutes, "管理操作"), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| match result {
+                    Ok(_) => app.refresh_structure(cx),
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("禁言操作失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            self.close_member_menu(cx);
+        }
+    }
+
     /// 把成员移出服务器（演示：只从本地列表删除）。
     pub(crate) fn kick_member(&mut self, name: &str, cx: &mut Context<Self>) {
         let Some(index) = self.members.iter().position(|member| member.name == name) else {

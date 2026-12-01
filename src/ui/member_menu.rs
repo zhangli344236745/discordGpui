@@ -9,6 +9,7 @@ use crate::ui::{avatar, ico};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::prelude::FluentBuilder as _;
 
 /// 菜单项：图标 + 文案 + 可选危险色 + 点击回调由调用方补齐。
 fn menu_item(label: &'static str, icon: IconName, danger: bool) -> Div {
@@ -122,6 +123,36 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .id("member-menu-copy")
                 .on_click(cx.listener(|this, _, _, cx| this.member_copy_name(cx))),
         )
+        .when(member.is_some(), |el| {
+            el.child(
+                menu_item("禁言 10 分钟", IconName::Clock, true)
+                    .id("member-menu-timeout-10")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.timeout_member(name, Some(10), cx);
+                    })),
+            )
+                .child(
+                    menu_item("禁言 1 小时", IconName::Clock, true).id("member-menu-timeout-60").on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.timeout_member(name, Some(60), cx);
+                        }),
+                    ),
+                )
+                .child(
+                    menu_item("禁言 1 天", IconName::Clock, true).id("member-menu-timeout-1440").on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.timeout_member(name, Some(1440), cx);
+                        }),
+                    ),
+                )
+                .child(
+                    menu_item("解除禁言", IconName::CircleCheck, false).id("member-menu-timeout-clear").on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.timeout_member(name, None, cx);
+                        }),
+                    ),
+                )
+        })
         .child(div().h(px(1.)).my(px(2.)).bg(rgb(palette::bg_divider())))
         .child(
             menu_item(

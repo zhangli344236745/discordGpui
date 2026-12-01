@@ -444,6 +444,8 @@ pub fn seed_members() -> Vec<Member> {
     vec![
         Member {
             custom_status: "",
+            timeout_until: None,
+            timeout_reason: "",
             name: "Nova",
             color: 0x00a8fc,
             online: true,
@@ -453,6 +455,8 @@ pub fn seed_members() -> Vec<Member> {
         },
         Member {
             custom_status: "",
+            timeout_until: None,
+            timeout_reason: "",
             name: "阿哲",
             color: 0x5865f2,
             online: true,
@@ -462,6 +466,8 @@ pub fn seed_members() -> Vec<Member> {
         },
         Member {
             custom_status: "",
+            timeout_until: None,
+            timeout_reason: "",
             name: "小满",
             color: 0xfaa61c,
             online: true,
@@ -471,6 +477,8 @@ pub fn seed_members() -> Vec<Member> {
         },
         Member {
             custom_status: "",
+            timeout_until: None,
+            timeout_reason: "",
             name: "Lin",
             color: 0x57f287,
             online: true,
@@ -480,6 +488,8 @@ pub fn seed_members() -> Vec<Member> {
         },
         Member {
             custom_status: "",
+            timeout_until: None,
+            timeout_reason: "",
             name: "Mia",
             color: 0xeb459e,
             online: false,
@@ -489,6 +499,8 @@ pub fn seed_members() -> Vec<Member> {
         },
         Member {
             custom_status: "",
+            timeout_until: None,
+            timeout_reason: "",
             name: "Kai",
             color: 0x80848e,
             online: false,

@@ -1549,6 +1549,11 @@ pub struct Member {
     pub nick: Option<&'static str>,
     /// 加入于多少分钟前（演示值是静态的）。
     pub joined_minutes: u32,
+    /// 禁言到期时间；None 表示未禁言。
+    #[serde(default)]
+    pub timeout_until: Option<&'static str>,
+    #[serde(default)]
+    pub timeout_reason: &'static str,
 }
 
 impl Member {
@@ -2539,6 +2544,8 @@ mod tests {
             role: None,
             nick: None,
             joined_minutes: minutes,
+            timeout_until: None,
+            timeout_reason: "",
         };
         assert_eq!(member(0).joined_label(), "刚刚加入");
         assert_eq!(member(30).joined_label(), "30 分钟前加入");

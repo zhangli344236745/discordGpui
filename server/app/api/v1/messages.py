@@ -54,6 +54,7 @@ class MessageContext:
     channel: Channel
     perms: set[str]
     user: User
+    member: ServerMember
 
     def require(self, permission: str) -> None:
         if permission not in self.perms:
@@ -79,7 +80,23 @@ async def _load_message(db: AsyncSession, message_id: str, user: User) -> Messag
     perms = await effective_permissions(db, channel.server_id, user.id, channel.id)
     if "VIEW_CHANNEL" not in perms:
         raise not_found("消息")
-    return MessageContext(message=msg, channel=channel, perms=perms, user=user)
+    return MessageContext(
+        message=msg, channel=channel, perms=perms, user=user, member=member
+    )
+
+
+def _timeout_error(member: ServerMember) -> str | None:
+    until = member.timeout_until
+    if until is None:
+        return None
+    now = utcnow()
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=now.tzinfo)
+    remaining = (until - now).total_seconds()
+    if remaining <= 0:
+        return None
+    minutes = max(1, int(remaining // 60) + 1)
+    return f"你已被禁言，还需等待约 {minutes} 分钟"
 
 
 async def serialize(db: AsyncSession, msgs: list[Message], viewer_id: str) -> list[MessageOut]:
@@ -264,6 +281,15 @@ async def send_message(
                 f"该服务器要求账号满 {required} 分钟后才能发言",
                 "verification",
             )
+
+    member = await db.scalar(
+        select(ServerMember).where(
+            ServerMember.server_id == channel.server_id,
+            ServerMember.user_id == user.id,
+        )
+    )
+    if member is not None and (reason := _timeout_error(member)):
+        raise ApiError(403, ErrorCode.FORBIDDEN, reason, "timeout")
 
     if (
         channel.slowmode_seconds > 0
@@ -575,6 +601,8 @@ async def add_reaction(
     user: User = Depends(current_user),
 ) -> None:
     ctx = await _load_message(db, message_id, user)
+    if reason := _timeout_error(ctx.member):
+        raise ApiError(403, ErrorCode.FORBIDDEN, reason, "timeout")
     existing = await db.get(Reaction, (message_id, user.id, body.emoji))
     if existing is None:
         db.add(Reaction(message_id=message_id, user_id=user.id, emoji=body.emoji))

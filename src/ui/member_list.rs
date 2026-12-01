@@ -18,6 +18,8 @@ fn member_row(
     identity: &'static str,
     display: &'static str,
     status: &'static str,
+    timeout_until: Option<&'static str>,
+    timeout_reason: &'static str,
     index: usize,
 ) -> impl IntoElement {
     let member_name = identity;
@@ -63,12 +65,23 @@ fn member_row(
                         .truncate()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(if !status.is_empty() {
-                            status
-                        } else if online {
-                            "正在使用 GPUI Kit"
+                        .text_color(if timeout_until.is_some() {
+                            rgb(palette::danger())
                         } else {
-                            "离线"
+                            rgb(palette::text_dim())
+                        })
+                        .child(if timeout_until.is_some() {
+                            if timeout_reason.is_empty() {
+                                "已禁言".to_string()
+                            } else {
+                                format!("已禁言 · {timeout_reason}")
+                            }
+                        } else if !status.is_empty() {
+                            status.to_string()
+                        } else if online {
+                            "正在使用 GPUI Kit".to_string()
+                        } else {
+                            "离线".to_string()
                         }),
                 ),
         )
@@ -152,6 +165,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     member.name,
                     member.display(),
                     member.custom_status,
+                    member.timeout_until,
+                    member.timeout_reason,
                     index,
                 ));
             }

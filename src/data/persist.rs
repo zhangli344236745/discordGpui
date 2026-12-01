@@ -572,6 +572,10 @@ pub struct MemberOwned {
     pub nick: Option<String>,
     #[serde(default)]
     pub joined_minutes: u32,
+    #[serde(default)]
+    pub timeout_until: Option<String>,
+    #[serde(default)]
+    pub timeout_reason: String,
 }
 
 impl From<MemberOwned> for super::models::Member {
@@ -584,6 +588,8 @@ impl From<MemberOwned> for super::models::Member {
             role: value.role.map(leak),
             nick: value.nick.map(leak),
             joined_minutes: value.joined_minutes,
+            timeout_until: value.timeout_until.map(leak),
+            timeout_reason: leak(value.timeout_reason),
         }
     }
 }
