@@ -1148,6 +1148,7 @@ pub fn send_voice_channel(
     channel_id: &str,
     file_id: &str,
     duration_ms: u32,
+    waveform: &[u8],
     client_nonce: &str,
 ) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/channels/{channel_id}/messages")).with_body(
@@ -1155,6 +1156,7 @@ pub fn send_voice_channel(
             "content": "",
             "attachment_ids": [file_id],
             "voice_duration_ms": duration_ms,
+            "voice_waveform": waveform,
             "client_nonce": client_nonce,
         }),
     )
@@ -1164,6 +1166,7 @@ pub fn send_voice_group(
     group_id: &str,
     file_id: &str,
     duration_ms: u32,
+    waveform: &[u8],
     client_nonce: &str,
 ) -> ApiRequest {
     ApiRequest::new(
@@ -1174,6 +1177,7 @@ pub fn send_voice_group(
         "content": "",
         "attachment_ids": [file_id],
         "voice_duration_ms": duration_ms,
+        "voice_waveform": waveform,
         "client_nonce": client_nonce,
     }))
 }
@@ -1182,13 +1186,14 @@ pub fn send_voice_dm(
     dm_id: &str,
     file_id: &str,
     duration_ms: u32,
+    waveform: &[u8],
     client_nonce: &str,
 ) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/dms/{dm_id}/messages")).with_body(json!({
         "content": "",
         "attachment_ids": [file_id],
         "type": "voice",
-        "payload": {"duration_ms": duration_ms},
+        "payload": {"duration_ms": duration_ms, "waveform": waveform},
         "client_nonce": client_nonce,
     }))
 }

@@ -482,7 +482,23 @@ fn voice_card(
     let _ = app;
     let url = voice.url.clone();
     let total = voice.duration_ms / 1000;
-    let label = format!("语音消息  {}:{:02}", total / 60, total % 60);
+    let label = format!("{}:{:02}", total / 60, total % 60);
+    let mut bars = h_flex().flex_1().gap_0p5().items_end().h(px(22.));
+    if voice.waveform.is_empty() {
+        for _ in 0..28 {
+            bars = bars.child(div().w(px(2.)).h(px(5.)).rounded_full().bg(rgb(palette::text_dim())));
+        }
+    } else {
+        for value in &voice.waveform {
+            bars = bars.child(
+                div()
+                    .w(px(2.))
+                    .h(px(3. + (*value as f32 / 100.0) * 19.))
+                    .rounded_full()
+                    .bg(rgb(palette::text_secondary())),
+            );
+        }
+    }
     h_flex()
         .w(px(220.))
         .h(px(44.))
@@ -510,10 +526,10 @@ fn voice_card(
                 .text_color(rgb(palette::WHITE))
                 .child(ico(IconName::Play, Size::XSmall)),
         )
+        .child(bars)
         .child(
             div()
-                .flex_1()
-                .text_size(px(12.))
+                .text_size(px(11.))
                 .text_color(rgb(palette::text_secondary()))
                 .child(label),
         )

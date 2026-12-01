@@ -183,6 +183,140 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         wrapper = wrapper.child(chips);
     }
 
+    if app.voice_recorder.is_some() {
+        wrapper = wrapper.child(
+            h_flex()
+                .w_full()
+                .h(px(40.))
+                .px_3()
+                .gap_2()
+                .items_center()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(ico(IconName::Mic, Size::XSmall).text_color(rgb(palette::danger())))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!(
+                            "录音中 {:02}:{:02}（最长 05:00）",
+                            app.voice_record_seconds / 60,
+                            app.voice_record_seconds % 60
+                        )),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(26.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::danger()))
+                        .id("voice-record-cancel")
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel_voice_recording(cx)))
+                        .child("取消"),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(26.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::WHITE))
+                        .id("voice-record-stop")
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_voice_message(cx)))
+                        .child("停止"),
+                ),
+        );
+    }
+    if let Some(preview) = &app.voice_preview {
+        let mut bars = h_flex().flex_1().gap_0p5().items_end().h(px(24.));
+        if preview.waveform.is_empty() {
+            for _ in 0..24 {
+                bars = bars.child(
+                    div()
+                        .w(px(2.))
+                        .h(px(6.))
+                        .rounded_full()
+                        .bg(rgb(palette::text_dim())),
+                );
+            }
+        } else {
+            for value in &preview.waveform {
+                bars = bars.child(
+                    div()
+                        .w(px(2.))
+                        .h(px(4. + (*value as f32 / 100.0) * 20.))
+                        .rounded_full()
+                        .bg(rgb(palette::accent())),
+                );
+            }
+        }
+        wrapper = wrapper.child(
+            h_flex()
+                .w_full()
+                .h(px(40.))
+                .px_3()
+                .gap_2()
+                .items_center()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    div()
+                        .w(px(26.))
+                        .h(px(26.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(rgb(palette::accent()))
+                        .text_color(rgb(palette::WHITE))
+                        .id("voice-preview-play")
+                        .on_click(cx.listener(|this, _, _, _| this.play_voice_preview()))
+                        .child(ico(IconName::Play, Size::XSmall)),
+                )
+                .child(bars)
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!(
+                            "{:02}:{:02}",
+                            preview.duration_ms / 60000,
+                            (preview.duration_ms / 1000) % 60
+                        )),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::danger()))
+                        .id("voice-preview-discard")
+                        .on_click(cx.listener(|this, _, _, cx| this.discard_voice_preview(cx)))
+                        .child("删除"),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(26.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::WHITE))
+                        .id("voice-preview-send")
+                        .on_click(cx.listener(|this, _, _, cx| this.send_voice_preview(cx)))
+                        .child("发送"),
+                ),
+        );
+    }
+
     wrapper = wrapper.child(
         h_flex()
             .min_h(px(44.))

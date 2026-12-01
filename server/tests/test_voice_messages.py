@@ -36,12 +36,14 @@ async def test_channel_and_group_voice_messages(client: AsyncClient) -> None:
             "content": "",
             "attachment_ids": [file_id],
             "voice_duration_ms": 3200,
+            "voice_waveform": [10, 40, 90, 30],
             "client_nonce": "voice-1",
         },
     )
     assert sent.status_code == 201, sent.text
     assert sent.json()["type"] == "voice"
     assert sent.json()["payload"]["duration_ms"] == 3200
+    assert sent.json()["payload"]["waveform"] == [10, 40, 90, 30]
 
     tokens = await register(client, "voice-member@example.com")
     member = {"Authorization": f"Bearer {tokens['access_token']}"}

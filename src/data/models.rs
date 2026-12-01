@@ -185,6 +185,9 @@ pub struct VoiceMessage {
     pub url: String,
     #[serde(default)]
     pub duration_ms: u32,
+    /// 0-100 的波形采样，32 段左右。
+    #[serde(default)]
+    pub waveform: Vec<u8>,
 }
 
 /// 消息的一次历史版本：保存编辑前的正文与编辑时间。

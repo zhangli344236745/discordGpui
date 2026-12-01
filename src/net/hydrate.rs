@@ -143,9 +143,21 @@ fn apply_voice(
         .and_then(|value| value.get("duration_ms"))
         .and_then(|value| value.as_u64())
         .unwrap_or(0) as u32;
+    let waveform = payload
+        .and_then(|value| value.get("waveform"))
+        .and_then(|value| value.as_array())
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_u64())
+                .map(|value| value.min(100) as u8)
+                .collect()
+        })
+        .unwrap_or_default();
     message.voice = Some(crate::data::VoiceMessage {
         url: attachment.url.clone(),
         duration_ms,
+        waveform,
     });
 }
 

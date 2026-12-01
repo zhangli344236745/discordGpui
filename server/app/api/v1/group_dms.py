@@ -50,6 +50,7 @@ class GroupMessageCreate(BaseModel):
     client_nonce: str | None = Field(default=None, max_length=64)
     attachment_ids: list[str] = Field(default_factory=list)
     voice_duration_ms: int | None = Field(default=None, ge=0, le=600000)
+    voice_waveform: list[int] = Field(default_factory=list, max_length=64)
 
 
 class GroupUpdate(BaseModel):
@@ -521,7 +522,14 @@ async def send_message(
         reply_to=body.reply_to,
         client_nonce=body.client_nonce,
         msg_type="voice" if voice else ("attachment" if body.attachment_ids else "text"),
-        payload={"duration_ms": body.voice_duration_ms} if voice else None,
+        payload=(
+            {
+                "duration_ms": body.voice_duration_ms,
+                "waveform": [max(0, min(100, value)) for value in body.voice_waveform[:64]],
+            }
+            if voice
+            else None
+        ),
     )
     db.add(message)
     if body.attachment_ids:

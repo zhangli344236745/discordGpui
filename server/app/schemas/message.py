@@ -97,6 +97,7 @@ class MessageCreate(BaseModel):
     gif_id: str | None = Field(default=None, max_length=32)
     client_nonce: str | None = Field(default=None, max_length=64)
     voice_duration_ms: int | None = Field(default=None, ge=0, le=600000)
+    voice_waveform: list[int] = Field(default_factory=list, max_length=64)
 
 
 class MessagePatch(BaseModel):

@@ -63,6 +63,27 @@ fn throttle_then(action: impl FnOnce()) {
     action();
 }
 
+/// 播放本地音频文件（录音预览）。
+pub fn play_local(path: std::path::PathBuf) {
+    #[cfg(target_os = "macos")]
+    {
+        std::thread::Builder::new()
+            .name("dgpui-voice-preview".into())
+            .spawn(move || {
+                let _ = std::process::Command::new("/usr/bin/afplay")
+                    .arg(&path)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
+            })
+            .ok();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+    }
+}
+
 /// 下载并播放远端音频（音板）；非 macOS 为空操作。
 pub fn play_remote(url: String) {
     #[cfg(target_os = "macos")]
