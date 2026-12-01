@@ -663,6 +663,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             color: server_dto.icon_color,
             notify: notify_level(&server_dto.notify_level),
             description: server_dto.description.clone(),
+            verification_level: server_dto.verification_level,
             categories,
         });
         members_by_server.insert(server_dto.name.clone(), members);
@@ -1195,6 +1196,7 @@ pub fn fallback_server(display_name: &str) -> (Server, Vec<Member>) {
         Server {
             name: name.clone(),
             badge: name.chars().next().unwrap_or('?').to_string(),
+            verification_level: 0,
             color: 0x5865f2,
             notify: NotifyLevel::All,
             description: "还没有加入任何服务器。".into(),

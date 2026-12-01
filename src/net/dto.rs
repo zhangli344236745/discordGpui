@@ -100,6 +100,8 @@ pub struct ServerDto {
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
+    pub verification_level: u8,
+    #[serde(default)]
     pub member_count: u32,
     #[serde(default)]
     pub notify_level: String,

@@ -252,6 +252,30 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(swatches)
             .child(hint("点击色块立即生效，无需保存")),
     )
+    .child({
+        let current = app.active_server_ref().verification_level;
+        let mut chips = h_flex().flex_wrap().gap_2();
+        for (level, label) in [
+            (0u8, "无"),
+            (1, "低 · 验证邮箱"),
+            (2, "中 · 邮箱 + 5 分钟"),
+            (3, "高 · 邮箱 + 10 分钟"),
+        ] {
+            chips = chips.child(filter_chip(
+                label,
+                current == level,
+                format!("server-verification-{level}"),
+                Box::new(move |this: &mut DiscordApp, _, cx| {
+                    this.set_server_verification(level, cx);
+                }),
+                cx,
+            ));
+        }
+        card()
+            .child(field_label("验证等级"))
+            .child(chips)
+            .child(hint("限制新成员发言：验证邮箱、账号时长，降低刷号与骚扰。"))
+    })
 }
 
 // ---------------------------------------------------------------------------

@@ -201,6 +201,8 @@ async def patch_server(
         ctx.server.is_public = body.is_public
     if body.category is not None:
         ctx.server.category = body.category.strip() or "other"
+    if body.verification_level is not None:
+        ctx.server.verification_level = body.verification_level
     if body.tags is not None:
         seen: list[str] = []
         for tag in body.tags:

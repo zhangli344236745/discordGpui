@@ -242,6 +242,29 @@ async def send_message(
     if channel.kind != "text":
         raise conflict("该频道不接受消息", "kind")
 
+    server = await db.get(Server, channel.server_id)
+    if server is not None and server.verification_level > 0:
+        if not user.email_verified:
+            raise ApiError(
+                403,
+                ErrorCode.FORBIDDEN,
+                "该服务器要求验证邮箱后才能发言",
+                "verification",
+            )
+        created = user.created_at
+        now = utcnow()
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=now.tzinfo)
+        age_minutes = (now - created).total_seconds() / 60
+        required = 5 if server.verification_level == 2 else 10 if server.verification_level >= 3 else 0
+        if age_minutes < required:
+            raise ApiError(
+                403,
+                ErrorCode.FORBIDDEN,
+                f"该服务器要求账号满 {required} 分钟后才能发言",
+                "verification",
+            )
+
     if (
         channel.slowmode_seconds > 0
         and "MANAGE_MESSAGES" not in perms

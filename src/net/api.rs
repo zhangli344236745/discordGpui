@@ -789,6 +789,11 @@ pub fn patch_server(
         .with_body(Value::Object(body))
 }
 
+pub fn set_server_verification(server_id: &str, level: u8) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
+        .with_body(json!({ "verification_level": level }))
+}
+
 pub fn delete_server(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/servers/{server_id}"))
 }

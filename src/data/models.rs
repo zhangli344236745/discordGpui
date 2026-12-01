@@ -741,6 +741,9 @@ pub struct Server {
     pub notify: NotifyLevel,
     /// 服务器简介，在服务器设置「概览」里展示与编辑。
     pub description: String,
+    /// 发言验证等级：0 无 / 1 邮箱 / 2 邮箱+5 分钟 / 3 邮箱+10 分钟。
+    #[serde(default)]
+    pub verification_level: u8,
     pub categories: Vec<Category>,
 }
 
@@ -755,6 +758,7 @@ impl Server {
             color,
             notify: NotifyLevel::All,
             description: "刚创建的新服务器，快去邀请朋友吧。".into(),
+            verification_level: 0,
             categories: vec![Category::new(
                 "文字频道",
                 vec![Channel::text("闲聊", "欢迎来到新服务器")],
@@ -2300,6 +2304,7 @@ impl ServerTemplate {
             color: self.color,
             notify: NotifyLevel::All,
             description: self.tagline.to_string(),
+            verification_level: 0,
             categories: self
                 .categories
                 .iter()

@@ -12,6 +12,7 @@ class ServerOut(BaseModel):
     is_public: bool
     category: str
     tags: list[str] = Field(default_factory=list)
+    verification_level: int = 0
     member_count: int
     notify_level: str
 
@@ -30,6 +31,7 @@ class ServerPatch(BaseModel):
     is_public: bool | None = None
     category: str | None = Field(default=None, max_length=32)
     tags: list[str] | None = Field(default=None, max_length=5)
+    verification_level: int | None = Field(default=None, ge=0, le=3)
     notify_level: str | None = Field(default=None, pattern="^(all|mentions|none)$")
 
 

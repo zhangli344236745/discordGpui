@@ -14340,6 +14340,33 @@ impl DiscordApp {
     }
 
     /// 保存「概览」：改名时同步迁移消息键与折叠键，保留分类展开状态。
+    pub(crate) fn set_server_verification(&mut self, level: u8, cx: &mut Context<Self>) {
+        let index = self.active_server;
+        let old = self.servers[index].verification_level;
+        self.servers[index].verification_level = level;
+        let current = self.servers[index].name.clone();
+        if let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&current).cloned(),
+            self.net.clone(),
+        ) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_verification(&server_id, level), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.servers[index].verification_level = old;
+                        app.automod_notice =
+                            Some(format!("验证等级设置失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn save_server_overview(&mut self, cx: &mut Context<Self>) {
         let index = self.active_server;
         let new_name = self.server_name_edit.read(cx).value().trim().to_string();

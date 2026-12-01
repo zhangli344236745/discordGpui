@@ -27,6 +27,8 @@ class Server(Base, IdMixin, CreatedAtMixin):
     is_public: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     category: Mapped[str] = mapped_column(String(32), default="other", nullable=False)
     tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    # 0 无 / 1 需验证邮箱 / 2 验证邮箱 + 账号满 5 分钟 / 3 + 满 10 分钟
+    verification_level: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     template_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
     member_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notify_level: Mapped[str] = mapped_column(String(16), default="all", nullable=False)
