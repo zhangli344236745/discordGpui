@@ -101,6 +101,24 @@ fn menu_items(index: usize, app: &DiscordApp, cx: &mut Context<DiscordApp>) -> i
                 },
             ))
         })
+        .when(
+            app.current_messages()
+                .get(index)
+                .is_some_and(|message| message.voice.is_some()),
+            |el| {
+                el.child(menu_row(
+                    IconName::Download,
+                    "下载语音",
+                    format!("msg-menu-voice-download-{index}"),
+                    false,
+                    cx,
+                    move |this, _, cx| {
+                        this.close_message_menu();
+                        this.download_voice_message(index, cx);
+                    },
+                ))
+            },
+        )
         .when(!app.is_group(), |el| {
             el.child(menu_row(
                 IconName::Forward,

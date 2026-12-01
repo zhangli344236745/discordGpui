@@ -9,6 +9,76 @@ use async_channel::{Receiver, Sender};
 
 pub mod record;
 
+/// 语音下载默认文件名：`voice-<消息ID前8位>.<扩展名>`。
+///
+/// 扩展名从 URL 路径推断，仅接受常见音频容器；无法识别时使用 `ogg`
+///（客户端录制默认 Ogg Opus）。
+pub fn download_filename(message_id: &str, url: &str) -> String {
+    const EXTENSIONS: [&str; 6] = ["ogg", "opus", "m4a", "mp3", "wav", "webm"];
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .rsplit('/')
+        .next()
+        .unwrap_or("");
+    let extension = path
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .filter(|ext| EXTENSIONS.contains(&ext.as_str()))
+        .unwrap_or_else(|| "ogg".to_string());
+    let stem: String = message_id
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .take(8)
+        .collect();
+    let stem = if stem.is_empty() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_secs())
+            .unwrap_or(0);
+        format!("voice-{stamp}")
+    } else {
+        format!("voice-{stem}")
+    };
+    format!("{stem}.{extension}")
+}
+
+#[cfg(test)]
+mod download_tests {
+    use super::download_filename;
+
+    #[test]
+    fn prefers_known_audio_extension() {
+        assert_eq!(
+            download_filename("a1b2c3d4e5", "http://x/media/u/voice.ogg"),
+            "voice-a1b2c3d4.ogg"
+        );
+        assert_eq!(
+            download_filename("msg-9", "https://cdn/x/voice.opus?token=1"),
+            "voice-msg9.opus"
+        );
+    }
+
+    #[test]
+    fn falls_back_to_ogg_and_timestamp() {
+        assert_eq!(
+            download_filename("", "http://x/media/u/clip.bin"),
+            format!(
+                "voice-{}.ogg",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|value| value.as_secs())
+                    .unwrap_or(0)
+            )
+        );
+        assert_eq!(
+            download_filename("id", "http://x/media/u/noext"),
+            "voice-id.ogg"
+        );
+    }
+}
+
 #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
 mod camera;
 #[cfg(all(feature = "voice-livekit", target_os = "macos"))]

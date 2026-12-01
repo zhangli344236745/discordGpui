@@ -256,6 +256,9 @@ async def send_dm_message(
         )
 
     msg_type = "attachment" if body.attachment_ids else body.type
+    # 私信语音：单个附件 + type=voice，保留语音类型供客户端渲染波形卡片。
+    if body.type == "voice" and len(body.attachment_ids) == 1:
+        msg_type = "voice"
     payload = body.payload
     if body.sticker_id:
         try:

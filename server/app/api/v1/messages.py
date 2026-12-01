@@ -750,6 +750,24 @@ async def _apply_link_preview(message_id: str) -> None:
         log.info("link preview failed for %s: %s", message_id, error)
 
 
+def _forwarded_type(msg_type: str | None) -> str:
+    """转发后消息类型：语音保留 voice，其余使用通用 forward。"""
+    return "voice" if msg_type == "voice" else "forward"
+
+
+def _forwarded_media_payload(msg_type: str | None, source_payload: dict) -> dict:
+    """复制转发时仍应保留的 payload 字段（贴纸 / GIF / 语音元数据）。"""
+    payload: dict = {}
+    for key in ("sticker", "gif"):
+        if key in source_payload:
+            payload[key] = source_payload[key]
+    if msg_type == "voice":
+        for key in ("duration_ms", "waveform"):
+            if key in source_payload:
+                payload[key] = source_payload[key]
+    return payload
+
+
 @router.post("/messages/{message_id}/forward", status_code=201)
 async def forward_message(
     message_id: str,
@@ -801,26 +819,26 @@ async def forward_message(
         if "SEND_MESSAGES" not in perms:
             raise forbidden("SEND_MESSAGES")
         forwarded_id = new_id()
+        source_msg_type = (
+            channel_message.msg_type if channel_message is not None else dm_message.msg_type
+        )
         payload: dict = {"forward_from": origin}
-        # 贴纸 / GIF 目前放在 payload 里，转发时按原样保留；投票与附件单独深拷贝。
-        source_payload = (channel_message.payload if channel_message else None) or {}
-        for key in ("sticker", "gif"):
-            if key in source_payload:
-                payload[key] = source_payload[key]
+        # 贴纸 / GIF / 语音元数据放在 payload 里，转发时按原样保留；投票与附件单独深拷贝。
+        source_payload = (
+            channel_message.payload if channel_message is not None else dm_message.payload
+        ) or {}
+        payload.update(_forwarded_media_payload(source_msg_type, source_payload))
         forwarded = Message(
             id=forwarded_id,
             channel_id=target_channel.id,
             author_id=user.id,
             content=content,
-            msg_type="forward",
+            msg_type=_forwarded_type(source_msg_type),
             payload=payload,
         )
         db.add(forwarded)
-        copied = (
-            await _copy_forward_attachments(db, channel_message.id, forwarded_id, user.id)
-            if channel_message is not None
-            else 0
-        )
+        source_id = channel_message.id if channel_message is not None else dm_message.id
+        copied = await _copy_forward_attachments(db, source_id, forwarded_id, user.id)
         poll_id = (
             await _copy_forward_poll(db, channel_message.id, forwarded_id, user.id)
             if channel_message is not None
@@ -844,16 +862,15 @@ async def forward_message(
     if await social.blocked(db, user.id, partner_id):
         raise forbidden("DIRECT_MESSAGE")
     dm_payload: dict = {"forward_from": origin}
+    source_msg_type = channel_message.msg_type if channel_message else dm_message.msg_type
     source_payload = (channel_message.payload if channel_message else dm_message.payload) or {}
-    for key in ("sticker", "gif"):
-        if key in source_payload:
-            dm_payload[key] = source_payload[key]
+    dm_payload.update(_forwarded_media_payload(source_msg_type, source_payload))
     forwarded_dm = DmMessage(
         id=new_id(),
         dm_id=dm.id,
         author_id=user.id,
         content=content,
-        msg_type="forward",
+        msg_type=_forwarded_type(source_msg_type),
         payload=dm_payload,
     )
     db.add(forwarded_dm)

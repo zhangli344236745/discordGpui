@@ -1221,6 +1221,8 @@ pub struct DiscordApp {
     // 附件预览：点击消息里的附件卡打开大图/文件详情弹层。
     pub(crate) attachment_preview: Option<Attachment>,
     pub(crate) attachment_notice: Option<String>,
+    /// 语音消息下载进度/结果提示，显示在消息列表顶部。
+    pub(crate) voice_download_notice: Option<String>,
 
     // 已读回执详情浮层：(消息下标, 点击坐标 x, y)。
     pub(crate) read_receipts: Option<(usize, f32, f32)>,
@@ -3010,6 +3012,7 @@ impl DiscordApp {
             forward_notice: None,
             attachment_preview: None,
             attachment_notice: None,
+            voice_download_notice: None,
             read_receipts: None,
             edit_history: None,
             threads: seed_threads(),
@@ -5037,6 +5040,7 @@ impl DiscordApp {
         self.show_search_center = false;
         self.close_forward();
         self.forward_notice = None;
+        self.voice_download_notice = None;
         self.automod_notice = None;
         self.close_poll_composer(window, cx);
         self.show_events = false;
@@ -7845,6 +7849,66 @@ impl DiscordApp {
         })
         .detach();
         self.attachment_notice = Some("正在下载…".into());
+        cx.notify();
+    }
+
+    /// 下载语音消息到本地；默认文件名由消息 ID 与 URL 扩展名决定。
+    pub(crate) fn download_voice_message(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some((message_id, voice)) = self
+            .current_messages()
+            .get(index)
+            .and_then(|message| message.voice.clone().map(|voice| (message.id.clone(), voice)))
+        else {
+            return;
+        };
+        if voice.url.is_empty() {
+            self.voice_download_notice = Some("该语音没有可下载的地址".into());
+            cx.notify();
+            return;
+        }
+        let url = voice.url.clone();
+        let filename = crate::voice::download_filename(&message_id, &url);
+        cx.spawn(async move |this, cx| {
+            let fetch_url = url.clone();
+            let bytes = cx
+                .background_executor()
+                .spawn(async move {
+                    use std::io::Read;
+                    let response = ureq::get(&fetch_url).call().ok()?;
+                    let mut data = Vec::new();
+                    response.into_reader().read_to_end(&mut data).ok()?;
+                    Some(data)
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let Some(bytes) = bytes else {
+                    app.voice_download_notice = Some("语音下载失败，请稍后重试".into());
+                    cx.notify();
+                    return;
+                };
+                let Some(path) = rfd::FileDialog::new()
+                    .set_file_name(&filename)
+                    .save_file()
+                else {
+                    app.voice_download_notice = None;
+                    cx.notify();
+                    return;
+                };
+                app.voice_download_notice = Some(match std::fs::write(&path, bytes) {
+                    Ok(_) => format!("语音已保存到 {}", path.display()),
+                    Err(error) => format!("语音写入失败：{error}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+        self.voice_download_notice = Some("正在下载语音…".into());
+        cx.notify();
+    }
+
+    /// 关闭语音下载提示条。
+    pub(crate) fn dismiss_voice_download_notice(&mut self, cx: &mut Context<Self>) {
+        self.voice_download_notice = None;
         cx.notify();
     }
 
@@ -11295,6 +11359,7 @@ impl DiscordApp {
                 .forwarded(origin);
         message.color = source.color;
         message.attachment = source.attachment.clone();
+        message.voice = source.voice.clone();
         message.sticker = source.sticker;
         message.gif = source.gif;
         message.reply_to = source.reply_to;

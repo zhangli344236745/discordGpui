@@ -3,10 +3,20 @@ from httpx import AsyncClient
 from app.db import SessionLocal
 from app.ids import new_id
 from app.models import Attachment
-from tests.conftest import auth_headers, create_server, first_channel, me, register
+from app.services.storage import storage
+from tests.conftest import (
+    auth_headers,
+    create_channel,
+    create_server,
+    first_channel,
+    make_dm,
+    me,
+    register,
+)
 
 
-async def _audio_attachment(user_id: str) -> str:
+async def _audio_attachment(user_id: str, key: str = "voice.m4a") -> str:
+    storage.save(f"{user_id}/{key}", b"fake-voice-bytes")
     async with SessionLocal() as db:
         row = Attachment(
             id=new_id(),
@@ -14,7 +24,7 @@ async def _audio_attachment(user_id: str) -> str:
             filename="voice.m4a",
             mime="audio/mp4",
             size=2048,
-            storage_key=f"{user_id}/voice.m4a",
+            storage_key=f"{user_id}/{key}",
             uploaded=True,
         )
         db.add(row)
@@ -67,3 +77,74 @@ async def test_channel_and_group_voice_messages(client: AsyncClient) -> None:
     assert group_sent.status_code == 201, group_sent.text
     assert group_sent.json()["type"] == "voice"
     assert group_sent.json()["payload"]["duration_ms"] == 1800
+
+
+async def test_forward_voice_keeps_card_payload(client: AsyncClient) -> None:
+    owner = await auth_headers(client, "voice-fwd@example.com")
+    owner_me = await me(client, owner)
+    server = await create_server(client, owner, "语音转发服")
+    channel = await first_channel(client, owner, server["id"])
+    target = await create_channel(client, owner, server["id"], "转发目标")
+    file_id = await _audio_attachment(owner_me["id"], "forward.m4a")
+
+    sent = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=owner,
+        json={
+            "content": "",
+            "attachment_ids": [file_id],
+            "voice_duration_ms": 4100,
+            "voice_waveform": [5, 25, 75, 100],
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    message_id = sent.json()["id"]
+
+    member_tokens = await register(client, "voice-fwd-member@example.com")
+    member = {"Authorization": f"Bearer {member_tokens['access_token']}"}
+    member_me = await me(client, member)
+    dm_id = await make_dm(owner_me["id"], member_me["id"])
+
+    forwards = [
+        {"target_channel_id": target["id"]},
+        {"target_dm_id": dm_id},
+    ]
+    for body in forwards:
+        resp = await client.post(
+            f"/api/v1/messages/{message_id}/forward", headers=owner, json=body
+        )
+        assert resp.status_code == 201, resp.text
+        data = resp.json()
+        assert data["type"] == "voice"
+        assert data["payload"]["duration_ms"] == 4100
+        assert data["payload"]["waveform"] == [5, 25, 75, 100]
+        assert data["payload"]["forward_from"]["channel"] == channel["name"]
+        assert data["attachments"], "转发后应保留音频附件"
+        assert data["attachments"][0]["mime"] == "audio/mp4"
+
+    # 私信语音转发到频道：同样保留语音卡片与音频附件。
+    dm_file = await _audio_attachment(owner_me["id"], "dm-voice.m4a")
+    dm_sent = await client.post(
+        f"/api/v1/dms/{dm_id}/messages",
+        headers=owner,
+        json={
+            "content": "",
+            "attachment_ids": [dm_file],
+            "type": "voice",
+            "payload": {"duration_ms": 2200, "waveform": [1, 50, 99]},
+        },
+    )
+    assert dm_sent.status_code == 201, dm_sent.text
+    assert dm_sent.json()["type"] == "voice", dm_sent.text
+    dm_forward = await client.post(
+        f"/api/v1/messages/{dm_sent.json()['id']}/forward",
+        headers=owner,
+        json={"target_channel_id": target["id"]},
+    )
+    assert dm_forward.status_code == 201, dm_forward.text
+    dm_data = dm_forward.json()
+    assert dm_data["type"] == "voice"
+    assert dm_data["payload"]["duration_ms"] == 2200
+    assert dm_data["payload"]["waveform"] == [1, 50, 99]
+    assert dm_data["payload"]["forward_from"]["is_dm"] is True
+    assert dm_data["attachments"], "私信语音转发后应保留音频附件"

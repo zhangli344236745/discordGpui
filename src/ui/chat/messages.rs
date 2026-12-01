@@ -578,7 +578,7 @@ fn voice_card(
             );
         }
     }
-    h_flex()
+    let card = h_flex()
         .w(px(220.))
         .h(px(44.))
         .px_3()
@@ -623,6 +623,30 @@ fn voice_card(
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_secondary()))
                 .child(label),
+        );
+
+    h_flex()
+        .gap_1()
+        .items_center()
+        .child(card)
+        .child(
+            div()
+                .w(px(26.))
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .text_color(rgb(palette::text_muted()))
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::text_primary()))
+                })
+                .child(ico(IconName::Download, Size::XSmall))
+                .id(format!("voice-download-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.download_voice_message(index, cx);
+                })),
         )
         .into_any_element()
 }
@@ -1034,6 +1058,41 @@ fn automod_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> impl Into
                 .id("automod-notice-close")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.dismiss_automod_notice(cx);
+                })),
+        )
+}
+
+/// 语音下载提示条：下载中 / 已保存 / 失败均在消息列表顶部反馈。
+fn voice_download_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+    h_flex()
+        .mx_4()
+        .mt_2()
+        .mb_1()
+        .px_3()
+        .h(px(32.))
+        .gap_2()
+        .items_center()
+        .rounded(px(6.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::accent()))
+        .text_size(px(12.))
+        .text_color(rgb(palette::text_secondary()))
+        .child(ico(IconName::Download, Size::XSmall))
+        .child(div().flex_1().child(notice))
+        .child(
+            div()
+                .w(px(18.))
+                .h(px(18.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(3.))
+                .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .child(ico(IconName::X, Size::XSmall))
+                .id("voice-download-notice-close")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.dismiss_voice_download_notice(cx);
                 })),
         )
 }
@@ -1484,6 +1543,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     }
     if let Some(notice) = app.automod_notice.clone() {
         list = list.child(automod_notice_bar(notice, cx));
+    }
+    if let Some(notice) = app.voice_download_notice.clone() {
+        list = list.child(voice_download_notice_bar(notice, cx));
     }
 
     if !query.is_empty() {
