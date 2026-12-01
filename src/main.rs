@@ -2,6 +2,7 @@ mod app;
 mod data;
 mod i18n;
 mod net;
+mod update;
 mod ui;
 mod voice;
 

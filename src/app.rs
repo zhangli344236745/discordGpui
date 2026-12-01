@@ -843,6 +843,7 @@ pub struct DiscordApp {
     pub(crate) service_status: Option<crate::net::dto::ServiceStatusDto>,
     pub(crate) release_info: Option<crate::net::dto::ReleaseInfoDto>,
     pub(crate) update_notice: Option<String>,
+    pub(crate) update_downloading: bool,
     pub(crate) update_checking: bool,
     pub(crate) login_remember: bool,
     pub(crate) login_busy: bool,
@@ -2703,6 +2704,7 @@ impl DiscordApp {
             service_status: None,
             release_info: None,
             update_notice: None,
+            update_downloading: false,
             update_checking: false,
             login_remember: false,
             login_busy: false,
@@ -16386,6 +16388,48 @@ impl DiscordApp {
                         app.update_notice = Some(format!("检查更新失败：{}", error.user_message()));
                     }
                 }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn download_update(&mut self, cx: &mut Context<Self>) {
+        if self.update_downloading {
+            return;
+        }
+        let Some(info) = self.release_info.clone() else {
+            return;
+        };
+        if info.url.is_empty() {
+            self.update_notice = Some("发布清单缺少下载地址".into());
+            cx.notify();
+            return;
+        }
+        self.update_downloading = true;
+        self.update_notice = Some("正在下载更新…".into());
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::Builder::new()
+            .name("dgpui-update".into())
+            .spawn(move || {
+                let result = crate::update::download_and_install(
+                    &info.url,
+                    &info.sha256,
+                    &info.version,
+                );
+                let _ = tx.send_blocking(result);
+            })
+            .ok();
+        cx.spawn(async move |this, cx| {
+            let result = rx.recv().await;
+            let _ = this.update(cx, |app, cx| {
+                app.update_downloading = false;
+                app.update_notice = Some(match result {
+                    Ok(Ok(message)) => message,
+                    Ok(Err(error)) => error,
+                    Err(_) => "更新下载中断".into(),
+                });
                 cx.notify();
             });
         })

@@ -1539,10 +1539,15 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::WHITE))
                                 .id("open-update-download")
-                                .on_click(cx.listener(move |_, _, _, _| {
-                                    crate::ui::chat::messages::open_external(&url);
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let _ = &url;
+                                    this.download_update(cx);
                                 }))
-                                .child("打开下载页"),
+                                .child(if app.update_downloading {
+                                    "下载中…"
+                                } else {
+                                    "下载并安装"
+                                }),
                         )
                         .child(
                             div()
