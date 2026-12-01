@@ -1,8 +1,11 @@
 //! 语音消息录制：macOS 上用 ffmpeg 采集默认输入并编码为 m4a。
 
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
+
+use async_channel::{Receiver, Sender};
 
 /// 根据平台或 `DGPUI_VOICE_INPUT` 生成 ffmpeg 输入参数。
 /// 覆盖格式：`avfoundation|:0`、`dshow|audio=Microphone`、`pulse|default`、`alsa|default`。
@@ -38,6 +41,25 @@ pub struct Recorder {
     child: Child,
     path: PathBuf,
     started: Instant,
+    levels: Receiver<u8>,
+}
+
+/// 一段 16-bit PCM 的 0–100 音量。
+pub fn level_from_pcm(bytes: &[u8]) -> u8 {
+    if bytes.len() < 2 {
+        return 0;
+    }
+    let mut sum = 0.0_f64;
+    let mut count = 0usize;
+    for chunk in bytes.chunks_exact(2) {
+        let sample = i16::from_le_bytes([chunk[0], chunk[1]]) as f64;
+        sum += sample * sample;
+        count += 1;
+    }
+    if count == 0 {
+        return 0;
+    }
+    ((sum / count as f64).sqrt() / 32768.0 * 140.0).clamp(0.0, 100.0) as u8
 }
 
 impl Recorder {
@@ -52,27 +74,43 @@ impl Recorder {
         let mut command = Command::new("ffmpeg");
         command.args(["-y", "-loglevel", "error"]);
         command.args(&input);
-        command.args([
-            "-t",
-            "300",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "64k",
-        ]);
+        command.args(["-t", "300", "-map", "0:a", "-c:a", "aac", "-b:a", "64k"]);
+        command.arg(&path);
+        command.args(["-t", "300", "-map", "0:a", "-f", "s16le", "-ac", "1", "-ar", "8000", "-"]);
         command
-            .arg(&path)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let child = command
+        let mut child = command
             .spawn()
             .map_err(|error| format!("无法启动录音：{error}"))?;
+        let (tx, rx) = async_channel::bounded(64);
+        if let Some(mut stdout) = child.stdout.take() {
+            std::thread::Builder::new()
+                .name("dgpui-voice-levels".into())
+                .spawn(move || {
+                    let mut buffer = [0u8; 3200];
+                    loop {
+                        match stdout.read(&mut buffer) {
+                            Ok(0) | Err(_) => return,
+                            Ok(read) => {
+                                let _ = tx.try_send(level_from_pcm(&buffer[..read]));
+                            }
+                        }
+                    }
+                })
+                .ok();
+        }
         Ok(Self {
             child,
             path,
             started: Instant::now(),
+            levels: rx,
         })
+    }
+
+    pub fn levels(&self) -> Receiver<u8> {
+        self.levels.clone()
     }
 
     pub fn stop(mut self) -> Result<(PathBuf, u32), String> {
@@ -159,6 +197,13 @@ mod tests {
         assert_eq!(input_args_for("macos", None).unwrap()[1], "avfoundation");
         assert_eq!(input_args_for("windows", None).unwrap()[1], "dshow");
         assert_eq!(input_args_for("linux", None).unwrap()[1], "pulse");
+    }
+
+    #[test]
+    fn pcm_levels() {
+        assert_eq!(super::level_from_pcm(&[]), 0);
+        assert_eq!(super::level_from_pcm(&[0, 0, 0, 0]), 0);
+        assert!(super::level_from_pcm(&[0x00, 0x40, 0x00, 0x40]) > 50);
     }
 
     #[test]

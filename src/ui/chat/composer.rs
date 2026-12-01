@@ -194,13 +194,37 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .rounded(px(6.))
                 .bg(rgb(palette::bg_sidebar()))
                 .child(ico(IconName::Mic, Size::XSmall).text_color(rgb(palette::danger())))
+                .child({
+                    let mut bars = h_flex().flex_1().gap_0p5().items_end().h(px(22.));
+                    if app.voice_record_levels.is_empty() {
+                        for _ in 0..24 {
+                            bars = bars.child(
+                                div()
+                                    .w(px(2.))
+                                    .h(px(4.))
+                                    .rounded_full()
+                                    .bg(rgb(palette::text_dim())),
+                            );
+                        }
+                    } else {
+                        for level in &app.voice_record_levels {
+                            bars = bars.child(
+                                div()
+                                    .w(px(2.))
+                                    .h(px(3. + (*level as f32 / 100.0) * 19.))
+                                    .rounded_full()
+                                    .bg(rgb(palette::danger())),
+                            );
+                        }
+                    }
+                    bars
+                })
                 .child(
                     div()
-                        .flex_1()
-                        .text_size(px(12.))
+                        .text_size(px(11.))
                         .text_color(rgb(palette::text_secondary()))
                         .child(format!(
-                            "录音中 {:02}:{:02}（最长 05:00）",
+                            "{:02}:{:02} / 05:00",
                             app.voice_record_seconds / 60,
                             app.voice_record_seconds % 60
                         )),

@@ -1120,6 +1120,7 @@ pub struct DiscordApp {
     pub(crate) voice_playback: Option<VoicePlaybackState>,
     pub(crate) voice_record_started: Option<std::time::Instant>,
     pub(crate) voice_record_seconds: u32,
+    pub(crate) voice_record_levels: Vec<u8>,
     pub(crate) bot_apps: Vec<crate::net::dto::BotAppDto>,
     pub(crate) installed_bot_apps: std::collections::HashSet<String>,
     pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
@@ -2951,6 +2952,7 @@ impl DiscordApp {
             voice_playback: None,
             voice_record_started: None,
             voice_record_seconds: 0,
+            voice_record_levels: Vec::new(),
             bot_apps: Vec::new(),
             installed_bot_apps: std::collections::HashSet::new(),
             invite_analytics: None,
@@ -6631,6 +6633,7 @@ impl DiscordApp {
                 Err(reason) => {
                     self.voice_record_started = None;
                     self.voice_record_seconds = 0;
+                    self.voice_record_levels.clear();
                     self.automod_notice = Some(reason);
                 }
             }
@@ -6649,10 +6652,33 @@ impl DiscordApp {
         }
         match crate::voice::record::Recorder::start() {
             Ok(recorder) => {
+                let levels = recorder.levels();
                 self.voice_recorder = Some(recorder);
                 self.voice_record_started = Some(std::time::Instant::now());
                 self.voice_record_seconds = 0;
+                self.voice_record_levels.clear();
                 self.automod_notice = Some("录音中…点击方块停止".into());
+                cx.spawn(async move |this, cx| {
+                    while let Ok(level) = levels.recv().await {
+                        let keep = this
+                            .update(cx, |app, cx| {
+                                if app.voice_recorder.is_none() {
+                                    return false;
+                                }
+                                app.voice_record_levels.push(level);
+                                if app.voice_record_levels.len() > 48 {
+                                    app.voice_record_levels.remove(0);
+                                }
+                                cx.notify();
+                                true
+                            })
+                            .unwrap_or(false);
+                        if !keep {
+                            return;
+                        }
+                    }
+                })
+                .detach();
                 cx.spawn(async move |this, cx| {
                     loop {
                         cx.background_executor()
@@ -6694,6 +6720,7 @@ impl DiscordApp {
         }
         self.voice_record_started = None;
         self.voice_record_seconds = 0;
+        self.voice_record_levels.clear();
         self.automod_notice = Some("已取消录音".into());
         cx.notify();
     }
