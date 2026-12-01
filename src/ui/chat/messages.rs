@@ -476,26 +476,64 @@ fn poll_card(
 fn voice_card(
     app: &DiscordApp,
     voice: &crate::data::VoiceMessage,
+    message_id: &str,
     index: usize,
     cx: &mut Context<DiscordApp>,
 ) -> AnyElement {
-    let _ = app;
+    let key = if message_id.is_empty() {
+        format!("index-{index}")
+    } else {
+        message_id.to_string()
+    };
+    let (playing, progress) = app
+        .voice_playback
+        .as_ref()
+        .filter(|(current, _, _, _)| current == &key)
+        .map(|(_, started, duration, _)| {
+            (
+                true,
+                (started.elapsed().as_millis() as f32 / *duration as f32).clamp(0.0, 1.0),
+            )
+        })
+        .unwrap_or((false, 0.0));
     let url = voice.url.clone();
+    let duration_ms = voice.duration_ms;
+    let playback_key = key.clone();
     let total = voice.duration_ms / 1000;
     let label = format!("{}:{:02}", total / 60, total % 60);
     let mut bars = h_flex().flex_1().gap_0p5().items_end().h(px(22.));
+    let count = if voice.waveform.is_empty() {
+        28
+    } else {
+        voice.waveform.len()
+    };
+    let passed = (progress * count as f32).floor() as usize;
     if voice.waveform.is_empty() {
-        for _ in 0..28 {
-            bars = bars.child(div().w(px(2.)).h(px(5.)).rounded_full().bg(rgb(palette::text_dim())));
+        for index in 0..28 {
+            bars = bars.child(
+                div()
+                    .w(px(2.))
+                    .h(px(5.))
+                    .rounded_full()
+                    .bg(rgb(if index < passed {
+                        palette::accent()
+                    } else {
+                        palette::text_dim()
+                    })),
+            );
         }
     } else {
-        for value in &voice.waveform {
+        for (index, value) in voice.waveform.iter().enumerate() {
             bars = bars.child(
                 div()
                     .w(px(2.))
                     .h(px(3. + (*value as f32 / 100.0) * 19.))
                     .rounded_full()
-                    .bg(rgb(palette::text_secondary())),
+                    .bg(rgb(if index < passed {
+                        palette::accent()
+                    } else {
+                        palette::text_secondary()
+                    })),
             );
         }
     }
@@ -511,8 +549,13 @@ fn voice_card(
         .border_color(rgb(palette::border_default()))
         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
         .id(format!("voice-message-{index}"))
-        .on_click(cx.listener(move |_, _, _, _| {
-            crate::ui::sound::play_remote(url.clone());
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.toggle_voice_playback(
+                playback_key.clone(),
+                url.clone(),
+                duration_ms,
+                cx,
+            );
         }))
         .child(
             div()
@@ -524,7 +567,10 @@ fn voice_card(
                 .items_center()
                 .justify_center()
                 .text_color(rgb(palette::WHITE))
-                .child(ico(IconName::Play, Size::XSmall)),
+                .child(ico(
+                    if playing { IconName::Square } else { IconName::Play },
+                    Size::XSmall,
+                )),
         )
         .child(bars)
         .child(
@@ -1139,7 +1185,7 @@ fn message_row(
                 content = content.child(link_preview_card(app, embed, cx));
             }
             if let Some(voice) = &message.voice {
-                content = content.child(voice_card(app, voice, index, cx));
+                content = content.child(voice_card(app, voice, &message.id, index, cx));
             } else {
                 let attachments: Vec<&Attachment> = if message.attachments.is_empty() {
                     message.attachment.iter().collect()

@@ -1116,6 +1116,12 @@ pub struct DiscordApp {
     pub(crate) stage_data: Option<crate::net::dto::StageDto>,
     pub(crate) stage_notice: Option<String>,
     pub(crate) voice_preview: Option<VoiceDraft>,
+    pub(crate) voice_playback: Option<(
+        String,
+        std::time::Instant,
+        u32,
+        crate::ui::sound::PlaybackHandle,
+    )>,
     pub(crate) voice_record_started: Option<std::time::Instant>,
     pub(crate) voice_record_seconds: u32,
     pub(crate) bot_apps: Vec<crate::net::dto::BotAppDto>,
@@ -2928,6 +2934,7 @@ impl DiscordApp {
             stage_data: None,
             stage_notice: None,
             voice_preview: None,
+            voice_playback: None,
             voice_record_started: None,
             voice_record_seconds: 0,
             bot_apps: Vec::new(),
@@ -6674,6 +6681,59 @@ impl DiscordApp {
         self.voice_record_started = None;
         self.voice_record_seconds = 0;
         self.automod_notice = Some("已取消录音".into());
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_voice_playback(
+        &mut self,
+        key: String,
+        url: String,
+        duration_ms: u32,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .voice_playback
+            .as_ref()
+            .is_some_and(|(current, _, _, _)| current == &key)
+        {
+            self.voice_playback = None;
+            cx.notify();
+            return;
+        }
+        self.voice_playback = None;
+        let handle = crate::ui::sound::play_remote_controlled(url);
+        let duration = duration_ms.max(1000);
+        self.voice_playback = Some((key.clone(), std::time::Instant::now(), duration, handle));
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(200))
+                    .await;
+                let keep = this
+                    .update(cx, |app, cx| {
+                        let Some((current, started, duration, _)) = app.voice_playback.as_ref()
+                        else {
+                            return false;
+                        };
+                        if current != &key {
+                            return false;
+                        }
+                        if started.elapsed().as_millis() as u32 >= *duration {
+                            app.voice_playback = None;
+                            cx.notify();
+                            false
+                        } else {
+                            cx.notify();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep {
+                    return;
+                }
+            }
+        })
+        .detach();
         cx.notify();
     }
 
