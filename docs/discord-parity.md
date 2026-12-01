@@ -45,7 +45,9 @@
 4. P 系列按表顺序推进；C2/C8 需用户明确恢复。
 5. 不再要求用户重复描述范围；需要产品决策或外部凭据时才暂停。
 
-## 下一项：P8 移动/Web（暂缓）；需在 Windows/Linux 实机执行打包脚本
+## 下一项：P8 移动/Web（暂缓）；Windows/Linux 实机打包验收；C8 计费需产品决策
+
+- 语音消息 P3 已补齐转发保留卡片与下载，语音差距见 `docs/voice-messages-gap.md`。
 
 - 服务器成员新增 `timeout_until` / `timeout_reason` / `timeout_by`。
 - 超时期间禁止发送消息、回应、语音发言（至少消息与回应）。
