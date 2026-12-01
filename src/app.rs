@@ -768,6 +768,7 @@ pub struct DiscordApp {
     pub(crate) pending_group_open: Option<String>,
     pub(crate) show_group_info: bool,
     pub(crate) group_rename_input: Entity<InputState>,
+    pub(crate) group_announcement_input: Entity<InputState>,
     pub(crate) group_info_notice: Option<String>,
     pub(crate) group_call: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_call_connected: bool,
@@ -2207,6 +2208,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("群组名称（可留空）"));
         let group_rename_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("群组名称"));
+        let group_announcement_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("群公告（留空即清除）"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
         let server_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入服务器名称"));
@@ -2694,6 +2697,7 @@ impl DiscordApp {
             pending_group_open: None,
             show_group_info: false,
             group_rename_input,
+            group_announcement_input,
             group_info_notice: None,
             group_call: None,
             group_call_connected: false,
@@ -4366,10 +4370,13 @@ impl DiscordApp {
             return;
         };
         let name = group.name.clone();
+        let announcement = group.announcement.clone();
         self.show_group_info = true;
         self.group_info_notice = None;
         self.group_rename_input
             .update(cx, |input, cx| input.set_value(&name, window, cx));
+        self.group_announcement_input
+            .update(cx, |input, cx| input.set_value(&announcement, window, cx));
         cx.notify();
     }
 
@@ -4407,6 +4414,53 @@ impl DiscordApp {
         })
         .detach();
         cx.notify();
+    }
+
+    /// 群主保存或清空群公告。
+    pub(crate) fn save_group_announcement(&mut self, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let text = self
+            .group_announcement_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if text.chars().count() > 1000 {
+            self.group_info_notice = Some("群公告最多 1000 字".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let me = self.remote.me_id.clone();
+        if let Some(group) = self.group_dms.iter_mut().find(|group| group.id == group_id) {
+            group.announcement = text.clone();
+            group.announcement_by = if text.is_empty() { None } else { Some(me) };
+        }
+        self.group_info_notice = Some(if text.is_empty() {
+            "正在清除群公告…".into()
+        } else {
+            "正在保存群公告…".into()
+        });
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::update_group_announcement(&group_id, &text), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) if text.is_empty() => "群公告已清除".into(),
+                    Ok(_) => "群公告已保存".into(),
+                    Err(error) => format!("公告保存失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn add_group_member(&mut self, user_id: String, cx: &mut Context<Self>) {

@@ -131,6 +131,11 @@ class GroupDm(Base, IdMixin, CreatedAtMixin):
 
     name: Mapped[str] = mapped_column(String(100), default="", nullable=False)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    announcement: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    announcement_by: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    announcement_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class GroupDmMember(Base):

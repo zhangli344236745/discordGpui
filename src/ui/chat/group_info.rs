@@ -203,6 +203,59 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     .child(app.group_info_notice.clone().unwrap_or_default()),
                             )
                         })
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(rgb(palette::text_dim()))
+                                .child("群公告"),
+                        )
+                        .when(!is_owner, |el| {
+                            el.child(
+                                div()
+                                    .max_h(px(80.))
+                                    .overflow_hidden()
+                                    .text_size(px(12.5))
+                                    .text_color(rgb(if group.announcement.is_empty() {
+                                        palette::text_dim()
+                                    } else {
+                                        palette::text_secondary()
+                                    }))
+                                    .child(if group.announcement.is_empty() {
+                                        "暂无公告".to_string()
+                                    } else {
+                                        group.announcement.clone()
+                                    }),
+                            )
+                        })
+                        .when(is_owner, |el| {
+                            el.child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(
+                                        <Input as Sizable>::with_size(
+                                            Input::new(&app.group_announcement_input),
+                                            Size::Small,
+                                        )
+                                        .flex_1(),
+                                    )
+                                    .child(
+                                        div()
+                                            .h(px(30.))
+                                            .px_3()
+                                            .flex()
+                                            .items_center()
+                                            .rounded(px(4.))
+                                            .bg(rgb(palette::accent()))
+                                            .text_size(px(12.))
+                                            .text_color(rgb(palette::WHITE))
+                                            .id("group-announcement-save")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.save_group_announcement(cx);
+                                            }))
+                                            .child("保存公告"),
+                                    ),
+                            )
+                        })
                         .when(is_owner, |el| {
                             el.child(
                                 h_flex()

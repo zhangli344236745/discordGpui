@@ -57,6 +57,10 @@ class GroupUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+class GroupAnnouncementUpdate(BaseModel):
+    text: str = Field(default="", max_length=1000)
+
+
 class GroupMembersIn(BaseModel):
     user_ids: list[str] = Field(min_length=1, max_length=MAX_MEMBERS)
 
@@ -206,6 +210,9 @@ async def _summaries(
                     else ""
                 ),
                 "last_at": _iso(last.created_at) if last else None,
+                "announcement": group.announcement,
+                "announcement_by": group.announcement_by,
+                "announcement_updated_at": _iso(group.announcement_updated_at),
             }
         )
     return result
@@ -892,6 +899,34 @@ async def rename_group(
         outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
     await db.commit()
     return summary
+
+
+@router.patch("/group-dms/{group_id}/announcement")
+async def update_group_announcement(
+    group_id: str,
+    body: GroupAnnouncementUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """群主设置或清空群公告；非群主按 404 处理。"""
+    group = await _require_group(db, group_id, user.id)
+    if group.owner_id != user.id:
+        raise not_found("群组私信")
+    text = body.text.strip()
+    group.announcement = text
+    group.announcement_by = user.id if text else None
+    group.announcement_updated_at = utcnow() if text else None
+    await db.flush()
+    for member in await _members(db, group.id):
+        outbox.queue(
+            db,
+            "user",
+            member.id,
+            Event.GROUP_DM_UPDATE,
+            await _summary(db, group, member.id),
+        )
+    await db.commit()
+    return await _summary(db, group, user.id)
 
 
 @router.post("/group-dms/{group_id}/members", status_code=status.HTTP_201_CREATED)

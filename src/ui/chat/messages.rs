@@ -1161,6 +1161,71 @@ fn export_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> impl IntoE
         )
 }
 
+/// 群组公告横幅：有公告时显示在消息列表顶部，点击打开群组信息。
+fn group_announcement_banner(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
+    let Some(group) = app
+        .active_group
+        .as_ref()
+        .and_then(|id| app.group_dms.iter().find(|group| &group.id == id))
+    else {
+        return div().into_any_element();
+    };
+    let text = group.announcement.trim();
+    if text.is_empty() {
+        return div().into_any_element();
+    }
+    h_flex()
+        .mx_4()
+        .mt_2()
+        .mb_1()
+        .px_3()
+        .py_2()
+        .gap_2()
+        .items_start()
+        .rounded(px(6.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::accent()))
+        .cursor_pointer()
+        .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+        .child(
+            ico(IconName::Bell, Size::XSmall)
+                .mt(px(1.))
+                .text_color(rgb(palette::accent())),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .gap_0p5()
+                .max_h(px(96.))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(palette::accent()))
+                        .child("群公告"),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(text.to_string()),
+                ),
+        )
+        .child(
+            div()
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_dim()))
+                .child("查看"),
+        )
+        .id("group-announcement-banner")
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.open_group_info(window, cx);
+        }))
+        .into_any_element()
+}
+
 /// 消息列表：搜索过滤、频道欢迎页、消息分组与表情回应。
 /// 单条消息行：分组、未读分隔线与行间距都在这里处理，供虚拟列表按需构建。
 fn message_row(
@@ -1601,6 +1666,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let unread = app.current_unread_count();
     let query = app.search_query.trim().to_lowercase();
     let mut list = v_flex().flex_1().min_h_0().id("chat-message-list");
+
+    if app.is_group() {
+        list = list.child(group_announcement_banner(app, cx));
+    }
 
     if let Some(notice) = app.forward_notice.clone() {
         list = list.child(notice_bar(notice, cx));

@@ -741,6 +741,12 @@ pub struct GroupDmDto {
     pub last_message: String,
     #[serde(default)]
     pub last_at: Option<String>,
+    #[serde(default)]
+    pub announcement: String,
+    #[serde(default)]
+    pub announcement_by: Option<String>,
+    #[serde(default)]
+    pub announcement_updated_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

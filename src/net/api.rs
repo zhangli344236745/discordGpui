@@ -1245,6 +1245,15 @@ pub fn export_group_messages(group_id: &str) -> ApiRequest {
     )
 }
 
+/// 群主设置或清空群公告。
+pub fn update_group_announcement(group_id: &str, text: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/group-dms/{group_id}/announcement"),
+    )
+    .with_body(json!({ "text": text }))
+}
+
 pub fn forward_message(
     message_id: &str,
     target_channel_id: Option<&str>,

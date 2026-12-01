@@ -566,3 +566,56 @@ async def test_group_list_batches_summaries(client: AsyncClient) -> None:
         if statement.lstrip().upper().startswith("SELECT")
     ]
     assert len(selects) <= 10, selects
+
+
+async def test_group_announcement_owner_only(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "announce-alice@example.com")
+    bob, bob_me = await _user(client, "announce-bob@example.com")
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "公告群", "member_ids": [bob_me["id"]]},
+    )
+    assert created.status_code == 201, created.text
+    group_id = created.json()["id"]
+
+    updated = await client.patch(
+        f"/api/v1/group-dms/{group_id}/announcement",
+        headers=alice,
+        json={"text": "  本周六 20:00 语音活动  "},
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["announcement"] == "本周六 20:00 语音活动"
+    assert body["announcement_by"] == alice_me["id"]
+    assert body["announcement_updated_at"]
+
+    detail = await client.get(f"/api/v1/group-dms/{group_id}", headers=bob)
+    assert detail.status_code == 200
+    assert detail.json()["announcement"] == "本周六 20:00 语音活动"
+    listed = await client.get("/api/v1/group-dms", headers=bob)
+    assert listed.json()[0]["announcement"] == "本周六 20:00 语音活动"
+
+    denied = await client.patch(
+        f"/api/v1/group-dms/{group_id}/announcement",
+        headers=bob,
+        json={"text": "篡改"},
+    )
+    assert denied.status_code == 404
+
+    too_long = await client.patch(
+        f"/api/v1/group-dms/{group_id}/announcement",
+        headers=alice,
+        json={"text": "长" * 1001},
+    )
+    assert too_long.status_code == 422
+
+    cleared = await client.patch(
+        f"/api/v1/group-dms/{group_id}/announcement",
+        headers=alice,
+        json={"text": "   "},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["announcement"] == ""
+    assert cleared.json()["announcement_by"] is None
+    assert cleared.json()["announcement_updated_at"] is None
