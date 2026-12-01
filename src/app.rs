@@ -1114,6 +1114,8 @@ pub struct DiscordApp {
     pub(crate) voice_recorder: Option<crate::voice::record::Recorder>,
     pub(crate) stage_data: Option<crate::net::dto::StageDto>,
     pub(crate) stage_notice: Option<String>,
+    pub(crate) bot_apps: Vec<crate::net::dto::BotAppDto>,
+    pub(crate) installed_bot_apps: std::collections::HashSet<String>,
     pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
     pub(crate) voice_devices: Option<crate::voice::DeviceList>,
@@ -2914,6 +2916,8 @@ impl DiscordApp {
             voice_recorder: None,
             stage_data: None,
             stage_notice: None,
+            bot_apps: Vec::new(),
+            installed_bot_apps: std::collections::HashSet::new(),
             invite_analytics: None,
             voice_devices: None,
             voice_input_device: None,
@@ -13780,6 +13784,7 @@ impl DiscordApp {
         }
         if section == ServerSettingsSection::Integrations {
             self.refresh_integrations(cx);
+            self.refresh_bot_apps(cx);
         }
         if section == ServerSettingsSection::Emoji {
             self.refresh_server_emojis(cx);
@@ -14247,6 +14252,54 @@ impl DiscordApp {
     }
 
     /// 拉取机器人 / Webhook 列表（进入页面与增删后调用）。
+    pub(crate) fn refresh_bot_apps(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::BotAppDto>>(api::bot_apps(), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(rows) = result {
+                    app.bot_apps = rows;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn install_bot_app(&mut self, app_id: String, cx: &mut Context<Self>) {
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        let key = format!("{server_id}/{app_id}");
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::install_bot_app(&app_id, &server_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.installed_bot_apps.insert(key.clone());
+                        app.integrations_notice = Some("应用已安装".into());
+                        app.refresh_integrations(cx);
+                    }
+                    Err(error) => {
+                        app.integrations_notice =
+                            Some(format!("安装失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn refresh_integrations(&mut self, cx: &mut Context<Self>) {
         let Some(server_id) = self
             .remote

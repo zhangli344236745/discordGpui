@@ -192,6 +192,17 @@ pub fn toggle_boost(server_id: &str, active: bool) -> ApiRequest {
         .with_body(json!({ "active": active }))
 }
 
+pub fn bot_apps() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/apps")
+}
+
+pub fn install_bot_app(app_id: &str, server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/apps/{app_id}/install/{server_id}"),
+    )
+}
+
 pub fn stage(channel_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/channels/{channel_id}/stage"))
 }

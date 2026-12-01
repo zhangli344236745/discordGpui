@@ -1466,7 +1466,92 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
-    page.child(bot_card).child(webhook_card)
+    let mut apps_card = card().child(field_label("应用目录"));
+    if app.bot_apps.is_empty() {
+        apps_card = apps_card.child(hint("还没有公开应用。开发者可通过 POST /api/v1/apps 创建并发布。"));
+    }
+    let server_id = app
+        .remote
+        .servers
+        .get(&app.active_server_name())
+        .cloned()
+        .unwrap_or_default();
+    for (index, item) in app.bot_apps.iter().enumerate() {
+        let app_id = item.id.clone();
+        let installed = app
+            .installed_bot_apps
+            .contains(&format!("{server_id}/{app_id}"));
+        apps_card = apps_card.child(
+            h_flex()
+                .gap_3()
+                .items_center()
+                .px_2()
+                .py_2()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    div()
+                        .w(px(32.))
+                        .h(px(32.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .bg(rgb(item.icon_color))
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(palette::WHITE))
+                        .child(item.name.chars().next().unwrap_or('?').to_string()),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_0()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(item.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!("{} · {}", item.owner_name, item.description)),
+                        ),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(26.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(if installed {
+                            rgb(palette::bg_rail())
+                        } else {
+                            rgb(palette::accent())
+                        })
+                        .text_size(px(10.))
+                        .text_color(if installed {
+                            rgb(palette::text_dim())
+                        } else {
+                            rgb(palette::WHITE)
+                        })
+                        .id(format!("server-app-install-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !installed {
+                                this.install_bot_app(app_id.clone(), cx);
+                            }
+                        }))
+                        .child(if installed { "已安装" } else { "安装" }),
+                ),
+        );
+    }
+
+    page.child(bot_card).child(webhook_card).child(apps_card)
 }
 
 fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {

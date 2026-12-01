@@ -13,9 +13,29 @@ from app.db import utcnow
 from app.models.base import Base, CreatedAtMixin, IdMixin
 
 
+class BotApplication(Base, IdMixin, CreatedAtMixin):
+    __tablename__ = "bot_applications"
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    bot_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(48), nullable=False)
+    description: Mapped[str] = mapped_column(String(400), default="", nullable=False)
+    icon_color: Mapped[int] = mapped_column(Integer, default=0x5865F2, nullable=False)
+    client_id: Mapped[str] = mapped_column(String(24), unique=True, nullable=False)
+    client_secret_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
 class BotToken(Base, IdMixin, CreatedAtMixin):
     __tablename__ = "bot_tokens"
 
+    app_id: Mapped[str | None] = mapped_column(
+        ForeignKey("bot_applications.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     bot_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
@@ -87,4 +107,11 @@ class ServerEmoji(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (Index("uq_server_emojis_server_name", "server_id", "name", unique=True),)
 
 
-__all__ = ["BotToken", "CommandUsage", "ServerEmoji", "SlashCommand", "Webhook"]
+__all__ = [
+    "BotApplication",
+    "BotToken",
+    "CommandUsage",
+    "ServerEmoji",
+    "SlashCommand",
+    "Webhook",
+]

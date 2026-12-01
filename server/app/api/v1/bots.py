@@ -20,16 +20,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_db, utcnow
-from app.deps import ChannelContext, ServerContext, channel_context, server_context
+from app.deps import ChannelContext, ServerContext, channel_context, current_user, server_context
 from app.errors import bad_request, conflict, not_found
 from app.ids import new_id, new_tag
 from app.models import (
+    BotApplication,
     BotToken,
     Channel,
     CommandUsage,
     MemberRole,
     Message,
     Role,
+    Server,
     ServerMember,
     SlashCommand,
     User,
@@ -49,6 +51,18 @@ def _digest(token: str) -> str:
 
 class BotCreateIn(BaseModel):
     name: str = Field(min_length=2, max_length=32)
+
+
+class BotAppCreateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=48)
+    description: str = Field(default="", max_length=400)
+    icon_color: int = Field(default=0x5865F2, ge=0, le=0xFFFFFF)
+
+
+class BotAppPatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=48)
+    description: str | None = Field(default=None, max_length=400)
+    published: bool | None = None
 
 
 class WebhookCreateIn(BaseModel):
@@ -750,3 +764,231 @@ async def run_command(
 
 
 __all__ = ["BUILTIN_COMMANDS", "router"]
+
+
+# ---------------------------------------------------------------------------
+# 应用目录
+# ---------------------------------------------------------------------------
+
+
+def _app_out(app: BotApplication, owner: User | None = None) -> dict:
+    return {
+        "id": app.id,
+        "name": app.name,
+        "description": app.description,
+        "icon_color": app.icon_color,
+        "client_id": app.client_id,
+        "published": app.published,
+        "bot_user_id": app.bot_user_id,
+        "owner_name": owner.display_name if owner else "",
+        "created_at": _iso(app.created_at),
+    }
+
+
+async def _app_owner(
+    db: AsyncSession, app_id: str, user: User
+) -> BotApplication:
+    app = await db.get(BotApplication, app_id)
+    if app is None or app.owner_id != user.id:
+        raise not_found("应用")
+    return app
+
+
+@router.post("/apps", status_code=status.HTTP_201_CREATED)
+async def create_app(
+    body: BotAppCreateIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    bot_user = await _create_bot_user(db, f"{body.name} Bot")
+    secret = secrets.token_hex(32)
+    app = BotApplication(
+        id=new_id(),
+        owner_id=user.id,
+        bot_user_id=bot_user.id,
+        name=body.name.strip(),
+        description=body.description.strip(),
+        icon_color=body.icon_color,
+        client_id=new_id(),
+        client_secret_hash=_digest(secret),
+        published=False,
+    )
+    db.add(app)
+    await db.commit()
+    return {**_app_out(app, user), "client_secret": secret}
+
+
+@router.get("/apps")
+async def list_apps(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> list[dict]:
+    apps = (
+        await db.scalars(
+            select(BotApplication)
+            .where(BotApplication.published.is_(True))
+            .order_by(BotApplication.name)
+        )
+    ).all()
+    owners = {
+        row.id: row
+        for row in (
+            await db.scalars(
+                select(User).where(User.id.in_([app.owner_id for app in apps] or [""]))
+            )
+        ).all()
+    }
+    return [_app_out(app, owners.get(app.owner_id)) for app in apps]
+
+
+@router.get("/apps/mine")
+async def my_apps(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> list[dict]:
+    apps = (
+        await db.scalars(
+            select(BotApplication)
+            .where(BotApplication.owner_id == user.id)
+            .order_by(BotApplication.created_at.desc())
+        )
+    ).all()
+    counts: dict[str, int] = {}
+    if apps:
+        for app_id, count in (
+            await db.execute(
+                select(BotToken.app_id, func.count())
+                .where(
+                    BotToken.app_id.in_([app.id for app in apps]),
+                    BotToken.revoked.is_(False),
+                )
+                .group_by(BotToken.app_id)
+            )
+        ).all():
+            counts[app_id] = int(count)
+    return [
+        {**_app_out(app, user), "installations": counts.get(app.id, 0)}
+        for app in apps
+    ]
+
+
+@router.patch("/apps/{app_id}")
+async def patch_app(
+    app_id: str,
+    body: BotAppPatchIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    app = await _app_owner(db, app_id, user)
+    if body.name is not None:
+        app.name = body.name.strip()
+    if body.description is not None:
+        app.description = body.description.strip()
+    if body.published is not None:
+        app.published = body.published
+    await db.commit()
+    return _app_out(app, user)
+
+
+@router.post("/apps/{app_id}/install/{server_id}")
+async def install_app(
+    app_id: str,
+    server_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    app = await db.get(BotApplication, app_id)
+    if app is None or (not app.published and app.owner_id != ctx.user.id):
+        raise not_found("应用")
+    existing = await db.scalar(
+        select(BotToken).where(
+            BotToken.app_id == app.id,
+            BotToken.server_id == server_id,
+            BotToken.revoked.is_(False),
+        )
+    )
+    if existing is None:
+        await _add_member_everyone(db, server_id, app.bot_user_id)
+        db.add(
+            BotToken(
+                id=new_id(),
+                app_id=app.id,
+                bot_user_id=app.bot_user_id,
+                server_id=server_id,
+                token_hash=_digest(secrets.token_hex(32)),
+            )
+        )
+        await db.commit()
+    return {"installed": True, "app_id": app.id, "server_id": server_id}
+
+
+@router.get("/apps/{app_id}/installations")
+async def app_installations(
+    app_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> list[dict]:
+    app = await _app_owner(db, app_id, user)
+    tokens = (
+        await db.scalars(
+            select(BotToken).where(
+                BotToken.app_id == app.id, BotToken.revoked.is_(False)
+            )
+        )
+    ).all()
+    servers = {
+        row.id: row
+        for row in (
+            await db.scalars(
+                select(Server).where(
+                    Server.id.in_([token.server_id for token in tokens] or [""])
+                )
+            )
+        ).all()
+    }
+    return [
+        {
+            "server_id": token.server_id,
+            "server_name": servers[token.server_id].name
+            if token.server_id in servers
+            else "已删除服务器",
+            "installed_at": _iso(token.created_at),
+        }
+        for token in tokens
+    ]
+
+
+@router.post("/apps/{app_id}/installations/{server_id}/token")
+async def rotate_app_token(
+    app_id: str,
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    app = await _app_owner(db, app_id, user)
+    tokens = (
+        await db.scalars(
+            select(BotToken).where(
+                BotToken.app_id == app.id,
+                BotToken.server_id == server_id,
+                BotToken.revoked.is_(False),
+            )
+        )
+    ).all()
+    if not tokens:
+        raise not_found("安装")
+    for token in tokens:
+        token.revoked = True
+    raw = secrets.token_hex(32)
+    db.add(
+        BotToken(
+            id=new_id(),
+            app_id=app.id,
+            bot_user_id=app.bot_user_id,
+            server_id=server_id,
+            token_hash=_digest(raw),
+        )
+    )
+    await db.commit()
+    return {"token": raw, "server_id": server_id}

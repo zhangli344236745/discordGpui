@@ -22,7 +22,14 @@ from app.models.guild import (
     Server,
     ServerMember,
 )
-from app.models.integration import BotToken, CommandUsage, ServerEmoji, SlashCommand, Webhook
+from app.models.integration import (
+    BotApplication,
+    BotToken,
+    CommandUsage,
+    ServerEmoji,
+    SlashCommand,
+    Webhook,
+)
 from app.models.interaction import (
     Bookmark,
     Poll,
@@ -79,6 +86,7 @@ from app.models.user import AuthToken, Session, User, UserSettings
 
 __all__ = [
     "Attachment",
+    "BotApplication",
     "BotToken",
     "AuditEntry",
     "AuthToken",

@@ -30,8 +30,8 @@
 | P2 | 成员超时 | Timeout | `member-timeout` | ✅ 已完成 |
 | P3 | 语音消息 | Voice Messages | `voice-messages` | ✅ 已完成 |
 | P4 | Stage 频道 | Stage Channels | `stage-channels` | ✅ 已完成 |
-| P5 | Bot OAuth 与应用目录 | Apps / OAuth2 | `bot-oauth-app-directory` | ⏳ 下一项 |
-| P6 | 自动安装更新 | Auto Update | `auto-update-install` | 计划中 |
+| P5 | Bot OAuth 与应用目录 | Apps / OAuth2 | `bot-oauth-app-directory` | ✅ 已完成（v1 安装令牌） |
+| P6 | 自动安装更新 | Auto Update | `auto-update-install` | ⏳ 下一项 |
 | P7 | Windows/Linux 正式包 | Desktop Platforms | `desktop-platforms` | 计划中 |
 | P8 | 移动/Web 客户端 | Mobile/Web | 暂缓 | 需单独产品决策 |
 | C2 | 法律文本与注册同意 | Terms / Privacy | `legal-documents-consent` | 已跳过（按用户要求） |
@@ -45,7 +45,7 @@
 4. P 系列按表顺序推进；C2/C8 需用户明确恢复。
 5. 不再要求用户重复描述范围；需要产品决策或外部凭据时才暂停。
 
-## 下一项：P5 Bot OAuth 与应用目录
+## 下一项：P6 自动安装更新
 
 - 服务器成员新增 `timeout_until` / `timeout_reason` / `timeout_by`。
 - 超时期间禁止发送消息、回应、语音发言（至少消息与回应）。

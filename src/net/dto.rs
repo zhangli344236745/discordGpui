@@ -768,6 +768,24 @@ pub struct GroupMessageDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct BotAppDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub icon_color: u32,
+    #[serde(default)]
+    pub published: bool,
+    #[serde(default)]
+    pub owner_name: String,
+    #[serde(default)]
+    pub bot_user_id: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct StageMemberDto {
     #[serde(default)]
     pub id: String,
