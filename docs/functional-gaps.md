@@ -45,6 +45,7 @@
 | Stage 频道 | ✅ | stage 频道类型；主题/发言者/听众/上麦申请；STAGE_UPDATE；加入自动闭麦 |
 | 语音上传进度 | ✅ | 分片上传真实进度、取消、失败/取消恢复预览、成功清理 |
 | 跨平台语音录制 | ✅ | macOS avfoundation、Windows dshow、Linux pulse；DGPUI_VOICE_INPUT 覆盖；ffplay 播放 |
+| 语音音质 | ✅ | Ogg Opus 64k VBR、高通/低通、afftdn、dynaudnorm、10 分钟 |
 | 录制实时波形 | ✅ | ffmpeg 双输出 PCM、RMS 电平、0.2 秒刷新、背压丢弃 |
 | 语音拖动定位 | ✅ | 波形拖动 seek，播放中即时跳转，暂停中更新位置 |
 | 语音暂停续播 | ✅ | 保存位置、从位置继续、单实例、自动结束、generation 防旧 ticker |

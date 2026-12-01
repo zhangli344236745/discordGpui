@@ -70,13 +70,42 @@ impl Recorder {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|value| value.as_millis())
             .unwrap_or_default();
-        let path = std::env::temp_dir().join(format!("dgpui-voice-{stamp}.m4a"));
+        let path = std::env::temp_dir().join(format!("dgpui-voice-{stamp}.ogg"));
         let mut command = Command::new("ffmpeg");
         command.args(["-y", "-loglevel", "error"]);
         command.args(&input);
-        command.args(["-t", "300", "-map", "0:a", "-c:a", "aac", "-b:a", "64k"]);
+        const FILTER: &str =
+            "highpass=f=80,lowpass=f=8000,afftdn=nf=-25,dynaudnorm=f=150:g=15";
+        command.args([
+            "-t",
+            "600",
+            "-map",
+            "0:a",
+            "-af",
+            FILTER,
+            "-c:a",
+            "libopus",
+            "-b:a",
+            "64k",
+            "-vbr",
+            "on",
+        ]);
         command.arg(&path);
-        command.args(["-t", "300", "-map", "0:a", "-f", "s16le", "-ac", "1", "-ar", "8000", "-"]);
+        command.args([
+            "-t",
+            "600",
+            "-map",
+            "0:a",
+            "-af",
+            FILTER,
+            "-f",
+            "s16le",
+            "-ac",
+            "1",
+            "-ar",
+            "8000",
+            "-",
+        ]);
         command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -114,7 +143,7 @@ impl Recorder {
     }
 
     pub fn stop(mut self) -> Result<(PathBuf, u32), String> {
-        let duration = self.started.elapsed().as_millis().min(300_000) as u32;
+        let duration = self.started.elapsed().as_millis().min(600_000) as u32;
         let _ = self.child.kill();
         let _ = self.child.wait();
         let failed = self.child.try_wait().ok().flatten().is_none();

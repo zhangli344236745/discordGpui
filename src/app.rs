@@ -6691,7 +6691,7 @@ impl DiscordApp {
                                 }
                                 if let Some(started) = app.voice_record_started {
                                     app.voice_record_seconds =
-                                        started.elapsed().as_secs().min(300) as u32;
+                                        started.elapsed().as_secs().min(600) as u32;
                                     cx.notify();
                                 }
                                 true
@@ -6914,7 +6914,7 @@ impl DiscordApp {
         let filename = path
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or("voice-message.m4a")
+            .unwrap_or("voice-message.ogg")
             .to_string();
         let total = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
         let sent = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -6951,7 +6951,7 @@ impl DiscordApp {
                 .upload_attachment_tracked(
                     path.clone(),
                     filename,
-                    "audio/mp4".to_string(),
+                    "audio/ogg".to_string(),
                     sent,
                     cancel.clone(),
                 )

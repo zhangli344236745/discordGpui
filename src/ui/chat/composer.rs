@@ -224,7 +224,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_secondary()))
                         .child(format!(
-                            "{:02}:{:02} / 05:00",
+                            "{:02}:{:02} / 10:00",
                             app.voice_record_seconds / 60,
                             app.voice_record_seconds % 60
                         )),
