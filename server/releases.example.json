@@ -13,6 +13,16 @@
       "url": "https://downloads.example.com/discord-gpui-macos-x86_64.dmg",
       "sha256": "replace-with-real-sha256",
       "size": 0
+    },
+    "linux-x86_64": {
+      "url": "https://downloads.example.com/discord-gpui-linux-x86_64.tar.gz",
+      "sha256": "replace-with-real-sha256",
+      "size": 0
+    },
+    "windows-x86_64": {
+      "url": "https://downloads.example.com/discord-gpui-windows-x86_64.zip",
+      "sha256": "replace-with-real-sha256",
+      "size": 0
     }
   }
 }

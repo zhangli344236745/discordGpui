@@ -16357,15 +16357,13 @@ impl DiscordApp {
             cx.notify();
             return;
         };
-        let arch = match std::env::consts::ARCH {
-            "aarch64" => "arm64",
-            other => other,
-        };
+        let platform = crate::update::release_platform();
+        let arch = crate::update::release_arch();
         self.update_checking = true;
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<crate::net::dto::ReleaseInfoDto>(
-                    api::latest_release("macos", arch),
+                    api::latest_release(platform, arch),
                     false,
                 )
                 .await;

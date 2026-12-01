@@ -1540,13 +1540,20 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_color(rgb(palette::WHITE))
                                 .id("open-update-download")
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    let _ = &url;
-                                    this.download_update(cx);
+                                    if cfg!(target_os = "macos") {
+                                        this.download_update(cx);
+                                    } else {
+                                        crate::ui::chat::messages::open_external(&url);
+                                    }
                                 }))
-                                .child(if app.update_downloading {
-                                    "下载中…"
+                                .child(if cfg!(target_os = "macos") {
+                                    if app.update_downloading {
+                                        "下载中…"
+                                    } else {
+                                        "下载并安装"
+                                    }
                                 } else {
-                                    "下载并安装"
+                                    "打开下载页"
                                 }),
                         )
                         .child(

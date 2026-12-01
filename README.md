@@ -202,6 +202,28 @@ scripts/release-macos.sh
 - 可选 `.dmg`
 
 实测 x86_64：`.app` 约 **51 MB**（strip 后），zip 约 **21 MB**，DMG 约 **24 MB**。
+
+### Linux 打包
+
+```bash
+# 默认不含 voice-livekit；目标机可构建时用 VOICE=1
+VOICE=1 RELEASE_BASE_URL="https://downloads.example.com/linux" \
+  scripts/release-linux.sh
+```
+
+产物：`dist-linux/discord-gpui-<version>-linux-<arch>.tar.gz`，
+内含二进制、`.desktop` 与图标，并生成 `releases.json`（`linux-<arch>`）。
+
+### Windows 打包
+
+```powershell
+# PowerShell；默认不含 voice-livekit
+pwsh scripts/release-windows.ps1 -Voice 0
+```
+
+产物：`dist-windows/discord-gpui-<version>-windows-<arch>.zip` 与 `releases.json`
+（`windows-x86_64` / `windows-aarch64`）。客户端会按当前平台请求
+`/api/v1/releases/latest?platform=...&arch=...`。
 带语音的包会静态链接 libwebrtc，首次构建需要 `~/Library/Caches/dgpui-webrtc/mac-x64-release`；
 缺失时用 `AUTO_DOWNLOAD=1 scripts/release-macos.sh` 自动下载。
 

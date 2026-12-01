@@ -93,7 +93,10 @@ scripts/release-macos.sh
 - 公证需要 Developer ID 签名与 `DMG=1`；支持 keychain profile 或 Apple ID 凭据。
 - 脚本生成 `releases.json`；后端通过 `RELEASES_MANIFEST_PATH` 读取并暴露
   `GET /api/v1/releases/latest?platform=macos&arch=arm64`。
-- 客户端在「支持与状态」页检查更新并打开下载页；当前不自动安装。
+- 客户端在「支持与状态」页检查更新；macOS 可下载并自动安装，Linux/Windows 打开下载页。
+- Linux：`scripts/release-linux.sh`；Windows：`scripts/release-windows.ps1`。
+- 清单平台键：`macos-arm64`、`macos-x86_64`、`linux-x86_64`、`windows-x86_64`。
+- Linux/Windows 的 voice-livekit 需在对应平台验证后以 `VOICE=1`/`-Voice 1` 构建。
 
 ### 本地语音联调
 
