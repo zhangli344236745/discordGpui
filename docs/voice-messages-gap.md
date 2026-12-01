@@ -25,7 +25,9 @@
 | --- | --- | --- | --- |
 | V1 | `voice-message-preview` | 录制计时、取消、停止后预览/试听/删除/发送；上限 5 分钟 | ✅ 已完成 |
 | V2 | `voice-message-waveform` | 录制后生成波形，消息卡片显示波形 | ✅ 已完成（并入 V1） |
-| V3 | `voice-message-playback` | 播放/停止、进度条、完成后复位 | ✅ 已完成（不含拖动/暂停续播） |
+| V3 | `voice-message-playback` | 播放/停止、进度条、完成后复位 | ✅ 已完成 |
+| V3b | `voice-message-pause-resume` | 暂停保存位置、从位置续播 | ✅ 已完成 |
+| V3c | 拖动定位 seek bar | 点击/拖动波形定位 | ⏳ 后续 |
 | V4 | `voice-record-platforms` | Windows/Linux 录制命令与配置 | ✅ 已完成（需目标平台验收） |
 | V5 | `voice-message-upload-progress` | 上传进度与取消 | ✅ 已完成 |
 | V6 | `voice-transcription` | 可选外部转录服务 | 暂停：需外部 Speech-to-Text 凭证 |

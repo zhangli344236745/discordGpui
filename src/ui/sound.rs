@@ -103,7 +103,7 @@ impl Drop for PlaybackHandle {
     }
 }
 
-pub fn play_remote_controlled(url: String) -> PlaybackHandle {
+pub fn play_remote_controlled(url: String, start_ms: u32) -> PlaybackHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let child = Arc::new(std::sync::Mutex::new(None));
     let flag = stop.clone();
@@ -137,7 +137,12 @@ pub fn play_remote_controlled(url: String) -> PlaybackHandle {
                 let _ = std::fs::remove_file(&path);
                 return;
             }
-            if let Ok(mut process) = audio_command(&path)
+            let mut command = std::process::Command::new("ffplay");
+            command
+                .args(["-nodisp", "-autoexit", "-loglevel", "quiet", "-ss"])
+                .arg(format!("{:.2}", start_ms as f64 / 1000.0))
+                .arg(&path);
+            if let Ok(mut process) = command
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .spawn()

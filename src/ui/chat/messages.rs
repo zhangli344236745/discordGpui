@@ -485,17 +485,24 @@ fn voice_card(
     } else {
         message_id.to_string()
     };
-    let (playing, progress) = app
+    let (active, playing, progress) = app
         .voice_playback
         .as_ref()
-        .filter(|(current, _, _, _)| current == &key)
-        .map(|(_, started, duration, _)| {
+        .filter(|state| state.key == key)
+        .map(|state| {
+            let elapsed = state
+                .started
+                .filter(|_| state.handle.is_some())
+                .map(|started| started.elapsed().as_millis() as u32)
+                .unwrap_or(0);
+            let position = (state.position_ms + elapsed).min(state.duration_ms);
             (
                 true,
-                (started.elapsed().as_millis() as f32 / *duration as f32).clamp(0.0, 1.0),
+                state.handle.is_some(),
+                position as f32 / state.duration_ms.max(1) as f32,
             )
         })
-        .unwrap_or((false, 0.0));
+        .unwrap_or((false, false, 0.0));
     let url = voice.url.clone();
     let duration_ms = voice.duration_ms;
     let playback_key = key.clone();
@@ -568,7 +575,11 @@ fn voice_card(
                 .justify_center()
                 .text_color(rgb(palette::WHITE))
                 .child(ico(
-                    if playing { IconName::Square } else { IconName::Play },
+                    if active && playing {
+                        IconName::Square
+                    } else {
+                        IconName::Play
+                    },
                     Size::XSmall,
                 )),
         )
