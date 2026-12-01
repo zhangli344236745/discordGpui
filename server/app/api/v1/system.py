@@ -1,11 +1,14 @@
+import secrets
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import text
+from fastapi import APIRouter, Depends, Header
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_db
+from app.errors import not_found
+from app.models import ErrorEvent
 from app.realtime.bus import bus
 from app.services import catalog
 
@@ -69,6 +72,40 @@ async def service_status(db: AsyncSession = Depends(get_db)) -> dict:
         "status": "degraded" if degraded else "operational",
         "components": components,
         "checked_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+    }
+
+
+@router.get("/ops/errors")
+async def list_errors(
+    x_ops_token: str = Header(default="", alias="X-Ops-Token"),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    if not settings.ops_token or not secrets.compare_digest(
+        x_ops_token, settings.ops_token
+    ):
+        raise not_found("接口")
+    rows = (
+        await db.scalars(
+            select(ErrorEvent).order_by(ErrorEvent.last_seen.desc()).limit(50)
+        )
+    ).all()
+    return {
+        "items": [
+            {
+                "fingerprint": row.fingerprint,
+                "kind": row.kind,
+                "message": row.message,
+                "path": row.path,
+                "method": row.method,
+                "status": row.status,
+                "count": row.count,
+                "request_id": row.request_id,
+                "trace_id": row.trace_id,
+                "first_seen": row.first_seen.isoformat().replace("+00:00", "Z"),
+                "last_seen": row.last_seen.isoformat().replace("+00:00", "Z"),
+            }
+            for row in rows
+        ]
     }
 
 

@@ -21,6 +21,28 @@ class Notification(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (Index("ix_notifications_user_read", "user_id", "read", "id"),)
 
 
+class ErrorEvent(Base, IdMixin):
+    """未处理错误聚合：同一指纹累加次数，供运维查询与告警。"""
+
+    __tablename__ = "error_events"
+
+    fingerprint: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    kind: Mapped[str] = mapped_column(String(32), default="unhandled", nullable=False)
+    message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    path: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    method: Mapped[str] = mapped_column(String(16), default="", nullable=False)
+    status: Mapped[int] = mapped_column(Integer, default=500, nullable=False)
+    request_id: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    trace_id: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    first_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    last_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
 class SupportTicket(Base, IdMixin, CreatedAtMixin):
     __tablename__ = "support_tickets"
 

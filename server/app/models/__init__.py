@@ -51,6 +51,7 @@ from app.models.message import (
 from app.models.misc import (
     CallSession,
     Draft,
+    ErrorEvent,
     LinkPreview,
     MessageReminder,
     MessageRequest,
@@ -118,6 +119,7 @@ __all__ = [
     "MemberRole",
     "Message",
     "MessageEdit",
+    "ErrorEvent",
     "MessageReminder",
     "SoundboardSound",
     "SupportTicket",

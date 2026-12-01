@@ -92,6 +92,12 @@ class Settings(BaseSettings):
     rate_limit_support_tickets: int = 5
     rate_limit_support_ticket_window_seconds: int = 3600
 
+    # 运维错误查询与告警 Webhook；为空时关闭
+    ops_token: str = ""
+    alert_webhook_url: str = ""
+    alert_cooldown_seconds: int = 300
+    error_event_limit: int = 1000
+
     # 实时事件保留与清理
     gateway_event_retention_hours: int = 24
     gateway_heartbeat_timeout_seconds: int = 60

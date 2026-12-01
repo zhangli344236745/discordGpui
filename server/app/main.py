@@ -15,7 +15,7 @@ from app.realtime import outbox  # noqa: F401  注册 after_commit 广播监听
 from app.realtime.bus import close_bus, init_bus
 from app.realtime.gateway import router as gateway_router
 from app.services import calls as call_service
-from app.services import reminders, retention
+from app.services import error_reporting, reminders, retention
 from app.services.mailer import init_mailer
 from app.services.storage import init_storage
 
@@ -91,6 +91,16 @@ def create_app() -> FastAPI:
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:  # noqa: ANN001
         log.exception("unhandled error on %s", request.url.path)
+        trace_id, _span = ops.current_trace()
+        await error_reporting.record(
+            kind="unhandled",
+            message=f"{type(exc).__name__}: {exc}",
+            path=request.url.path,
+            method=request.method,
+            status=500,
+            request_id=ops.current_request_id(),
+            trace_id=trace_id,
+        )
         return JSONResponse(
             status_code=500,
             content={
