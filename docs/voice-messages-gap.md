@@ -27,7 +27,8 @@
 | V2 | `voice-message-waveform` | 录制后生成波形，消息卡片显示波形 | ✅ 已完成（并入 V1） |
 | V3 | `voice-message-playback` | 播放/停止、进度条、完成后复位 | ✅ 已完成 |
 | V3b | `voice-message-pause-resume` | 暂停保存位置、从位置续播 | ✅ 已完成 |
-| V3c | 拖动定位 seek bar | 点击/拖动波形定位 | ⏳ 后续 |
+| V3c | `voice-message-seek` | 拖动波形定位，播放中即时跳转 | ✅ 已完成 |
+| V7 | 实时波形 | 录制中实时绘制 | ⏳ 后续 |
 | V4 | `voice-record-platforms` | Windows/Linux 录制命令与配置 | ✅ 已完成（需目标平台验收） |
 | V5 | `voice-message-upload-progress` | 上传进度与取消 | ✅ 已完成 |
 | V6 | `voice-transcription` | 可选外部转录服务 | 暂停：需外部 Speech-to-Text 凭证 |
@@ -42,7 +43,7 @@
 
 ## 下一步
 
-V1–V5 已完成。V6 自动转录需要外部 STT 服务与密钥，暂停等待产品/凭证决策。
+V1–V5、V3b、V3c 已完成。剩余：实时波形、降噪、V6 自动转录（需外部 STT 凭证）。
 
 ## 本轮目标
 

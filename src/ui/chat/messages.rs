@@ -473,6 +473,16 @@ fn poll_card(
         .child(footer)
 }
 
+struct SeekDrag;
+
+struct SeekGhost;
+
+impl Render for SeekGhost {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(2.)).h(px(2.)).bg(rgba(0x00000000))
+    }
+}
+
 fn voice_card(
     app: &DiscordApp,
     voice: &crate::data::VoiceMessage,
@@ -508,7 +518,31 @@ fn voice_card(
     let playback_key = key.clone();
     let total = voice.duration_ms / 1000;
     let label = format!("{}:{:02}", total / 60, total % 60);
-    let mut bars = h_flex().flex_1().gap_0p5().items_end().h(px(22.));
+    let seek_key = key.clone();
+    let mut bars = h_flex()
+        .flex_1()
+        .gap_0p5()
+        .items_end()
+        .h(px(22.))
+        .id(format!("voice-seek-{index}"))
+        .on_drag(SeekDrag, |_drag, _offset, _window, cx| {
+            cx.new(|_| SeekGhost)
+        })
+        .on_drag_move::<SeekDrag>(cx.listener(
+            move |this, event: &DragMoveEvent<SeekDrag>, _window, cx| {
+                let width: f32 = event.bounds.size.width.into();
+                if width <= 0.0 {
+                    return;
+                }
+                let offset: f32 =
+                    (event.event.position.x - event.bounds.origin.x).into();
+                this.seek_voice_playback(
+                    &seek_key,
+                    (offset / width).clamp(0.0, 1.0),
+                    cx,
+                );
+            },
+        ));
     let count = if voice.waveform.is_empty() {
         28
     } else {

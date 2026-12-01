@@ -6746,6 +6746,33 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn seek_voice_playback(
+        &mut self,
+        key: &str,
+        fraction: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.voice_playback.as_mut() else {
+            return;
+        };
+        if state.key != key {
+            return;
+        }
+        let position = (fraction.clamp(0.0, 1.0) * state.duration_ms as f32) as u32;
+        state.position_ms = position.min(state.duration_ms);
+        state.generation += 1;
+        if state.handle.is_some() {
+            state.handle = Some(crate::ui::sound::play_remote_controlled(
+                state.url.clone(),
+                state.position_ms,
+            ));
+            state.started = Some(std::time::Instant::now());
+            let generation = state.generation;
+            self.spawn_voice_playback_ticker(key.to_string(), generation, cx);
+        }
+        cx.notify();
+    }
+
     fn spawn_voice_playback_ticker(
         &mut self,
         key: String,
