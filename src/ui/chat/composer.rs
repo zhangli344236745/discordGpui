@@ -317,6 +317,54 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         );
     }
 
+    if let Some(upload) = &app.voice_upload {
+        let sent = upload.sent.load(std::sync::atomic::Ordering::Relaxed);
+        let ratio = if upload.total == 0 {
+            0.0
+        } else {
+            (sent as f32 / upload.total as f32).clamp(0.0, 1.0)
+        };
+        wrapper = wrapper.child(
+            h_flex()
+                .w_full()
+                .h(px(36.))
+                .px_3()
+                .gap_2()
+                .items_center()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(rgb(palette::bg_composer()))
+                        .child(
+                            div()
+                                .h(px(4.))
+                                .w(relative(ratio))
+                                .rounded_full()
+                                .bg(rgb(palette::accent())),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!("上传语音 {:.0}%", ratio * 100.0)),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .text_size(px(10.5))
+                        .text_color(rgb(palette::danger()))
+                        .id("voice-upload-cancel")
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel_voice_upload(cx)))
+                        .child("取消"),
+                ),
+        );
+    }
+
     wrapper = wrapper.child(
         h_flex()
             .min_h(px(44.))

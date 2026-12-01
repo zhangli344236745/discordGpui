@@ -1116,6 +1116,7 @@ pub struct DiscordApp {
     pub(crate) stage_data: Option<crate::net::dto::StageDto>,
     pub(crate) stage_notice: Option<String>,
     pub(crate) voice_preview: Option<VoiceDraft>,
+    pub(crate) voice_upload: Option<VoiceUploadState>,
     pub(crate) voice_playback: Option<(
         String,
         std::time::Instant,
@@ -1702,6 +1703,13 @@ pub(crate) struct UploadJob {
     pub(crate) total: u64,
     pub(crate) sent: Arc<std::sync::atomic::AtomicU64>,
     pub(crate) cancel: Arc<std::sync::atomic::AtomicBool>,
+}
+
+pub(crate) struct VoiceUploadState {
+    pub(crate) sent: Arc<std::sync::atomic::AtomicU64>,
+    pub(crate) total: u64,
+    pub(crate) cancel: Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) done: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) struct VoiceDraft {
@@ -2934,6 +2942,7 @@ impl DiscordApp {
             stage_data: None,
             stage_notice: None,
             voice_preview: None,
+            voice_upload: None,
             voice_playback: None,
             voice_record_started: None,
             voice_record_seconds: 0,
@@ -6751,6 +6760,16 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn cancel_voice_upload(&mut self, cx: &mut Context<Self>) {
+        if let Some(upload) = &self.voice_upload {
+            upload
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            self.automod_notice = Some("正在取消上传…".into());
+            cx.notify();
+        }
+    }
+
     pub(crate) fn send_voice_preview(&mut self, cx: &mut Context<Self>) {
         let Some(preview) = self.voice_preview.take() else {
             return;
@@ -6799,16 +6818,70 @@ impl DiscordApp {
             .and_then(|name| name.to_str())
             .unwrap_or("voice-message.m4a")
             .to_string();
-        self.automod_notice = Some("正在发送语音消息…".into());
+        let total = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+        let sent = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.voice_upload = Some(VoiceUploadState {
+            sent: sent.clone(),
+            total,
+            cancel: cancel.clone(),
+            done: done.clone(),
+        });
+        {
+            let done_tick = done.clone();
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(200))
+                        .await;
+                    if done_tick.load(std::sync::atomic::Ordering::Relaxed) {
+                        return;
+                    }
+                    let _ = this.update(cx, |app, cx| {
+                        if app.voice_upload.is_some() {
+                            cx.notify();
+                        }
+                    });
+                }
+            })
+            .detach();
+        }
+        self.automod_notice = Some("正在上传语音消息…".into());
         cx.spawn(async move |this, cx| {
             let uploaded = net
-                .upload_attachment(path.clone(), filename, "audio/mp4".to_string())
+                .upload_attachment_tracked(
+                    path.clone(),
+                    filename,
+                    "audio/mp4".to_string(),
+                    sent,
+                    cancel.clone(),
+                )
                 .await;
-            let _ = std::fs::remove_file(&path);
-            let result: Result<(u8, String, crate::data::Message), crate::net::NetError> =
-                match uploaded {
-                    Err(error) => Err(error),
-                    Ok(file_id) => match target {
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            let cancelled = cancel.load(std::sync::atomic::Ordering::Relaxed);
+            match uploaded {
+                Err(error) => {
+                    let restore = path.exists();
+                    let _ = this.update(cx, |app, cx| {
+                        app.voice_upload = None;
+                        if restore {
+                            app.voice_preview = Some(VoiceDraft {
+                                path: path.clone(),
+                                duration_ms,
+                                waveform: waveform.clone(),
+                            });
+                        }
+                        app.automod_notice = Some(if cancelled {
+                            "已取消上传，录音已保留".into()
+                        } else {
+                            format!("语音消息上传失败：{}", error.user_message())
+                        });
+                        cx.notify();
+                    });
+                }
+                Ok(file_id) => {
+                    let outcome = match target {
                         VoiceTarget::Channel { key, channel_id } => net
                             .execute_as::<crate::net::dto::MessageDto>(
                                 api::send_voice_channel(
@@ -6861,29 +6934,41 @@ impl DiscordApp {
                                 message.author = "你";
                                 (2, friend, message)
                             }),
-                    },
-                };
-            let _ = this.update(cx, |app, cx| {
-                match result {
-                    Ok((kind, key, message)) => {
-                        if kind == 0 {
-                            app.upsert_message(&key, message);
-                        } else if kind == 1 {
-                            let list = app.group_messages.entry(key).or_default();
-                            merge_message(list, message);
-                        } else {
-                            let list = app.dm_messages.entry(key).or_default();
-                            merge_message(list, message);
+                    };
+                    let _ = this.update(cx, |app, cx| {
+                        app.voice_upload = None;
+                        match outcome {
+                            Ok((kind, key, message)) => {
+                                let _ = std::fs::remove_file(&path);
+                                if kind == 0 {
+                                    app.upsert_message(&key, message);
+                                } else if kind == 1 {
+                                    let list = app.group_messages.entry(key).or_default();
+                                    merge_message(list, message);
+                                } else {
+                                    let list = app.dm_messages.entry(key).or_default();
+                                    merge_message(list, message);
+                                }
+                                app.automod_notice = Some("语音消息已发送".into());
+                            }
+                            Err(error) => {
+                                if path.exists() {
+                                    app.voice_preview = Some(VoiceDraft {
+                                        path: path.clone(),
+                                        duration_ms,
+                                        waveform: waveform.clone(),
+                                    });
+                                }
+                                app.automod_notice = Some(format!(
+                                    "语音消息发送失败：{}",
+                                    error.user_message()
+                                ));
+                            }
                         }
-                        app.automod_notice = Some("语音消息已发送".into());
-                    }
-                    Err(error) => {
-                        app.automod_notice =
-                            Some(format!("语音消息发送失败：{}", error.user_message()));
-                    }
+                        cx.notify();
+                    });
                 }
-                cx.notify();
-            });
+            }
         })
         .detach();
         cx.notify();
