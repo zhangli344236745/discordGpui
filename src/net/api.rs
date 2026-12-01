@@ -192,6 +192,13 @@ pub fn toggle_boost(server_id: &str, active: bool) -> ApiRequest {
         .with_body(json!({ "active": active }))
 }
 
+pub fn latest_release(platform: &str, arch: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/releases/latest?platform={platform}&arch={arch}"),
+    )
+}
+
 pub fn support_tickets() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/support/tickets")
 }

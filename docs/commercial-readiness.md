@@ -24,8 +24,8 @@
 | C3 | 客户支持与状态透明 | P1 | 设置页支持工单与服务状态组件；公开 /status | `support-and-status` | ✅ 已完成 |
 | C4 | 安全响应头与滥用防护 | P1 | 统一安全头/HSTS/no-store；注册、找回、验证邮件、工单限流 | `security-hardening` | ✅ 已完成 |
 | C5 | 错误上报与告警闭环 | P1 | 未处理错误按指纹聚合；受保护查询；Webhook 告警与冷却；保留上限 | `error-reporting-alerting` | ✅ 已完成 |
-| C6 | 发布签名、公证与更新 | P1 | 有 ad-hoc/Developer ID 签名脚本，但无公证、无自动更新与版本回滚说明 | `release-signing-updates` | ⏳ 下一项 |
-| C7 | 可访问性与国际化 | P2 | 文案以中文硬编码为主，locale 设置未真正切换界面；键盘可达性未系统验证 | `i18n-accessibility` | 计划中 |
+| C6 | 发布签名、公证与更新 | P1 | Developer ID 签名、notarytool 公证/staple、releases.json 与客户端检查更新 | `release-signing-updates` | ✅ 已完成 |
+| C7 | 可访问性与国际化 | P2 | 文案以中文硬编码为主，locale 设置未真正切换界面；键盘可达性未系统验证 | `i18n-accessibility` | ⏳ 下一项 |
 | C8 | 订阅计费 / Boost | P0（商业化） | 接口返回 501，需支付渠道、定价、发票/退款规则 | M8（暂停） | 暂停待授权 |
 
 ## C1 账号找回与邮箱验证（本轮）

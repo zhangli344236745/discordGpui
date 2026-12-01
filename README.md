@@ -181,7 +181,19 @@ VOICE=0 scripts/release-macos.sh
 
 # 正式签名（Developer ID）
 SIGN_IDENTITY="Developer ID Application: Example (TEAMID)" scripts/release-macos.sh
+
+# 签名 + 公证 + DMG + 更新清单（推荐使用 keychain profile）
+SIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
+DMG=1 NOTARY_PROFILE="dgpui-notary" \
+RELEASE_BASE_URL="https://downloads.example.com/macos" \
+RELEASE_NOTES="修复与改进" \
+scripts/release-macos.sh
 ```
+
+公证要求 `DMG=1`，脚本会提交 DMG、staple app 与 DMG，再重新打包 ZIP，并在输出目录生成
+`releases.json`（版本、下载地址、sha256、大小）。将清单放到
+`RELEASES_MANIFEST_PATH` 指向的位置后，客户端「设置 → 支持与状态 → 检查更新」
+会调用 `/api/v1/releases/latest` 检查新版本并打开下载页。
 
 产物在 `dist/`：
 

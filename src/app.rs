@@ -841,6 +841,9 @@ pub struct DiscordApp {
     pub(crate) support_notice: Option<String>,
     pub(crate) support_tickets: Vec<crate::net::dto::SupportTicketDto>,
     pub(crate) service_status: Option<crate::net::dto::ServiceStatusDto>,
+    pub(crate) release_info: Option<crate::net::dto::ReleaseInfoDto>,
+    pub(crate) update_notice: Option<String>,
+    pub(crate) update_checking: bool,
     pub(crate) login_remember: bool,
     pub(crate) login_busy: bool,
     pub(crate) login_error: Option<String>,
@@ -2691,6 +2694,9 @@ impl DiscordApp {
             support_notice: None,
             support_tickets: Vec::new(),
             service_status: None,
+            release_info: None,
+            update_notice: None,
+            update_checking: false,
             login_remember: false,
             login_busy: false,
             login_error: None,
@@ -15865,6 +15871,50 @@ impl DiscordApp {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn check_for_updates(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            self.update_notice = Some("离线模式无法检查更新".into());
+            cx.notify();
+            return;
+        };
+        let arch = match std::env::consts::ARCH {
+            "aarch64" => "arm64",
+            other => other,
+        };
+        self.update_checking = true;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::ReleaseInfoDto>(
+                    api::latest_release("macos", arch),
+                    false,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.update_checking = false;
+                match result {
+                    Ok(info) => {
+                        app.update_notice = Some(if info.version != env!("CARGO_PKG_VERSION") {
+                            format!(
+                                "发现新版本 {}（当前 {}）",
+                                info.version,
+                                env!("CARGO_PKG_VERSION")
+                            )
+                        } else {
+                            "当前已是最新版本".into()
+                        });
+                        app.release_info = Some(info);
+                    }
+                    Err(error) => {
+                        app.update_notice = Some(format!("检查更新失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     pub(crate) fn set_support_category(&mut self, category: &str, cx: &mut Context<Self>) {

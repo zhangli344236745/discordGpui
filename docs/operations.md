@@ -81,6 +81,20 @@ scripts/backup-smoke.sh            # 建库→备份→清空→恢复→校验 
 0 3 * * * cd /opt/discord && BACKUP_KEEP_DAYS=7 scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
+### 客户端发布与更新
+
+```bash
+SIGN_IDENTITY="Developer ID Application: ..." DMG=1 \
+NOTARY_PROFILE="dgpui-notary" \
+RELEASE_BASE_URL="https://downloads.example.com/macos" \
+scripts/release-macos.sh
+```
+
+- 公证需要 Developer ID 签名与 `DMG=1`；支持 keychain profile 或 Apple ID 凭据。
+- 脚本生成 `releases.json`；后端通过 `RELEASES_MANIFEST_PATH` 读取并暴露
+  `GET /api/v1/releases/latest?platform=macos&arch=arm64`。
+- 客户端在「支持与状态」页检查更新并打开下载页；当前不自动安装。
+
 ### 本地语音联调
 
 ```bash

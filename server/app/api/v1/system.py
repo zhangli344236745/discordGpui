@@ -1,3 +1,4 @@
+import json
 import secrets
 from datetime import UTC, datetime
 
@@ -72,6 +73,29 @@ async def service_status(db: AsyncSession = Depends(get_db)) -> dict:
         "status": "degraded" if degraded else "operational",
         "components": components,
         "checked_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+    }
+
+
+@router.get("/releases/latest")
+async def latest_release(platform: str = "macos", arch: str = "arm64") -> dict:
+    path = settings.releases_manifest_path
+    if not path.exists():
+        raise not_found("发布清单")
+    try:
+        manifest = json.loads(path.read_text())
+    except (OSError, ValueError):
+        raise not_found("发布清单") from None
+    row = manifest.get("platforms", {}).get(f"{platform}-{arch}")
+    if row is None:
+        row = manifest.get("platforms", {}).get(f"{platform}-universal")
+    if row is None:
+        raise not_found("发布清单")
+    return {
+        "version": manifest.get("version", ""),
+        "notes": manifest.get("notes", ""),
+        "published_at": manifest.get("published_at", ""),
+        "minimum_os": manifest.get("minimum_os", ""),
+        **row,
     }
 
 

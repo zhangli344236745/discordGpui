@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     alert_cooldown_seconds: int = 300
     error_event_limit: int = 1000
 
+    # 客户端发布清单（版本、下载地址、sha256）
+    releases_manifest_path: Path = BASE_DIR / "releases.json"
+
     # 实时事件保留与清理
     gateway_event_retention_hours: int = 24
     gateway_heartbeat_timeout_seconds: int = 60

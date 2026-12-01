@@ -1460,6 +1460,95 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         "查看服务状态、提交问题工单，并跟踪处理进度。",
     );
 
+    let mut version = v_flex()
+        .w_full()
+        .gap_2()
+        .p_3()
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!("当前版本 {}", env!("CARGO_PKG_VERSION"))),
+                )
+                .child(
+                    div()
+                        .h(px(28.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_primary()))
+                        .id("check-update")
+                        .on_click(cx.listener(|this, _, _, cx| this.check_for_updates(cx)))
+                        .child(if app.update_checking {
+                            "检查中…"
+                        } else {
+                            "检查更新"
+                        }),
+                ),
+        )
+        .when(app.update_notice.is_some(), |el| {
+            el.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(app.update_notice.clone().unwrap_or_default()),
+            )
+        })
+        .when(
+            app.release_info
+                .as_ref()
+                .is_some_and(|info| info.version != env!("CARGO_PKG_VERSION")),
+            |el| {
+                let url = app
+                    .release_info
+                    .as_ref()
+                    .map(|info| info.url.clone())
+                    .unwrap_or_default();
+                el.child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .h(px(28.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::accent()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::WHITE))
+                                .id("open-update-download")
+                                .on_click(cx.listener(move |_, _, _, _| {
+                                    crate::ui::chat::messages::open_external(&url);
+                                }))
+                                .child("打开下载页"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(
+                                    app.release_info
+                                        .as_ref()
+                                        .map(|info| info.notes.clone())
+                                        .unwrap_or_default(),
+                                ),
+                        ),
+                )
+            },
+        );
+    page = page.child(version);
+
     let mut status_rows = v_flex().gap_1();
     if let Some(status) = app.service_status.as_ref() {
         status_rows = status_rows.child(
