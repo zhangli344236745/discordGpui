@@ -103,7 +103,37 @@ impl Drop for PlaybackHandle {
     }
 }
 
-pub fn play_remote_controlled(url: String, start_ms: u32) -> PlaybackHandle {
+/// 语音消息支持的播放速度档位。
+pub const VOICE_RATES: [f32; 4] = [0.5, 1.0, 1.5, 2.0];
+
+/// 速度按钮文案：整数显示 `1×`，其余显示 `1.5×`。
+pub fn rate_label(rate: f32) -> String {
+    if (rate.fract()).abs() < 0.001 {
+        format!("{rate:.0}×")
+    } else {
+        format!("{rate:.1}×")
+    }
+}
+
+/// ffplay 变速滤镜；1× 不追加滤镜。
+pub fn rate_filter(rate: f32) -> Option<String> {
+    if (rate - 1.0).abs() < 0.001 {
+        None
+    } else {
+        Some(format!("atempo={rate:.2}"))
+    }
+}
+
+/// 下一步速度档位（循环）。
+pub fn next_rate(rate: f32) -> f32 {
+    let index = VOICE_RATES
+        .iter()
+        .position(|value| (value - rate).abs() < 0.001)
+        .unwrap_or(1);
+    VOICE_RATES[(index + 1) % VOICE_RATES.len()]
+}
+
+pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> PlaybackHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let child = Arc::new(std::sync::Mutex::new(None));
     let flag = stop.clone();
@@ -140,8 +170,11 @@ pub fn play_remote_controlled(url: String, start_ms: u32) -> PlaybackHandle {
             let mut command = std::process::Command::new("ffplay");
             command
                 .args(["-nodisp", "-autoexit", "-loglevel", "quiet", "-ss"])
-                .arg(format!("{:.2}", start_ms as f64 / 1000.0))
-                .arg(&path);
+                .arg(format!("{:.2}", start_ms as f64 / 1000.0));
+            if let Some(filter) = rate_filter(rate) {
+                command.args(["-af", &filter]);
+            }
+            command.arg(&path);
             if let Ok(mut process) = command
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
@@ -228,3 +261,31 @@ fn play_file(path: &'static str, volume: f32) {
 
 #[cfg(not(target_os = "macos"))]
 fn play_file(_path: &str, _volume: f32) {}
+
+#[cfg(test)]
+mod tests {
+    use super::{next_rate, rate_filter, rate_label};
+
+    #[test]
+    fn rate_filter_skips_normal_speed() {
+        assert_eq!(rate_filter(1.0), None);
+        assert_eq!(rate_filter(0.5).as_deref(), Some("atempo=0.50"));
+        assert_eq!(rate_filter(2.0).as_deref(), Some("atempo=2.00"));
+    }
+
+    #[test]
+    fn rate_label_formats_integer_and_decimal() {
+        assert_eq!(rate_label(1.0), "1×");
+        assert_eq!(rate_label(1.5), "1.5×");
+        assert_eq!(rate_label(0.5), "0.5×");
+    }
+
+    #[test]
+    fn rate_cycles_through_supported_values() {
+        assert_eq!(next_rate(0.5), 1.0);
+        assert_eq!(next_rate(1.0), 1.5);
+        assert_eq!(next_rate(1.5), 2.0);
+        assert_eq!(next_rate(2.0), 0.5);
+    }
+}
+

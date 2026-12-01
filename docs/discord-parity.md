@@ -28,7 +28,7 @@
 | --- | --- | --- | --- | --- |
 | P1 | 服务器验证等级 | Verification Level | `server-verification-levels` | ✅ 已完成 |
 | P2 | 成员超时 | Timeout | `member-timeout` | ✅ 已完成 |
-| P3 | 语音消息 | Voice Messages | `voice-messages`、`voice-message-forward-download` | ✅ 已完成 |
+| P3 | 语音消息 | Voice Messages | `voice-messages`、`voice-message-forward-download`、`voice-message-playback-rate` | ✅ 已完成 |
 | P4 | Stage 频道 | Stage Channels | `stage-channels` | ✅ 已完成 |
 | P5 | Bot OAuth 与应用目录 | Apps / OAuth2 | `bot-oauth-app-directory` | ✅ 已完成（v1 安装令牌） |
 | P6 | 自动安装更新 | Auto Update | `auto-update-install` | ✅ 已完成（macOS） |

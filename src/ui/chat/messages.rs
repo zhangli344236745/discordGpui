@@ -500,12 +500,7 @@ fn voice_card(
         .as_ref()
         .filter(|state| state.key == key)
         .map(|state| {
-            let elapsed = state
-                .started
-                .filter(|_| state.handle.is_some())
-                .map(|started| started.elapsed().as_millis() as u32)
-                .unwrap_or(0);
-            let position = (state.position_ms + elapsed).min(state.duration_ms);
+            let position = state.current_position_ms();
             (
                 true,
                 state.handle.is_some(),
@@ -516,6 +511,14 @@ fn voice_card(
     let url = voice.url.clone();
     let duration_ms = voice.duration_ms;
     let playback_key = key.clone();
+    let rate_key = key.clone();
+    let rate = app
+        .voice_playback
+        .as_ref()
+        .filter(|state| state.key == key)
+        .map(|state| state.rate)
+        .unwrap_or(app.voice_playback_rate);
+    let rate_text = crate::ui::sound::rate_label(rate);
     let total = voice.duration_ms / 1000;
     let label = format!("{}:{:02}", total / 60, total % 60);
     let seek_key = key.clone();
@@ -629,6 +632,32 @@ fn voice_card(
         .gap_1()
         .items_center()
         .child(card)
+        .child(
+            div()
+                .w(px(34.))
+                .h(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(palette::border_default()))
+                .text_size(px(10.))
+                .text_color(rgb(if (rate - 1.0).abs() < 0.001 {
+                    palette::text_muted()
+                } else {
+                    palette::accent()
+                }))
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::text_primary()))
+                })
+                .child(rate_text)
+                .id(format!("voice-rate-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.cycle_voice_playback_rate(&rate_key, cx);
+                })),
+        )
         .child(
             div()
                 .w(px(26.))

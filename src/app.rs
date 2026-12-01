@@ -1118,6 +1118,8 @@ pub struct DiscordApp {
     pub(crate) voice_preview: Option<VoiceDraft>,
     pub(crate) voice_upload: Option<VoiceUploadState>,
     pub(crate) voice_playback: Option<VoicePlaybackState>,
+    /// 下一次播放语音使用的速度（0.5×–2×）。
+    pub(crate) voice_playback_rate: f32,
     pub(crate) voice_record_started: Option<std::time::Instant>,
     pub(crate) voice_record_seconds: u32,
     pub(crate) voice_record_levels: Vec<u8>,
@@ -1711,6 +1713,19 @@ pub(crate) struct VoicePlaybackState {
     pub(crate) started: Option<std::time::Instant>,
     pub(crate) handle: Option<crate::ui::sound::PlaybackHandle>,
     pub(crate) generation: u64,
+    pub(crate) rate: f32,
+}
+
+impl VoicePlaybackState {
+    /// 当前音频位置：已播放墙钟时间按速度折算。
+    pub(crate) fn current_position_ms(&self) -> u32 {
+        let elapsed = self
+            .started
+            .map(|started| started.elapsed().as_millis() as u32)
+            .unwrap_or(0);
+        (self.position_ms as f32 + elapsed as f32 * self.rate)
+            .min(self.duration_ms as f32) as u32
+    }
 }
 
 pub(crate) struct VoiceUploadState {
@@ -2952,6 +2967,7 @@ impl DiscordApp {
             voice_preview: None,
             voice_upload: None,
             voice_playback: None,
+            voice_playback_rate: 1.0,
             voice_record_started: None,
             voice_record_seconds: 0,
             voice_record_levels: Vec::new(),
@@ -6741,12 +6757,9 @@ impl DiscordApp {
             && state.key == key
         {
             if state.handle.is_some() {
-                let elapsed = state
-                    .started
-                    .take()
-                    .map(|started| started.elapsed().as_millis() as u32)
-                    .unwrap_or(0);
-                state.position_ms = (state.position_ms + elapsed).min(duration_ms);
+                let position = state.current_position_ms();
+                state.position_ms = position;
+                state.started = None;
                 state.handle = None;
                 state.generation += 1;
                 cx.notify();
@@ -6756,6 +6769,7 @@ impl DiscordApp {
             state.handle = Some(crate::ui::sound::play_remote_controlled(
                 url.clone(),
                 position,
+                state.rate,
             ));
             state.started = Some(std::time::Instant::now());
             state.generation += 1;
@@ -6764,16 +6778,54 @@ impl DiscordApp {
             cx.notify();
             return;
         }
+        let rate = self.voice_playback_rate;
         self.voice_playback = Some(VoicePlaybackState {
             key: key.clone(),
             url: url.clone(),
             duration_ms,
             position_ms: 0,
             started: Some(std::time::Instant::now()),
-            handle: Some(crate::ui::sound::play_remote_controlled(url, 0)),
+            handle: Some(crate::ui::sound::play_remote_controlled(url, 0, rate)),
             generation: 1,
+            rate,
         });
         self.spawn_voice_playback_ticker(key, 1, cx);
+        cx.notify();
+    }
+
+    /// 切换语音播放速度；播放中从当前位置按新速度继续，暂停中只更新速度。
+    pub(crate) fn cycle_voice_playback_rate(&mut self, key: &str, cx: &mut Context<Self>) {
+        let current = self
+            .voice_playback
+            .as_ref()
+            .filter(|state| state.key == key)
+            .map(|state| state.rate)
+            .unwrap_or(self.voice_playback_rate);
+        let next = crate::ui::sound::next_rate(current);
+        self.voice_playback_rate = next;
+        let mut restart = None;
+        if let Some(state) = self.voice_playback.as_mut()
+            && state.key == key
+        {
+            let position = state.current_position_ms();
+            state.position_ms = position;
+            state.rate = next;
+            state.generation += 1;
+            if state.handle.is_some() {
+                state.handle = Some(crate::ui::sound::play_remote_controlled(
+                    state.url.clone(),
+                    state.position_ms,
+                    next,
+                ));
+                state.started = Some(std::time::Instant::now());
+                restart = Some((state.key.clone(), state.generation));
+            } else {
+                state.started = None;
+            }
+        }
+        if let Some((key, generation)) = restart {
+            self.spawn_voice_playback_ticker(key, generation, cx);
+        }
         cx.notify();
     }
 
@@ -6796,6 +6848,7 @@ impl DiscordApp {
             state.handle = Some(crate::ui::sound::play_remote_controlled(
                 state.url.clone(),
                 state.position_ms,
+                state.rate,
             ));
             state.started = Some(std::time::Instant::now());
             let generation = state.generation;
@@ -6830,7 +6883,10 @@ impl DiscordApp {
                             .started
                             .map(|started| started.elapsed().as_millis() as u32)
                             .unwrap_or(0);
-                        if state.position_ms + elapsed >= state.duration_ms {
+                        let position =
+                            (state.position_ms as f32 + elapsed as f32 * state.rate)
+                                .min(state.duration_ms as f32) as u32;
+                        if position >= state.duration_ms {
                             app.voice_playback = None;
                             cx.notify();
                             false
