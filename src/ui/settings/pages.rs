@@ -1471,7 +1471,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         "查看服务状态、提交问题工单，并跟踪处理进度。",
     );
 
-    let mut version = v_flex()
+    let version = v_flex()
         .w_full()
         .gap_2()
         .p_3()
