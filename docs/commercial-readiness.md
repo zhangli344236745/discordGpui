@@ -22,8 +22,8 @@
 | C1 | 账号找回与邮箱验证闭环 | P0 | 登录页忘记密码、账户页邮箱验证、修改邮箱后重新验证 | `account-recovery-ux` | ✅ 已完成 |
 | C2 | 法律文本与注册同意 | P0 | 无服务条款、隐私政策、可接受使用政策页面；注册没有同意记录 | `legal-documents-consent` | ⏳ 下一项 |
 | C3 | 客户支持与状态透明 | P1 | 设置页支持工单与服务状态组件；公开 /status | `support-and-status` | ✅ 已完成 |
-| C4 | 安全响应头与滥用防护 | P1 | 无统一安全响应头；限流为单进程内存，缺少注册/找回密码的滥用防护细化 | `security-hardening` | ⏳ 下一项 |
-| C5 | 错误上报与告警闭环 | P1 | 有 metrics/JSON 日志，但没有错误聚合、告警通知与值班处理路径 | `error-reporting-alerting` | 计划中 |
+| C4 | 安全响应头与滥用防护 | P1 | 统一安全头/HSTS/no-store；注册、找回、验证邮件、工单限流 | `security-hardening` | ✅ 已完成 |
+| C5 | 错误上报与告警闭环 | P1 | 有 metrics/JSON 日志，但没有错误聚合、告警通知与值班处理路径 | `error-reporting-alerting` | ⏳ 下一项 |
 | C6 | 发布签名、公证与更新 | P1 | 有 ad-hoc/Developer ID 签名脚本，但无公证、无自动更新与版本回滚说明 | `release-signing-updates` | 计划中 |
 | C7 | 可访问性与国际化 | P2 | 文案以中文硬编码为主，locale 设置未真正切换界面；键盘可达性未系统验证 | `i18n-accessibility` | 计划中 |
 | C8 | 订阅计费 / Boost | P0（商业化） | 接口返回 501，需支付渠道、定价、发票/退款规则 | M8（暂停） | 暂停待授权 |

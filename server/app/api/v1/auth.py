@@ -109,6 +109,11 @@ async def _revoke_all(db: AsyncSession, user_id: str) -> None:
 
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 async def register(body: RegisterIn, request: Request, db: AsyncSession = Depends(get_db)) -> TokenOut:
+    ratelimit.check(
+        f"register:{_client_ip(request)}",
+        settings.rate_limit_registrations,
+        settings.rate_limit_registration_window_seconds,
+    )
     if await db.scalar(select(User.id).where(User.email == body.email.lower())) is not None:
         raise conflict("邮箱已被注册", "email")
 
@@ -265,8 +270,15 @@ async def revoke_session(
 
 @router.post("/verify-email/send", status_code=status.HTTP_202_ACCEPTED)
 async def send_verification(
-    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
 ) -> dict:
+    ratelimit.check(
+        f"verify-send:{_client_ip(request)}",
+        settings.rate_limit_verify_email,
+        settings.rate_limit_verify_email_window_seconds,
+    )
     if user.email_verified:
         return {"sent": False, "verified": True}
     token = await _create_token(db, user, "verify_email", settings.email_token_ttl_minutes)
@@ -282,6 +294,11 @@ async def verify_email(
     token: str = "",
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    ratelimit.check(
+        f"verify-email:{_client_ip(request)}",
+        settings.rate_limit_verify_email,
+        settings.rate_limit_verify_email_window_seconds,
+    )
     raw = (body.token if body is not None else "") or token
     # 重复确认幂等：已用凭证但账号已验证时直接成功
     existing = await db.scalar(select(AuthToken).where(AuthToken.code_hash == _digest(raw)))
@@ -298,10 +315,16 @@ async def verify_email(
 
 @router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
 async def forgot_password(
+    request: Request,
     body: ForgotPasswordIn | None = None,
     email: str = "",
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    ratelimit.check(
+        f"forgot:{_client_ip(request)}",
+        settings.rate_limit_password_resets,
+        settings.rate_limit_password_reset_window_seconds,
+    )
     raw = (body.email if body is not None else "") or email
     user = await db.scalar(select(User).where(User.email == raw.lower()))
     if user is None:
@@ -318,6 +341,11 @@ async def reset_password(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> None:
+    ratelimit.check(
+        f"reset:{_client_ip(request)}",
+        settings.rate_limit_password_resets,
+        settings.rate_limit_password_reset_window_seconds,
+    )
     user = await _consume_token(db, body.token, "reset_password")
     user.password_hash = hash_password(body.new_password)
     await _revoke_all(db, user.id)

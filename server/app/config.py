@@ -83,6 +83,14 @@ class Settings(BaseSettings):
     rate_limit_window_seconds: int = 5
     rate_limit_logins: int = 10
     rate_limit_login_window_seconds: int = 60
+    rate_limit_registrations: int = 20
+    rate_limit_registration_window_seconds: int = 3600
+    rate_limit_password_resets: int = 5
+    rate_limit_password_reset_window_seconds: int = 900
+    rate_limit_verify_email: int = 10
+    rate_limit_verify_email_window_seconds: int = 900
+    rate_limit_support_tickets: int = 5
+    rate_limit_support_ticket_window_seconds: int = 3600
 
     # 实时事件保留与清理
     gateway_event_retention_hours: int = 24

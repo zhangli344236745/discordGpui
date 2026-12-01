@@ -5,10 +5,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import get_db
 from app.deps import current_user
 from app.ids import new_id
 from app.models import SupportTicket, User
+from app.services import ratelimit
 
 router = APIRouter(tags=["support"])
 
@@ -37,6 +39,11 @@ async def create_ticket(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ) -> dict:
+    ratelimit.check(
+        f"support:{user.id}",
+        settings.rate_limit_support_tickets,
+        settings.rate_limit_support_ticket_window_seconds,
+    )
     row = SupportTicket(
         id=new_id(),
         user_id=user.id,

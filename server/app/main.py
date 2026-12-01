@@ -62,6 +62,32 @@ def create_app() -> FastAPI:
 
     app.add_exception_handler(ApiError, api_error_handler)
 
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # noqa: ANN001
+        response = await call_next(request)
+        headers = response.headers
+        headers.setdefault("X-Content-Type-Options", "nosniff")
+        headers.setdefault("X-Frame-Options", "DENY")
+        headers.setdefault("Referrer-Policy", "no-referrer")
+        headers.setdefault(
+            "Permissions-Policy",
+            "camera=(self), microphone=(self), geolocation=(), interest-cohort=()",
+        )
+        headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        )
+        headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+        if request.url.path.startswith(settings.api_prefix):
+            headers.setdefault("Cache-Control", "no-store")
+        forwarded = request.headers.get("x-forwarded-proto", "")
+        if request.url.scheme == "https" or forwarded == "https":
+            headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
+
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:  # noqa: ANN001
         log.exception("unhandled error on %s", request.url.path)
