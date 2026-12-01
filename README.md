@@ -203,6 +203,12 @@ scripts/release-macos.sh
 
 实测 x86_64：`.app` 约 **51 MB**（strip 后），zip 约 **21 MB**，DMG 约 **24 MB**。
 
+```bash
+# 语音消息录制输入（可选，默认按平台选择）
+export DGPUI_VOICE_INPUT="pulse|default"   # Linux
+export DGPUI_VOICE_INPUT="dshow|audio=Microphone"  # Windows
+```
+
 ### Linux 打包
 
 ```bash

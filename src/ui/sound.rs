@@ -63,7 +63,23 @@ fn throttle_then(action: impl FnOnce()) {
     action();
 }
 
-/// 可控远端播放：可停止当前 afplay 子进程。
+#[cfg(target_os = "macos")]
+fn audio_command(path: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new("/usr/bin/afplay");
+    command.arg(path);
+    command
+}
+
+#[cfg(not(target_os = "macos"))]
+fn audio_command(path: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new("ffplay");
+    command
+        .args(["-nodisp", "-autoexit", "-loglevel", "quiet"])
+        .arg(path);
+    command
+}
+
+/// 可控远端播放：可停止当前播放子进程。
 pub struct PlaybackHandle {
     stop: Arc<AtomicBool>,
     child: Arc<std::sync::Mutex<Option<std::process::Child>>>,
@@ -90,124 +106,101 @@ impl Drop for PlaybackHandle {
 pub fn play_remote_controlled(url: String) -> PlaybackHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let child = Arc::new(std::sync::Mutex::new(None));
-    #[cfg(target_os = "macos")]
-    {
-        let flag = stop.clone();
-        let slot = child.clone();
-        std::thread::Builder::new()
-            .name("dgpui-voice-play".into())
-            .spawn(move || {
-                use std::io::Read;
-                if flag.load(Ordering::Relaxed) {
-                    return;
+    let flag = stop.clone();
+    let slot = child.clone();
+    std::thread::Builder::new()
+        .name("dgpui-voice-play".into())
+        .spawn(move || {
+            use std::io::Read;
+            if flag.load(Ordering::Relaxed) {
+                return;
+            }
+            let Ok(response) = ureq::get(&url).call() else {
+                return;
+            };
+            let mut data = Vec::new();
+            if response.into_reader().read_to_end(&mut data).is_err()
+                || data.is_empty()
+                || flag.load(Ordering::Relaxed)
+            {
+                return;
+            }
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_millis())
+                .unwrap_or_default();
+            let path = std::env::temp_dir().join(format!("dgpui-play-{stamp}.audio"));
+            if std::fs::write(&path, &data).is_err() {
+                return;
+            }
+            if flag.load(Ordering::Relaxed) {
+                let _ = std::fs::remove_file(&path);
+                return;
+            }
+            if let Ok(mut process) = audio_command(&path)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+            {
+                if let Ok(mut guard) = slot.lock() {
+                    *guard = Some(process);
                 }
-                let Ok(response) = ureq::get(&url).call() else {
-                    return;
-                };
-                let mut data = Vec::new();
-                if response.into_reader().read_to_end(&mut data).is_err()
-                    || data.is_empty()
-                    || flag.load(Ordering::Relaxed)
+                if let Ok(mut guard) = slot.lock()
+                    && let Some(child) = guard.as_mut()
                 {
-                    return;
+                    let _ = child.wait();
                 }
-                let stamp = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|duration| duration.as_millis())
-                    .unwrap_or_default();
-                let path = std::env::temp_dir().join(format!("dgpui-play-{stamp}.audio"));
-                if std::fs::write(&path, &data).is_err() {
-                    return;
+                if let Ok(mut guard) = slot.lock() {
+                    guard.take();
                 }
-                if flag.load(Ordering::Relaxed) {
-                    let _ = std::fs::remove_file(&path);
-                    return;
-                }
-                match std::process::Command::new("/usr/bin/afplay")
-                    .arg(&path)
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn()
-                {
-                    Ok(mut process) => {
-                        if let Ok(mut guard) = slot.lock() {
-                            *guard = Some(process);
-                        }
-                        if let Ok(mut guard) = slot.lock()
-                            && let Some(child) = guard.as_mut()
-                        {
-                            let _ = child.wait();
-                        }
-                        if let Ok(mut guard) = slot.lock() {
-                            guard.take();
-                        }
-                    }
-                    Err(_) => {}
-                }
-                let _ = std::fs::remove_file(path);
-            })
-            .ok();
-    }
+            }
+            let _ = std::fs::remove_file(path);
+        })
+        .ok();
     PlaybackHandle { stop, child }
 }
 
 /// 播放本地音频文件（录音预览）。
 pub fn play_local(path: std::path::PathBuf) {
-    #[cfg(target_os = "macos")]
-    {
-        std::thread::Builder::new()
-            .name("dgpui-voice-preview".into())
-            .spawn(move || {
-                let _ = std::process::Command::new("/usr/bin/afplay")
-                    .arg(&path)
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status();
-            })
-            .ok();
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-    }
+    std::thread::Builder::new()
+        .name("dgpui-voice-preview".into())
+        .spawn(move || {
+            let _ = audio_command(&path)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        })
+        .ok();
 }
 
 /// 下载并播放远端音频（音板）；非 macOS 为空操作。
 pub fn play_remote(url: String) {
-    #[cfg(target_os = "macos")]
-    {
-        std::thread::Builder::new()
-            .name("dgpui-soundboard".into())
-            .spawn(move || {
-                use std::io::Read;
-                let Ok(response) = ureq::get(&url).call() else {
-                    return;
-                };
-                let mut data = Vec::new();
-                if response.into_reader().read_to_end(&mut data).is_err() || data.is_empty() {
-                    return;
-                }
-                let stamp = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|duration| duration.as_millis())
-                    .unwrap_or_default();
-                let path = std::env::temp_dir().join(format!("dgpui-sound-{stamp}.audio"));
-                if std::fs::write(&path, &data).is_err() {
-                    return;
-                }
-                let _ = std::process::Command::new("/usr/bin/afplay")
-                    .arg(&path)
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status();
-                let _ = std::fs::remove_file(path);
-            })
-            .ok();
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = url;
-    }
+    std::thread::Builder::new()
+        .name("dgpui-soundboard".into())
+        .spawn(move || {
+            use std::io::Read;
+            let Ok(response) = ureq::get(&url).call() else {
+                return;
+            };
+            let mut data = Vec::new();
+            if response.into_reader().read_to_end(&mut data).is_err() || data.is_empty() {
+                return;
+            }
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_millis())
+                .unwrap_or_default();
+            let path = std::env::temp_dir().join(format!("dgpui-sound-{stamp}.audio"));
+            if std::fs::write(&path, &data).is_err() {
+                return;
+            }
+            let _ = audio_command(&path)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            let _ = std::fs::remove_file(path);
+        })
+        .ok();
 }
 
 #[cfg(target_os = "macos")]
