@@ -752,6 +752,32 @@ pub struct GroupDmDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct ScheduledMessageDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub target_id: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub send_at: i64,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub error: String,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct ScheduledListDto {
+    #[serde(default)]
+    pub items: Vec<ScheduledMessageDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct GroupMessageDto {
     pub id: String,
     pub group_id: String,

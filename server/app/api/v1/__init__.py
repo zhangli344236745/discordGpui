@@ -20,6 +20,7 @@ from app.api.v1 import (
     moderation,
     notifications,
     reminders,
+    scheduled,
     search,
     servers,
     social,
@@ -61,6 +62,7 @@ api_router.include_router(events.router)
 api_router.include_router(welcome.router)
 api_router.include_router(boosts.router)
 api_router.include_router(search.router)
+api_router.include_router(scheduled.router)
 api_router.include_router(me.router)
 api_router.include_router(notifications.router)
 api_router.include_router(moderation.router)

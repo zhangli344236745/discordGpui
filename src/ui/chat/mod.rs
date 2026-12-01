@@ -17,6 +17,7 @@ pub mod group_create;
 pub mod group_info;
 pub mod messages;
 pub mod report_dialog;
+pub mod schedule_dialog;
 pub mod pinned_panel;
 pub mod poll_composer;
 pub mod quick_switcher;

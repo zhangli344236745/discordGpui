@@ -199,3 +199,25 @@ class LinkPreview(Base, IdMixin, CreatedAtMixin):
             "site_name": self.site_name,
             "color": self.color,
         }
+
+
+class ScheduledMessage(Base, IdMixin, CreatedAtMixin):
+    """未来发送的文本消息；由后台任务扫描 pending 项投递。"""
+
+    __tablename__ = "scheduled_messages"
+
+    author_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    scope_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    scope_id: Mapped[str] = mapped_column(String(24), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    send_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    sent_message_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
+
+    __table_args__ = (
+        Index("ix_scheduled_messages_status_at", "status", "send_at"),
+        Index("ix_scheduled_messages_scope", "scope_type", "scope_id", "author_id"),
+    )

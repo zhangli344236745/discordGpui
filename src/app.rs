@@ -1026,6 +1026,11 @@ pub struct DiscordApp {
     // 投票创建弹层：问题 / 新选项输入 + 已添加选项草稿 + 是否多选 + 显隐。
     // 已发起的投票挂在 Message.poll 上，随消息快照持久化；这里只存"正在编辑"的草稿。
     pub(crate) show_poll_composer: bool,
+    pub(crate) show_schedule: bool,
+    pub(crate) schedule_pending: Vec<crate::net::dto::ScheduledMessageDto>,
+    pub(crate) schedule_notice: Option<String>,
+    pub(crate) schedule_loading: bool,
+    pub(crate) schedule_backup: Option<String>,
     pub(crate) poll_question_edit: Entity<InputState>,
     pub(crate) poll_option_edit: Entity<InputState>,
     pub(crate) poll_options_draft: Vec<String>,
@@ -2895,6 +2900,11 @@ impl DiscordApp {
             show_gif_picker: false,
             gif_search,
             show_poll_composer: false,
+            show_schedule: false,
+            schedule_pending: Vec::new(),
+            schedule_notice: None,
+            schedule_loading: false,
+            schedule_backup: None,
             poll_question_edit,
             poll_option_edit,
             poll_options_draft: Vec::new(),
@@ -5159,6 +5169,11 @@ impl DiscordApp {
         self.export_notice = None;
         self.automod_notice = None;
         self.close_poll_composer(window, cx);
+        self.show_schedule = false;
+        self.schedule_pending.clear();
+        self.schedule_notice = None;
+        self.schedule_loading = false;
+        self.schedule_backup = None;
         self.show_events = false;
         self.show_event_create = false;
         self.event_notice = None;
@@ -9064,6 +9079,197 @@ impl DiscordApp {
     }
 
     // -----------------------------------------------------------------------
+    // 定时消息
+    // -----------------------------------------------------------------------
+
+    /// 当前聊天会话的定时消息作用域：kind + target_id。
+    fn active_chat_scope(&self) -> Option<(&'static str, String)> {
+        if self.is_group() {
+            return self.active_group.clone().map(|id| ("group", id));
+        }
+        if self.is_dm() {
+            return self
+                .active_dm
+                .as_ref()
+                .and_then(|friend| self.remote.dms.get(friend).cloned())
+                .map(|id| ("dm", id));
+        }
+        let key = format!("{}/{}", self.active_server_ref().name, self.active_channel);
+        self.remote
+            .channels
+            .get(&key)
+            .cloned()
+            .map(|id| ("channel", id))
+    }
+
+    /// 打开定时消息弹层并加载待发送列表。
+    pub(crate) fn open_schedule_dialog(&mut self, cx: &mut Context<Self>) {
+        self.show_schedule = true;
+        self.schedule_notice = None;
+        self.schedule_pending.clear();
+        self.schedule_loading = false;
+        self.show_attachment_picker = false;
+        self.show_sticker_picker = false;
+        self.show_gif_picker = false;
+        self.show_poll_composer = false;
+        self.emoji_picker_open = false;
+        self.emoji_target = None;
+        self.show_status_menu = false;
+        self.show_server_menu = false;
+        self.close_message_menu();
+        if self.is_online() {
+            self.load_scheduled_messages(cx);
+        } else {
+            self.schedule_notice = Some("离线状态无法定时发送".into());
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn close_schedule_dialog(&mut self, cx: &mut Context<Self>) {
+        self.show_schedule = false;
+        self.schedule_loading = false;
+        cx.notify();
+    }
+
+    /// 加载当前会话的待发送定时消息。
+    pub(crate) fn load_scheduled_messages(&mut self, cx: &mut Context<Self>) {
+        let Some((kind, target_id)) = self.active_chat_scope() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            self.schedule_notice = Some("离线状态无法加载定时消息".into());
+            cx.notify();
+            return;
+        };
+        self.schedule_loading = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::ScheduledListDto>(
+                    api::scheduled_messages(kind, &target_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.schedule_loading = false;
+                match result {
+                    Ok(list) => app.schedule_pending = list.items,
+                    Err(error) => {
+                        app.schedule_notice =
+                            Some(format!("加载定时消息失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 按预设分钟数创建定时消息；成功后清空输入并刷新列表。
+    pub(crate) fn schedule_current_message(
+        &mut self,
+        minutes: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_online() {
+            self.schedule_notice = Some("离线状态无法定时发送".into());
+            cx.notify();
+            return;
+        }
+        let Some((kind, target_id)) = self.active_chat_scope() else {
+            self.schedule_notice = Some("当前会话尚未同步，暂时无法定时发送".into());
+            cx.notify();
+            return;
+        };
+        let text = self.composer.read(cx).value().trim().to_string();
+        if text.is_empty() {
+            self.schedule_notice = Some("请先输入要定时的消息内容".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_secs())
+            .unwrap_or(0);
+        let send_at = crate::data::schedule::preset_time(now, minutes);
+        let label = crate::data::schedule::relative_label(send_at, now as i64);
+        self.composer
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.schedule_backup = Some(text.clone());
+        self.schedule_loading = true;
+        self.schedule_notice = Some("正在创建定时消息…".into());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::create_scheduled_message(kind, &target_id, &text, send_at),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.schedule_loading = false;
+                match result {
+                    Ok(_) => {
+                        app.schedule_backup = None;
+                        app.schedule_notice = Some(format!("已安排在 {label} 发送"));
+                        app.load_scheduled_messages(cx);
+                    }
+                    Err(error) => {
+                        app.schedule_notice =
+                            Some(format!("创建定时消息失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 取消一条待发送定时消息。
+    pub(crate) fn cancel_scheduled_message(
+        &mut self,
+        message_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::cancel_scheduled_message(&message_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.schedule_notice = Some(match result {
+                    Ok(_) => "已取消定时消息".into(),
+                    Err(error) => format!("取消失败：{}", error.user_message()),
+                });
+                app.load_scheduled_messages(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 创建失败时恢复已清空的输入内容。
+    pub(crate) fn restore_schedule_backup(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(text) = self.schedule_backup.take() else {
+            return;
+        };
+        self.composer
+            .update(cx, |input, cx| input.set_value(&text, window, cx));
+        self.schedule_notice = Some("已恢复输入内容".into());
+        cx.notify();
+    }
+
+    // -----------------------------------------------------------------------
     // 消息投票
     // -----------------------------------------------------------------------
 
@@ -9072,6 +9278,7 @@ impl DiscordApp {
         let opening = !self.show_poll_composer;
         self.show_poll_composer = opening;
         if opening {
+            self.show_schedule = false;
             self.show_attachment_picker = false;
             self.show_sticker_picker = false;
             self.show_gif_picker = false;

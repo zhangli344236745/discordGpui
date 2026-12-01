@@ -6,7 +6,7 @@ use crate::data::Attachment;
 use crate::ui::theme::palette;
 use crate::ui::{
     avatar,
-    chat::{attachment_picker, emoji_picker, gif_picker, poll_composer, sticker_picker},
+    chat::{attachment_picker, emoji_picker, gif_picker, poll_composer, schedule_dialog, sticker_picker},
     ico,
 };
 
@@ -98,6 +98,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
 
     if app.command_query.is_some() {
         wrapper = wrapper.child(command_picker::render(app, cx));
+    }
+    if app.show_schedule {
+        wrapper = wrapper.child(schedule_dialog::render(app, cx));
     }
     if !app.upload_jobs.is_empty() {
         let mut panel = v_flex()
@@ -507,6 +510,26 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     .id("composer-poll")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.toggle_poll_composer(cx);
+                    })),
+            )
+            .child(
+                div()
+                    .w(px(26.))
+                    .h(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .text_color(if app.show_schedule {
+                        rgb(palette::accent())
+                    } else {
+                        rgb(palette::text_secondary())
+                    })
+                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                    .child(ico(IconName::Clock, Size::Small))
+                    .id("composer-schedule")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_schedule_dialog(cx);
                     })),
             )
             .child(

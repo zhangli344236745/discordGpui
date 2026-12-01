@@ -1245,6 +1245,37 @@ pub fn export_group_messages(group_id: &str) -> ApiRequest {
     )
 }
 
+/// 创建定时消息。
+pub fn create_scheduled_message(
+    kind: &str,
+    target_id: &str,
+    content: &str,
+    send_at: i64,
+) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/scheduled-messages").with_body(json!({
+        "kind": kind,
+        "target_id": target_id,
+        "content": content,
+        "send_at": send_at,
+    }))
+}
+
+/// 当前会话的待发送定时消息。
+pub fn scheduled_messages(kind: &str, target_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/scheduled-messages?kind={kind}&target_id={target_id}"),
+    )
+}
+
+/// 取消定时消息。
+pub fn cancel_scheduled_message(message_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/scheduled-messages/{message_id}"),
+    )
+}
+
 /// 群主设置/取消群成员管理员角色。
 pub fn set_group_member_role(group_id: &str, user_id: &str, role: &str) -> ApiRequest {
     ApiRequest::new(
