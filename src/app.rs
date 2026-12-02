@@ -15799,16 +15799,23 @@ impl DiscordApp {
             .count()
     }
 
-    /// 选中角色并把名称预填到输入框。
     /// 上移/下移角色并提交完整顺序；失败回滚。
     pub(crate) fn move_role(&mut self, index: usize, delta: isize, cx: &mut Context<Self>) {
         let target = index as isize + delta;
         if target < 0 || target as usize >= self.roles.len() {
             return;
         }
-        let target = target as usize;
+        self.move_role_to(index, target as usize, cx);
+    }
+
+    /// 把角色从 `from` 移到 `to`（拖拽落点）并提交完整顺序。
+    pub(crate) fn move_role_to(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if from == to || from >= self.roles.len() || to >= self.roles.len() {
+            return;
+        }
         let previous = self.roles.clone();
-        self.roles.swap(index, target);
+        let role = self.roles.remove(from);
+        self.roles.insert(to.min(self.roles.len()), role);
         if !self.is_online() {
             self.role_notice = Some("角色顺序已更新（本地）");
             cx.notify();
@@ -15858,6 +15865,7 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 选中角色并把名称预填到输入框。
     pub(crate) fn select_role(
         &mut self,
         name: String,

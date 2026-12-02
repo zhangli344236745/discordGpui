@@ -282,6 +282,16 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 // 角色
 // ---------------------------------------------------------------------------
 
+struct RoleDrag(usize);
+
+struct RoleDragGhost;
+
+impl Render for RoleDragGhost {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(2.)).h(px(2.)).bg(rgba(0x00000000))
+    }
+}
+
 fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let selected = app.selected_role.clone();
 
@@ -308,6 +318,13 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     palette::bg_sidebar()
                 }))
                 .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .id(format!("role-drop-{index}"))
+                .on_drag(RoleDrag(index), |_drag, _offset, _window, cx| {
+                    cx.new(|_| RoleDragGhost)
+                })
+                .on_drop::<RoleDrag>(cx.listener(move |this, drag: &RoleDrag, _, cx| {
+                    this.move_role_to(drag.0, index, cx);
+                }))
                 .child(
                     h_flex()
                         .flex_1()
