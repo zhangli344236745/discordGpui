@@ -1069,6 +1069,7 @@ pub struct DiscordApp {
     pub(crate) roles: Vec<Role>,
     pub(crate) selected_role: Option<String>,
     pub(crate) role_name_edit: Entity<InputState>,
+    pub(crate) role_icon_edit: Entity<InputState>,
     pub(crate) role_notice: Option<&'static str>,
 
     // 权限管理：角色 × 权限的三态设置（只存非默认项）+ 操作提示。
@@ -2276,6 +2277,7 @@ impl DiscordApp {
         let webhook_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("Webhook 名称"));
         let role_name_edit = cx.new(|cx| InputState::new(window, cx).placeholder("角色名称"));
+        let role_icon_edit = cx.new(|cx| InputState::new(window, cx).placeholder("角色图标（emoji 或短文本）"));
         let automod_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("规则名称，例如 广告拦截"));
         let automod_keyword_edit =
@@ -2945,6 +2947,7 @@ impl DiscordApp {
             roles: seed_roles(),
             selected_role: None,
             role_name_edit,
+            role_icon_edit,
             role_notice: None,
             role_permissions: seed_permissions(),
             permission_notice: None,
@@ -3502,6 +3505,7 @@ impl DiscordApp {
             groups.push(MemberGroup {
                 title: role.name.clone(),
                 color: role.color,
+                icon: role.icon.clone(),
                 key: format!("role-{}", role.name),
                 member_indices,
             });
@@ -3527,6 +3531,7 @@ impl DiscordApp {
             groups.push(MemberGroup {
                 title: "在线".into(),
                 color: palette::text_muted(),
+                icon: String::new(),
                 key: "role-online".into(),
                 member_indices: online,
             });
@@ -3535,6 +3540,7 @@ impl DiscordApp {
             groups.push(MemberGroup {
                 title: "离线".into(),
                 color: palette::text_dim(),
+                icon: String::new(),
                 key: "role-offline".into(),
                 member_indices: offline,
             });
@@ -15873,11 +15879,74 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         let role_name = name.clone();
+        let icon = self
+            .roles
+            .iter()
+            .find(|role| role.name == name)
+            .map(|role| role.icon.clone())
+            .unwrap_or_default();
         self.role_name_edit
             .update(cx, |input, cx| input.set_value(role_name, window, cx));
+        self.role_icon_edit
+            .update(cx, |input, cx| input.set_value(icon, window, cx));
         self.selected_role = Some(name);
         self.role_notice = None;
         cx.notify();
+    }
+
+    /// 保存选中角色的图标。
+    pub(crate) fn save_role_icon(&mut self, cx: &mut Context<Self>) {
+        let Some(current) = self.selected_role.clone() else {
+            return;
+        };
+        let icon = self.role_icon_edit.read(cx).value().trim().to_string();
+        if icon.chars().count() > 32 {
+            self.role_notice = Some("角色图标最多 32 个字符");
+            cx.notify();
+            return;
+        }
+        let server_name = self.active_server_name();
+        let role_id = self
+            .remote
+            .roles
+            .get(&format!("{server_name}/{current}"))
+            .cloned();
+        if !self.is_online() {
+            if let Some(role) = self.roles.iter_mut().find(|role| role.name == current) {
+                role.icon = icon;
+            }
+            self.role_notice = Some("角色图标已更新（本地）");
+            cx.notify();
+            return;
+        }
+        let (Some(role_id), Some(net)) = (role_id, self.net.clone()) else {
+            self.role_notice = Some("角色尚未同步");
+            cx.notify();
+            return;
+        };
+        let role_name = current.clone();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::patch_role(&role_id, None, None, Some(&icon)), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        if let Some(role) = app.roles.iter_mut().find(|role| role.name == role_name) {
+                            role.icon = icon.clone();
+                        }
+                        app.role_notice = Some("角色图标已更新");
+                        app.refresh_structure(cx);
+                    }
+                    Err(error) => {
+                        app.role_notice = Some("角色图标保存失败");
+                        app.automod_notice = Some(error.user_message());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// 新建角色：名称自动去重、颜色按角色表轮换，建完直接选中。
@@ -15951,7 +16020,7 @@ impl DiscordApp {
             let renamed = new_name.clone();
             cx.spawn(async move |this, cx| {
                 let result = net
-                    .execute(api::patch_role(&role_id, Some(&renamed), None), true)
+                    .execute(api::patch_role(&role_id, Some(&renamed), None, None), true)
                     .await;
                 let _ = this.update(cx, |app, cx| match result {
                     Ok(_) => app.refresh_structure(cx),
@@ -16026,7 +16095,7 @@ impl DiscordApp {
             {
                 cx.spawn(async move |this, cx| {
                     let result = net
-                        .execute(api::patch_role(&role_id, None, Some(color)), true)
+                        .execute(api::patch_role(&role_id, None, Some(color), None), true)
                         .await;
                     let _ = this.update(cx, |app, cx| {
                         if let Err(error) = result {

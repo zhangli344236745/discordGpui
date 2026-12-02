@@ -302,6 +302,7 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         let name = role.name.clone();
         let is_selected = selected.as_deref() == Some(role.name.as_str());
         let count = app.role_member_count(&role.name);
+        let icon = role.icon.clone();
         let can_up = index > 0;
         let can_down = index + 1 < total;
         list = list.child(
@@ -331,7 +332,20 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .h_full()
                         .gap_2()
                         .items_center()
-                        .child(div().w(px(8.)).h(px(8.)).rounded_full().bg(rgb(role.color)))
+                        .child(if icon.is_empty() {
+                            div()
+                                .w(px(8.))
+                                .h(px(8.))
+                                .rounded_full()
+                                .bg(rgb(role.color))
+                                .into_any_element()
+                        } else {
+                            div()
+                                .w(px(18.))
+                                .text_size(px(12.))
+                                .child(icon)
+                                .into_any_element()
+                        })
                         .child(
                             div()
                                 .flex_1()
@@ -578,6 +592,49 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .child(hint(app.role_notice.unwrap_or(
                             "按 Enter 或点保存生效；改名会同步到成员与成员栏分组",
                         ))),
+                )
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(field_label("角色图标"))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .child(
+                                            <Input as Sizable>::with_size(
+                                                Input::new(&app.role_icon_edit),
+                                                Size::Small,
+                                            )
+                                            .w_full(),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .h(px(32.))
+                                        .px_4()
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(palette::text_primary()))
+                                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                        .child("保存图标")
+                                        .id("role-icon-save")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.save_role_icon(cx);
+                                        })),
+                                ),
+                        )
+                        .child(hint("emoji 或短文本，最多 32 个字符；留空恢复颜色圆点")),
                 )
                 .child(
                     v_flex()

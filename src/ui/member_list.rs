@@ -7,6 +7,7 @@ use crate::ui::theme::palette;
 use crate::ui::{avatar, ico};
 
 use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
 
 /// 单个成员行：头像 + 名字 + 状态，点击打开资料卡。
 /// `identity` 是身份键（找资料卡 / 菜单用），`display` 是展示名（可能是昵称）。
@@ -118,6 +119,13 @@ fn group_header(
             cx.notify();
         }))
         .child(ico(arrow, Size::XSmall))
+        .when(!group.icon.is_empty(), |el| {
+            el.child(
+                div()
+                    .text_size(px(11.))
+                    .child(group.icon.clone()),
+            )
+        })
         .child(
             div()
                 .flex_1()

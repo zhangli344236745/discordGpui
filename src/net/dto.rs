@@ -253,6 +253,8 @@ pub struct RoleDto {
     pub name: String,
     pub color: u32,
     #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
     pub position: i32,
     #[serde(default)]
     pub is_everyone: bool,

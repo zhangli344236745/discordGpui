@@ -1080,6 +1080,8 @@ impl DiscoverServer {
 pub struct Role {
     pub name: String,
     pub color: u32,
+    #[serde(default)]
+    pub icon: String,
 }
 
 impl Role {
@@ -1087,7 +1089,13 @@ impl Role {
         Self {
             name: name.into(),
             color,
+            icon: String::new(),
         }
+    }
+
+    pub fn with_icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = icon.into();
+        self
     }
 }
 
@@ -1659,6 +1667,8 @@ pub struct MemberGroup {
     pub title: String,
     /// 标题与人数 badge 的颜色。
     pub color: u32,
+    /// 角色图标；在线/离线分组为空。
+    pub icon: String,
     /// 折叠状态用的稳定 key。
     pub key: String,
     /// 该组成员在 app.members 中的索引。

@@ -43,6 +43,7 @@ def _role_out(role: Role) -> dict:
         "server_id": role.server_id,
         "name": role.name,
         "color": role.color,
+        "icon": role.icon,
         "position": role.position,
         "is_everyone": role.is_everyone,
     }
@@ -197,6 +198,7 @@ async def create_role(
         server_id=ctx.server.id,
         name=body.name.strip(),
         color=body.color,
+        icon=(body.icon or "").strip(),
         position=position,
         is_everyone=False,
     )
@@ -295,6 +297,8 @@ async def patch_role(
         role.name = body.name.strip()
     if body.color is not None:
         role.color = body.color
+    if body.icon is not None:
+        role.icon = body.icon.strip()
 
     audit.log(db, server.id, user.id, audit.KIND_ROLE, f"更新了角色 / {role.name}")
     payload = _role_out(role)

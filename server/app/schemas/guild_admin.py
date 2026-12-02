@@ -28,12 +28,14 @@ class MemberTimeoutIn(BaseModel):
 class RoleCreate(BaseModel):
     name: str = Field(min_length=1, max_length=32)
     color: int = Field(default=0x99AAB5, ge=0, le=0xFFFFFF)
+    icon: str | None = Field(default=None, max_length=32)
     position: int | None = Field(default=None, ge=0)
 
 
 class RolePatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=32)
     color: int | None = Field(default=None, ge=0, le=0xFFFFFF)
+    icon: str | None = Field(default=None, max_length=32)
     position: int | None = Field(default=None, ge=0)
 
 

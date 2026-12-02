@@ -949,13 +949,21 @@ pub fn reorder_roles(server_id: &str, role_ids: &[String]) -> ApiRequest {
     .with_body(json!({ "role_ids": role_ids }))
 }
 
-pub fn patch_role(role_id: &str, name: Option<&str>, color: Option<u32>) -> ApiRequest {
+pub fn patch_role(
+    role_id: &str,
+    name: Option<&str>,
+    color: Option<u32>,
+    icon: Option<&str>,
+) -> ApiRequest {
     let mut body = serde_json::Map::new();
     if let Some(value) = name {
         body.insert("name".into(), Value::String(value.into()));
     }
     if let Some(value) = color {
         body.insert("color".into(), Value::from(value));
+    }
+    if let Some(value) = icon {
+        body.insert("icon".into(), Value::String(value.into()));
     }
     ApiRequest::new(Method::Patch, format!("/api/v1/roles/{role_id}"))
         .with_body(Value::Object(body))

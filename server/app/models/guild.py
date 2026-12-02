@@ -60,6 +60,7 @@ class Role(Base, IdMixin, CreatedAtMixin):
     server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(32), nullable=False)
     color: Mapped[int] = mapped_column(Integer, default=0x99AAB5, nullable=False)
+    icon: Mapped[str] = mapped_column(String(32), default="", nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_everyone: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 

@@ -248,3 +248,36 @@ async def test_role_hierarchy_reorder(client: AsyncClient, world: dict) -> None:
         json={"role_ids": [first_id]},
     )
     assert missing.status_code == 400
+
+
+async def test_role_icons(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    created = await client.post(
+        f"/api/v1/servers/{server_id}/roles",
+        headers=alice,
+        json={"name": "图标角色", "icon": "  🛠  "},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["icon"] == "🛠"
+    role_id = created.json()["id"]
+
+    patched = await client.patch(
+        f"/api/v1/roles/{role_id}", headers=alice, json={"icon": "MOD"}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["icon"] == "MOD"
+
+    listed = await client.get(f"/api/v1/servers/{server_id}/roles", headers=alice)
+    assert next(role for role in listed.json() if role["id"] == role_id)["icon"] == "MOD"
+
+    cleared = await client.patch(
+        f"/api/v1/roles/{role_id}", headers=alice, json={"icon": "   "}
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["icon"] == ""
+
+    too_long = await client.patch(
+        f"/api/v1/roles/{role_id}", headers=alice, json={"icon": "x" * 33}
+    )
+    assert too_long.status_code == 422

@@ -572,7 +572,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
         let roles: Vec<Role> = role_dtos
             .iter()
             .filter(|role| !role.is_everyone)
-            .map(|role| Role::new(role.name.clone(), role.color))
+            .map(|role| Role::new(role.name.clone(), role.color).with_icon(role.icon.clone()))
             .collect();
         for role in &role_dtos {
             index
