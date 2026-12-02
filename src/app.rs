@@ -969,6 +969,12 @@ pub struct DiscordApp {
 
     // 频道操作菜单（右键 / 标题栏铃铛）与频道主题编辑弹层。
     pub(crate) channel_menu: Option<ChannelMenuState>,
+    pub(crate) show_channel_perms: bool,
+    pub(crate) channel_perm_channel: String,
+    pub(crate) channel_perm_channel_id: String,
+    pub(crate) channel_perm_role: Option<String>,
+    pub(crate) channel_perm_states: HashMap<(String, String), PermissionState>,
+    pub(crate) channel_perm_notice: Option<String>,
     pub(crate) show_edit_topic: bool,
     pub(crate) edit_topic_target: String,
     pub(crate) topic_input: Entity<InputState>,
@@ -2866,6 +2872,12 @@ impl DiscordApp {
             rename_group_source: String::new(),
             group_input,
             channel_menu: None,
+            show_channel_perms: false,
+            channel_perm_channel: String::new(),
+            channel_perm_channel_id: String::new(),
+            channel_perm_role: None,
+            channel_perm_states: HashMap::new(),
+            channel_perm_notice: None,
             show_edit_topic: false,
             edit_topic_target: String::new(),
             topic_input,
@@ -5981,6 +5993,9 @@ impl DiscordApp {
         self.show_server_menu = false;
         self.profile_target = None;
         self.close_message_menu();
+        self.show_channel_perms = false;
+        self.channel_perm_states.clear();
+        self.channel_perm_notice = None;
         self.show_pins = false;
         self.show_inbox = false;
         self.show_status_menu = false;
@@ -5990,6 +6005,179 @@ impl DiscordApp {
     /// 关闭频道操作菜单。
     pub(crate) fn close_channel_menu(&mut self) {
         self.channel_menu = None;
+    }
+
+    /// 打开频道权限向导。
+    pub(crate) fn open_channel_permissions(
+        &mut self,
+        channel_name: String,
+        cx: &mut Context<Self>,
+    ) {
+        let server = self.active_server_name();
+        let channel_id = self
+            .remote
+            .channels
+            .get(&format!("{server}/{channel_name}"))
+            .cloned()
+            .unwrap_or_default();
+        self.show_channel_perms = true;
+        self.channel_perm_channel = channel_name;
+        self.channel_perm_channel_id = channel_id;
+        self.channel_perm_role = self.roles.first().map(|role| role.name.clone());
+        self.channel_perm_states.clear();
+        self.channel_perm_notice = None;
+        self.close_channel_menu();
+        if self.is_online() && !self.channel_perm_channel_id.is_empty() {
+            self.load_channel_overrides(cx);
+        } else {
+            self.channel_perm_notice = Some("离线状态无法加载频道权限".into());
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn close_channel_permissions(&mut self, cx: &mut Context<Self>) {
+        self.show_channel_perms = false;
+        self.channel_perm_notice = None;
+        cx.notify();
+    }
+
+    fn channel_perm_role_id(&self) -> Option<String> {
+        let role = self.channel_perm_role.as_ref()?;
+        let server = self.active_server_name();
+        self.remote
+            .roles
+            .get(&format!("{server}/{role}"))
+            .cloned()
+    }
+
+    /// 当前选中角色在某项频道权限上的状态。
+    pub(crate) fn channel_override_state(&self, permission: &str) -> PermissionState {
+        self.channel_perm_role_id()
+            .and_then(|role_id| {
+                self.channel_perm_states
+                    .get(&(role_id, permission.to_string()))
+                    .copied()
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn select_channel_perm_role(&mut self, role: String, cx: &mut Context<Self>) {
+        self.channel_perm_role = Some(role);
+        cx.notify();
+    }
+
+    pub(crate) fn set_channel_override(
+        &mut self,
+        permission: String,
+        state: PermissionState,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(role_id) = self.channel_perm_role_id() else {
+            self.channel_perm_notice = Some("角色尚未同步".into());
+            cx.notify();
+            return;
+        };
+        self.channel_perm_states.insert((role_id, permission), state);
+        cx.notify();
+    }
+
+    pub(crate) fn load_channel_overrides(&mut self, cx: &mut Context<Self>) {
+        if self.channel_perm_channel_id.is_empty() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let channel_id = self.channel_perm_channel_id.clone();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::ChannelOverridesDto>(
+                    api::channel_overrides(&channel_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(list) => {
+                        app.channel_perm_states.clear();
+                        for item in list.items {
+                            app.channel_perm_states.insert(
+                                (item.role_id, item.permission),
+                                PermissionState::from_api(&item.state),
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        app.channel_perm_notice =
+                            Some(format!("加载频道权限失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn save_channel_overrides(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() || self.channel_perm_channel_id.is_empty() {
+            self.channel_perm_notice = Some("离线状态无法保存频道权限".into());
+            cx.notify();
+            return;
+        }
+        let Some(role_id) = self.channel_perm_role_id() else {
+            self.channel_perm_notice = Some("角色尚未同步".into());
+            cx.notify();
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let channel_id = self.channel_perm_channel_id.clone();
+        let items: Vec<serde_json::Value> = crate::data::CHANNEL_PERMISSIONS
+            .iter()
+            .map(|(permission, _)| {
+                serde_json::json!({
+                    "role_id": role_id.as_str(),
+                    "permission": permission,
+                    "state": self.channel_override_state(permission).api_value(),
+                })
+            })
+            .collect();
+        self.channel_perm_notice = Some("正在保存频道权限…".into());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::write_channel_overrides(&channel_id, serde_json::Value::Array(items)),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.channel_perm_notice = Some("频道权限已保存".into());
+                        app.load_channel_overrides(cx);
+                    }
+                    Err(error) => {
+                        app.channel_perm_notice =
+                            Some(format!("保存失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn reset_channel_overrides(&mut self, cx: &mut Context<Self>) {
+        let Some(role_id) = self.channel_perm_role_id() else {
+            return;
+        };
+        for (permission, _) in crate::data::CHANNEL_PERMISSIONS {
+            self.channel_perm_states
+                .insert((role_id.clone(), permission.to_string()), PermissionState::Unset);
+        }
+        self.save_channel_overrides(cx);
     }
 
     /// 频道通知级别；没单独设过就是「跟随服务器」。
@@ -21720,6 +21908,9 @@ impl DiscordApp {
             })
             .when(self.show_edit_topic, |el| {
                 el.child(topic_dialog::render(self, cx))
+            })
+            .when(self.show_channel_perms, |el| {
+                el.child(chat::channel_permissions::render(self, cx))
             })
             .when(self.show_server_menu, |el| {
                 el.child(server_menu::render(self, cx))

@@ -1118,6 +1118,24 @@ impl PermissionState {
         }
     }
 
+    /// 服务端覆盖值。
+    pub fn api_value(self) -> &'static str {
+        match self {
+            PermissionState::Unset => "inherit",
+            PermissionState::Allow => "allow",
+            PermissionState::Deny => "deny",
+        }
+    }
+
+    /// 从服务端覆盖值解析。
+    pub fn from_api(value: &str) -> Self {
+        match value {
+            "allow" => PermissionState::Allow,
+            "deny" => PermissionState::Deny,
+            _ => PermissionState::Unset,
+        }
+    }
+
     /// 点击时在 继承 → 允许 → 拒绝 → 继承 之间循环。
     pub fn next(self) -> Self {
         match self {
@@ -1127,6 +1145,16 @@ impl PermissionState {
         }
     }
 }
+
+/// 频道权限向导展示的高频权限。
+pub const CHANNEL_PERMISSIONS: [(&str, &str); 6] = [
+    ("VIEW_CHANNEL", "查看频道"),
+    ("SEND_MESSAGES", "发送消息"),
+    ("ADD_REACTIONS", "添加反应"),
+    ("ATTACH_FILES", "附加文件"),
+    ("MANAGE_MESSAGES", "管理消息"),
+    ("CONNECT", "连接语音"),
+];
 
 /// 权限分组：决定权限矩阵里的分组标题与顺序。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

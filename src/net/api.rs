@@ -949,6 +949,23 @@ pub fn reorder_roles(server_id: &str, role_ids: &[String]) -> ApiRequest {
     .with_body(json!({ "role_ids": role_ids }))
 }
 
+/// 读取频道级权限覆盖。
+pub fn channel_overrides(channel_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/channels/{channel_id}/overrides"),
+    )
+}
+
+/// 写入频道级权限覆盖（增量 upsert/删除）。
+pub fn write_channel_overrides(channel_id: &str, items: serde_json::Value) -> ApiRequest {
+    ApiRequest::new(
+        Method::Put,
+        format!("/api/v1/channels/{channel_id}/overrides"),
+    )
+    .with_body(json!({ "items": items }))
+}
+
 pub fn patch_role(
     role_id: &str,
     name: Option<&str>,

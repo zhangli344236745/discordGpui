@@ -305,8 +305,8 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | PUT | `/servers/{id}/members/{uid}/roles/{rid}` | 授予 / 移除（`assigned: bool`） | 点成员行 |
 | GET | `/servers/{id}/permissions` | 角色 × 13 项矩阵（只返非默认） | 设置 → 权限 |
 | PUT | `/servers/{id}/permissions` | 批量写三态（inherit/allow/deny） | 三态循环 |
-| GET | `/channels/{id}/overrides` | 频道级权限覆盖 | 预留 |
-| PUT | `/channels/{id}/overrides` | 写频道覆盖 | 预留 |
+| GET | `/channels/{id}/overrides` | 频道级权限覆盖 | ✅ 已实现 |
+| PUT | `/channels/{id}/overrides` | 写频道覆盖 | ✅ 已实现 |
 | GET | `/servers/{id}/bans` | 封禁列表 | 设置 → 成员 |
 | POST | `/servers/{id}/bans` | 封禁（`reason`、`delete_days`） | 封禁 |
 | DELETE | `/servers/{id}/bans/{uid}` | 撤销封禁 | 撤销 |

@@ -281,3 +281,59 @@ async def test_role_icons(client: AsyncClient, world: dict) -> None:
         f"/api/v1/roles/{role_id}", headers=alice, json={"icon": "x" * 33}
     )
     assert too_long.status_code == 422
+
+
+async def test_channel_permission_overrides(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    role = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=alice, json={"name": "频道权限角色"}
+    )
+    role_id = role.json()["id"]
+
+    written = await client.put(
+        f"/api/v1/channels/{channel_id}/overrides",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "SEND_MESSAGES", "state": "deny"},
+                {"role_id": role_id, "permission": "VIEW_CHANNEL", "state": "allow"},
+            ]
+        },
+    )
+    assert written.status_code == 200, written.text
+    loaded = await client.get(f"/api/v1/channels/{channel_id}/overrides", headers=alice)
+    assert loaded.status_code == 200
+    states = {
+        (item["role_id"], item["permission"]): item["state"]
+        for item in loaded.json()["items"]
+    }
+    assert states[(role_id, "SEND_MESSAGES")] == "deny"
+    assert states[(role_id, "VIEW_CHANNEL")] == "allow"
+
+    cleared = await client.put(
+        f"/api/v1/channels/{channel_id}/overrides",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "SEND_MESSAGES", "state": "inherit"}
+            ]
+        },
+    )
+    assert cleared.status_code == 200
+    after = await client.get(f"/api/v1/channels/{channel_id}/overrides", headers=alice)
+    assert (role_id, "SEND_MESSAGES") not in {
+        (item["role_id"], item["permission"]) for item in after.json()["items"]
+    }
+
+    invalid = await client.put(
+        f"/api/v1/channels/{channel_id}/overrides",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "NOT_A_PERMISSION", "state": "allow"}
+            ]
+        },
+    )
+    assert invalid.status_code == 400

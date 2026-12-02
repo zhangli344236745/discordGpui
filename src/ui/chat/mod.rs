@@ -1,6 +1,7 @@
 pub mod attachment_picker;
 pub mod attachment_preview;
 pub mod bookmarks_panel;
+pub mod channel_permissions;
 pub mod command_picker;
 pub mod composer;
 pub mod edit_history;

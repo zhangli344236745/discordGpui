@@ -718,6 +718,22 @@ pub struct ReportDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct ChannelOverrideDto {
+    #[serde(default)]
+    pub role_id: String,
+    #[serde(default)]
+    pub permission: String,
+    #[serde(default)]
+    pub state: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct ChannelOverridesDto {
+    #[serde(default)]
+    pub items: Vec<ChannelOverrideDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct GroupDmMemberDto {
     #[serde(default)]
     pub id: String,

@@ -1,0 +1,286 @@
+//! 频道权限向导：按角色设置频道级权限覆盖。
+
+use gpui_kit::*;
+
+use crate::app::DiscordApp;
+use crate::data::PermissionState;
+use crate::ui::theme::palette;
+use crate::ui::ico;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::prelude::FluentBuilder as _;
+
+fn state_button(
+    label: &'static str,
+    state: PermissionState,
+    current: PermissionState,
+    id: String,
+    permission: &'static str,
+    cx: &mut Context<DiscordApp>,
+) -> AnyElement {
+    let active = state == current;
+    let (text, bg) = match state {
+        PermissionState::Unset => (palette::text_secondary(), palette::bg_rail()),
+        PermissionState::Allow => (palette::WHITE, palette::accent()),
+        PermissionState::Deny => (palette::WHITE, palette::danger()),
+    };
+    div()
+        .px_2()
+        .h(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .bg(rgb(if active { bg } else { palette::bg_rail() }))
+        .text_size(px(10.5))
+        .text_color(rgb(if active { text } else { palette::text_dim() }))
+        .hover(|el| el.text_color(rgb(palette::text_primary())))
+        .child(label)
+        .id(id)
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_channel_override(permission.to_string(), state, cx);
+        }))
+        .into_any_element()
+}
+
+pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
+    if !app.show_channel_perms {
+        return div().into_any_element();
+    }
+    let mut roles = v_flex().gap_1();
+    if app.roles.is_empty() {
+        roles = roles.child(
+            div()
+                .px_2()
+                .py_1()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child("暂无角色"),
+        );
+    }
+    for role in &app.roles {
+        let name = role.name.clone();
+        let selected = app.channel_perm_role.as_deref() == Some(name.as_str());
+        let icon = role.icon.clone();
+        roles = roles.child(
+            h_flex()
+                .h(px(32.))
+                .px_2()
+                .gap_2()
+                .items_center()
+                .rounded(px(5.))
+                .bg(rgb(if selected {
+                    palette::bg_rail()
+                } else {
+                    palette::bg_sidebar()
+                }))
+                .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .when(!icon.is_empty(), |el| el.child(div().child(icon.clone())))
+                .when(icon.is_empty(), |el| {
+                    el.child(div().w(px(8.)).h(px(8.)).rounded_full().bg(rgb(role.color)))
+                })
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(12.5))
+                        .text_color(rgb(role.color))
+                        .child(name.clone()),
+                )
+                .id(format!("channel-perm-role-{name}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.select_channel_perm_role(name.clone(), cx);
+                })),
+        );
+    }
+
+    let mut permissions = v_flex().gap_2();
+    for (permission, label) in crate::data::CHANNEL_PERMISSIONS {
+        let current = app.channel_override_state(permission);
+        permissions = permissions.child(
+            v_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(label),
+                )
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .child(state_button(
+                            "继承",
+                            PermissionState::Unset,
+                            current,
+                            format!("channel-perm-inherit-{permission}"),
+                            permission,
+                            cx,
+                        ))
+                        .child(state_button(
+                            "允许",
+                            PermissionState::Allow,
+                            current,
+                            format!("channel-perm-allow-{permission}"),
+                            permission,
+                            cx,
+                        ))
+                        .child(state_button(
+                            "拒绝",
+                            PermissionState::Deny,
+                            current,
+                            format!("channel-perm-deny-{permission}"),
+                            permission,
+                            cx,
+                        )),
+                ),
+        );
+    }
+
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(rgba(0x000000cc))
+        .id("channel-permissions-backdrop")
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_channel_permissions(cx);
+        }))
+        .child(
+            v_flex()
+                .w(px(560.))
+                .max_h(px(600.))
+                .overflow_hidden()
+                .rounded(px(10.))
+                .bg(rgb(palette::bg_chat()))
+                .border_1()
+                .border_color(rgb(palette::border_default()))
+                .shadow_lg()
+                .child(
+                    h_flex()
+                        .px_4()
+                        .h(px(52.))
+                        .items_center()
+                        .justify_between()
+                        .border_b_1()
+                        .border_color(rgb(palette::border_default()))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(ico(IconName::Shield, Size::Small))
+                                .child(
+                                    div()
+                                        .text_size(px(14.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(palette::text_primary()))
+                                        .child(format!("频道权限 · #{}", app.channel_perm_channel)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .w(px(26.))
+                                .h(px(26.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(4.))
+                                .text_color(rgb(palette::text_muted()))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .child(ico(IconName::X, Size::Small))
+                                .id("channel-permissions-close")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_channel_permissions(cx);
+                                })),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .p_4()
+                        .gap_4()
+                        .items_start()
+                        .child(
+                            v_flex()
+                                .w(px(170.))
+                                .flex_shrink_0()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_size(px(10.5))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child("角色"),
+                                )
+                                .child(roles),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .text_size(px(10.5))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child("频道覆盖"),
+                                )
+                                .child(permissions),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .px_4()
+                        .pb_4()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(app.channel_perm_notice.clone().unwrap_or_else(|| {
+                                    "保存后立即生效；继承表示使用服务器级权限".into()
+                                })),
+                        )
+                        .child(
+                            div()
+                                .h(px(30.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(5.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_primary()))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .id("channel-permissions-reset")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.reset_channel_overrides(cx);
+                                }))
+                                .child("重置"),
+                        )
+                        .child(
+                            div()
+                                .h(px(30.))
+                                .px_4()
+                                .flex()
+                                .items_center()
+                                .rounded(px(5.))
+                                .bg(rgb(palette::accent()))
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::WHITE))
+                                .hover(|el| el.bg(rgb(palette::accent_hover())))
+                                .id("channel-permissions-save")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.save_channel_overrides(cx);
+                                }))
+                                .child("保存"),
+                        ),
+                ),
+        )
+        .into_any_element()
+}

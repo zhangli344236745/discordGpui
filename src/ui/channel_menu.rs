@@ -111,6 +111,7 @@ fn actions_page(
     level: NotifyLevel,
     cx: &mut Context<DiscordApp>,
 ) -> Div {
+    let perms_name = name.clone();
     let card = card
         .child(
             v_flex()
@@ -194,6 +195,18 @@ fn actions_page(
         Box::new(|this, _, cx| {
             this.open_channel_notify_page();
             cx.notify();
+        }),
+        cx,
+    ));
+
+    // 频道权限：按角色设置频道级覆盖。
+    card = card.child(menu_item(
+        IconName::Shield,
+        "频道权限",
+        None,
+        "channel-menu-permissions",
+        Box::new(move |this, _, cx| {
+            this.open_channel_permissions(perms_name.clone(), cx);
         }),
         cx,
     ));
