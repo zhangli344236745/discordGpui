@@ -1,3 +1,4 @@
+pub mod appeal_dialog;
 pub mod attachment_picker;
 pub mod attachment_preview;
 pub mod bookmarks_panel;

@@ -1325,6 +1325,32 @@ pub fn export_group_messages(group_id: &str) -> ApiRequest {
 
 /// 创建定时消息。
 /// 请求语音消息转录。
+/// 提交封禁申诉。
+pub fn create_appeal(server_id: &str, reason: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/appeals"),
+    )
+    .with_body(json!({ "reason": reason }))
+}
+
+/// 管理员查看申诉列表。
+pub fn server_appeals(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/appeals"),
+    )
+}
+
+/// 管理员处理申诉。
+pub fn review_appeal(server_id: &str, appeal_id: &str, status: &str, note: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/servers/{server_id}/appeals/{appeal_id}"),
+    )
+    .with_body(json!({ "status": status, "note": note }))
+}
+
 /// 翻译消息文本。
 pub fn translate_message(message_id: &str, target: &str) -> ApiRequest {
     ApiRequest::new(

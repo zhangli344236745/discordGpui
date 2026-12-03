@@ -222,3 +222,27 @@ class ScheduledMessage(Base, IdMixin, CreatedAtMixin):
         Index("ix_scheduled_messages_status_at", "status", "send_at"),
         Index("ix_scheduled_messages_scope", "scope_type", "scope_id", "author_id"),
     )
+
+
+class Appeal(Base, IdMixin, CreatedAtMixin):
+    """被封禁成员提交的申诉；管理员可通过后自动解封。"""
+
+    __tablename__ = "ban_appeals"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    reviewed_by: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    review_note: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        Index("ix_ban_appeals_server_status", "server_id", "status", "created_at"),
+    )

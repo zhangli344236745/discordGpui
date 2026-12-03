@@ -56,6 +56,7 @@ from app.models.message import (
     ReadState,
 )
 from app.models.misc import (
+    Appeal,
     CallSession,
     Draft,
     ErrorEvent,
@@ -98,6 +99,7 @@ __all__ = [
     "Block",
     "Bookmark",
     "Boost",
+    "Appeal",
     "CallSession",
     "Category",
     "Channel",

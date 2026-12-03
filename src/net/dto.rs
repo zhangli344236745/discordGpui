@@ -810,6 +810,34 @@ pub struct GroupDmDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct AppealDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub review_note: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub reviewed_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct AppealListDto {
+    #[serde(default)]
+    pub items: Vec<AppealDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct ScheduledMessageDto {
     #[serde(default)]
     pub id: String,

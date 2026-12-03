@@ -27,6 +27,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ServerSettingsSection::Permissions => permissions(app, cx),
         ServerSettingsSection::AutoMod => automod(app, cx),
         ServerSettingsSection::Reports => reports(app, cx),
+        ServerSettingsSection::Appeals => appeals(app, cx),
         ServerSettingsSection::Retention => retention(app, cx),
         ServerSettingsSection::Emoji => emoji(app, cx),
         ServerSettingsSection::Soundboard => soundboard(app, cx),
@@ -2927,6 +2928,135 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             })
             .child(rows),
     )
+}
+
+// ---------------------------------------------------------------------------
+// 申诉
+// ---------------------------------------------------------------------------
+
+fn appeals(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut rows = v_flex().gap_2();
+    for item in &app.server_appeals {
+        let id = item.id.clone();
+        let approve_id = id.clone();
+        let reject_id = id.clone();
+        let pending = item.status == "pending";
+        rows = rows.child(
+            v_flex()
+                .gap_1()
+                .p_3()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(avatar(
+                            item.name.chars().next().unwrap_or('?'),
+                            item.color,
+                            px(24.),
+                            false,
+                        ))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(12.5))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(item.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .px_1()
+                                .rounded(px(3.))
+                                .bg(rgb(palette::bg_channel_hover()))
+                                .text_size(px(10.))
+                                .text_color(rgb(if pending {
+                                    palette::accent()
+                                } else if item.status == "approved" {
+                                    palette::success()
+                                } else {
+                                    palette::text_dim()
+                                }))
+                                .child(if pending {
+                                    "待处理"
+                                } else if item.status == "approved" {
+                                    "已通过"
+                                } else {
+                                    "已拒绝"
+                                }),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(item.reason.clone()),
+                )
+                .when(pending, |el| {
+                    el.child(
+                        h_flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .h(px(26.))
+                                    .px_3()
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::danger()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::WHITE))
+                                    .id(format!("appeal-reject-{id}"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.review_server_appeal(
+                                            reject_id.clone(),
+                                            "rejected".into(),
+                                            cx,
+                                        );
+                                    }))
+                                    .child("拒绝"),
+                            )
+                            .child(
+                                div()
+                                    .h(px(26.))
+                                    .px_3()
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::accent()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::WHITE))
+                                    .id(format!("appeal-approve-{id}"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.review_server_appeal(
+                                            approve_id.clone(),
+                                            "approved".into(),
+                                            cx,
+                                        );
+                                    }))
+                                    .child("通过并解封"),
+                            ),
+                    )
+                }),
+        );
+    }
+    if app.server_appeals.is_empty() {
+        rows = rows.child(hint("暂无申诉。被封禁用户可从发现页加入失败弹窗提交。"));
+    }
+    shell("申诉", "审核封禁申诉；通过后自动解除封禁并通知用户。")
+        .child(
+            card()
+                .when(app.server_appeals_notice.is_some(), |el| {
+                    el.child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(app.server_appeals_notice.clone().unwrap_or_default()),
+                    )
+                })
+                .child(rows),
+        )
 }
 
 // ---------------------------------------------------------------------------

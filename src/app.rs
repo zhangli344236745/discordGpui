@@ -625,6 +625,7 @@ pub(crate) enum ServerSettingsSection {
     Permissions,
     AutoMod,
     Reports,
+    Appeals,
     Retention,
     Emoji,
     Soundboard,
@@ -766,6 +767,13 @@ pub struct DiscordApp {
     pub(crate) group_selected_ids: Vec<String>,
     pub(crate) group_notice: Option<String>,
     pub(crate) pending_group_open: Option<String>,
+    pub(crate) show_appeal: bool,
+    pub(crate) appeal_server_id: String,
+    pub(crate) appeal_server_name: String,
+    pub(crate) appeal_reason_input: Entity<InputState>,
+    pub(crate) appeal_notice: Option<String>,
+    pub(crate) server_appeals: Vec<crate::net::dto::AppealDto>,
+    pub(crate) server_appeals_notice: Option<String>,
     pub(crate) show_group_info: bool,
     pub(crate) group_rename_input: Entity<InputState>,
     pub(crate) group_announcement_input: Entity<InputState>,
@@ -2242,6 +2250,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("群组名称"));
         let group_announcement_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("群公告（留空即清除）"));
+        let appeal_reason_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("说明情况（至少 10 个字）"));
         let schedule_custom_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟数，例如 120"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
@@ -2730,6 +2740,13 @@ impl DiscordApp {
             group_selected_ids: Vec::new(),
             group_notice: None,
             pending_group_open: None,
+            show_appeal: false,
+            appeal_server_id: String::new(),
+            appeal_server_name: String::new(),
+            appeal_reason_input,
+            appeal_notice: None,
+            server_appeals: Vec::new(),
+            server_appeals_notice: None,
             show_group_info: false,
             group_rename_input,
             group_announcement_input,
@@ -4445,6 +4462,7 @@ impl DiscordApp {
     }
 
     pub(crate) fn close_group_info(&mut self, cx: &mut Context<Self>) {
+        self.show_appeal = false;
         self.show_group_info = false;
         self.group_info_notice = None;
         cx.notify();
@@ -15377,6 +15395,12 @@ impl DiscordApp {
                     app.open_welcome(server_name.clone(), cx);
                 }
                 Err(error) => {
+                    if error.status == Some(403) && error.message.contains("封禁") {
+                        app.show_appeal = true;
+                        app.appeal_server_id = server_id.clone();
+                        app.appeal_server_name = server_name.clone();
+                        app.appeal_notice = None;
+                    }
                     app.automod_notice = Some(format!("加入失败：{}", error.user_message()));
                 }
             });
@@ -15391,6 +15415,103 @@ impl DiscordApp {
         })
         .detach();
         cx.notify();
+    }
+
+    pub(crate) fn close_appeal(&mut self, cx: &mut Context<Self>) {
+        self.show_appeal = false;
+        self.appeal_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn submit_appeal(&mut self, cx: &mut Context<Self>) {
+        let reason = self.appeal_reason_input.read(cx).value().trim().to_string();
+        if reason.chars().count() < 10 {
+            self.appeal_notice = Some("请至少填写 10 个字符说明情况".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let server_id = self.appeal_server_id.clone();
+        self.appeal_notice = Some("正在提交申诉…".into());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::create_appeal(&server_id, &reason), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.appeal_notice = Some(match result {
+                    Ok(_) => "申诉已提交，请等待管理员处理".into(),
+                    Err(error) => format!("提交失败：{}", error.user_message()),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn refresh_server_appeals(&mut self, cx: &mut Context<Self>) {
+        let server_name = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server_name).cloned() else {
+            self.server_appeals_notice = Some("服务器尚未同步".into());
+            cx.notify();
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::AppealListDto>(
+                    api::server_appeals(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(list) => {
+                        app.server_appeals = list.items;
+                        app.server_appeals_notice = None;
+                    }
+                    Err(error) => {
+                        app.server_appeals_notice =
+                            Some(format!("加载申诉失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn review_server_appeal(
+        &mut self,
+        appeal_id: String,
+        status: String,
+        cx: &mut Context<Self>,
+    ) {
+        let server_name = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server_name).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let approved = status == "approved";
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::review_appeal(&server_id, &appeal_id, &status, ""), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.server_appeals_notice = Some(match result {
+                    Ok(_) if approved => "申诉已通过，封禁已解除".into(),
+                    Ok(_) => "申诉已拒绝".into(),
+                    Err(error) => format!("处理失败：{}", error.user_message()),
+                });
+                app.refresh_server_appeals(cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     // -----------------------------------------------------------------------
@@ -15486,6 +15607,9 @@ impl DiscordApp {
         }
         if section == ServerSettingsSection::Reports {
             self.refresh_server_reports(cx);
+        }
+        if section == ServerSettingsSection::Appeals {
+            self.refresh_server_appeals(cx);
         }
         if section == ServerSettingsSection::Retention {
             self.refresh_retention(cx);
@@ -22692,6 +22816,9 @@ impl DiscordApp {
             })
             .when(self.show_edit_topic, |el| {
                 el.child(topic_dialog::render(self, cx))
+            })
+            .when(self.show_appeal, |el| {
+                el.child(chat::appeal_dialog::render(self, cx))
             })
             .when(self.show_member_perms, |el| {
                 el.child(chat::member_permissions::render(self, cx))
