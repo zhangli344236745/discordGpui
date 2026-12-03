@@ -1248,6 +1248,7 @@ pub struct DiscordApp {
     pub(crate) attachment_notice: Option<String>,
     /// 语音消息下载进度/结果提示，显示在消息列表顶部。
     pub(crate) voice_download_notice: Option<String>,
+    pub(crate) voice_download: Option<VoiceDownloadState>,
     /// 聊天记录导出进度/结果提示。
     pub(crate) export_notice: Option<String>,
 
@@ -1751,6 +1752,12 @@ impl VoicePlaybackState {
         (self.position_ms as f32 + elapsed as f32 * self.rate)
             .min(self.duration_ms as f32) as u32
     }
+}
+
+pub(crate) struct VoiceDownloadState {
+    pub(crate) sent: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(crate) total: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub(crate) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) struct VoiceUploadState {
@@ -3082,6 +3089,7 @@ impl DiscordApp {
             attachment_preview: None,
             attachment_notice: None,
             voice_download_notice: None,
+            voice_download: None,
             export_notice: None,
             read_receipts: None,
             edit_history: None,
@@ -5205,6 +5213,11 @@ impl DiscordApp {
         self.show_search_center = false;
         self.close_forward();
         self.forward_notice = None;
+        if let Some(download) = self.voice_download.take() {
+            download
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         self.voice_download_notice = None;
         self.export_notice = None;
         self.automod_notice = None;
@@ -8523,21 +8536,70 @@ impl DiscordApp {
             cx.notify();
             return;
         }
+        if let Some(previous) = self.voice_download.take() {
+            previous
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         let url = voice.url.clone();
         let filename = crate::voice::download_filename(&message_id, &url);
+        let sent = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let total = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.voice_download = Some(VoiceDownloadState {
+            sent: sent.clone(),
+            total: total.clone(),
+            cancel: cancel.clone(),
+        });
+        self.voice_download_notice = Some("正在下载语音…".into());
+        self.spawn_voice_download_ticker(cx);
+        cx.notify();
         cx.spawn(async move |this, cx| {
             let fetch_url = url.clone();
+            let sent_for_read = sent.clone();
+            let total_for_read = total.clone();
+            let cancel_for_read = cancel.clone();
             let bytes = cx
                 .background_executor()
                 .spawn(async move {
                     use std::io::Read;
-                    let response = ureq::get(&fetch_url).call().ok()?;
+                    let Ok(response) = ureq::get(&fetch_url).call() else {
+                        return None;
+                    };
+                    if let Some(length) = response
+                        .header("Content-Length")
+                        .and_then(|value| value.parse::<u64>().ok())
+                    {
+                        total_for_read.store(length, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    let mut reader = response.into_reader();
                     let mut data = Vec::new();
-                    response.into_reader().read_to_end(&mut data).ok()?;
+                    let mut buffer = [0u8; 65_536];
+                    loop {
+                        if cancel_for_read.load(std::sync::atomic::Ordering::Relaxed) {
+                            return None;
+                        }
+                        match reader.read(&mut buffer) {
+                            Ok(0) => break,
+                            Ok(read) => {
+                                data.extend_from_slice(&buffer[..read]);
+                                sent_for_read
+                                    .fetch_add(read as u64, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            Err(_) => return None,
+                        }
+                    }
                     Some(data)
                 })
                 .await;
+            let cancelled = cancel.load(std::sync::atomic::Ordering::Relaxed);
             let _ = this.update(cx, |app, cx| {
+                app.voice_download = None;
+                if cancelled {
+                    app.voice_download_notice = Some("已取消语音下载".into());
+                    cx.notify();
+                    return;
+                }
                 let Some(bytes) = bytes else {
                     app.voice_download_notice = Some("语音下载失败，请稍后重试".into());
                     cx.notify();
@@ -8559,7 +8621,49 @@ impl DiscordApp {
             });
         })
         .detach();
-        self.voice_download_notice = Some("正在下载语音…".into());
+    }
+
+    fn spawn_voice_download_ticker(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(200))
+                    .await;
+                let keep = this
+                    .update(cx, |app, cx| {
+                        let Some(state) = app.voice_download.as_ref() else {
+                            return false;
+                        };
+                        let sent = state.sent.load(std::sync::atomic::Ordering::Relaxed);
+                        let total = state.total.load(std::sync::atomic::Ordering::Relaxed);
+                        let cancelling = state.cancel.load(std::sync::atomic::Ordering::Relaxed);
+                        app.voice_download_notice = Some(if cancelling {
+                            "正在取消语音下载…".into()
+                        } else if total > 0 {
+                            format!("正在下载语音… {:.0}%", sent as f64 * 100.0 / total as f64)
+                        } else {
+                            format!("正在下载语音… {} KB", sent / 1024)
+                        });
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn cancel_voice_download(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.voice_download.as_ref() else {
+            return;
+        };
+        state
+            .cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.voice_download_notice = Some("正在取消语音下载…".into());
         cx.notify();
     }
 

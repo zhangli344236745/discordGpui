@@ -1092,7 +1092,11 @@ fn automod_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> impl Into
 }
 
 /// 语音下载提示条：下载中 / 已保存 / 失败均在消息列表顶部反馈。
-fn voice_download_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+fn voice_download_notice_bar(
+    notice: String,
+    app: &DiscordApp,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
     h_flex()
         .mx_4()
         .mt_2()
@@ -1109,6 +1113,28 @@ fn voice_download_notice_bar(notice: String, cx: &mut Context<DiscordApp>) -> im
         .text_color(rgb(palette::text_secondary()))
         .child(ico(IconName::Download, Size::XSmall))
         .child(div().flex_1().child(notice))
+        .when(app.voice_download.is_some(), |el| {
+            let cancelling = app
+                .voice_download
+                .as_ref()
+                .is_some_and(|state| {
+                    state
+                        .cancel
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                });
+            el.child(
+                div()
+                    .px_1()
+                    .text_size(px(10.5))
+                    .text_color(rgb(palette::danger()))
+                    .hover(|el| el.text_color(rgb(palette::text_primary())))
+                    .id("voice-download-cancel")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.cancel_voice_download(cx);
+                    }))
+                    .child(if cancelling { "取消中…" } else { "取消" }),
+            )
+        })
         .child(
             div()
                 .w(px(18.))
@@ -1678,7 +1704,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         list = list.child(automod_notice_bar(notice, cx));
     }
     if let Some(notice) = app.voice_download_notice.clone() {
-        list = list.child(voice_download_notice_bar(notice, cx));
+        list = list.child(voice_download_notice_bar(notice, app, cx));
     }
     if let Some(notice) = app.export_notice.clone() {
         list = list.child(export_notice_bar(notice, cx));
