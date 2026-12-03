@@ -728,6 +728,20 @@ pub struct ChannelOverrideDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct MemberPermissionsDto {
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub channel_id: String,
+    #[serde(default)]
+    pub is_owner: bool,
+    #[serde(default)]
+    pub roles: Vec<RoleDto>,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct ChannelOverridesDto {
     #[serde(default)]
     pub items: Vec<ChannelOverrideDto>,

@@ -975,6 +975,10 @@ pub struct DiscordApp {
     pub(crate) channel_perm_role: Option<String>,
     pub(crate) channel_perm_states: HashMap<(String, String), PermissionState>,
     pub(crate) channel_perm_notice: Option<String>,
+    pub(crate) show_member_perms: bool,
+    pub(crate) member_perm_name: String,
+    pub(crate) member_perm_data: Option<crate::net::dto::MemberPermissionsDto>,
+    pub(crate) member_perm_notice: Option<String>,
     pub(crate) show_edit_topic: bool,
     pub(crate) edit_topic_target: String,
     pub(crate) topic_input: Entity<InputState>,
@@ -2878,6 +2882,10 @@ impl DiscordApp {
             channel_perm_role: None,
             channel_perm_states: HashMap::new(),
             channel_perm_notice: None,
+            show_member_perms: false,
+            member_perm_name: String::new(),
+            member_perm_data: None,
+            member_perm_notice: None,
             show_edit_topic: false,
             edit_topic_target: String::new(),
             topic_input,
@@ -5994,6 +6002,8 @@ impl DiscordApp {
         self.profile_target = None;
         self.close_message_menu();
         self.show_channel_perms = false;
+        self.show_member_perms = false;
+        self.member_perm_data = None;
         self.channel_perm_states.clear();
         self.channel_perm_notice = None;
         self.show_pins = false;
@@ -6188,7 +6198,8 @@ impl DiscordApp {
         cx.notify();
     }
 
-    pub(crate) fn reset_channel_overrides(&mut self, cx: &mut Context<Self>) {        let Some(role_id) = self.channel_perm_role_id() else {
+    pub(crate) fn reset_channel_overrides(&mut self, cx: &mut Context<Self>) {
+        let Some(role_id) = self.channel_perm_role_id() else {
             return;
         };
         for (permission, _) in crate::data::CHANNEL_PERMISSIONS {
@@ -6196,6 +6207,78 @@ impl DiscordApp {
                 .insert((role_id.clone(), permission.to_string()), PermissionState::Unset);
         }
         self.save_channel_overrides(cx);
+    }
+
+    /// 打开成员频道权限检查。
+    pub(crate) fn open_member_permissions(
+        &mut self,
+        member_name: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.view_mode != ViewMode::Server {
+            return;
+        }
+        let member_name = member_name
+            .split(" —— ")
+            .next()
+            .unwrap_or(&member_name)
+            .to_string();
+        let server = self.active_server_name();
+        let user_id = self.remote.people.get(&member_name).cloned();
+        let channel_id = self
+            .remote
+            .channels
+            .get(&format!("{server}/{}", self.active_channel))
+            .cloned();
+        self.show_member_perms = true;
+        self.member_perm_name = member_name;
+        self.member_perm_data = None;
+        self.member_perm_notice = None;
+        self.close_member_menu(cx);
+        if let (Some(user_id), Some(channel_id)) = (user_id, channel_id) {
+            self.load_member_permissions(user_id, channel_id, cx);
+        } else {
+            self.member_perm_notice = Some("成员或频道尚未同步".into());
+        }
+        cx.notify();
+    }
+
+    fn load_member_permissions(
+        &mut self,
+        user_id: String,
+        channel_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            self.member_perm_notice = Some("离线状态无法检查权限".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::MemberPermissionsDto>(
+                    api::member_channel_permissions(&channel_id, &user_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(data) => app.member_perm_data = Some(data),
+                    Err(error) => {
+                        app.member_perm_notice =
+                            Some(format!("加载失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn close_member_permissions(&mut self, cx: &mut Context<Self>) {
+        self.show_member_perms = false;
+        self.member_perm_notice = None;
+        cx.notify();
     }
 
     /// 频道通知级别；没单独设过就是「跟随服务器」。
@@ -21926,6 +22009,9 @@ impl DiscordApp {
             })
             .when(self.show_edit_topic, |el| {
                 el.child(topic_dialog::render(self, cx))
+            })
+            .when(self.show_member_perms, |el| {
+                el.child(chat::member_permissions::render(self, cx))
             })
             .when(self.show_channel_perms, |el| {
                 el.child(chat::channel_permissions::render(self, cx))

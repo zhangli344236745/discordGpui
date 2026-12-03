@@ -3,7 +3,7 @@
 
 use gpui_kit::*;
 
-use crate::app::{DiscordApp, MenuAnchor};
+use crate::app::{DiscordApp, MenuAnchor, ViewMode};
 use crate::ui::theme::palette;
 use crate::ui::{avatar, ico};
 
@@ -102,6 +102,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         .border_color(rgb(palette::border_default()))
         .shadow_lg()
         .child(header)
+        .when(app.view_mode == ViewMode::Server, |el| {
+            el.child(
+                menu_item("查看频道权限", IconName::Shield, false)
+                    .id("member-menu-permissions")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_member_permissions(name.to_string(), cx);
+                    })),
+            )
+        })
         .child(div().h(px(1.)).my(px(2.)).bg(rgb(palette::bg_divider())))
         .child(
             menu_item("查看资料卡", IconName::User, false)

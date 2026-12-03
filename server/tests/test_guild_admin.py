@@ -337,3 +337,45 @@ async def test_channel_permission_overrides(client: AsyncClient, world: dict) ->
         },
     )
     assert invalid.status_code == 400
+
+
+async def test_member_channel_permission_check(client: AsyncClient, world: dict) -> None:
+    alice, bob = world["alice"], world["bob"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    role = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=alice, json={"name": "限制发言"}
+    )
+    role_id = role.json()["id"]
+    await client.put(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/roles/{role_id}",
+        headers=alice,
+        json={"assigned": True},
+    )
+    await client.put(
+        f"/api/v1/channels/{channel_id}/overrides",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "SEND_MESSAGES", "state": "deny"}
+            ]
+        },
+    )
+
+    checked = await client.get(
+        f"/api/v1/channels/{channel_id}/members/{bob_id}/permissions",
+        headers=alice,
+    )
+    assert checked.status_code == 200, checked.text
+    data = checked.json()
+    assert data["user_id"] == bob_id
+    assert "VIEW_CHANNEL" in data["permissions"]
+    assert "SEND_MESSAGES" not in data["permissions"]
+    assert [role["name"] for role in data["roles"]].count("限制发言") == 1
+
+    denied = await client.get(
+        f"/api/v1/channels/{channel_id}/members/{bob_id}/permissions", headers=bob
+    )
+    assert denied.status_code == 403

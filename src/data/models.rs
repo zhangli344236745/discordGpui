@@ -1193,87 +1193,115 @@ pub struct PermissionDef {
     pub group: PermissionGroup,
 }
 
-/// 权限清单：视图遍历它渲染矩阵，不持有任何状态。
+/// 权限清单：键位与 `server/app/services/permissions.py` 的 `PERMISSIONS` 完全一致。
 pub const PERMISSIONS: &[PermissionDef] = &[
     PermissionDef {
-        key: "view_channels",
+        key: "VIEW_CHANNEL",
         label: "查看频道",
         hint: "在服务器栏看到并进入频道",
         group: PermissionGroup::General,
     },
     PermissionDef {
-        key: "invite_people",
-        label: "邀请好友",
+        key: "CREATE_INVITE",
+        label: "创建邀请",
         hint: "生成邀请链接并邀请他人加入",
         group: PermissionGroup::General,
     },
     PermissionDef {
-        key: "change_nickname",
-        label: "修改昵称",
-        hint: "更改自己在本服务器的昵称",
-        group: PermissionGroup::General,
-    },
-    PermissionDef {
-        key: "send_messages",
+        key: "SEND_MESSAGES",
         label: "发送消息",
         hint: "在文字频道发送消息与附件",
         group: PermissionGroup::Text,
     },
     PermissionDef {
-        key: "embed_links",
-        label: "嵌入链接",
-        hint: "消息中的链接展示为预览卡片",
-        group: PermissionGroup::Text,
-    },
-    PermissionDef {
-        key: "attach_files",
-        label: "上传附件",
-        hint: "在消息中附加文件与图片",
-        group: PermissionGroup::Text,
-    },
-    PermissionDef {
-        key: "add_reactions",
-        label: "添加回应",
-        hint: "给消息添加表情回应",
-        group: PermissionGroup::Text,
-    },
-    PermissionDef {
-        key: "mention_everyone",
+        key: "MENTION_EVERYONE",
         label: "提及所有人",
         hint: "使用 @everyone 与 @here",
         group: PermissionGroup::Text,
     },
     PermissionDef {
-        key: "connect",
+        key: "CONNECT_VOICE",
         label: "连接语音",
         hint: "加入语音频道",
         group: PermissionGroup::Voice,
     },
     PermissionDef {
-        key: "speak",
+        key: "SPEAK",
         label: "语音发言",
         hint: "在语音频道中说话",
         group: PermissionGroup::Voice,
     },
     PermissionDef {
-        key: "screen_share",
-        label: "屏幕分享",
-        hint: "在语音或通话中分享屏幕",
-        group: PermissionGroup::Voice,
-    },
-    PermissionDef {
-        key: "manage_messages",
+        key: "MANAGE_MESSAGES",
         label: "管理消息",
         hint: "删除他人消息与置顶消息",
         group: PermissionGroup::Advanced,
     },
     PermissionDef {
-        key: "manage_channels",
+        key: "MANAGE_CHANNELS",
         label: "管理频道",
         hint: "创建、编辑与删除频道",
         group: PermissionGroup::Advanced,
     },
+    PermissionDef {
+        key: "MANAGE_ROLES",
+        label: "管理角色",
+        hint: "创建、修改和分配角色",
+        group: PermissionGroup::Advanced,
+    },
+    PermissionDef {
+        key: "MANAGE_SERVER",
+        label: "管理服务器",
+        hint: "修改服务器名称、图标与设置",
+        group: PermissionGroup::Advanced,
+    },
+    PermissionDef {
+        key: "KICK_MEMBERS",
+        label: "移出成员",
+        hint: "把成员移出服务器",
+        group: PermissionGroup::Advanced,
+    },
+    PermissionDef {
+        key: "BAN_MEMBERS",
+        label: "封禁成员",
+        hint: "封禁成员并阻止其重新加入",
+        group: PermissionGroup::Advanced,
+    },
+    PermissionDef {
+        key: "ADMINISTRATOR",
+        label: "管理员",
+        hint: "拥有全部权限，仅授予可信成员",
+        group: PermissionGroup::Advanced,
+    },
 ];
+
+#[cfg(test)]
+mod permission_tests {
+    use super::PERMISSIONS;
+
+    #[test]
+    fn permission_keys_match_server_contract() {
+        let keys: Vec<&str> = PERMISSIONS.iter().map(|item| item.key).collect();
+        assert_eq!(
+            keys,
+            vec![
+                "VIEW_CHANNEL",
+                "CREATE_INVITE",
+                "SEND_MESSAGES",
+                "MENTION_EVERYONE",
+                "CONNECT_VOICE",
+                "SPEAK",
+                "MANAGE_MESSAGES",
+                "MANAGE_CHANNELS",
+                "MANAGE_ROLES",
+                "MANAGE_SERVER",
+                "KICK_MEMBERS",
+                "BAN_MEMBERS",
+                "ADMINISTRATOR",
+            ]
+        );
+    }
+}
 
 /// 一个角色对一条权限的设置。只保存非默认项；查不到的键一律按 `Unset` 处理。
 #[derive(Clone, Serialize, Deserialize)]

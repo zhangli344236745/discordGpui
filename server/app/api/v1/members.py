@@ -372,6 +372,41 @@ async def assign_role(
 # ---------------------------------------------------------------------------
 
 
+@router.get("/channels/{channel_id}/members/{user_id}/permissions")
+async def member_channel_permissions(
+    channel_id: str,
+    user_id: str,
+    ctx: ChannelContext = Depends(channel_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """管理员检查某成员在某频道的最终权限与来源角色。"""
+    actor_perms = await effective_permissions(
+        db, ctx.server.id, ctx.user.id, ctx.channel.id
+    )
+    if "MANAGE_CHANNELS" not in actor_perms and "MANAGE_ROLES" not in actor_perms:
+        raise forbidden("MANAGE_CHANNELS")
+    await guild_admin.get_member(db, ctx.server.id, user_id)
+    role_rows = (
+        await db.execute(
+            select(Role)
+            .join(MemberRole, MemberRole.role_id == Role.id)
+            .where(
+                MemberRole.server_id == ctx.server.id,
+                MemberRole.user_id == user_id,
+            )
+            .order_by(Role.position.desc())
+        )
+    ).scalars().all()
+    perms = await effective_permissions(db, ctx.server.id, user_id, ctx.channel.id)
+    return {
+        "user_id": user_id,
+        "channel_id": ctx.channel.id,
+        "is_owner": ctx.server.owner_id == user_id,
+        "roles": [_role_out(role) for role in role_rows],
+        "permissions": sorted(perms),
+    }
+
+
 @router.get("/servers/{server_id}/permissions")
 async def get_permission_matrix(
     ctx: ServerContext = Depends(server_context), db: AsyncSession = Depends(get_db)

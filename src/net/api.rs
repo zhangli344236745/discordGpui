@@ -949,6 +949,14 @@ pub fn reorder_roles(server_id: &str, role_ids: &[String]) -> ApiRequest {
     .with_body(json!({ "role_ids": role_ids }))
 }
 
+/// 管理员检查成员在某频道的最终权限。
+pub fn member_channel_permissions(channel_id: &str, user_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/channels/{channel_id}/members/{user_id}/permissions"),
+    )
+}
+
 /// 读取频道级权限覆盖。
 pub fn channel_overrides(channel_id: &str) -> ApiRequest {
     ApiRequest::new(

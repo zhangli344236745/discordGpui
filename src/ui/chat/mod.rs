@@ -16,6 +16,7 @@ pub mod message_menu;
 pub mod group_call_panel;
 pub mod group_create;
 pub mod group_info;
+pub mod member_permissions;
 pub mod messages;
 pub mod report_dialog;
 pub mod schedule_dialog;
