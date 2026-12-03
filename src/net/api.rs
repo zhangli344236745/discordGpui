@@ -1324,6 +1324,14 @@ pub fn export_group_messages(group_id: &str) -> ApiRequest {
 }
 
 /// 创建定时消息。
+/// 请求语音消息转录。
+pub fn transcribe_voice_message(message_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/messages/{message_id}/transcribe"),
+    )
+}
+
 pub fn create_scheduled_message(
     kind: &str,
     target_id: &str,

@@ -1141,6 +1141,7 @@ pub struct DiscordApp {
     pub(crate) voice_preview: Option<VoiceDraft>,
     pub(crate) voice_upload: Option<VoiceUploadState>,
     pub(crate) voice_playback: Option<VoicePlaybackState>,
+    pub(crate) voice_transcribing: Vec<String>,
     pub(crate) voice_keyboard_target: Option<String>,
     /// 下一次播放语音使用的速度（0.5×–2×）。
     pub(crate) voice_playback_rate: f32,
@@ -3028,6 +3029,7 @@ impl DiscordApp {
             voice_preview: None,
             voice_upload: None,
             voice_playback: None,
+            voice_transcribing: Vec::new(),
             voice_keyboard_target: None,
             voice_playback_rate: 1.0,
             voice_record_started: None,
@@ -5222,6 +5224,7 @@ impl DiscordApp {
         }
         self.voice_download_notice = None;
         self.voice_keyboard_target = None;
+        self.voice_transcribing.clear();
         self.export_notice = None;
         self.automod_notice = None;
         self.close_poll_composer(window, cx);
@@ -7372,6 +7375,59 @@ impl DiscordApp {
         self.voice_keyboard_target = Some(key);
         self.root_focus.focus(window, cx);
         cx.notify();
+    }
+
+    /// 请求语音消息转写；成功后本地更新文本，等待实时事件同步。
+    pub(crate) fn request_voice_transcript(
+        &mut self,
+        message_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        if message_id.is_empty() || self.voice_transcribing.iter().any(|id| id == &message_id) {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.voice_transcribing.push(message_id.clone());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::transcribe_voice_message(&message_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.voice_transcribing.retain(|id| id != &message_id);
+                match result {
+                    Ok(value) => {
+                        let transcript = value
+                            .get("transcript")
+                            .and_then(|item| item.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        if !transcript.is_empty() {
+                            for messages in app
+                                .messages
+                                .values_mut()
+                                .chain(app.dm_messages.values_mut())
+                                .chain(app.group_messages.values_mut())
+                            {
+                                if let Some(message) =
+                                    messages.iter_mut().find(|item| item.id == message_id)
+                                    && let Some(voice) = message.voice.as_mut()
+                                {
+                                    voice.transcript = transcript.clone();
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        app.automod_notice = Some(format!("转写失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn toggle_voice_playback(

@@ -67,6 +67,13 @@ class Settings(BaseSettings):
     push_vapid_public_key: str = ""
     push_vapid_subject: str = "mailto:admin@example.com"
 
+    # 语音消息转录：OpenAI 兼容 STT；未配置时接口返回 501
+    stt_base_url: str = ""
+    stt_api_key: str = ""
+    stt_model: str = "whisper-1"
+    stt_language: str = "zh"
+    stt_timeout_seconds: float = 60.0
+
     # LiveKit
     # 本地开发默认连本机 LiveKit（ws）；生产用 LIVEKIT_URL=wss://... 覆盖
     livekit_url: str = "ws://127.0.0.1:7880"

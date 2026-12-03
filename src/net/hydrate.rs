@@ -154,10 +154,16 @@ fn apply_voice(
                 .collect()
         })
         .unwrap_or_default();
+    let transcript = payload
+        .and_then(|value| value.get("transcript"))
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
     message.voice = Some(crate::data::VoiceMessage {
         url: attachment.url.clone(),
         duration_ms,
         waveform,
+        transcript,
     });
 }
 

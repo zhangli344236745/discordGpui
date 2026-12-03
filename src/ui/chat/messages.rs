@@ -520,6 +520,10 @@ fn voice_card(
         .map(|state| state.rate)
         .unwrap_or(app.voice_playback_rate);
     let rate_text = crate::ui::sound::rate_label(rate);
+    let transcript = voice.transcript.clone();
+    let can_transcribe = !message_id.is_empty();
+    let transcribing = app.voice_transcribing.iter().any(|id| id == message_id);
+    let transcribe_id = message_id.to_string();
     let total = voice.duration_ms / 1000;
     let label = format!("{}:{:02}", total / 60, total % 60);
     let seek_key = key.clone();
@@ -634,7 +638,7 @@ fn voice_card(
                 .child(label),
         );
 
-    h_flex()
+    let controls = h_flex()
         .gap_1()
         .items_center()
         .child(card)
@@ -664,6 +668,33 @@ fn voice_card(
                     this.cycle_voice_playback_rate(&rate_key, cx);
                 })),
         )
+        .when(can_transcribe, |el| {
+            el.child(
+                div()
+                    .px_1()
+                    .h(px(22.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(palette::border_default()))
+                    .text_size(px(10.))
+                    .text_color(rgb(if transcribing {
+                        palette::accent()
+                    } else {
+                        palette::text_muted()
+                    }))
+                    .hover(|el| {
+                        el.bg(rgb(palette::bg_channel_hover()))
+                            .text_color(rgb(palette::text_primary()))
+                    })
+                    .id(format!("voice-transcribe-{index}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.request_voice_transcript(transcribe_id.clone(), cx);
+                    }))
+                    .child(if transcribing { "转写中" } else { "转写" }),
+            )
+        })
         .child(
             div()
                 .w(px(26.))
@@ -682,7 +713,20 @@ fn voice_card(
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.download_voice_message(index, cx);
                 })),
-        )
+        );
+    v_flex()
+        .gap_1()
+        .child(controls)
+        .when(!transcript.is_empty(), |el| {
+            el.child(
+                div()
+                    .max_w(px(300.))
+                    .text_size(px(12.))
+                    .line_height(px(18.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(transcript.clone()),
+            )
+        })
         .into_any_element()
 }
 

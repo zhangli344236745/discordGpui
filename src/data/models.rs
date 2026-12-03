@@ -188,6 +188,9 @@ pub struct VoiceMessage {
     /// 0-100 的波形采样，32 段左右。
     #[serde(default)]
     pub waveform: Vec<u8>,
+    /// STT 转录文本；空表示未转写。
+    #[serde(default)]
+    pub transcript: String,
 }
 
 /// 消息的一次历史版本：保存编辑前的正文与编辑时间。

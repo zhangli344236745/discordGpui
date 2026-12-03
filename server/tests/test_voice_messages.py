@@ -148,3 +148,44 @@ async def test_forward_voice_keeps_card_payload(client: AsyncClient) -> None:
     assert dm_data["payload"]["waveform"] == [1, 50, 99]
     assert dm_data["payload"]["forward_from"]["is_dm"] is True
     assert dm_data["attachments"], "私信语音转发后应保留音频附件"
+
+
+async def test_voice_transcription_mock(client: AsyncClient) -> None:
+    from app.services import transcription
+
+    owner = await auth_headers(client, "voice-stt@example.com")
+    owner_me = await me(client, owner)
+    server = await create_server(client, owner, "转录服")
+    channel = await first_channel(client, owner, server["id"])
+    file_id = await _audio_attachment(owner_me["id"], "stt.m4a")
+    sent = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=owner,
+        json={
+            "content": "",
+            "attachment_ids": [file_id],
+            "voice_duration_ms": 1200,
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    message_id = sent.json()["id"]
+
+    async def fake_transcribe(data: bytes, filename: str, mime: str) -> str:
+        assert data == b"fake-voice-bytes"
+        return "这是一条测试转录"
+
+    original = transcription.transcribe_audio
+    transcription.transcribe_audio = fake_transcribe
+    try:
+        first = await client.post(
+            f"/api/v1/messages/{message_id}/transcribe", headers=owner
+        )
+        assert first.status_code == 200, first.text
+        assert first.json()["transcript"] == "这是一条测试转录"
+        second = await client.post(
+            f"/api/v1/messages/{message_id}/transcribe", headers=owner
+        )
+        assert second.status_code == 200
+        assert second.json()["transcript"] == "这是一条测试转录"
+    finally:
+        transcription.transcribe_audio = original
