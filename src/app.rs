@@ -19,7 +19,7 @@ use crate::data::{
     seed_automod_rules, seed_bans, seed_permissions, seed_stickers, seed_threads, sticker_packs,
     Attachment, AuditEntry, AuditKind, AutoModAction, AutoModRule, BannedUser, Bookmark, Category,
     Channel, ChannelKind, DeliveryStatus,
-    ChatThread, DiscoverServer,     DmConversation, EditRevision, EventCategory, ForwardOrigin, ForwardTarget, ForumPost, ForumReply, ForumSort, Friend, FriendRequest,
+    ChannelPermissionPreset, ChatThread, DiscoverServer,     DmConversation, EditRevision, EventCategory, ForwardOrigin, ForwardTarget, ForumPost, ForumReply, ForumSort, Friend, FriendRequest,
     FriendTab, Gif, HelpArticle, Invite, InviteExpiry, Member, MessageRequest,
     MessageRequestState, MyProfile,
     MemberGroup, Message, Notification, NotificationKind, NotificationTarget, NotifyLevel,
@@ -6169,8 +6169,26 @@ impl DiscordApp {
         .detach();
     }
 
-    pub(crate) fn reset_channel_overrides(&mut self, cx: &mut Context<Self>) {
+    /// 套用频道权限模板到当前角色（仅本地，需保存生效）。
+    pub(crate) fn apply_channel_permission_preset(
+        &mut self,
+        preset: ChannelPermissionPreset,
+        cx: &mut Context<Self>,
+    ) {
         let Some(role_id) = self.channel_perm_role_id() else {
+            self.channel_perm_notice = Some("角色尚未同步".into());
+            cx.notify();
+            return;
+        };
+        for (permission, state) in crate::data::channel_permission_preset(preset) {
+            self.channel_perm_states
+                .insert((role_id.clone(), permission.to_string()), state);
+        }
+        self.channel_perm_notice = Some(format!("已套用「{}」模板，点击保存生效", preset.label()));
+        cx.notify();
+    }
+
+    pub(crate) fn reset_channel_overrides(&mut self, cx: &mut Context<Self>) {        let Some(role_id) = self.channel_perm_role_id() else {
             return;
         };
         for (permission, _) in crate::data::CHANNEL_PERMISSIONS {

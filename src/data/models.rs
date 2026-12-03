@@ -2962,3 +2962,103 @@ mod tests {
         );
     }
 }
+
+/// 频道权限快捷模板。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ChannelPermissionPreset {
+    ReadOnly,
+    Muted,
+    Open,
+    Private,
+}
+
+impl ChannelPermissionPreset {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ReadOnly => "只读",
+            Self::Muted => "禁止发言",
+            Self::Open => "开放讨论",
+            Self::Private => "私密频道",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::ReadOnly => "readonly",
+            Self::Muted => "muted",
+            Self::Open => "open",
+            Self::Private => "private",
+        }
+    }
+}
+
+/// 预设模板对应的六项频道权限状态，顺序与 `CHANNEL_PERMISSIONS` 一致。
+pub fn channel_permission_preset(
+    preset: ChannelPermissionPreset,
+) -> [(&'static str, PermissionState); 6] {
+    use ChannelPermissionPreset::{Muted, Open, Private, ReadOnly};
+    use PermissionState::{Allow, Deny, Unset};
+    match preset {
+        ReadOnly => [
+            ("VIEW_CHANNEL", Allow),
+            ("SEND_MESSAGES", Deny),
+            ("ADD_REACTIONS", Deny),
+            ("ATTACH_FILES", Deny),
+            ("MANAGE_MESSAGES", Unset),
+            ("CONNECT", Unset),
+        ],
+        Muted => [
+            ("VIEW_CHANNEL", Allow),
+            ("SEND_MESSAGES", Deny),
+            ("ADD_REACTIONS", Allow),
+            ("ATTACH_FILES", Deny),
+            ("MANAGE_MESSAGES", Unset),
+            ("CONNECT", Allow),
+        ],
+        Open => [
+            ("VIEW_CHANNEL", Allow),
+            ("SEND_MESSAGES", Allow),
+            ("ADD_REACTIONS", Allow),
+            ("ATTACH_FILES", Allow),
+            ("MANAGE_MESSAGES", Unset),
+            ("CONNECT", Allow),
+        ],
+        Private => [
+            ("VIEW_CHANNEL", Deny),
+            ("SEND_MESSAGES", Deny),
+            ("ADD_REACTIONS", Deny),
+            ("ATTACH_FILES", Deny),
+            ("MANAGE_MESSAGES", Unset),
+            ("CONNECT", Deny),
+        ],
+    }
+}
+
+#[cfg(test)]
+mod preset_tests {
+    use super::{channel_permission_preset, ChannelPermissionPreset, PermissionState};
+
+    #[test]
+    fn readonly_blocks_writes() {
+        let states = channel_permission_preset(ChannelPermissionPreset::ReadOnly);
+        assert!(states.contains(&("VIEW_CHANNEL", PermissionState::Allow)));
+        assert!(states.contains(&("SEND_MESSAGES", PermissionState::Deny)));
+        assert!(states.contains(&("ATTACH_FILES", PermissionState::Deny)));
+        assert!(states.contains(&("MANAGE_MESSAGES", PermissionState::Unset)));
+    }
+
+    #[test]
+    fn open_allows_interaction_but_not_management() {
+        let states = channel_permission_preset(ChannelPermissionPreset::Open);
+        assert!(states.contains(&("SEND_MESSAGES", PermissionState::Allow)));
+        assert!(states.contains(&("ADD_REACTIONS", PermissionState::Allow)));
+        assert!(states.contains(&("MANAGE_MESSAGES", PermissionState::Unset)));
+    }
+
+    #[test]
+    fn private_blocks_view_and_connect() {
+        let states = channel_permission_preset(ChannelPermissionPreset::Private);
+        assert!(states.contains(&("VIEW_CHANNEL", PermissionState::Deny)));
+        assert!(states.contains(&("CONNECT", PermissionState::Deny)));
+    }
+}

@@ -3,7 +3,7 @@
 use gpui_kit::*;
 
 use crate::app::DiscordApp;
-use crate::data::PermissionState;
+use crate::data::{ChannelPermissionPreset, PermissionState};
 use crate::ui::theme::palette;
 use crate::ui::ico;
 
@@ -42,6 +42,45 @@ fn state_button(
             this.set_channel_override(permission.to_string(), state, cx);
         }))
         .into_any_element()
+}
+
+fn preset_bar(cx: &mut Context<DiscordApp>) -> AnyElement {
+    let mut bar = h_flex().gap_1().items_center();
+    bar = bar.child(
+        div()
+            .text_size(px(10.))
+            .text_color(rgb(palette::text_dim()))
+            .child("快速模板"),
+    );
+    for preset in [
+        ChannelPermissionPreset::ReadOnly,
+        ChannelPermissionPreset::Muted,
+        ChannelPermissionPreset::Open,
+        ChannelPermissionPreset::Private,
+    ] {
+        bar = bar.child(
+            div()
+                .px_2()
+                .h(px(24.))
+                .flex()
+                .items_center()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(palette::border_default()))
+                .text_size(px(10.5))
+                .text_color(rgb(palette::text_secondary()))
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::text_primary()))
+                })
+                .id(format!("channel-preset-{}", preset.key()))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.apply_channel_permission_preset(preset, cx);
+                }))
+                .child(preset.label()),
+        );
+    }
+    bar.into_any_element()
 }
 
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
@@ -228,6 +267,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         .text_color(rgb(palette::text_dim()))
                                         .child("频道覆盖"),
                                 )
+                                .child(preset_bar(cx))
                                 .child(permissions),
                         ),
                 )
