@@ -4,8 +4,9 @@ from datetime import timedelta
 from httpx import AsyncClient
 
 from app.db import SessionLocal
-from app.models import ScheduledMessage
+from app.models import Attachment, ScheduledMessage
 from app.services import scheduled_messages
+from app.services.storage import storage
 from tests.conftest import auth_headers, me, register
 
 
@@ -159,3 +160,47 @@ async def test_schedule_dm_and_group(client: AsyncClient, world: dict) -> None:
     )
     assert group_scheduled.status_code == 201, group_scheduled.text
     assert group.json()["owner_id"] == alice_me["id"]
+
+
+async def test_schedule_with_attachment(client: AsyncClient, world: dict) -> None:
+    from app.ids import new_id
+
+    alice = world["alice"]
+    channel_id = world["channel"]["id"]
+    user = await me(client, alice)
+    storage.save(f"{user['id']}/scheduled.txt", b"hello")
+    async with SessionLocal() as db:
+        row = Attachment(
+            id=new_id(),
+            owner_id=user["id"],
+            filename="scheduled.txt",
+            mime="text/plain",
+            size=5,
+            storage_key=f"{user['id']}/scheduled.txt",
+            uploaded=True,
+        )
+        db.add(row)
+        await db.commit()
+        attachment_id = row.id
+
+    created = await client.post(
+        "/api/v1/scheduled-messages",
+        headers=alice,
+        json={
+            "kind": "channel",
+            "target_id": channel_id,
+            "content": "带附件",
+            "attachment_ids": [attachment_id],
+            "send_at": int(time.time()) + 600,
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["attachment_ids"] == [attachment_id]
+    async with SessionLocal() as db:
+        row = await db.get(ScheduledMessage, created.json()["id"])
+        row.send_at = scheduled_messages.utcnow() - timedelta(seconds=5)
+        await db.commit()
+    assert await scheduled_messages.deliver_due() == 1
+    messages = await client.get(f"/api/v1/channels/{channel_id}/messages", headers=alice)
+    sent = next(item for item in messages.json()["items"] if item["content"] == "带附件")
+    assert [item["filename"] for item in sent["attachments"]] == ["scheduled.txt"]

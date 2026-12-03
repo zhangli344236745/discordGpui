@@ -1328,12 +1328,14 @@ pub fn create_scheduled_message(
     kind: &str,
     target_id: &str,
     content: &str,
+    attachment_ids: &[String],
     send_at: i64,
 ) -> ApiRequest {
     ApiRequest::new(Method::Post, "/api/v1/scheduled-messages").with_body(json!({
         "kind": kind,
         "target_id": target_id,
         "content": content,
+        "attachment_ids": attachment_ids,
         "send_at": send_at,
     }))
 }

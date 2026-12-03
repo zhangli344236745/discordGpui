@@ -820,6 +820,8 @@ pub struct ScheduledMessageDto {
     #[serde(default)]
     pub content: String,
     #[serde(default)]
+    pub attachment_ids: Vec<String>,
+    #[serde(default)]
     pub send_at: i64,
     #[serde(default)]
     pub status: String,

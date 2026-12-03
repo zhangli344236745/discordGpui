@@ -12,7 +12,7 @@ from app.db import get_db, utcnow
 from app.deps import current_user
 from app.errors import ApiError, ErrorCode, forbidden, not_found
 from app.ids import new_id
-from app.models import Channel, ScheduledMessage, User
+from app.models import Attachment, Channel, ScheduledMessage, User
 from app.services import dm as dm_service
 from app.services.permissions import effective_permissions
 
@@ -26,7 +26,8 @@ MAX_DELAY_DAYS = 30
 class ScheduledCreate(BaseModel):
     kind: Literal["channel", "dm", "group"]
     target_id: str = Field(min_length=1, max_length=24)
-    content: str = Field(min_length=1, max_length=4000)
+    content: str = Field(default="", max_length=4000)
+    attachment_ids: list[str] = Field(default_factory=list, max_length=10)
     send_at: int
 
 
@@ -42,6 +43,7 @@ def _out(row: ScheduledMessage) -> dict:
         "kind": row.scope_type,
         "target_id": row.scope_id,
         "content": row.content,
+        "attachment_ids": row.attachment_ids or [],
         "send_at": _epoch(row.send_at),
         "status": row.status,
         "error": row.error,
@@ -80,8 +82,24 @@ async def create_scheduled_message(
     user: User = Depends(current_user),
 ) -> dict:
     content = body.content.strip()
-    if not content:
+    if not content and not body.attachment_ids:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "消息不能为空", "content")
+    if body.attachment_ids:
+        ids = list(dict.fromkeys(body.attachment_ids))
+        rows = list(
+            (
+                await db.scalars(
+                    select(Attachment).where(
+                        Attachment.id.in_(ids),
+                        Attachment.owner_id == user.id,
+                        Attachment.message_id.is_(None),
+                    )
+                )
+            ).all()
+        )
+        if len(rows) != len(ids):
+            raise ApiError(400, ErrorCode.VALIDATION_ERROR, "附件无效或已发送", "attachment_ids")
+        body.attachment_ids = ids
     now = utcnow()
     moment = datetime.fromtimestamp(body.send_at, UTC)
     if moment < now + timedelta(seconds=MIN_DELAY_SECONDS):
@@ -112,6 +130,7 @@ async def create_scheduled_message(
         scope_type=body.kind,
         scope_id=body.target_id,
         content=content,
+        attachment_ids=body.attachment_ids or None,
         send_at=moment,
         status="pending",
     )

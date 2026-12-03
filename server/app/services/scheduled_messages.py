@@ -38,21 +38,25 @@ async def _deliver_one(row: ScheduledMessage, user: User) -> str:
         if row.scope_type == "channel":
             result = await channel_api.send_message(
                 row.scope_id,
-                MessageCreate(content=row.content, client_nonce=nonce),
+                MessageCreate(content=row.content, attachment_ids=row.attachment_ids or [], client_nonce=nonce),
                 db,
                 user,
             )
         elif row.scope_type == "dm":
             result = await dm_api.send_dm_message(
                 row.scope_id,
-                DmMessageCreate(content=row.content, client_nonce=nonce),
+                DmMessageCreate(content=row.content, attachment_ids=row.attachment_ids or [], client_nonce=nonce),
                 db,
                 user,
             )
         elif row.scope_type == "group":
             result = await group_api.send_message(
                 row.scope_id,
-                group_api.GroupMessageCreate(content=row.content, client_nonce=nonce),
+                group_api.GroupMessageCreate(
+                    content=row.content,
+                    attachment_ids=row.attachment_ids or [],
+                    client_nonce=nonce,
+                ),
                 db,
                 user,
             )

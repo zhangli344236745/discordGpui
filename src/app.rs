@@ -9647,7 +9647,9 @@ impl DiscordApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.composer.read(cx).value().trim().is_empty() {
+        if self.composer.read(cx).value().trim().is_empty()
+            && self.pending_uploads.is_empty()
+        {
             self.schedule_notice = Some("请先输入要定时的消息内容".into());
             cx.notify();
             return;
@@ -9681,11 +9683,13 @@ impl DiscordApp {
             return;
         };
         let text = self.composer.read(cx).value().trim().to_string();
-        if text.is_empty() {
+        let pending = self.pending_uploads.clone();
+        if text.is_empty() && pending.is_empty() {
             self.schedule_notice = Some("请先输入要定时的消息内容".into());
             cx.notify();
             return;
         }
+        let has_attachments = !pending.is_empty();
         let Some(net) = self.net.clone() else {
             return;
         };
@@ -9699,12 +9703,40 @@ impl DiscordApp {
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.schedule_backup = Some(text.clone());
         self.schedule_loading = true;
-        self.schedule_notice = Some("正在创建定时消息…".into());
+        self.schedule_notice = Some(if has_attachments {
+            "正在上传附件并创建定时消息…".into()
+        } else {
+            "正在创建定时消息…".into()
+        });
         cx.notify();
         cx.spawn(async move |this, cx| {
+            let mut attachment_ids = Vec::new();
+            for item in pending {
+                match net
+                    .upload_attachment(item.path, item.filename, item.mime)
+                    .await
+                {
+                    Ok(id) => attachment_ids.push(id),
+                    Err(error) => {
+                        let _ = this.update(cx, |app, cx| {
+                            app.schedule_loading = false;
+                            app.schedule_notice =
+                                Some(format!("附件上传失败：{}", error.user_message()));
+                            cx.notify();
+                        });
+                        return;
+                    }
+                }
+            }
             let result = net
                 .execute(
-                    api::create_scheduled_message(kind, &target_id, &text, send_at),
+                    api::create_scheduled_message(
+                        kind,
+                        &target_id,
+                        &text,
+                        &attachment_ids,
+                        send_at,
+                    ),
                     true,
                 )
                 .await;
@@ -9713,6 +9745,8 @@ impl DiscordApp {
                 match result {
                     Ok(_) => {
                         app.schedule_backup = None;
+                        app.pending_uploads.clear();
+                        app.attachment_drafts.clear();
                         app.schedule_notice = Some(format!("已安排在 {label} 发送"));
                         app.load_scheduled_messages(cx);
                     }

@@ -212,6 +212,7 @@ class ScheduledMessage(Base, IdMixin, CreatedAtMixin):
     scope_type: Mapped[str] = mapped_column(String(16), nullable=False)
     scope_id: Mapped[str] = mapped_column(String(24), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    attachment_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     send_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     error: Mapped[str] = mapped_column(Text, default="", nullable=False)
