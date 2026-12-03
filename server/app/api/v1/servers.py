@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.deps import ServerContext, current_user, server_context
-from app.errors import conflict, not_found
+from app.errors import ApiError, ErrorCode, conflict, not_found
 from app.ids import new_id
 from app.models import (
     Category,
@@ -23,7 +23,7 @@ from app.models import (
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.guild import ServerCreate, ServerOut, ServerPatch
-from app.services import audit
+from app.services import audit, guild_admin
 from app.services.permissions import BASE_PERMISSIONS
 from app.services.templates import Template, get_template, list_templates
 
@@ -328,6 +328,13 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
     server = await db.get(Server, server_id)
     if server is None or not server.is_public:
         raise not_found("服务器")
+    if await guild_admin.is_banned(db, server_id, user.id):
+        raise ApiError(
+            403,
+            ErrorCode.FORBIDDEN,
+            "你已被该服务器封禁，无法通过发现页加入",
+            "server_id",
+        )
 
     member = await db.scalar(
         select(ServerMember).where(ServerMember.server_id == server_id, ServerMember.user_id == user.id)

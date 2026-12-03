@@ -496,3 +496,19 @@ async def test_bulk_assign_role(client: AsyncClient, world: dict) -> None:
         json={"user_ids": ["not-a-member"], "assigned": True},
     )
     assert invalid.status_code == 400
+
+
+async def test_discover_join_respects_ban(client: AsyncClient, world: dict) -> None:
+    alice, bob = world["alice"], world["bob"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    banned = await client.post(
+        f"/api/v1/servers/{server_id}/bans",
+        headers=alice,
+        json={"user_id": bob_id, "reason": "测试封禁"},
+    )
+    assert banned.status_code == 201, banned.text
+    join = await client.post(f"/api/v1/discover/servers/{server_id}/join", headers=bob)
+    assert join.status_code == 403
+    assert "封禁" in join.json()["error"]["message"]
