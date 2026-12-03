@@ -5784,6 +5784,16 @@ impl DiscordApp {
             self.output_volume = Self::clamp_volume(value as i16);
             applied += 1;
         }
+        if let Some(value) = prefs.voice_playback_rate {
+            let rate = f32::from(value) / 100.0;
+            if crate::ui::sound::VOICE_RATES
+                .iter()
+                .any(|candidate| (candidate - rate).abs() < 0.001)
+            {
+                self.voice_playback_rate = rate;
+                applied += 1;
+            }
+        }
         if let Some(value) = prefs.language.as_deref() {
             self.language = crate::i18n::Language::from_key(value);
             applied += 1;
@@ -21197,6 +21207,7 @@ impl DiscordApp {
             show_members: Some(self.show_members),
             input_volume: Some(self.input_volume),
             output_volume: Some(self.output_volume),
+            voice_playback_rate: Some((self.voice_playback_rate * 100.0).round() as u16),
         }
     }
 

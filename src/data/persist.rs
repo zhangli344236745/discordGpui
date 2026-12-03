@@ -161,6 +161,8 @@ pub struct Preferences {
     pub input_volume: Option<u8>,
     #[serde(default)]
     pub output_volume: Option<u8>,
+    #[serde(default)]
+    pub voice_playback_rate: Option<u16>,
 }
 
 /// `&'static str` 的序列化适配器：直接写成普通字符串。
