@@ -3090,3 +3090,130 @@ mod preset_tests {
         assert!(states.contains(&("CONNECT", PermissionState::Deny)));
     }
 }
+
+/// 服务器角色权限快捷模板。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RolePermissionPreset {
+    ReadOnly,
+    Member,
+    Moderator,
+    Admin,
+}
+
+impl RolePermissionPreset {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ReadOnly => "只读",
+            Self::Member => "成员",
+            Self::Moderator => "版主",
+            Self::Admin => "管理员",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::ReadOnly => "readonly",
+            Self::Member => "member",
+            Self::Moderator => "moderator",
+            Self::Admin => "admin",
+        }
+    }
+}
+
+/// 角色模板的 13 项权限状态，顺序与 `PERMISSIONS` 一致。
+pub fn role_permission_preset(
+    preset: RolePermissionPreset,
+) -> [(&'static str, PermissionState); 13] {
+    use PermissionState::{Allow, Deny, Unset};
+    use RolePermissionPreset::{Admin, Member, Moderator, ReadOnly};
+    let member = [
+        ("VIEW_CHANNEL", Allow),
+        ("CREATE_INVITE", Allow),
+        ("SEND_MESSAGES", Allow),
+        ("MENTION_EVERYONE", Allow),
+        ("CONNECT_VOICE", Allow),
+        ("SPEAK", Allow),
+        ("MANAGE_MESSAGES", Unset),
+        ("MANAGE_CHANNELS", Unset),
+        ("MANAGE_ROLES", Unset),
+        ("MANAGE_SERVER", Unset),
+        ("KICK_MEMBERS", Unset),
+        ("BAN_MEMBERS", Unset),
+        ("ADMINISTRATOR", Unset),
+    ];
+    match preset {
+        ReadOnly => [
+            ("VIEW_CHANNEL", Allow),
+            ("CREATE_INVITE", Unset),
+            ("SEND_MESSAGES", Deny),
+            ("MENTION_EVERYONE", Deny),
+            ("CONNECT_VOICE", Unset),
+            ("SPEAK", Unset),
+            ("MANAGE_MESSAGES", Deny),
+            ("MANAGE_CHANNELS", Deny),
+            ("MANAGE_ROLES", Deny),
+            ("MANAGE_SERVER", Deny),
+            ("KICK_MEMBERS", Deny),
+            ("BAN_MEMBERS", Deny),
+            ("ADMINISTRATOR", Deny),
+        ],
+        Member => member,
+        Moderator => [
+            ("VIEW_CHANNEL", Allow),
+            ("CREATE_INVITE", Allow),
+            ("SEND_MESSAGES", Allow),
+            ("MENTION_EVERYONE", Allow),
+            ("CONNECT_VOICE", Allow),
+            ("SPEAK", Allow),
+            ("MANAGE_MESSAGES", Allow),
+            ("MANAGE_CHANNELS", Unset),
+            ("MANAGE_ROLES", Unset),
+            ("MANAGE_SERVER", Unset),
+            ("KICK_MEMBERS", Allow),
+            ("BAN_MEMBERS", Allow),
+            ("ADMINISTRATOR", Unset),
+        ],
+        Admin => [
+            ("VIEW_CHANNEL", Allow),
+            ("CREATE_INVITE", Allow),
+            ("SEND_MESSAGES", Allow),
+            ("MENTION_EVERYONE", Allow),
+            ("CONNECT_VOICE", Allow),
+            ("SPEAK", Allow),
+            ("MANAGE_MESSAGES", Allow),
+            ("MANAGE_CHANNELS", Allow),
+            ("MANAGE_ROLES", Allow),
+            ("MANAGE_SERVER", Allow),
+            ("KICK_MEMBERS", Allow),
+            ("BAN_MEMBERS", Allow),
+            ("ADMINISTRATOR", Allow),
+        ],
+    }
+}
+
+#[cfg(test)]
+mod role_preset_tests {
+    use super::{role_permission_preset, PermissionState, RolePermissionPreset};
+
+    #[test]
+    fn admin_allows_everything() {
+        let states = role_permission_preset(RolePermissionPreset::Admin);
+        assert!(states.iter().all(|(_, state)| *state == PermissionState::Allow));
+    }
+
+    #[test]
+    fn readonly_denies_writes() {
+        let states = role_permission_preset(RolePermissionPreset::ReadOnly);
+        assert!(states.contains(&("VIEW_CHANNEL", PermissionState::Allow)));
+        assert!(states.contains(&("SEND_MESSAGES", PermissionState::Deny)));
+        assert!(states.contains(&("ADMINISTRATOR", PermissionState::Deny)));
+    }
+
+    #[test]
+    fn moderator_allows_management_of_messages_and_members() {
+        let states = role_permission_preset(RolePermissionPreset::Moderator);
+        assert!(states.contains(&("MANAGE_MESSAGES", PermissionState::Allow)));
+        assert!(states.contains(&("KICK_MEMBERS", PermissionState::Allow)));
+        assert!(states.contains(&("ADMINISTRATOR", PermissionState::Unset)));
+    }
+}

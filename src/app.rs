@@ -23,7 +23,7 @@ use crate::data::{
     FriendTab, Gif, HelpArticle, Invite, InviteExpiry, Member, MessageRequest,
     MessageRequestState, MyProfile,
     MemberGroup, Message, Notification, NotificationKind, NotificationTarget, NotifyLevel,
-    PermissionGrant, PermissionState, Poll, Reaction,
+    PermissionGrant, PermissionState, Poll, Reaction, RolePermissionPreset,
     ReadReceipt,
     ReplyRef, Role, SearchHit, Server, ServerBoost, Booster, ServerEvent, ServerWelcome, Sticker, ThreadReply,
     UserStatus, VoiceParticipant, WelcomeRule,
@@ -16544,6 +16544,73 @@ impl DiscordApp {
             .find(|grant| grant.role == role && grant.permission == key)
             .map(|grant| grant.state)
             .unwrap_or(PermissionState::Unset)
+    }
+
+    /// 套用服务器角色权限模板并批量保存。
+    pub(crate) fn apply_role_permission_preset(
+        &mut self,
+        role: String,
+        preset: RolePermissionPreset,
+        cx: &mut Context<Self>,
+    ) {
+        self.role_permissions.retain(|grant| grant.role != role);
+        for (permission, state) in crate::data::role_permission_preset(preset) {
+            if state != PermissionState::Unset {
+                self.role_permissions
+                    .push(PermissionGrant::new(role.clone(), permission, state));
+            }
+        }
+        self.role_notice = Some("已套用角色模板");
+        if !self.is_online() {
+            cx.notify();
+            return;
+        }
+        let server_name = self.active_server_name();
+        let server_id = self.remote.servers.get(&server_name).cloned();
+        let role_id = self
+            .remote
+            .roles
+            .get(&format!("{server_name}/{role}"))
+            .cloned();
+        let (Some(server_id), Some(role_id), Some(net)) = (server_id, role_id, self.net.clone())
+        else {
+            self.role_notice = Some("角色模板已应用（本地）");
+            cx.notify();
+            return;
+        };
+        let items: Vec<serde_json::Value> = crate::data::PERMISSIONS
+            .iter()
+            .map(|definition| {
+                serde_json::json!({
+                    "role_id": role_id,
+                    "permission": definition.key,
+                    "state": self.permission_state(&role, definition.key).api_value(),
+                })
+            })
+            .collect();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::write_permissions(&server_id, serde_json::Value::Array(items)),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.role_notice = Some("角色模板已保存");
+                        app.refresh_structure(cx);
+                    }
+                    Err(error) => {
+                        app.role_notice = Some("角色模板保存失败");
+                        app.automod_notice = Some(error.user_message());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     /// 循环切换角色权限位：继承 → 允许 → 拒绝 → 继承；允许/拒绝落库，回到继承删除记录。

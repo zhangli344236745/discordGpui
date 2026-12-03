@@ -8,8 +8,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{CommandUsageRange, DiscordApp, MemberFilter, ROLE_COLORS, ServerSettingsSection};
 use crate::data::{
-    AuditKind, AutoModAction, InviteExpiry, PermissionGroup, PermissionState, BOOST_TIERS,
-    PERMISSIONS,
+    AuditKind, AutoModAction, InviteExpiry, PermissionGroup, PermissionState,
+    RolePermissionPreset, BOOST_TIERS, PERMISSIONS,
 };
 use crate::ui::theme::palette;
 use crate::ui::{avatar, danger_icon_button, filter_chip, ico, icon_button};
@@ -799,6 +799,33 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let mut body = v_flex().w_full().gap(px(14.));
     if let Some(role) = current.as_deref() {
         let role_color = app.role_color(role);
+        let mut presets = h_flex()
+            .gap_2()
+            .items_center()
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child("快速模板"),
+            );
+        for preset in [
+            RolePermissionPreset::ReadOnly,
+            RolePermissionPreset::Member,
+            RolePermissionPreset::Moderator,
+            RolePermissionPreset::Admin,
+        ] {
+            let role_name = role.to_string();
+            presets = presets.child(filter_chip(
+                preset.label(),
+                false,
+                format!("role-permission-preset-{}", preset.key()),
+                Box::new(move |this, _, cx| {
+                    this.apply_role_permission_preset(role_name.clone(), preset, cx);
+                }),
+                cx,
+            ));
+        }
+        body = body.child(presets);
         // 按权限分组渲染：每组一个标题 + 若干权限行。
         for group in PermissionGroup::ALL {
             let mut group_card = card().child(
