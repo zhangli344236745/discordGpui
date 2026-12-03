@@ -4545,6 +4545,51 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 群主切换群组权限位。
+    pub(crate) fn set_group_permission(
+        &mut self,
+        flag: String,
+        value: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        if let Some(group) = self.group_dms.iter_mut().find(|group| group.id == group_id) {
+            match flag.as_str() {
+                "admin_can_manage_members" => group.admin_can_manage_members = value,
+                "admin_can_edit_info" => group.admin_can_edit_info = value,
+                "members_can_add" => group.members_can_add = value,
+                _ => {}
+            }
+        }
+        let (manage, edit, add) = match flag.as_str() {
+            "admin_can_manage_members" => (Some(value), None, None),
+            "admin_can_edit_info" => (None, Some(value), None),
+            "members_can_add" => (None, None, Some(value)),
+            _ => (None, None, None),
+        };
+        self.group_info_notice = Some("正在更新群组权限…".into());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::update_group_permissions(&group_id, manage, edit, add), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) => "群组权限已更新".into(),
+                    Err(error) => format!("权限更新失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// 群主设置或取消管理员。
     pub(crate) fn set_group_member_role(
         &mut self,

@@ -136,6 +136,9 @@ class GroupDm(Base, IdMixin, CreatedAtMixin):
     announcement_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    admin_can_manage_members: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    admin_can_edit_info: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    members_can_add: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
 class GroupDmMember(Base):

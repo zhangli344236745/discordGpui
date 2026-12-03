@@ -701,3 +701,54 @@ async def test_group_member_roles_permissions(client: AsyncClient) -> None:
         f"/api/v1/group-dms/{group_id}", headers=bob, json={"name": "越权"}
     )
     assert denied_rename.status_code == 404
+
+
+async def test_group_permission_toggles(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "perm-alice@example.com")
+    bob, bob_me = await _user(client, "perm-bob@example.com")
+    carol, carol_me = await _user(client, "perm-carol@example.com")
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "权限群", "member_ids": [bob_me["id"], carol_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    await client.patch(
+        f"/api/v1/group-dms/{group_id}/members/{bob_me['id']}/role",
+        headers=alice,
+        json={"role": "admin"},
+    )
+
+    toggled = await client.patch(
+        f"/api/v1/group-dms/{group_id}/permissions",
+        headers=alice,
+        json={"admin_can_edit_info": False, "admin_can_manage_members": False},
+    )
+    assert toggled.status_code == 200, toggled.text
+    assert toggled.json()["admin_can_edit_info"] is False
+    assert toggled.json()["admin_can_manage_members"] is False
+
+    denied_rename = await client.patch(
+        f"/api/v1/group-dms/{group_id}", headers=bob, json={"name": "越权"}
+    )
+    assert denied_rename.status_code == 404
+    denied_remove = await client.delete(
+        f"/api/v1/group-dms/{group_id}/members/{carol_me['id']}", headers=bob
+    )
+    assert denied_remove.status_code == 404
+
+    no_add = await client.patch(
+        f"/api/v1/group-dms/{group_id}/permissions",
+        headers=alice,
+        json={"members_can_add": False},
+    )
+    assert no_add.status_code == 200
+    dave_tokens = await register(client, "perm-dave@example.com")
+    dave = {"Authorization": f"Bearer {dave_tokens['access_token']}"}
+    dave_me = await me(client, dave)
+    denied_add = await client.post(
+        f"/api/v1/group-dms/{group_id}/members",
+        headers=carol,
+        json={"user_ids": [dave_me["id"]]},
+    )
+    assert denied_add.status_code == 404

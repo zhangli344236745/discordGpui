@@ -61,6 +61,12 @@ class GroupAnnouncementUpdate(BaseModel):
     text: str = Field(default="", max_length=1000)
 
 
+class GroupPermissionsUpdate(BaseModel):
+    admin_can_manage_members: bool | None = None
+    admin_can_edit_info: bool | None = None
+    members_can_add: bool | None = None
+
+
 class GroupMemberRoleIn(BaseModel):
     role: str = Field(pattern="^(admin|member)$")
 
@@ -126,11 +132,19 @@ async def _members(db: AsyncSession, group_id: str) -> list[User]:
     )
 
 
-def _can_manage(group: GroupDm, member: GroupDmMember | None, user_id: str) -> bool:
-    """群主或管理员可管理群组；普通成员不可。"""
-    return group.owner_id == user_id or (
-        member is not None and member.role == "admin"
-    )
+def _can_manage(
+    group: GroupDm,
+    member: GroupDmMember | None,
+    user_id: str,
+    *,
+    edit_info: bool = False,
+) -> bool:
+    """群主或管理员可管理群组；管理员是否可改资料由权限位控制。"""
+    if group.owner_id == user_id:
+        return True
+    if member is None or member.role != "admin":
+        return False
+    return group.admin_can_edit_info if edit_info else True
 
 
 async def _summaries(
@@ -228,6 +242,9 @@ async def _summaries(
                 "announcement": group.announcement,
                 "announcement_by": group.announcement_by,
                 "announcement_updated_at": _iso(group.announcement_updated_at),
+                "admin_can_manage_members": group.admin_can_manage_members,
+                "admin_can_edit_info": group.admin_can_edit_info,
+                "members_can_add": group.members_can_add,
             }
         )
     return result
@@ -906,7 +923,7 @@ async def rename_group(
 ) -> dict:
     group = await _require_group(db, group_id, user.id)
     actor = await db.get(GroupDmMember, (group.id, user.id))
-    if not _can_manage(group, actor, user.id):
+    if not _can_manage(group, actor, user.id, edit_info=True):
         raise not_found("群组私信")
     group.name = body.name.strip()
     await db.commit()
@@ -927,12 +944,42 @@ async def update_group_announcement(
     """群主设置或清空群公告；非群主按 404 处理。"""
     group = await _require_group(db, group_id, user.id)
     actor = await db.get(GroupDmMember, (group.id, user.id))
-    if not _can_manage(group, actor, user.id):
+    if not _can_manage(group, actor, user.id, edit_info=True):
         raise not_found("群组私信")
     text = body.text.strip()
     group.announcement = text
     group.announcement_by = user.id if text else None
     group.announcement_updated_at = utcnow() if text else None
+    await db.flush()
+    for member in await _members(db, group.id):
+        outbox.queue(
+            db,
+            "user",
+            member.id,
+            Event.GROUP_DM_UPDATE,
+            await _summary(db, group, member.id),
+        )
+    await db.commit()
+    return await _summary(db, group, user.id)
+
+
+@router.patch("/group-dms/{group_id}/permissions")
+async def update_group_permissions(
+    group_id: str,
+    body: GroupPermissionsUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    """群主切换群组权限位。"""
+    group = await _require_group(db, group_id, user.id)
+    if group.owner_id != user.id:
+        raise not_found("群组私信")
+    if body.admin_can_manage_members is not None:
+        group.admin_can_manage_members = body.admin_can_manage_members
+    if body.admin_can_edit_info is not None:
+        group.admin_can_edit_info = body.admin_can_edit_info
+    if body.members_can_add is not None:
+        group.members_can_add = body.members_can_add
     await db.flush()
     for member in await _members(db, group.id):
         outbox.queue(
@@ -985,6 +1032,9 @@ async def add_members(
     user: User = Depends(current_user),
 ) -> dict:
     group = await _require_group(db, group_id, user.id)
+    actor = await db.get(GroupDmMember, (group.id, user.id))
+    if not _can_manage(group, actor, user.id) and not group.members_can_add:
+        raise not_found("群组私信")
     existing = {member.id for member in await _members(db, group.id)}
     if len(existing) + len([uid for uid in body.user_ids if uid not in existing]) > MAX_MEMBERS:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, f"最多 {MAX_MEMBERS} 人", "user_ids")
@@ -1022,6 +1072,7 @@ async def remove_member(
         elif (
             actor is not None
             and actor.role == "admin"
+            and group.admin_can_manage_members
             and target.role == "member"
             and target.user_id != group.owner_id
         ):

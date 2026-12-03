@@ -303,6 +303,79 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     ),
                             )
                         })
+                        .when(is_owner, |el| {
+                            let mut rows = v_flex().gap_1();
+                            for (label, key, value) in [
+                                (
+                                    "管理员可管理成员",
+                                    "admin_can_manage_members",
+                                    group.admin_can_manage_members,
+                                ),
+                                (
+                                    "管理员可修改群名与公告",
+                                    "admin_can_edit_info",
+                                    group.admin_can_edit_info,
+                                ),
+                                (
+                                    "普通成员可添加成员",
+                                    "members_can_add",
+                                    group.members_can_add,
+                                ),
+                            ] {
+                                let flag = key.to_string();
+                                rows = rows.child(
+                                    h_flex()
+                                        .justify_between()
+                                        .items_center()
+                                        .h(px(26.))
+                                        .child(
+                                            div()
+                                                .text_size(px(11.5))
+                                                .text_color(rgb(palette::text_secondary()))
+                                                .child(label),
+                                        )
+                                        .child(
+                                            div()
+                                                .px_2()
+                                                .h(px(22.))
+                                                .flex()
+                                                .items_center()
+                                                .rounded(px(4.))
+                                                .bg(rgb(if value {
+                                                    palette::accent()
+                                                } else {
+                                                    palette::bg_rail()
+                                                }))
+                                                .text_size(px(10.5))
+                                                .text_color(rgb(if value {
+                                                    palette::WHITE
+                                                } else {
+                                                    palette::text_dim()
+                                                }))
+                                                .id(format!("group-perm-{key}"))
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.set_group_permission(
+                                                        flag.clone(),
+                                                        !value,
+                                                        cx,
+                                                    );
+                                                }))
+                                                .child(if value { "允许" } else { "禁止" }),
+                                        ),
+                                );
+                            }
+                            el.child(
+                                v_flex()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.5))
+                                            .text_color(rgb(palette::text_dim()))
+                                            .child("成员权限"),
+                                    )
+                                    .child(rows),
+                            )
+                        })
                         .when(can_manage, |el| {
                             el.child(
                                 h_flex()

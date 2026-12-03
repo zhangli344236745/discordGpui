@@ -1334,6 +1334,24 @@ pub fn create_appeal(server_id: &str, reason: &str) -> ApiRequest {
     .with_body(json!({ "reason": reason }))
 }
 
+/// 群主切换群组权限位。
+pub fn update_group_permissions(
+    group_id: &str,
+    admin_can_manage_members: Option<bool>,
+    admin_can_edit_info: Option<bool>,
+    members_can_add: Option<bool>,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/group-dms/{group_id}/permissions"),
+    )
+    .with_body(json!({
+        "admin_can_manage_members": admin_can_manage_members,
+        "admin_can_edit_info": admin_can_edit_info,
+        "members_can_add": members_can_add,
+    }))
+}
+
 /// 管理员查看申诉列表。
 pub fn server_appeals(server_id: &str) -> ApiRequest {
     ApiRequest::new(

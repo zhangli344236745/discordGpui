@@ -807,6 +807,12 @@ pub struct GroupDmDto {
     pub announcement_by: Option<String>,
     #[serde(default)]
     pub announcement_updated_at: Option<String>,
+    #[serde(default = "default_true")]
+    pub admin_can_manage_members: bool,
+    #[serde(default = "default_true")]
+    pub admin_can_edit_info: bool,
+    #[serde(default = "default_true")]
+    pub members_can_add: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
