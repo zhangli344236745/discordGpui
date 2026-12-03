@@ -16654,6 +16654,75 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 给当前服务器全部成员批量授予/移除选中角色。
+    pub(crate) fn bulk_assign_selected_role(
+        &mut self,
+        assigned: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(role) = self.selected_role.clone() else {
+            return;
+        };
+        let server_name = self.active_server_name();
+        let server_id = self.remote.servers.get(&server_name).cloned();
+        let role_id = self
+            .remote
+            .roles
+            .get(&format!("{server_name}/{role}"))
+            .cloned();
+        let user_ids: Vec<String> = self
+            .members
+            .iter()
+            .filter_map(|member| {
+                self.remote
+                    .members
+                    .get(&format!("{server_name}/{}", member.name))
+                    .cloned()
+            })
+            .collect();
+        let (Some(server_id), Some(role_id), Some(net)) = (server_id, role_id, self.net.clone())
+        else {
+            self.role_notice = Some("角色或成员尚未同步");
+            cx.notify();
+            return;
+        };
+        if user_ids.is_empty() {
+            self.role_notice = Some("没有可批量操作的成员");
+            cx.notify();
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::bulk_assign_role(&server_id, &role_id, &user_ids, assigned),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(value) => {
+                        let updated = value.get("updated").and_then(|v| v.as_u64()).unwrap_or(0);
+                        app.role_notice = Some(if assigned {
+                            "已批量加入角色"
+                        } else {
+                            "已批量移除角色"
+                        });
+                        if updated == 0 {
+                            app.role_notice = Some("没有成员需要变更");
+                        }
+                        app.refresh_structure(cx);
+                    }
+                    Err(error) => {
+                        app.role_notice = Some("批量角色操作失败");
+                        app.automod_notice = Some(error.user_message());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// 在「当前角色 / 无角色」之间切换某个成员的归属。
     ///
     /// 角色名是 `&'static str`，这里按次 leak 一份（每次点击几十字节，Demo 量级可忽略）。

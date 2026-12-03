@@ -1020,6 +1020,20 @@ pub fn delete_role(role_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/roles/{role_id}"))
 }
 
+/// 批量授予/移除某个角色。
+pub fn bulk_assign_role(
+    server_id: &str,
+    role_id: &str,
+    user_ids: &[String],
+    assigned: bool,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Put,
+        format!("/api/v1/servers/{server_id}/roles/{role_id}/members"),
+    )
+    .with_body(json!({ "user_ids": user_ids, "assigned": assigned }))
+}
+
 pub fn assign_role(server_id: &str, user_id: &str, role_id: &str, assigned: bool) -> ApiRequest {
     ApiRequest::new(
         Method::Put,

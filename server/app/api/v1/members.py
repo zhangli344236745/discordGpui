@@ -29,6 +29,7 @@ from app.schemas.guild_admin import (
     MemberTimeoutIn,
     PermissionMatrixIn,
     RoleAssignIn,
+    RoleBulkAssignIn,
     RoleCreate,
     RoleOrderIn,
     RolePatch,
@@ -216,6 +217,66 @@ async def create_role(
     outbox.queue(db, "server", ctx.server.id, Event.ROLE_CREATE, payload)
     await db.commit()
     return payload
+
+
+@router.put("/servers/{server_id}/roles/{role_id}/members")
+async def bulk_assign_role(
+    server_id: str,
+    role_id: str,
+    body: RoleBulkAssignIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """批量给成员授予或移除一个角色。"""
+    ctx.require("MANAGE_ROLES")
+    role = await guild_admin.get_role(db, role_id)
+    if role.server_id != ctx.server.id:
+        raise not_found("角色")
+    actor_top = await guild_admin.member_top_position(
+        db, ctx.server.id, ctx.user.id, ctx.server.owner_id
+    )
+    guild_admin.assert_role_manageable(actor_top, role)
+    user_ids = list(dict.fromkeys(body.user_ids))
+    members = list(
+        (
+            await db.scalars(
+                select(ServerMember).where(
+                    ServerMember.server_id == ctx.server.id,
+                    ServerMember.user_id.in_(user_ids),
+                )
+            )
+        ).all()
+    )
+    if len(members) != len(user_ids):
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "存在非服务器成员", "user_ids")
+    updated = 0
+    for member in members:
+        existing = await db.get(MemberRole, (ctx.server.id, member.user_id, role.id))
+        if body.assigned and existing is None:
+            db.add(
+                MemberRole(
+                    server_id=ctx.server.id,
+                    user_id=member.user_id,
+                    role_id=role.id,
+                )
+            )
+            updated += 1
+        elif not body.assigned and existing is not None:
+            await db.delete(existing)
+            updated += 1
+    await db.flush()
+    for member in members:
+        payload = await _member_out(db, ctx.server.id, member.user_id, ctx.server.owner_id)
+        outbox.queue(db, "server", ctx.server.id, Event.MEMBER_UPDATE, payload)
+    audit.log(
+        db,
+        ctx.server.id,
+        ctx.user.id,
+        audit.KIND_ROLE,
+        f"{'批量授予' if body.assigned else '批量移除'}角色 / {role.name}",
+    )
+    await db.commit()
+    return {"updated": updated, "assigned": body.assigned}
 
 
 @router.put("/servers/{server_id}/roles/order")

@@ -661,6 +661,40 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .text_size(px(11.))
                                         .text_color(rgb(palette::text_muted()))
                                         .child(format!("{count} 人")),
+                                )
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .h(px(22.))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(4.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .text_size(px(10.5))
+                                        .text_color(rgb(palette::text_secondary()))
+                                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                        .id("role-bulk-add")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.bulk_assign_selected_role(true, cx);
+                                        }))
+                                        .child("全部加入"),
+                                )
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .h(px(22.))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(4.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .text_size(px(10.5))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                        .id("role-bulk-remove")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.bulk_assign_selected_role(false, cx);
+                                        }))
+                                        .child("全部移除"),
                                 ),
                         )
                         .child(members)

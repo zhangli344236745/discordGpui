@@ -459,3 +459,40 @@ async def test_batch_channel_overrides(client: AsyncClient, world: dict) -> None
         }
         assert states[(role_id, "SEND_MESSAGES")] == "deny"
         assert states[(role_id, "VIEW_CHANNEL")] == "allow"
+
+
+async def test_bulk_assign_role(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    role = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=alice, json={"name": "批量角色"}
+    )
+    role_id = role.json()["id"]
+
+    assigned = await client.put(
+        f"/api/v1/servers/{server_id}/roles/{role_id}/members",
+        headers=alice,
+        json={"user_ids": [bob_id], "assigned": True},
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert assigned.json()["updated"] == 1
+    members = (await client.get(f"/api/v1/servers/{server_id}/members", headers=alice)).json()
+    bob = next(item for item in members if item["user_id"] == bob_id)
+    assert role_id in bob["role_ids"]
+
+    removed = await client.put(
+        f"/api/v1/servers/{server_id}/roles/{role_id}/members",
+        headers=alice,
+        json={"user_ids": [bob_id], "assigned": False},
+    )
+    assert removed.status_code == 200
+    assert removed.json()["updated"] == 1
+
+    invalid = await client.put(
+        f"/api/v1/servers/{server_id}/roles/{role_id}/members",
+        headers=alice,
+        json={"user_ids": ["not-a-member"], "assigned": True},
+    )
+    assert invalid.status_code == 400

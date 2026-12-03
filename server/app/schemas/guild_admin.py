@@ -39,6 +39,11 @@ class RolePatch(BaseModel):
     position: int | None = Field(default=None, ge=0)
 
 
+class RoleBulkAssignIn(BaseModel):
+    user_ids: list[str] = Field(min_length=1, max_length=100)
+    assigned: bool = True
+
+
 class RoleOrderIn(BaseModel):
     role_ids: list[str] = Field(min_length=1, max_length=250)
 
