@@ -8,6 +8,12 @@ pub const PRESETS: [(u32, &str); 4] = [
     (3 * 24 * 60, "3 天后"),
 ];
 
+/// 解析自定义延迟分钟数；允许 1–43200（30 天）。
+pub fn parse_custom_minutes(raw: &str) -> Option<u32> {
+    let value: u32 = raw.trim().parse().ok()?;
+    (1..=43_200).contains(&value).then_some(value)
+}
+
 /// 当前时间加上预设分钟数。
 pub fn preset_time(now: u64, minutes: u32) -> i64 {
     now.saturating_add(u64::from(minutes) * 60) as i64
@@ -30,7 +36,7 @@ pub fn relative_label(send_at: i64, now: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{preset_time, relative_label, PRESETS};
+    use super::{parse_custom_minutes, preset_time, relative_label, PRESETS};
 
     #[test]
     fn presets_cover_expected_delays() {
@@ -38,6 +44,16 @@ mod tests {
         assert_eq!(PRESETS[1].1, "1 小时后");
         assert_eq!(PRESETS[2].0, 1_440);
         assert_eq!(PRESETS[3].0, 4_320);
+    }
+
+    #[test]
+    fn custom_minutes_validate_range() {
+        assert_eq!(parse_custom_minutes(" 120 "), Some(120));
+        assert_eq!(parse_custom_minutes("1"), Some(1));
+        assert_eq!(parse_custom_minutes("43200"), Some(43_200));
+        assert_eq!(parse_custom_minutes("0"), None);
+        assert_eq!(parse_custom_minutes("43201"), None);
+        assert_eq!(parse_custom_minutes("abc"), None);
     }
 
     #[test]

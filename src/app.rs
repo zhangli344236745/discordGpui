@@ -1041,6 +1041,7 @@ pub struct DiscordApp {
     pub(crate) schedule_notice: Option<String>,
     pub(crate) schedule_loading: bool,
     pub(crate) schedule_backup: Option<String>,
+    pub(crate) schedule_custom_input: Entity<InputState>,
     pub(crate) poll_question_edit: Entity<InputState>,
     pub(crate) poll_option_edit: Entity<InputState>,
     pub(crate) poll_options_draft: Vec<String>,
@@ -2226,6 +2227,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("群组名称"));
         let group_announcement_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("群公告（留空即清除）"));
+        let schedule_custom_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟数，例如 120"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
         let server_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入服务器名称"));
@@ -2927,6 +2930,7 @@ impl DiscordApp {
             schedule_notice: None,
             schedule_loading: false,
             schedule_backup: None,
+            schedule_custom_input,
             poll_question_edit,
             poll_option_edit,
             poll_options_draft: Vec::new(),
@@ -9458,6 +9462,28 @@ impl DiscordApp {
             });
         })
         .detach();
+    }
+
+    /// 解析自定义分钟数并创建定时消息。
+    pub(crate) fn schedule_custom_message(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.composer.read(cx).value().trim().is_empty() {
+            self.schedule_notice = Some("请先输入要定时的消息内容".into());
+            cx.notify();
+            return;
+        }
+        let raw = self.schedule_custom_input.read(cx).value().trim().to_string();
+        let Some(minutes) = crate::data::schedule::parse_custom_minutes(&raw) else {
+            self.schedule_notice = Some("请输入 1–43200 分钟".into());
+            cx.notify();
+            return;
+        };
+        self.schedule_custom_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.schedule_current_message(minutes, window, cx);
     }
 
     /// 按预设分钟数创建定时消息；成功后清空输入并刷新列表。

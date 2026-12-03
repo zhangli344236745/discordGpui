@@ -7,7 +7,8 @@ use crate::ui::theme::palette;
 use crate::ui::ico;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 /// 渲染定时消息弹层；未打开时返回空元素。
@@ -176,6 +177,32 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .child(preview),
         )
         .child(presets)
+        .child(
+            h_flex()
+                .gap_1()
+                .items_center()
+                .child(
+                    <Input as Sizable>::with_size(Input::new(&app.schedule_custom_input), Size::Small)
+                        .flex_1(),
+                )
+                .child(
+                    div()
+                        .h(px(28.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_primary()))
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .id("schedule-custom-create")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.schedule_custom_message(window, cx);
+                        }))
+                        .child("定时"),
+                ),
+        )
         .child(div().h(px(1.)).bg(rgb(palette::bg_divider())))
         .child(
             div()
