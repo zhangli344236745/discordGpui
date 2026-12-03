@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     stt_language: str = "zh"
     stt_timeout_seconds: float = 60.0
 
+    # 消息翻译：OpenAI 兼容 chat completions；未配置时返回 501
+    translate_base_url: str = ""
+    translate_api_key: str = ""
+    translate_model: str = "gpt-4o-mini"
+    translate_timeout_seconds: float = 60.0
+
     # LiveKit
     # 本地开发默认连本机 LiveKit（ws）；生产用 LIVEKIT_URL=wss://... 覆盖
     livekit_url: str = "ws://127.0.0.1:7880"

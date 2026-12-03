@@ -491,6 +491,10 @@ pub struct MessageOwned {
     #[serde(default)]
     pub text: String,
     #[serde(default)]
+    pub translation: String,
+    #[serde(default)]
+    pub translation_lang: String,
+    #[serde(default)]
     pub color: u32,
     #[serde(default)]
     pub grouped: bool,
@@ -540,6 +544,8 @@ impl From<MessageOwned> for super::models::Message {
             webhook_name: value.webhook_name,
             time: leak(value.time),
             text: value.text,
+            translation: value.translation,
+            translation_lang: value.translation_lang,
             color: rgb(value.color),
             grouped: value.grouped,
             reactions: value.reactions.into_iter().map(Into::into).collect(),

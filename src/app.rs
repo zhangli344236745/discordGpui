@@ -1142,6 +1142,7 @@ pub struct DiscordApp {
     pub(crate) voice_upload: Option<VoiceUploadState>,
     pub(crate) voice_playback: Option<VoicePlaybackState>,
     pub(crate) voice_transcribing: Vec<String>,
+    pub(crate) translating: Vec<String>,
     pub(crate) voice_keyboard_target: Option<String>,
     /// 下一次播放语音使用的速度（0.5×–2×）。
     pub(crate) voice_playback_rate: f32,
@@ -3030,6 +3031,7 @@ impl DiscordApp {
             voice_upload: None,
             voice_playback: None,
             voice_transcribing: Vec::new(),
+            translating: Vec::new(),
             voice_keyboard_target: None,
             voice_playback_rate: 1.0,
             voice_record_started: None,
@@ -5225,6 +5227,7 @@ impl DiscordApp {
         self.voice_download_notice = None;
         self.voice_keyboard_target = None;
         self.voice_transcribing.clear();
+        self.translating.clear();
         self.export_notice = None;
         self.automod_notice = None;
         self.close_poll_composer(window, cx);
@@ -7375,6 +7378,62 @@ impl DiscordApp {
         self.voice_keyboard_target = Some(key);
         self.root_focus.focus(window, cx);
         cx.notify();
+    }
+
+    /// 把消息翻译为当前界面语言。
+    pub(crate) fn translate_message(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(message) = self.current_messages().get(index).cloned() else {
+            return;
+        };
+        if message.id.is_empty() || message.text.trim().is_empty() {
+            return;
+        }
+        if self.translating.iter().any(|id| id == &message.id) {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let target = if self.language.key() == "zh" { "zh" } else { "en" };
+        self.translating.push(message.id.clone());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::translate_message(&message.id, target), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.translating.retain(|id| id != &message.id);
+                match result {
+                    Ok(value) => {
+                        let text = value
+                            .get("translation")
+                            .and_then(|item| item.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        if !text.is_empty() {
+                            for messages in app
+                                .messages
+                                .values_mut()
+                                .chain(app.dm_messages.values_mut())
+                                .chain(app.group_messages.values_mut())
+                            {
+                                if let Some(item) =
+                                    messages.iter_mut().find(|item| item.id == message.id)
+                                {
+                                    item.translation = text.clone();
+                                    item.translation_lang = target.to_string();
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        app.automod_notice = Some(format!("翻译失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// 请求语音消息转写；成功后本地更新文本，等待实时事件同步。

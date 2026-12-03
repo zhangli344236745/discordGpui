@@ -29,6 +29,7 @@ from app.api.v1 import (
     support,
     system,
     transcription,
+    translation,
     uploads,
     users,
     voice,
@@ -51,6 +52,7 @@ api_router.include_router(soundboard.router)
 api_router.include_router(stage.router)
 api_router.include_router(support.router)
 api_router.include_router(transcription.router)
+api_router.include_router(translation.router)
 api_router.include_router(reminders.router)
 api_router.include_router(social.router)
 api_router.include_router(dms.router)

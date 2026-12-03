@@ -84,6 +84,27 @@ fn menu_items(index: usize, app: &DiscordApp, cx: &mut Context<DiscordApp>) -> i
                 this.close_message_menu();
             },
         ))
+        .when(
+            app.current_messages()
+                .get(index)
+                .is_some_and(|message| !message.text.trim().is_empty()),
+            |el| {
+                let translating = app.current_messages().get(index).is_some_and(|message| {
+                    app.translating.iter().any(|id| id == &message.id)
+                });
+                el.child(menu_row(
+                    IconName::Languages,
+                    if translating { "翻译中…" } else { "翻译消息" },
+                    format!("msg-menu-translate-{index}"),
+                    false,
+                    cx,
+                    move |this, _, cx| {
+                        this.close_message_menu();
+                        this.translate_message(index, cx);
+                    },
+                ))
+            },
+        )
         .when(!app.is_group(), |el| {
             el.child(menu_row(
                 if thread_count > 0 {

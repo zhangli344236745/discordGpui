@@ -425,6 +425,10 @@ pub struct Message {
     #[serde(with = "crate::data::persist::leaked_str")]
     pub time: &'static str,
     pub text: String,
+    #[serde(default)]
+    pub translation: String,
+    #[serde(default)]
+    pub translation_lang: String,
     #[serde(with = "crate::data::persist::rgba_u32")]
     pub color: Rgba,
     pub grouped: bool,
@@ -469,6 +473,8 @@ impl Message {
             webhook_name: String::new(),
             time,
             text: text.into(),
+            translation: String::new(),
+            translation_lang: String::new(),
             color: rgb(color),
             grouped: false,
             reactions: Vec::new(),

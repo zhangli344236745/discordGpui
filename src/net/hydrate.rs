@@ -127,6 +127,22 @@ pub(crate) fn discover_server_from(dto: &DiscoverServerDto) -> DiscoverServer {
     }
 }
 
+fn apply_translation(message: &mut Message, payload: Option<&serde_json::Value>) {
+    let Some(translation) = payload.and_then(|value| value.get("translation")) else {
+        return;
+    };
+    message.translation = translation
+        .get("text")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+    message.translation_lang = translation
+        .get("lang")
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_string();
+}
+
 fn apply_voice(
     message: &mut Message,
     msg_type: &str,
@@ -408,6 +424,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         message.poll = Some(converted);
     }
     apply_attachment(&mut message, &dto.attachments);
+    apply_translation(&mut message, dto.payload.as_ref());
     apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
     for reaction in &dto.reactions {
         if let (Some(emoji), Some(count)) = (
@@ -445,6 +462,7 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     apply_payload_media(&mut message, dto.payload.as_ref());
     apply_attachment(&mut message, &dto.attachments);
+    apply_translation(&mut message, dto.payload.as_ref());
     apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
@@ -468,6 +486,7 @@ pub(crate) fn group_message_from(dto: &crate::net::dto::GroupMessageDto) -> Mess
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     apply_payload_media(&mut message, dto.payload.as_ref());
     apply_attachment(&mut message, &dto.attachments);
+    apply_translation(&mut message, dto.payload.as_ref());
     apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
     for reaction in &dto.reactions {
         if let (Some(emoji), Some(count)) = (

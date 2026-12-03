@@ -1325,6 +1325,15 @@ pub fn export_group_messages(group_id: &str) -> ApiRequest {
 
 /// 创建定时消息。
 /// 请求语音消息转录。
+/// 翻译消息文本。
+pub fn translate_message(message_id: &str, target: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/messages/{message_id}/translate"),
+    )
+    .with_body(json!({ "target": target }))
+}
+
 pub fn transcribe_voice_message(message_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

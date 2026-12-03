@@ -1490,6 +1490,32 @@ fn message_row(
                         .child(render_text(&message.text, app, cx, index)),
                 );
             }
+            if !message.translation.is_empty() {
+                content = content.child(
+                    v_flex()
+                        .mt_1()
+                        .px_2()
+                        .py_1()
+                        .gap_0p5()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_sidebar()))
+                        .border_l_2()
+                        .border_color(rgb(palette::accent()))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!("译文 · {}", message.translation_lang)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(13.5))
+                                .line_height(px(20.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(message.translation.clone()),
+                        ),
+                );
+            }
             if let Some(embed) = &message.link_preview {
                 content = content.child(link_preview_card(app, embed, cx));
             }
