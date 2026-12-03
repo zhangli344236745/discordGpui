@@ -1334,6 +1334,34 @@ pub fn create_appeal(server_id: &str, reason: &str) -> ApiRequest {
     .with_body(json!({ "reason": reason }))
 }
 
+/// 创建群组自定义角色标签。
+pub fn create_group_role(group_id: &str, name: &str, color: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/group-dms/{group_id}/roles"),
+    )
+    .with_body(json!({ "name": name, "color": color }))
+}
+
+pub fn delete_group_role(group_id: &str, role_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/group-dms/{group_id}/roles/{role_id}"),
+    )
+}
+
+pub fn assign_group_custom_role(
+    group_id: &str,
+    user_id: &str,
+    role_id: Option<&str>,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/group-dms/{group_id}/members/{user_id}/custom-role"),
+    )
+    .with_body(json!({ "role_id": role_id }))
+}
+
 /// 群主切换群组权限位。
 pub fn update_group_permissions(
     group_id: &str,

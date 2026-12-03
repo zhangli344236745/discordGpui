@@ -777,6 +777,7 @@ pub struct DiscordApp {
     pub(crate) show_group_info: bool,
     pub(crate) group_rename_input: Entity<InputState>,
     pub(crate) group_announcement_input: Entity<InputState>,
+    pub(crate) group_role_input: Entity<InputState>,
     pub(crate) group_info_notice: Option<String>,
     pub(crate) group_call: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_call_connected: bool,
@@ -2250,6 +2251,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("群组名称"));
         let group_announcement_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("群公告（留空即清除）"));
+        let group_role_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("自定义角色名称"));
         let appeal_reason_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("说明情况（至少 10 个字）"));
         let schedule_custom_input =
@@ -2750,6 +2753,7 @@ impl DiscordApp {
             show_group_info: false,
             group_rename_input,
             group_announcement_input,
+            group_role_input,
             group_info_notice: None,
             group_call: None,
             group_call_connected: false,
@@ -4458,6 +4462,8 @@ impl DiscordApp {
             .update(cx, |input, cx| input.set_value(&name, window, cx));
         self.group_announcement_input
             .update(cx, |input, cx| input.set_value(&announcement, window, cx));
+        self.group_role_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
         cx.notify();
     }
 
@@ -4537,6 +4543,102 @@ impl DiscordApp {
                     Ok(_) if text.is_empty() => "群公告已清除".into(),
                     Ok(_) => "群公告已保存".into(),
                     Err(error) => format!("公告保存失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn create_group_role(&mut self, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let name = self.group_role_input.read(cx).value().trim().to_string();
+        if name.is_empty() {
+            self.group_info_notice = Some("角色名称不能为空".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::create_group_role(&group_id, &name, 0x99AAB5), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) => "角色已创建".into(),
+                    Err(error) => format!("创建失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn delete_group_role(&mut self, role_id: String, cx: &mut Context<Self>) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::delete_group_role(&group_id, &role_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) => "角色已删除".into(),
+                    Err(error) => format!("删除失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn cycle_group_member_role(
+        &mut self,
+        user_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(group) = self.group_dms.iter().find(|group| group.id == group_id) else {
+            return;
+        };
+        let current = group
+            .members
+            .iter()
+            .find(|member| member.id == user_id)
+            .and_then(|member| member.custom_role_id.clone());
+        let ids: Vec<String> = group.roles.iter().map(|role| role.id.clone()).collect();
+        let next = match current.as_ref().and_then(|id| ids.iter().position(|item| item == id)) {
+            None => ids.first().cloned(),
+            Some(index) if index + 1 < ids.len() => Some(ids[index + 1].clone()),
+            Some(_) => None,
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::assign_group_custom_role(&group_id, &user_id, next.as_deref()),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) => "成员标签已更新".into(),
+                    Err(error) => format!("更新失败：{}", error.user_message()),
                 });
                 app.refresh_group_list(cx);
                 cx.notify();

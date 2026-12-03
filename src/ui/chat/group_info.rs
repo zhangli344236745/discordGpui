@@ -41,6 +41,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         let can_set_role = is_owner && !is_me;
         let next_role = if is_admin { "member" } else { "admin" };
         let role_action = if is_admin { "取消管理员" } else { "设为管理员" };
+        let custom_role = member
+            .custom_role_id
+            .as_ref()
+            .and_then(|id| group.roles.iter().find(|role| &role.id == id));
         members = members.child(
             h_flex()
                 .h(px(40.))
@@ -82,6 +86,29 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .text_size(px(9.5))
                             .text_color(rgb(palette::accent()))
                             .child("管理员"),
+                    )
+                })
+                .when(is_owner && member.id != group.owner_id, |el| {
+                    let user_id = id.clone();
+                    let label = custom_role
+                        .map(|role| role.name.clone())
+                        .unwrap_or_else(|| "标签".into());
+                    let color = custom_role
+                        .map(|role| role.color)
+                        .unwrap_or(palette::text_dim());
+                    el.child(
+                        div()
+                            .px_1()
+                            .rounded(px(3.))
+                            .border_1()
+                            .border_color(rgb(palette::border_default()))
+                            .text_size(px(9.5))
+                            .text_color(rgb(color))
+                            .id(format!("group-member-custom-role-{id}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.cycle_group_member_role(user_id.clone(), cx);
+                            }))
+                            .child(label),
                     )
                 })
                 .when(can_set_role, |el| {
@@ -374,6 +401,72 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                             .child("成员权限"),
                                     )
                                     .child(rows),
+                            )
+                        })
+                        .when(is_owner, |el| {
+                            let mut role_rows = v_flex().gap_1();
+                            for role in &group.roles {
+                                let role_id = role.id.clone();
+                                role_rows = role_rows.child(
+                                    h_flex()
+                                        .justify_between()
+                                        .items_center()
+                                        .h(px(24.))
+                                        .child(
+                                            div()
+                                                .text_size(px(11.))
+                                                .text_color(rgb(role.color))
+                                                .child(role.name.clone()),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(10.))
+                                                .text_color(rgb(palette::danger()))
+                                                .id(format!("group-role-delete-{}", role.id))
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.delete_group_role(role_id.clone(), cx);
+                                                }))
+                                                .child("删除"),
+                                        ),
+                                );
+                            }
+                            el.child(
+                                v_flex()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.5))
+                                            .text_color(rgb(palette::text_dim()))
+                                            .child("自定义角色"),
+                                    )
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .child(
+                                                <Input as Sizable>::with_size(
+                                                    Input::new(&app.group_role_input),
+                                                    Size::Small,
+                                                )
+                                                .flex_1(),
+                                            )
+                                            .child(
+                                                div()
+                                                    .h(px(28.))
+                                                    .px_2()
+                                                    .flex()
+                                                    .items_center()
+                                                    .rounded(px(4.))
+                                                    .bg(rgb(palette::bg_rail()))
+                                                    .text_size(px(11.))
+                                                    .text_color(rgb(palette::text_primary()))
+                                                    .id("group-role-create")
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.create_group_role(cx);
+                                                    }))
+                                                    .child("新建"),
+                                            ),
+                                    )
+                                    .child(role_rows),
                             )
                         })
                         .when(can_manage, |el| {

@@ -752,3 +752,46 @@ async def test_group_permission_toggles(client: AsyncClient) -> None:
         json={"user_ids": [dave_me["id"]]},
     )
     assert denied_add.status_code == 404
+
+
+async def test_group_custom_roles(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "role-label-alice@example.com")
+    bob, bob_me = await _user(client, "role-label-bob@example.com")
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "标签群", "member_ids": [bob_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    role = await client.post(
+        f"/api/v1/group-dms/{group_id}/roles",
+        headers=alice,
+        json={"name": "内测", "color": 0x57F287},
+    )
+    assert role.status_code == 201, role.text
+    role_id = role.json()["roles"][0]["id"]
+
+    assigned = await client.patch(
+        f"/api/v1/group-dms/{group_id}/members/{bob_me['id']}/custom-role",
+        headers=alice,
+        json={"role_id": role_id},
+    )
+    assert assigned.status_code == 200, assigned.text
+    bob_data = next(m for m in assigned.json()["members"] if m["id"] == bob_me["id"])
+    assert bob_data["custom_role_id"] == role_id
+
+    denied = await client.post(
+        f"/api/v1/group-dms/{group_id}/roles",
+        headers=bob,
+        json={"name": "越权"},
+    )
+    assert denied.status_code == 404
+
+    deleted = await client.delete(
+        f"/api/v1/group-dms/{group_id}/roles/{role_id}", headers=alice
+    )
+    assert deleted.status_code == 204
+    detail = await client.get(f"/api/v1/group-dms/{group_id}", headers=alice)
+    assert detail.json()["roles"] == []
+    bob_data = next(m for m in detail.json()["members"] if m["id"] == bob_me["id"])
+    assert bob_data["custom_role_id"] is None

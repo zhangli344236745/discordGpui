@@ -783,6 +783,18 @@ pub struct GroupDmMemberDto {
     pub color: u32,
     #[serde(default)]
     pub role: String,
+    #[serde(default)]
+    pub custom_role_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GroupRoleDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -813,6 +825,8 @@ pub struct GroupDmDto {
     pub admin_can_edit_info: bool,
     #[serde(default = "default_true")]
     pub members_can_add: bool,
+    #[serde(default)]
+    pub roles: Vec<GroupRoleDto>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

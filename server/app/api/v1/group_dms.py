@@ -26,6 +26,7 @@ from app.models import (
     GroupDmMessage,
     GroupDmMessageEdit,
     GroupDmReaction,
+    GroupRole,
     User,
 )
 from app.realtime import outbox
@@ -59,6 +60,15 @@ class GroupUpdate(BaseModel):
 
 class GroupAnnouncementUpdate(BaseModel):
     text: str = Field(default="", max_length=1000)
+
+
+class GroupRoleCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
+    color: int = Field(default=0x99AAB5, ge=0, le=0xFFFFFF)
+
+
+class GroupMemberCustomRole(BaseModel):
+    role_id: str | None = None
 
 
 class GroupPermissionsUpdate(BaseModel):
@@ -164,10 +174,23 @@ async def _summaries(
         )
     ).all()
     members_by_group: dict[str, list[User]] = {}
+    custom_role_by_member: dict[tuple[str, str], str | None] = {}
     roles_by_group: dict[str, dict[str, str]] = {}
     for member, user in member_rows:
         members_by_group.setdefault(member.group_id, []).append(user)
         roles_by_group.setdefault(member.group_id, {})[user.id] = member.role
+        custom_role_by_member[(member.group_id, user.id)] = member.group_role_id
+
+    role_rows = (
+        await db.scalars(
+            select(GroupRole)
+            .where(GroupRole.group_id.in_(group_ids))
+            .order_by(GroupRole.position, GroupRole.id)
+        )
+    ).all()
+    custom_roles_by_group: dict[str, list[GroupRole]] = {}
+    for role in role_rows:
+        custom_roles_by_group.setdefault(role.group_id, []).append(role)
 
     unread_rows = (
         await db.execute(
@@ -229,6 +252,7 @@ async def _summaries(
                         "name": member.display_name,
                         "color": member.avatar_color,
                         "role": "owner" if member.id == group.owner_id else roles.get(member.id, "member"),
+                        "custom_role_id": custom_role_by_member.get((group.id, member.id)),
                     }
                     for member in members
                 ],
@@ -239,6 +263,10 @@ async def _summaries(
                     else ""
                 ),
                 "last_at": _iso(last.created_at) if last else None,
+                "roles": [
+                    {"id": role.id, "name": role.name, "color": role.color}
+                    for role in custom_roles_by_group.get(group.id, [])
+                ],
                 "announcement": group.announcement,
                 "announcement_by": group.announcement_by,
                 "announcement_updated_at": _iso(group.announcement_updated_at),
@@ -989,6 +1017,89 @@ async def update_group_permissions(
             Event.GROUP_DM_UPDATE,
             await _summary(db, group, member.id),
         )
+    await db.commit()
+    return await _summary(db, group, user.id)
+
+
+@router.post("/group-dms/{group_id}/roles", status_code=status.HTTP_201_CREATED)
+async def create_group_role(
+    group_id: str,
+    body: GroupRoleCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    if group.owner_id != user.id:
+        raise not_found("群组私信")
+    count = await db.scalar(
+        select(func.count()).select_from(GroupRole).where(GroupRole.group_id == group.id)
+    )
+    if (count or 0) >= 10:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "最多 10 个自定义角色", "name")
+    role = GroupRole(
+        group_id=group.id,
+        name=body.name.strip(),
+        color=body.color,
+        position=int(count or 0),
+    )
+    db.add(role)
+    await db.flush()
+    for member in await _members(db, group.id):
+        outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
+    await db.commit()
+    return await _summary(db, group, user.id)
+
+
+@router.delete("/group-dms/{group_id}/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_group_role(
+    group_id: str,
+    role_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    group = await _require_group(db, group_id, user.id)
+    if group.owner_id != user.id:
+        raise not_found("群组私信")
+    role = await db.get(GroupRole, role_id)
+    if role is None or role.group_id != group.id:
+        raise not_found("角色")
+    members = (
+        await db.scalars(select(GroupDmMember).where(GroupDmMember.group_id == group.id))
+    ).all()
+    for member in members:
+        if member.group_role_id == role.id:
+            member.group_role_id = None
+    await db.delete(role)
+    await db.flush()
+    for member in await _members(db, group.id):
+        outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
+    await db.commit()
+
+
+@router.patch("/group-dms/{group_id}/members/{user_id}/custom-role")
+async def assign_group_custom_role(
+    group_id: str,
+    user_id: str,
+    body: GroupMemberCustomRole,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    if group.owner_id != user.id:
+        raise not_found("群组私信")
+    target = await db.get(GroupDmMember, (group.id, user_id))
+    if target is None:
+        raise not_found("成员")
+    if body.role_id:
+        role = await db.get(GroupRole, body.role_id)
+        if role is None or role.group_id != group.id:
+            raise not_found("角色")
+        target.group_role_id = role.id
+    else:
+        target.group_role_id = None
+    await db.flush()
+    for member in await _members(db, group.id):
+        outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
     await db.commit()
     return await _summary(db, group, user.id)
 

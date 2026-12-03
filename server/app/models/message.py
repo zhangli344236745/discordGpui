@@ -155,6 +155,20 @@ class GroupDmMember(Base):
     )
     last_read_message_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     role: Mapped[str] = mapped_column(String(16), default="member", nullable=False)
+    group_role_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
+
+
+class GroupRole(Base, IdMixin, CreatedAtMixin):
+    """群组自定义角色标签；不改变内置群主/管理员权限。"""
+
+    __tablename__ = "group_roles"
+
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("group_dms.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(20), nullable=False)
+    color: Mapped[int] = mapped_column(Integer, default=0x99AAB5, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
 
 class GroupDmMessage(Base, IdMixin, CreatedAtMixin):
