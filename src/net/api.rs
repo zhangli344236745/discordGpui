@@ -1343,6 +1343,23 @@ pub fn create_group_role(group_id: &str, name: &str, color: u32) -> ApiRequest {
     .with_body(json!({ "name": name, "color": color }))
 }
 
+/// 更新群组自定义角色权限/名称/颜色。
+pub fn update_group_role(
+    group_id: &str,
+    role_id: &str,
+    can_manage_members: Option<bool>,
+    can_edit_info: Option<bool>,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/group-dms/{group_id}/roles/{role_id}"),
+    )
+    .with_body(json!({
+        "can_manage_members": can_manage_members,
+        "can_edit_info": can_edit_info,
+    }))
+}
+
 pub fn delete_group_role(group_id: &str, role_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Delete,

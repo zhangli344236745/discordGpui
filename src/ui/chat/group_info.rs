@@ -11,6 +11,37 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
+fn role_permission_button(
+    label: &'static str,
+    value: bool,
+    role_id: String,
+    flag: &'static str,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    div()
+        .px_1()
+        .h(px(18.))
+        .flex()
+        .items_center()
+        .rounded(px(3.))
+        .bg(rgb(if value {
+            palette::accent()
+        } else {
+            palette::bg_rail()
+        }))
+        .text_size(px(9.))
+        .text_color(rgb(if value {
+            palette::WHITE
+        } else {
+            palette::text_dim()
+        }))
+        .id(format!("group-role-perm-{}-{flag}", role_id))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_group_role_permission(role_id.clone(), flag.to_string(), !value, cx);
+        }))
+        .child(label)
+}
+
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     if !app.show_group_info {
         return div().into_any_element();
@@ -419,14 +450,33 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                 .child(role.name.clone()),
                                         )
                                         .child(
-                                            div()
-                                                .text_size(px(10.))
-                                                .text_color(rgb(palette::danger()))
-                                                .id(format!("group-role-delete-{}", role.id))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.delete_group_role(role_id.clone(), cx);
-                                                }))
-                                                .child("删除"),
+                                            h_flex()
+                                                .gap_1()
+                                                .items_center()
+                                                .child(role_permission_button(
+                                                    "管成员",
+                                                    role.can_manage_members,
+                                                    role.id.clone(),
+                                                    "can_manage_members",
+                                                    cx,
+                                                ))
+                                                .child(role_permission_button(
+                                                    "改资料",
+                                                    role.can_edit_info,
+                                                    role.id.clone(),
+                                                    "can_edit_info",
+                                                    cx,
+                                                ))
+                                                .child(
+                                                    div()
+                                                        .text_size(px(10.))
+                                                        .text_color(rgb(palette::danger()))
+                                                        .id(format!("group-role-delete-{}", role.id))
+                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                            this.delete_group_role(role_id.clone(), cx);
+                                                        }))
+                                                        .child("删除"),
+                                                ),
                                         ),
                                 );
                             }

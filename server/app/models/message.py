@@ -169,6 +169,8 @@ class GroupRole(Base, IdMixin, CreatedAtMixin):
     name: Mapped[str] = mapped_column(String(20), nullable=False)
     color: Mapped[int] = mapped_column(Integer, default=0x99AAB5, nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    can_manage_members: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    can_edit_info: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class GroupDmMessage(Base, IdMixin, CreatedAtMixin):

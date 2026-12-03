@@ -65,6 +65,15 @@ class GroupAnnouncementUpdate(BaseModel):
 class GroupRoleCreate(BaseModel):
     name: str = Field(min_length=1, max_length=20)
     color: int = Field(default=0x99AAB5, ge=0, le=0xFFFFFF)
+    can_manage_members: bool = False
+    can_edit_info: bool = False
+
+
+class GroupRoleUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=20)
+    color: int | None = Field(default=None, ge=0, le=0xFFFFFF)
+    can_manage_members: bool | None = None
+    can_edit_info: bool | None = None
 
 
 class GroupMemberCustomRole(BaseModel):
@@ -142,19 +151,34 @@ async def _members(db: AsyncSession, group_id: str) -> list[User]:
     )
 
 
-def _can_manage(
-    group: GroupDm,
-    member: GroupDmMember | None,
-    user_id: str,
-    *,
-    edit_info: bool = False,
+async def _can_edit_info(
+    db: AsyncSession, group: GroupDm, member: GroupDmMember | None, user_id: str
 ) -> bool:
-    """群主或管理员可管理群组；管理员是否可改资料由权限位控制。"""
     if group.owner_id == user_id:
         return True
-    if member is None or member.role != "admin":
+    if member is None:
         return False
-    return group.admin_can_edit_info if edit_info else True
+    if member.role == "admin" and group.admin_can_edit_info:
+        return True
+    if member.group_role_id:
+        role = await db.get(GroupRole, member.group_role_id)
+        return bool(role and role.can_edit_info)
+    return False
+
+
+async def _can_manage_members(
+    db: AsyncSession, group: GroupDm, member: GroupDmMember | None, user_id: str
+) -> bool:
+    if group.owner_id == user_id:
+        return True
+    if member is None:
+        return False
+    if member.role == "admin" and group.admin_can_manage_members:
+        return True
+    if member.group_role_id:
+        role = await db.get(GroupRole, member.group_role_id)
+        return bool(role and role.can_manage_members)
+    return False
 
 
 async def _summaries(
@@ -264,7 +288,13 @@ async def _summaries(
                 ),
                 "last_at": _iso(last.created_at) if last else None,
                 "roles": [
-                    {"id": role.id, "name": role.name, "color": role.color}
+                    {
+                        "id": role.id,
+                        "name": role.name,
+                        "color": role.color,
+                        "can_manage_members": role.can_manage_members,
+                        "can_edit_info": role.can_edit_info,
+                    }
                     for role in custom_roles_by_group.get(group.id, [])
                 ],
                 "announcement": group.announcement,
@@ -951,7 +981,7 @@ async def rename_group(
 ) -> dict:
     group = await _require_group(db, group_id, user.id)
     actor = await db.get(GroupDmMember, (group.id, user.id))
-    if not _can_manage(group, actor, user.id, edit_info=True):
+    if not await _can_edit_info(db, group, actor, user.id):
         raise not_found("群组私信")
     group.name = body.name.strip()
     await db.commit()
@@ -972,7 +1002,7 @@ async def update_group_announcement(
     """群主设置或清空群公告；非群主按 404 处理。"""
     group = await _require_group(db, group_id, user.id)
     actor = await db.get(GroupDmMember, (group.id, user.id))
-    if not _can_manage(group, actor, user.id, edit_info=True):
+    if not await _can_edit_info(db, group, actor, user.id):
         raise not_found("群组私信")
     text = body.text.strip()
     group.announcement = text
@@ -1041,8 +1071,39 @@ async def create_group_role(
         name=body.name.strip(),
         color=body.color,
         position=int(count or 0),
+        can_manage_members=body.can_manage_members,
+        can_edit_info=body.can_edit_info,
     )
     db.add(role)
+    await db.flush()
+    for member in await _members(db, group.id):
+        outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
+    await db.commit()
+    return await _summary(db, group, user.id)
+
+
+@router.patch("/group-dms/{group_id}/roles/{role_id}")
+async def update_group_role(
+    group_id: str,
+    role_id: str,
+    body: GroupRoleUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    group = await _require_group(db, group_id, user.id)
+    if group.owner_id != user.id:
+        raise not_found("群组私信")
+    role = await db.get(GroupRole, role_id)
+    if role is None or role.group_id != group.id:
+        raise not_found("角色")
+    if body.name is not None:
+        role.name = body.name.strip()
+    if body.color is not None:
+        role.color = body.color
+    if body.can_manage_members is not None:
+        role.can_manage_members = body.can_manage_members
+    if body.can_edit_info is not None:
+        role.can_edit_info = body.can_edit_info
     await db.flush()
     for member in await _members(db, group.id):
         outbox.queue(db, "user", member.id, Event.GROUP_DM_UPDATE, await _summary(db, group, member.id))
@@ -1144,7 +1205,7 @@ async def add_members(
 ) -> dict:
     group = await _require_group(db, group_id, user.id)
     actor = await db.get(GroupDmMember, (group.id, user.id))
-    if not _can_manage(group, actor, user.id) and not group.members_can_add:
+    if not await _can_manage_members(db, group, actor, user.id) and not group.members_can_add:
         raise not_found("群组私信")
     existing = {member.id for member in await _members(db, group.id)}
     if len(existing) + len([uid for uid in body.user_ids if uid not in existing]) > MAX_MEMBERS:
@@ -1181,11 +1242,9 @@ async def remove_member(
         if group.owner_id == user.id:
             pass
         elif (
-            actor is not None
-            and actor.role == "admin"
-            and group.admin_can_manage_members
-            and target.role == "member"
+            await _can_manage_members(db, group, actor, user.id)
             and target.user_id != group.owner_id
+            and target.role != "admin"
         ):
             pass
         else:

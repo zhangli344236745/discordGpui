@@ -795,3 +795,49 @@ async def test_group_custom_roles(client: AsyncClient) -> None:
     assert detail.json()["roles"] == []
     bob_data = next(m for m in detail.json()["members"] if m["id"] == bob_me["id"])
     assert bob_data["custom_role_id"] is None
+
+
+async def test_group_custom_role_permissions(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "crp-alice@example.com")
+    bob, bob_me = await _user(client, "crp-bob@example.com")
+    carol, carol_me = await _user(client, "crp-carol@example.com")
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "角色权限群", "member_ids": [bob_me["id"], carol_me["id"]]},
+    )
+    group_id = created.json()["id"]
+    role = await client.post(
+        f"/api/v1/group-dms/{group_id}/roles",
+        headers=alice,
+        json={
+            "name": "运营",
+            "can_manage_members": True,
+            "can_edit_info": True,
+        },
+    )
+    role_id = role.json()["roles"][0]["id"]
+    await client.patch(
+        f"/api/v1/group-dms/{group_id}/members/{bob_me['id']}/custom-role",
+        headers=alice,
+        json={"role_id": role_id},
+    )
+    renamed = await client.patch(
+        f"/api/v1/group-dms/{group_id}", headers=bob, json={"name": "运营改名"}
+    )
+    assert renamed.status_code == 200, renamed.text
+    removed = await client.delete(
+        f"/api/v1/group-dms/{group_id}/members/{carol_me['id']}", headers=bob
+    )
+    assert removed.status_code == 204
+
+    updated = await client.patch(
+        f"/api/v1/group-dms/{group_id}/roles/{role_id}",
+        headers=alice,
+        json={"can_manage_members": False, "can_edit_info": False},
+    )
+    assert updated.status_code == 200, updated.text
+    denied = await client.patch(
+        f"/api/v1/group-dms/{group_id}", headers=bob, json={"name": "越权"}
+    )
+    assert denied.status_code == 404

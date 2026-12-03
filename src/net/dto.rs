@@ -795,6 +795,10 @@ pub struct GroupRoleDto {
     pub name: String,
     #[serde(default)]
     pub color: u32,
+    #[serde(default)]
+    pub can_manage_members: bool,
+    #[serde(default)]
+    pub can_edit_info: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

@@ -4580,6 +4580,43 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn set_group_role_permission(
+        &mut self,
+        role_id: String,
+        flag: String,
+        value: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let (manage, edit) = match flag.as_str() {
+            "can_manage_members" => (Some(value), None),
+            "can_edit_info" => (None, Some(value)),
+            _ => (None, None),
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::update_group_role(&group_id, &role_id, manage, edit),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.group_info_notice = Some(match result {
+                    Ok(_) => "角色权限已更新".into(),
+                    Err(error) => format!("更新失败：{}", error.user_message()),
+                });
+                app.refresh_group_list(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn delete_group_role(&mut self, role_id: String, cx: &mut Context<Self>) {
         let Some(group_id) = self.active_group.clone() else {
             return;
