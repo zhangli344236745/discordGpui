@@ -133,6 +133,22 @@ pub fn next_rate(rate: f32) -> f32 {
     VOICE_RATES[(index + 1) % VOICE_RATES.len()]
 }
 
+/// 语音播放缓存路径：同一 URL 复用同一个临时文件。
+pub fn cached_voice_path(url: &str) -> Option<std::path::PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut hasher);
+    let path = std::env::temp_dir().join(format!("dgpui-voice-{:016x}.audio", hasher.finish()));
+    path.exists().then_some(path)
+}
+
+fn voice_cache_path(url: &str) -> std::path::PathBuf {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut hasher);
+    std::env::temp_dir().join(format!("dgpui-voice-{:016x}.audio", hasher.finish()))
+}
+
 pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> PlaybackHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let child = Arc::new(std::sync::Mutex::new(None));
@@ -145,26 +161,24 @@ pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> Playback
             if flag.load(Ordering::Relaxed) {
                 return;
             }
-            let Ok(response) = ureq::get(&url).call() else {
-                return;
-            };
-            let mut data = Vec::new();
-            if response.into_reader().read_to_end(&mut data).is_err()
-                || data.is_empty()
-                || flag.load(Ordering::Relaxed)
-            {
-                return;
-            }
-            let stamp = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|duration| duration.as_millis())
-                .unwrap_or_default();
-            let path = std::env::temp_dir().join(format!("dgpui-play-{stamp}.audio"));
-            if std::fs::write(&path, &data).is_err() {
-                return;
-            }
-            if flag.load(Ordering::Relaxed) {
-                let _ = std::fs::remove_file(&path);
+            let path = cached_voice_path(&url).unwrap_or_else(|| {
+                let Ok(response) = ureq::get(&url).call() else {
+                    return std::path::PathBuf::new();
+                };
+                let mut data = Vec::new();
+                if response.into_reader().read_to_end(&mut data).is_err()
+                    || data.is_empty()
+                    || flag.load(Ordering::Relaxed)
+                {
+                    return std::path::PathBuf::new();
+                }
+                let path = voice_cache_path(&url);
+                if std::fs::write(&path, &data).is_err() {
+                    return std::path::PathBuf::new();
+                }
+                path
+            });
+            if path.as_os_str().is_empty() || flag.load(Ordering::Relaxed) {
                 return;
             }
             let mut command = std::process::Command::new("ffplay");
@@ -192,7 +206,6 @@ pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> Playback
                     guard.take();
                 }
             }
-            let _ = std::fs::remove_file(path);
         })
         .ok();
     PlaybackHandle { stop, child }
@@ -264,7 +277,7 @@ fn play_file(_path: &str, _volume: f32) {}
 
 #[cfg(test)]
 mod tests {
-    use super::{next_rate, rate_filter, rate_label};
+    use super::{next_rate, rate_filter, rate_label, voice_cache_path};
 
     #[test]
     fn rate_filter_skips_normal_speed() {
@@ -278,6 +291,12 @@ mod tests {
         assert_eq!(rate_label(1.0), "1×");
         assert_eq!(rate_label(1.5), "1.5×");
         assert_eq!(rate_label(0.5), "0.5×");
+    }
+
+    #[test]
+    fn voice_cache_path_is_stable_per_url() {
+        assert_eq!(voice_cache_path("http://a/voice.ogg"), voice_cache_path("http://a/voice.ogg"));
+        assert_ne!(voice_cache_path("http://a/voice.ogg"), voice_cache_path("http://b/voice.ogg"));
     }
 
     #[test]
