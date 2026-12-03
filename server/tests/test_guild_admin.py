@@ -379,3 +379,46 @@ async def test_member_channel_permission_check(client: AsyncClient, world: dict)
         f"/api/v1/channels/{channel_id}/members/{bob_id}/permissions", headers=bob
     )
     assert denied.status_code == 403
+
+
+async def test_channel_override_preview(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    role = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=alice, json={"name": "预览角色"}
+    )
+    role_id = role.json()["id"]
+    await client.put(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/roles/{role_id}",
+        headers=alice,
+        json={"assigned": True},
+    )
+    await client.put(
+        f"/api/v1/channels/{channel_id}/overrides",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "SEND_MESSAGES", "state": "deny"}
+            ]
+        },
+    )
+
+    preview = await client.post(
+        f"/api/v1/channels/{channel_id}/overrides/preview",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "SEND_MESSAGES", "state": "inherit"},
+                {"role_id": role_id, "permission": "VIEW_CHANNEL", "state": "deny"},
+            ]
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    items = {item["user_id"]: item for item in preview.json()["items"]}
+    assert bob_id in items
+    changes = {item["permission"]: (item["before"], item["after"]) for item in items[bob_id]["changes"]}
+    assert changes["SEND_MESSAGES"] == (False, True)
+    assert changes["VIEW_CHANNEL"] == (True, False)

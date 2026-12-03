@@ -957,6 +957,15 @@ pub fn member_channel_permissions(channel_id: &str, user_id: &str) -> ApiRequest
     )
 }
 
+/// 预览频道覆盖变更对成员的影响。
+pub fn preview_channel_overrides(channel_id: &str, items: serde_json::Value) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/channels/{channel_id}/overrides/preview"),
+    )
+    .with_body(json!({ "items": items }))
+}
+
 /// 读取频道级权限覆盖。
 pub fn channel_overrides(channel_id: &str) -> ApiRequest {
     ApiRequest::new(

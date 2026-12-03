@@ -32,7 +32,12 @@ from app.schemas.guild_admin import (
     RolePatch,
 )
 from app.services import audit, guild_admin
-from app.services.permissions import ALL_PERMISSIONS, assert_can_act, effective_permissions
+from app.services.permissions import (
+    ALL_PERMISSIONS,
+    assert_can_act,
+    effective_permissions,
+    effective_permissions_with_overrides,
+)
 
 router = APIRouter(tags=["members"])
 
@@ -481,6 +486,90 @@ async def get_channel_overrides(
             {"role_id": row.role_id, "permission": row.permission, "state": row.state} for row in rows
         ],
     }
+
+
+@router.post("/channels/{channel_id}/overrides/preview")
+async def preview_channel_overrides(
+    body: PermissionMatrixIn,
+    ctx: ChannelContext = Depends(channel_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """预览拟议频道覆盖对目标角色成员的影响。"""
+    ctx.require("MANAGE_CHANNELS")
+    roles = {
+        role.id: role
+        for role in (
+            await db.scalars(select(Role).where(Role.server_id == ctx.server.id))
+        ).all()
+    }
+    actor_top = await guild_admin.member_top_position(
+        db, ctx.server.id, ctx.user.id, ctx.server.owner_id
+    )
+    proposed: list[ChannelOverride] = []
+    permissions: list[str] = []
+    for item in body.items:
+        if item.permission not in ALL_PERMISSIONS:
+            raise ApiError(400, ErrorCode.VALIDATION_ERROR, f"未知权限 {item.permission}", "permission")
+        role = roles.get(item.role_id)
+        if role is None:
+            raise not_found("角色")
+        guild_admin.assert_role_manageable(actor_top, role)
+        proposed.append(
+            ChannelOverride(
+                channel_id=ctx.channel.id,
+                role_id=item.role_id,
+                permission=item.permission,
+                state=item.state,
+            )
+        )
+        permissions.append(item.permission)
+    role_ids = {item.role_id for item in body.items}
+    user_ids = list(
+        (
+            await db.scalars(
+                select(MemberRole.user_id)
+                .where(
+                    MemberRole.server_id == ctx.server.id,
+                    MemberRole.role_id.in_(role_ids),
+                )
+                .distinct()
+                .limit(100)
+            )
+        ).all()
+    )
+    users = (
+        {
+            user.id: user
+            for user in (await db.scalars(select(User).where(User.id.in_(user_ids)))).all()
+        }
+        if user_ids
+        else {}
+    )
+    items: list[dict] = []
+    for user_id in user_ids:
+        before = await effective_permissions(db, ctx.server.id, user_id, ctx.channel.id)
+        after = await effective_permissions_with_overrides(
+            db, ctx.server.id, user_id, ctx.channel.id, proposed
+        )
+        changes = [
+            {
+                "permission": permission,
+                "before": permission in before,
+                "after": permission in after,
+            }
+            for permission in dict.fromkeys(permissions)
+            if (permission in before) != (permission in after)
+        ]
+        if changes:
+            user = users.get(user_id)
+            items.append(
+                {
+                    "user_id": user_id,
+                    "name": user.display_name if user else user_id,
+                    "changes": changes,
+                }
+            )
+    return {"items": items}
 
 
 @router.put("/channels/{channel_id}/overrides")

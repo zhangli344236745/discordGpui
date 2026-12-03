@@ -144,6 +144,33 @@ async def effective_permissions(
     return _apply(overrides.get(channel_id, []), allowed, denied)
 
 
+async def effective_permissions_with_overrides(
+    db: AsyncSession,
+    server_id: str,
+    user_id: str,
+    channel_id: str,
+    proposed: list[ChannelOverride],
+) -> set[str]:
+    """按「当前服务器授权 + 拟议频道覆盖」计算权限，用于变更预览。"""
+    if await is_owner(db, server_id, user_id):
+        return set(ALL_PERMISSIONS)
+    if not await is_member(db, server_id, user_id):
+        return set()
+    role_ids = await role_ids_for(db, server_id, user_id)
+    allowed, denied = await _server_grants(db, server_id, role_ids)
+    if "ADMINISTRATOR" in (allowed - denied):
+        return set(ALL_PERMISSIONS)
+    current = (await _channel_overrides(db, [channel_id], role_ids)).get(channel_id, [])
+    replaced = {(item.role_id, item.permission) for item in proposed}
+    combined = [
+        override
+        for override in current
+        if (override.role_id, override.permission) not in replaced
+    ]
+    combined.extend(item for item in proposed if item.role_id in role_ids)
+    return _apply(combined, set(allowed), set(denied))
+
+
 async def visible_channel_ids(db: AsyncSession, server_id: str, user_id: str) -> set[str]:
     """一次算出服务器内所有可见频道；搜索、频道树、未读计数共用。"""
     if await is_owner(db, server_id, user_id):

@@ -44,6 +44,65 @@ fn state_button(
         .into_any_element()
 }
 
+fn permission_label(key: &str) -> &'static str {
+    crate::data::PERMISSIONS
+        .iter()
+        .find(|item| item.key == key)
+        .map(|item| item.label)
+        .unwrap_or("未知权限")
+}
+
+fn preview_block(app: &DiscordApp) -> AnyElement {
+    let Some(preview) = app.channel_perm_preview.as_ref() else {
+        return div().into_any_element();
+    };
+    let mut list = v_flex().gap_1();
+    for item in preview.items.iter().take(6) {
+        let changes = item
+            .changes
+            .iter()
+            .map(|change| {
+                format!(
+                    "{}：{} → {}",
+                    permission_label(&change.permission),
+                    if change.before { "允许" } else { "未授予" },
+                    if change.after { "允许" } else { "未授予" }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("，");
+        list = list.child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_sidebar()))
+                .text_size(px(10.5))
+                .text_color(rgb(palette::text_secondary()))
+                .child(format!("{} · {}", item.name, changes)),
+        );
+    }
+    if preview.items.len() > 6 {
+        list = list.child(
+            div()
+                .px_2()
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_dim()))
+                .child(format!("还有 {} 名成员…", preview.items.len() - 6)),
+        );
+    }
+    v_flex()
+        .gap_1()
+        .child(
+            div()
+                .text_size(px(10.5))
+                .text_color(rgb(palette::text_dim()))
+                .child("影响预览"),
+        )
+        .child(list)
+        .into_any_element()
+}
+
 fn preset_bar(cx: &mut Context<DiscordApp>) -> AnyElement {
     let mut bar = h_flex().gap_1().items_center();
     bar = bar.child(
@@ -268,7 +327,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         .child("频道覆盖"),
                                 )
                                 .child(preset_bar(cx))
-                                .child(permissions),
+                                .child(permissions)
+                                .when(app.channel_perm_preview.is_some(), |el| {
+                                    el.child(preview_block(app))
+                                }),
                         ),
                 )
                 .child(
@@ -285,6 +347,27 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .child(app.channel_perm_notice.clone().unwrap_or_else(|| {
                                     "保存后立即生效；继承表示使用服务器级权限".into()
                                 })),
+                        )
+                        .child(
+                            div()
+                                .h(px(30.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(5.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_primary()))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .id("channel-permissions-preview")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.preview_channel_overrides(cx);
+                                }))
+                                .child(if app.channel_perm_previewing {
+                                    "预览中…"
+                                } else {
+                                    "预览影响"
+                                }),
                         )
                         .child(
                             div()

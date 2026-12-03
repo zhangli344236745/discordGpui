@@ -975,6 +975,8 @@ pub struct DiscordApp {
     pub(crate) channel_perm_role: Option<String>,
     pub(crate) channel_perm_states: HashMap<(String, String), PermissionState>,
     pub(crate) channel_perm_notice: Option<String>,
+    pub(crate) channel_perm_preview: Option<crate::net::dto::OverridePreviewDto>,
+    pub(crate) channel_perm_previewing: bool,
     pub(crate) show_member_perms: bool,
     pub(crate) member_perm_name: String,
     pub(crate) member_perm_data: Option<crate::net::dto::MemberPermissionsDto>,
@@ -2885,6 +2887,8 @@ impl DiscordApp {
             channel_perm_role: None,
             channel_perm_states: HashMap::new(),
             channel_perm_notice: None,
+            channel_perm_preview: None,
+            channel_perm_previewing: false,
             show_member_perms: false,
             member_perm_name: String::new(),
             member_perm_data: None,
@@ -6010,6 +6014,7 @@ impl DiscordApp {
         self.member_perm_data = None;
         self.channel_perm_states.clear();
         self.channel_perm_notice = None;
+        self.channel_perm_preview = None;
         self.show_pins = false;
         self.show_inbox = false;
         self.show_status_menu = false;
@@ -6092,6 +6097,7 @@ impl DiscordApp {
             return;
         };
         self.channel_perm_states.insert((role_id, permission), state);
+        self.channel_perm_preview = None;
         cx.notify();
     }
 
@@ -6124,6 +6130,64 @@ impl DiscordApp {
                     Err(error) => {
                         app.channel_perm_notice =
                             Some(format!("加载频道权限失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 预览当前角色覆盖变更对成员的影响。
+    pub(crate) fn preview_channel_overrides(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() || self.channel_perm_channel_id.is_empty() {
+            self.channel_perm_notice = Some("离线状态无法预览".into());
+            cx.notify();
+            return;
+        }
+        let Some(role_id) = self.channel_perm_role_id() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let channel_id = self.channel_perm_channel_id.clone();
+        let items: Vec<serde_json::Value> = crate::data::CHANNEL_PERMISSIONS
+            .iter()
+            .map(|(permission, _)| {
+                serde_json::json!({
+                    "role_id": role_id.as_str(),
+                    "permission": permission,
+                    "state": self.channel_override_state(permission).api_value(),
+                })
+            })
+            .collect();
+        self.channel_perm_previewing = true;
+        self.channel_perm_notice = Some("正在预览影响…".into());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::OverridePreviewDto>(
+                    api::preview_channel_overrides(
+                        &channel_id,
+                        serde_json::Value::Array(items),
+                    ),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.channel_perm_previewing = false;
+                match result {
+                    Ok(preview) => {
+                        app.channel_perm_notice = Some(format!(
+                            "预览完成：{} 名成员会受到影响",
+                            preview.items.len()
+                        ));
+                        app.channel_perm_preview = Some(preview);
+                    }
+                    Err(error) => {
+                        app.channel_perm_notice =
+                            Some(format!("预览失败：{}", error.user_message()))
                     }
                 }
                 cx.notify();
@@ -6170,6 +6234,7 @@ impl DiscordApp {
                 match result {
                     Ok(_) => {
                         app.channel_perm_notice = Some("频道权限已保存".into());
+                        app.channel_perm_preview = None;
                         app.load_channel_overrides(cx);
                     }
                     Err(error) => {
