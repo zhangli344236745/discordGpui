@@ -3,7 +3,7 @@
 //! 在线导出的数据由服务端生成；离线/演示模式使用客户端已加载的消息，
 //! 结构与服务端保持同样的顶层字段，便于后续工具复用。
 
-use crate::data::Message;
+use crate::data::{AuditEntry, Message};
 
 /// 默认导出文件名：`dgpui-<类型>-<会话名>-<unix秒>.json`。
 pub fn default_filename(kind: &str, name: &str, stamp: u64) -> String {
@@ -21,6 +21,29 @@ pub fn default_filename(kind: &str, name: &str, stamp: u64) -> String {
     let safe = safe.trim_matches('-');
     let safe = if safe.is_empty() { "chat" } else { safe };
     format!("dgpui-{kind}-{safe}-{stamp}.json")
+}
+
+
+/// 把审计日志导出为 CSV（带 BOM，字段全量引号转义）。
+pub fn audit_csv(entries: &[&AuditEntry]) -> String {
+    fn escape(value: &str) -> String {
+        format!(
+            "\"{}\"",
+            value.replace('"', "\"\"").replace(['\n', '\r'], " ")
+        )
+    }
+    let mut out = String::from("\u{feff}序号,类别,操作者,操作,详情\n");
+    for entry in entries {
+        out.push_str(&format!(
+            "{},{},{},{},{}\n",
+            entry.seq,
+            escape(entry.kind.label()),
+            escape(&entry.actor),
+            escape(&entry.action),
+            escape(&entry.detail),
+        ));
+    }
+    out
 }
 
 /// 离线快照：包含顶层元信息与客户端消息列表。
@@ -63,5 +86,22 @@ mod tests {
         assert_eq!(snapshot["export_version"], 1);
         assert_eq!(snapshot["message_count"], 0);
         assert_eq!(snapshot["target"]["name"], "大厅");
+    }
+}
+
+#[cfg(test)]
+mod audit_csv_tests {
+    use super::audit_csv;
+    use crate::data::{AuditEntry, AuditKind};
+
+    #[test]
+    fn escapes_csv_fields() {
+        let entry = AuditEntry::new(7, AuditKind::Role, "a\"b", "改,名", "第一行\n第二行");
+        let csv = audit_csv(&[&entry]);
+        assert!(csv.starts_with('\u{feff}'));
+        assert!(csv.contains("\"a\"\"b\""));
+        assert!(csv.contains("\"改,名\""));
+        assert!(csv.contains("\"第一行 第二行\""));
+        assert_eq!(csv.lines().count(), 2);
     }
 }

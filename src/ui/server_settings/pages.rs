@@ -2751,8 +2751,28 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 )
                 .child(hint("只保留最近 200 条")),
         );
+    let mut actions = h_flex()
+        .gap_2()
+        .items_center()
+        .child(
+            h_flex()
+                .h(px(28.))
+                .px_2()
+                .gap(px(6.))
+                .items_center()
+                .rounded(px(4.))
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .child(ico(IconName::Download, Size::XSmall))
+                .child("导出 CSV")
+                .id("audit-export")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.export_audit_log(cx);
+                })),
+        );
     if total > 0 {
-        header = header.child(
+        actions = actions.child(
             h_flex()
                 .h(px(28.))
                 .px_2()
@@ -2770,6 +2790,7 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 })),
         );
     }
+    header = header.child(actions);
 
     // 日志列表：一行一条，最新的在最上面。
     let mut rows = v_flex().w_full().gap(px(2.));
@@ -2858,7 +2879,20 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         "审核日志",
         "记录本机的服务器、频道、角色、邀请与表情变更，按操作时间倒序排列。",
     )
-    .child(card().child(filters).child(header).child(rows))
+    .child(
+        card()
+            .child(filters)
+            .child(header)
+            .when(app.audit_export_notice.is_some(), |el| {
+                el.child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(app.audit_export_notice.clone().unwrap_or_default()),
+                )
+            })
+            .child(rows),
+    )
 }
 
 // ---------------------------------------------------------------------------

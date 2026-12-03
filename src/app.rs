@@ -1119,6 +1119,7 @@ pub struct DiscordApp {
     // 审核日志：按 seq 升序的条目 + 当前筛选类别（None = 全部）。
     pub(crate) audit: Vec<AuditEntry>,
     pub(crate) audit_filter: Option<AuditKind>,
+    pub(crate) audit_export_notice: Option<String>,
 
     // 语音房间面板：连接语音时展示参与者与本地设备状态。
     pub(crate) show_voice_room: bool,
@@ -3002,6 +3003,7 @@ impl DiscordApp {
             member_nick_input,
             audit: seed_audit(),
             audit_filter: None,
+            audit_export_notice: None,
             show_voice_room: false,
             voice_participants: Vec::new(),
             voice_room: None,
@@ -17738,6 +17740,35 @@ impl DiscordApp {
             .iter()
             .filter(|entry| kind.is_none_or(|value| entry.kind == value))
             .count()
+    }
+
+    /// 把当前筛选后的审计日志导出为 CSV。
+    pub(crate) fn export_audit_log(&mut self, cx: &mut Context<Self>) {
+        let entries = self.audit_visible();
+        if entries.is_empty() {
+            self.audit_export_notice = Some("没有可导出的日志".into());
+            cx.notify();
+            return;
+        }
+        let csv = crate::data::export::audit_csv(&entries);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_secs())
+            .unwrap_or(0);
+        let server = self.active_server_name();
+        let safe: String = server
+            .chars()
+            .map(|ch| if ch.is_alphanumeric() || ch == '-' || ch == '_' { ch } else { '-' })
+            .collect();
+        let filename = format!("audit-{safe}-{stamp}.csv");
+        let Some(path) = rfd::FileDialog::new().set_file_name(&filename).save_file() else {
+            return;
+        };
+        self.audit_export_notice = Some(match std::fs::write(&path, csv) {
+            Ok(_) => format!("审计日志已导出到 {}", path.display()),
+            Err(error) => format!("导出失败：{error}"),
+        });
+        cx.notify();
     }
 
     pub(crate) fn set_audit_filter(&mut self, kind: Option<AuditKind>, cx: &mut Context<Self>) {
