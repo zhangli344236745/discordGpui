@@ -103,6 +103,90 @@ fn preview_block(app: &DiscordApp) -> AnyElement {
         .into_any_element()
 }
 
+fn batch_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
+    if !app.channel_perm_batch_open {
+        return div().into_any_element();
+    }
+    let mut list = v_flex().gap_1();
+    for category in &app.active_server_ref().categories {
+        for channel in &category.channels {
+            let name = channel.name.clone();
+            let selected = app.channel_perm_batch_selected.contains(&name);
+            list = list.child(
+                h_flex()
+                    .h(px(24.))
+                    .px_2()
+                    .gap_2()
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(rgb(if selected {
+                        palette::bg_channel_hover()
+                    } else {
+                        palette::bg_sidebar()
+                    }))
+                    .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                    .child(
+                        div()
+                            .w(px(14.))
+                            .text_size(px(10.))
+                            .text_color(rgb(if selected {
+                                palette::success()
+                            } else {
+                                palette::text_dim()
+                            }))
+                            .child(if selected { "✓" } else { "·" }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(name.clone()),
+                    )
+                    .id(format!("channel-batch-{}", channel.name))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_channel_perm_batch_channel(name.clone(), cx);
+                    })),
+            );
+        }
+    }
+    v_flex()
+        .gap_2()
+        .child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!(
+                            "批量应用到其他频道（已选 {}）",
+                            app.channel_perm_batch_selected.len()
+                        )),
+                )
+                .child(
+                    div()
+                        .h(px(26.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::WHITE))
+                        .id("channel-batch-apply")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.apply_channel_permission_batch(cx);
+                        }))
+                        .child("应用"),
+                ),
+        )
+        .child(div().max_h(px(120.)).overflow_hidden().child(list))
+        .into_any_element()
+}
+
 fn preset_bar(cx: &mut Context<DiscordApp>) -> AnyElement {
     let mut bar = h_flex().gap_1().items_center();
     bar = bar.child(
@@ -330,7 +414,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .child(permissions)
                                 .when(app.channel_perm_preview.is_some(), |el| {
                                     el.child(preview_block(app))
-                                }),
+                                })
+                                .child(batch_panel(app, cx)),
                         ),
                 )
                 .child(
@@ -352,6 +437,27 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .h(px(30.))
                                 .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(5.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_primary()))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .id("channel-permissions-batch")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_channel_perm_batch(cx);
+                                }))
+                                .child(if app.channel_perm_batch_open {
+                                    "收起批量"
+                                } else {
+                                    "批量应用"
+                                }),
+                        )
+                        .child(
+                            div()
+                                .h(px(30.))
+                                .px(px(3.))
                                 .flex()
                                 .items_center()
                                 .rounded(px(5.))

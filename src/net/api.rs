@@ -966,6 +966,19 @@ pub fn preview_channel_overrides(channel_id: &str, items: serde_json::Value) -> 
     .with_body(json!({ "items": items }))
 }
 
+/// 批量把覆盖应用到多个频道。
+pub fn batch_channel_overrides(
+    server_id: &str,
+    channel_ids: &[String],
+    items: serde_json::Value,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/overrides/batch"),
+    )
+    .with_body(json!({ "channel_ids": channel_ids, "items": items }))
+}
+
 /// 读取频道级权限覆盖。
 pub fn channel_overrides(channel_id: &str) -> ApiRequest {
     ApiRequest::new(

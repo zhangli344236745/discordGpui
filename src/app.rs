@@ -977,6 +977,8 @@ pub struct DiscordApp {
     pub(crate) channel_perm_notice: Option<String>,
     pub(crate) channel_perm_preview: Option<crate::net::dto::OverridePreviewDto>,
     pub(crate) channel_perm_previewing: bool,
+    pub(crate) channel_perm_batch_open: bool,
+    pub(crate) channel_perm_batch_selected: Vec<String>,
     pub(crate) show_member_perms: bool,
     pub(crate) member_perm_name: String,
     pub(crate) member_perm_data: Option<crate::net::dto::MemberPermissionsDto>,
@@ -2889,6 +2891,8 @@ impl DiscordApp {
             channel_perm_notice: None,
             channel_perm_preview: None,
             channel_perm_previewing: false,
+            channel_perm_batch_open: false,
+            channel_perm_batch_selected: Vec::new(),
             show_member_perms: false,
             member_perm_name: String::new(),
             member_perm_data: None,
@@ -6015,6 +6019,8 @@ impl DiscordApp {
         self.channel_perm_states.clear();
         self.channel_perm_notice = None;
         self.channel_perm_preview = None;
+        self.channel_perm_batch_open = false;
+        self.channel_perm_batch_selected.clear();
         self.show_pins = false;
         self.show_inbox = false;
         self.show_status_menu = false;
@@ -6188,6 +6194,110 @@ impl DiscordApp {
                     Err(error) => {
                         app.channel_perm_notice =
                             Some(format!("预览失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 展开/收起批量应用频道选择。
+    pub(crate) fn toggle_channel_perm_batch(&mut self, cx: &mut Context<Self>) {
+        self.channel_perm_batch_open = !self.channel_perm_batch_open;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_channel_perm_batch_channel(
+        &mut self,
+        channel: String,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(index) = self
+            .channel_perm_batch_selected
+            .iter()
+            .position(|item| item == &channel)
+        {
+            self.channel_perm_batch_selected.remove(index);
+        } else {
+            self.channel_perm_batch_selected.push(channel);
+        }
+        cx.notify();
+    }
+
+    /// 把当前角色的权限批量应用到选中频道。
+    pub(crate) fn apply_channel_permission_batch(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            self.channel_perm_notice = Some("离线状态无法批量应用".into());
+            cx.notify();
+            return;
+        }
+        if self.channel_perm_batch_selected.is_empty() {
+            self.channel_perm_notice = Some("请先选择目标频道".into());
+            cx.notify();
+            return;
+        }
+        let Some(role_id) = self.channel_perm_role_id() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let server_name = self.active_server_name();
+        let server_id = self.remote.servers.get(&server_name).cloned();
+        let channel_ids: Vec<String> = self
+            .channel_perm_batch_selected
+            .iter()
+            .filter_map(|name| {
+                self.remote
+                    .channels
+                    .get(&format!("{server_name}/{name}"))
+                    .cloned()
+            })
+            .collect();
+        if channel_ids.is_empty() {
+            self.channel_perm_notice = Some("目标频道尚未同步".into());
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = server_id else {
+            return;
+        };
+        let items: Vec<serde_json::Value> = crate::data::CHANNEL_PERMISSIONS
+            .iter()
+            .map(|(permission, _)| {
+                serde_json::json!({
+                    "role_id": role_id.as_str(),
+                    "permission": permission,
+                    "state": self.channel_override_state(permission).api_value(),
+                })
+            })
+            .collect();
+        self.channel_perm_notice = Some("正在批量应用…".into());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::batch_channel_overrides(
+                        &server_id,
+                        &channel_ids,
+                        serde_json::Value::Array(items),
+                    ),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.channel_perm_notice =
+                            Some(format!("已应用到 {} 个频道", channel_ids.len()));
+                        app.channel_perm_batch_open = false;
+                        app.channel_perm_batch_selected.clear();
+                        app.load_channel_overrides(cx);
+                    }
+                    Err(error) => {
+                        app.channel_perm_notice =
+                            Some(format!("批量应用失败：{}", error.user_message()))
                     }
                 }
                 cx.notify();

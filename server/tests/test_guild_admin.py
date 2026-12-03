@@ -422,3 +422,40 @@ async def test_channel_override_preview(client: AsyncClient, world: dict) -> Non
     changes = {item["permission"]: (item["before"], item["after"]) for item in items[bob_id]["changes"]}
     assert changes["SEND_MESSAGES"] == (False, True)
     assert changes["VIEW_CHANNEL"] == (True, False)
+
+
+async def test_batch_channel_overrides(client: AsyncClient, world: dict) -> None:
+    from tests.conftest import create_channel
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    first = world["channel"]["id"]
+    second = await create_channel(client, alice, server_id, "批量目标")
+    role = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=alice, json={"name": "批量角色"}
+    )
+    role_id = role.json()["id"]
+
+    result = await client.post(
+        f"/api/v1/servers/{server_id}/overrides/batch",
+        headers=alice,
+        json={
+            "channel_ids": [first, second["id"]],
+            "items": [
+                {"role_id": role_id, "permission": "SEND_MESSAGES", "state": "deny"},
+                {"role_id": role_id, "permission": "VIEW_CHANNEL", "state": "allow"},
+            ],
+        },
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["channels"] == 2
+    for channel_id in (first, second["id"]):
+        loaded = await client.get(
+            f"/api/v1/channels/{channel_id}/overrides", headers=alice
+        )
+        states = {
+            (item["role_id"], item["permission"]): item["state"]
+            for item in loaded.json()["items"]
+        }
+        assert states[(role_id, "SEND_MESSAGES")] == "deny"
+        assert states[(role_id, "VIEW_CHANNEL")] == "allow"

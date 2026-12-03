@@ -53,6 +53,11 @@ class PermissionItem(BaseModel):
     state: str = Field(pattern=PERMISSION_STATE)
 
 
+class BatchOverridesIn(BaseModel):
+    channel_ids: list[str] = Field(min_length=1, max_length=50)
+    items: list[PermissionItem] = Field(min_length=1, max_length=100)
+
+
 class PermissionMatrixIn(BaseModel):
     items: list[PermissionItem] = Field(default_factory=list)
 

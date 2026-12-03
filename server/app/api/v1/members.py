@@ -11,6 +11,7 @@ from app.deps import ChannelContext, ServerContext, channel_context, current_use
 from app.errors import ApiError, ErrorCode, forbidden, not_found
 from app.models import (
     Ban,
+    Channel,
     ChannelOverride,
     MemberRole,
     PermissionGrant,
@@ -23,6 +24,7 @@ from app.realtime import outbox
 from app.realtime.events import Event
 from app.schemas.guild_admin import (
     BanIn,
+    BatchOverridesIn,
     MemberPatch,
     MemberTimeoutIn,
     PermissionMatrixIn,
@@ -486,6 +488,75 @@ async def get_channel_overrides(
             {"role_id": row.role_id, "permission": row.permission, "state": row.state} for row in rows
         ],
     }
+
+
+@router.post("/servers/{server_id}/overrides/batch")
+async def batch_channel_overrides(
+    body: BatchOverridesIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """把一组权限覆盖批量应用到多个频道。"""
+    ctx.require("MANAGE_CHANNELS")
+    channels = list(
+        (
+            await db.scalars(
+                select(Channel).where(
+                    Channel.server_id == ctx.server.id,
+                    Channel.id.in_(body.channel_ids),
+                )
+            )
+        ).all()
+    )
+    if len(channels) != len(set(body.channel_ids)):
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "存在无效频道", "channel_ids")
+    for channel in channels:
+        perms = await effective_permissions(db, ctx.server.id, ctx.user.id, channel.id)
+        if "MANAGE_CHANNELS" not in perms:
+            raise forbidden("MANAGE_CHANNELS")
+    roles = {
+        role.id: role
+        for role in (
+            await db.scalars(select(Role).where(Role.server_id == ctx.server.id))
+        ).all()
+    }
+    actor_top = await guild_admin.member_top_position(
+        db, ctx.server.id, ctx.user.id, ctx.server.owner_id
+    )
+    for item in body.items:
+        if item.permission not in ALL_PERMISSIONS:
+            raise ApiError(400, ErrorCode.VALIDATION_ERROR, f"未知权限 {item.permission}", "permission")
+        role = roles.get(item.role_id)
+        if role is None:
+            raise not_found("角色")
+        guild_admin.assert_role_manageable(actor_top, role)
+    for channel in channels:
+        for item in body.items:
+            await db.execute(
+                delete(ChannelOverride).where(
+                    ChannelOverride.channel_id == channel.id,
+                    ChannelOverride.role_id == item.role_id,
+                    ChannelOverride.permission == item.permission,
+                )
+            )
+            if item.state != "inherit":
+                db.add(
+                    ChannelOverride(
+                        channel_id=channel.id,
+                        role_id=item.role_id,
+                        permission=item.permission,
+                        state=item.state,
+                    )
+                )
+    outbox.queue(
+        db,
+        "server",
+        ctx.server.id,
+        Event.PERMISSIONS_UPDATE,
+        {"server_id": ctx.server.id},
+    )
+    await db.commit()
+    return {"channels": len(channels), "items": len(body.items)}
 
 
 @router.post("/channels/{channel_id}/overrides/preview")
