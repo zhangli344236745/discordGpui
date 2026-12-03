@@ -998,6 +998,18 @@ pub struct InviteAnalyticsItemDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct InviteLeaderboardItemDto {
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub joins: u32,
+    #[serde(default)]
+    pub unique_users: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct InviteAnalyticsDto {
     #[serde(default)]
     pub total_joins: u32,
@@ -1007,6 +1019,8 @@ pub struct InviteAnalyticsDto {
     pub last_7_days: u32,
     #[serde(default)]
     pub invites: Vec<InviteAnalyticsItemDto>,
+    #[serde(default)]
+    pub leaderboard: Vec<InviteLeaderboardItemDto>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

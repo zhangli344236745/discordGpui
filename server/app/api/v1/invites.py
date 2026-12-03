@@ -192,11 +192,35 @@ async def invite_analytics(
             }
         )
     items.sort(key=lambda item: (item["joins"], item["uses"]), reverse=True)
+    code_creator = {invite.code: invite.created_by for invite in invites}
+    leaderboard: dict[str, dict] = {}
+    for row in use_rows:
+        creator_id = code_creator.get(row.invite_code)
+        if creator_id is None:
+            continue
+        entry = leaderboard.setdefault(
+            creator_id, {"user_id": creator_id, "joins": 0, "users": set()}
+        )
+        entry["joins"] += 1
+        entry["users"].add(row.user_id)
+    ranked = []
+    for entry in leaderboard.values():
+        creator = creators.get(entry["user_id"])
+        ranked.append(
+            {
+                "user_id": entry["user_id"],
+                "name": creator.display_name if creator else "已注销用户",
+                "joins": entry["joins"],
+                "unique_users": len(entry["users"]),
+            }
+        )
+    ranked.sort(key=lambda item: (item["joins"], item["unique_users"]), reverse=True)
     return {
         "total_joins": len(use_rows),
         "unique_users": len({row.user_id for row in use_rows}),
         "last_7_days": last_7_days,
         "invites": items,
+        "leaderboard": ranked[:10],
     }
 
 

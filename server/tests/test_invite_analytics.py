@@ -36,6 +36,8 @@ async def test_invite_analytics_counts_joins(client: AsyncClient) -> None:
     assert row["joins"] == 1
     assert row["unique_users"] == 1
     assert row["creator_name"] == owner_me["display_name"]
+    assert body["leaderboard"][0]["user_id"] == owner_me["id"]
+    assert body["leaderboard"][0]["joins"] == 1
 
     denied = await client.get(
         f"/api/v1/servers/{server['id']}/invite-analytics", headers=member

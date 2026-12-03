@@ -2342,6 +2342,43 @@ fn invite_analytics_card(app: &DiscordApp) -> Div {
     if data.invites.is_empty() {
         rows = rows.child(hint("还没有邀请使用记录。"));
     }
+    let mut leaders = v_flex().gap_1();
+    for (index, item) in data.leaderboard.iter().take(5).enumerate() {
+        leaders = leaders.child(
+            h_flex()
+                .h(px(28.))
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .w(px(18.))
+                        .text_size(px(11.))
+                        .text_color(rgb(if index == 0 {
+                            palette::accent()
+                        } else {
+                            palette::text_dim()
+                        }))
+                        .child(format!("#{}", index + 1)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(item.name.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!("{} 人 / {} 次", item.unique_users, item.joins)),
+                ),
+        );
+    }
+    if data.leaderboard.is_empty() {
+        leaders = leaders.child(hint("还没有邀请排行数据。"));
+    }
     card()
         .child(field_label("邀请增长"))
         .child(
@@ -2367,6 +2404,8 @@ fn invite_analytics_card(app: &DiscordApp) -> Div {
                 ),
         )
         .child(rows)
+        .child(field_label("邀请排行榜"))
+        .child(leaders)
 }
 
 fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
