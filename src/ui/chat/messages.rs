@@ -510,6 +510,7 @@ fn voice_card(
         .unwrap_or((false, false, 0.0));
     let url = voice.url.clone();
     let duration_ms = voice.duration_ms;
+    let keyboard_target = app.voice_keyboard_target.as_deref() == Some(key.as_str());
     let playback_key = key.clone();
     let rate_key = key.clone();
     let rate = app
@@ -590,10 +591,15 @@ fn voice_card(
         .rounded(px(8.))
         .bg(rgb(palette::bg_sidebar()))
         .border_1()
-        .border_color(rgb(palette::border_default()))
+        .border_color(rgb(if keyboard_target {
+            palette::accent()
+        } else {
+            palette::border_default()
+        }))
         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
         .id(format!("voice-message-{index}"))
-        .on_click(cx.listener(move |this, _, _, cx| {
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.focus_voice_card(playback_key.clone(), window, cx);
             this.toggle_voice_playback(
                 playback_key.clone(),
                 url.clone(),

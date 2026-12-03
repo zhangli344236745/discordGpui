@@ -1141,6 +1141,7 @@ pub struct DiscordApp {
     pub(crate) voice_preview: Option<VoiceDraft>,
     pub(crate) voice_upload: Option<VoiceUploadState>,
     pub(crate) voice_playback: Option<VoicePlaybackState>,
+    pub(crate) voice_keyboard_target: Option<String>,
     /// 下一次播放语音使用的速度（0.5×–2×）。
     pub(crate) voice_playback_rate: f32,
     pub(crate) voice_record_started: Option<std::time::Instant>,
@@ -3027,6 +3028,7 @@ impl DiscordApp {
             voice_preview: None,
             voice_upload: None,
             voice_playback: None,
+            voice_keyboard_target: None,
             voice_playback_rate: 1.0,
             voice_record_started: None,
             voice_record_seconds: 0,
@@ -5219,6 +5221,7 @@ impl DiscordApp {
                 .store(true, std::sync::atomic::Ordering::Relaxed);
         }
         self.voice_download_notice = None;
+        self.voice_keyboard_target = None;
         self.export_notice = None;
         self.automod_notice = None;
         self.close_poll_composer(window, cx);
@@ -7359,6 +7362,18 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 选中语音卡片并把键盘焦点交给应用根元素。
+    pub(crate) fn focus_voice_card(
+        &mut self,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.voice_keyboard_target = Some(key);
+        self.root_focus.focus(window, cx);
+        cx.notify();
+    }
+
     pub(crate) fn toggle_voice_playback(
         &mut self,
         key: String,
@@ -8856,6 +8871,42 @@ impl DiscordApp {
             let direction = if key == "down" { 1 } else { -1 };
             self.jump_mention(direction, cx);
             return;
+        }
+
+        if self.root_focus.is_focused(window)
+            && !self.show_settings
+            && !self.show_server_settings
+            && !self.show_search_center
+            && let Some(target) = self.voice_keyboard_target.clone()
+            && let Some((url, duration_ms, position_ms)) = self
+                .voice_playback
+                .as_ref()
+                .filter(|state| state.key == target)
+                .map(|state| (state.url.clone(), state.duration_ms, state.current_position_ms()))
+        {
+            match key {
+                "space" => {
+                    self.toggle_voice_playback(target, url, duration_ms, cx);
+                    return;
+                }
+                "left" | "right" => {
+                    let delta = if key == "left" { -5_000 } else { 5_000 };
+                    let next = (i64::from(position_ms) + delta)
+                        .clamp(0, i64::from(duration_ms)) as u32;
+                    let fraction = next as f32 / duration_ms.max(1) as f32;
+                    self.seek_voice_playback(&target, fraction, cx);
+                    return;
+                }
+                "home" => {
+                    self.seek_voice_playback(&target, 0.0, cx);
+                    return;
+                }
+                "end" => {
+                    self.seek_voice_playback(&target, 1.0, cx);
+                    return;
+                }
+                _ => {}
+            }
         }
 
         if key == "escape" {
