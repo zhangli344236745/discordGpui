@@ -96,6 +96,75 @@ async def test_automod_rules_block_warn_and_test(client: AsyncClient, world: dic
     }
 
 
+async def test_automod_link_and_mention_rules(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+
+    link_rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "允许外部链接",
+            "action": "block",
+            "trigger": "link",
+            "allow_domains": ["https://example.com/path", "docs.example.org"],
+        },
+    )
+    assert link_rule.status_code == 201, link_rule.text
+    assert link_rule.json()["allow_domains"] == ["example.com", "docs.example.org"]
+
+    allowed = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"content": "看 https://example.com/a 和 https://sub.docs.example.org/b"},
+    )
+    assert allowed.status_code == 201, allowed.text
+
+    denied = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"content": "看 https://evil.example.net/x"},
+    )
+    assert denied.status_code == 422
+    assert denied.json()["error"]["matched_keyword"] == "https://evil.example.net/x"
+
+    mention_rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "提及刷屏",
+            "action": "warn",
+            "trigger": "mention_spam",
+            "mention_limit": 3,
+        },
+    )
+    assert mention_rule.status_code == 201, mention_rule.text
+
+    spam = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"content": "@a @b @c 快来看"},
+    )
+    assert spam.status_code == 201, spam.text
+    assert "3 次提及" in spam.json()["warnings"][0]["keyword"]
+
+    normal = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"content": "@a @b 正常聊天"},
+    )
+    assert normal.status_code == 201 and not normal.json()["warnings"]
+
+    spam_limit = await client.patch(
+        f"/api/v1/automod/rules/{mention_rule.json()['id']}",
+        headers=alice,
+        json={"mention_limit": 4},
+    )
+    assert spam_limit.status_code == 200
+    assert spam_limit.json()["mention_limit"] == 4
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

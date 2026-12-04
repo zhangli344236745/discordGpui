@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import utcnow
@@ -53,6 +53,10 @@ class AutoModRule(Base, IdMixin, CreatedAtMixin):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     action: Mapped[str] = mapped_column(String(8), default="block", nullable=False)  # block/warn
+    # keyword / link / mention_spam
+    trigger: Mapped[str] = mapped_column(String(16), default="keyword", nullable=False)
+    # link: allow_domains / max_links；mention_spam: mention_limit
+    config: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class AutoModKeyword(Base):

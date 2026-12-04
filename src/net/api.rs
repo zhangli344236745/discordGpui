@@ -736,6 +736,21 @@ pub fn patch_automod_rule(
         .with_body(Value::Object(payload))
 }
 
+pub fn patch_automod_config(
+    rule_id: &str,
+    trigger: &str,
+    allow_domains: &[String],
+    max_links: u32,
+    mention_limit: u32,
+) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/automod/rules/{rule_id}")).with_body(json!({
+        "trigger": trigger,
+        "allow_domains": allow_domains,
+        "max_links": max_links,
+        "mention_limit": mention_limit,
+    }))
+}
+
 pub fn delete_automod_rule(rule_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/automod/rules/{rule_id}"))
 }

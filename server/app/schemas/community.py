@@ -9,8 +9,12 @@ class InviteCreate(BaseModel):
 class AutoModRuleIn(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     action: str = Field(default="block", pattern="^(block|warn)$")
-    keywords: list[str] = Field(min_length=1, max_length=50)
+    keywords: list[str] = Field(default_factory=list, max_length=50)
     enabled: bool = True
+    trigger: str = Field(default="keyword", pattern="^(keyword|link|mention_spam)$")
+    allow_domains: list[str] = Field(default_factory=list, max_length=50)
+    max_links: int = Field(default=0, ge=0, le=50)
+    mention_limit: int = Field(default=5, ge=1, le=50)
 
 
 class AutoModRulePatch(BaseModel):
@@ -18,6 +22,10 @@ class AutoModRulePatch(BaseModel):
     action: str | None = Field(default=None, pattern="^(block|warn)$")
     keywords: list[str] | None = Field(default=None, max_length=50)
     enabled: bool | None = None
+    trigger: str | None = Field(default=None, pattern="^(keyword|link|mention_spam)$")
+    allow_domains: list[str] | None = Field(default=None, max_length=50)
+    max_links: int | None = Field(default=None, ge=0, le=50)
+    mention_limit: int | None = Field(default=None, ge=1, le=50)
 
 
 class AutoModTestIn(BaseModel):

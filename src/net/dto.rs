@@ -465,7 +465,15 @@ pub struct AutoModRuleDto {
     #[serde(default)]
     pub action: String,
     #[serde(default)]
+    pub trigger: String,
+    #[serde(default)]
     pub keywords: Vec<String>,
+    #[serde(default)]
+    pub allow_domains: Vec<String>,
+    #[serde(default)]
+    pub max_links: u32,
+    #[serde(default)]
+    pub mention_limit: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

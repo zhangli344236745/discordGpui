@@ -1,11 +1,20 @@
-"""自动审核：服务端关键词扫描。block 阻止落库，warn 落库但回传警告。"""
+"""自动审核：关键词、链接过滤/链接刷屏、提及刷屏。
 
+block 阻止落库，warn 落库但回传警告。所有规则按消息内容同步判定，
+不依赖后台任务，保证消息接口的拒绝语义稳定。
+"""
+
+import re
 from dataclasses import dataclass, field
+from urllib.parse import urlparse
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AutoModKeyword, AutoModRule
+
+URL_RE = re.compile(r"https?://[^\s<>\"'）】]+", re.IGNORECASE)
+MENTION_RE = re.compile(r"@([\w\-\u4e00-\u9fff]{1,32})")
 
 
 @dataclass
@@ -26,6 +35,41 @@ class AutoModResult:
         return self.blocked is not None
 
 
+def _host(url: str) -> str:
+    try:
+        return (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _domain_allowed(host: str, domains: list[str]) -> bool:
+    return any(host == domain or host.endswith("." + domain) for domain in domains if domain)
+
+
+def _match_link(content: str, config: dict) -> str | None:
+    urls = URL_RE.findall(content)
+    if not urls:
+        return None
+    max_links = int(config.get("max_links") or 0)
+    if max_links > 0 and len(urls) > max_links:
+        return f"{len(urls)} 个链接"
+    domains = [str(item).lower() for item in config.get("allow_domains") or []]
+    if domains:
+        for url in urls:
+            host = _host(url)
+            if host and not _domain_allowed(host, domains):
+                return url
+    return None
+
+
+def _match_mentions(content: str, config: dict) -> str | None:
+    limit = int(config.get("mention_limit") or 5)
+    count = len(MENTION_RE.findall(content))
+    if count >= limit:
+        return f"{count} 次提及（上限 {limit}）"
+    return None
+
+
 async def scan(db: AsyncSession, server_id: str, content: str) -> AutoModResult:
     result = AutoModResult()
     if not content.strip():
@@ -34,29 +78,49 @@ async def scan(db: AsyncSession, server_id: str, content: str) -> AutoModResult:
     rules = list(
         (
             await db.scalars(
-                select(AutoModRule).where(AutoModRule.server_id == server_id, AutoModRule.enabled.is_(True))
+                select(AutoModRule).where(
+                    AutoModRule.server_id == server_id,
+                    AutoModRule.enabled.is_(True),
+                )
             )
         ).all()
     )
     if not rules:
         return result
 
-    lowered = content.lower()
-    rule_ids = [r.id for r in rules]
-    keywords = list((await db.scalars(select(AutoModKeyword).where(AutoModKeyword.rule_id.in_(rule_ids)))).all())
-
+    keyword_rules = [rule for rule in rules if rule.trigger == "keyword"]
     by_rule: dict[str, list[str]] = {}
-    for kw in keywords:
-        by_rule.setdefault(kw.rule_id, []).append(kw.keyword)
+    if keyword_rules:
+        keywords = list(
+            (
+                await db.scalars(
+                    select(AutoModKeyword).where(
+                        AutoModKeyword.rule_id.in_([rule.id for rule in keyword_rules])
+                    )
+                )
+            ).all()
+        )
+        for kw in keywords:
+            by_rule.setdefault(kw.rule_id, []).append(kw.keyword)
 
+    lowered = content.lower()
     for rule in rules:
-        for word in by_rule.get(rule.id, []):
-            needle = word.lower().strip()
-            if needle and needle in lowered:
-                hit = AutoModHit(rule.id, rule.name, rule.action, word)
-                if rule.action == "block":
-                    result.blocked = result.blocked or hit
-                else:
-                    result.warnings.append(hit)
-                break
+        detail: str | None = None
+        if rule.trigger == "keyword":
+            for word in by_rule.get(rule.id, []):
+                needle = word.lower().strip()
+                if needle and needle in lowered:
+                    detail = word
+                    break
+        elif rule.trigger == "link":
+            detail = _match_link(content, rule.config or {})
+        elif rule.trigger == "mention_spam":
+            detail = _match_mentions(content, rule.config or {})
+        if detail is None:
+            continue
+        hit = AutoModHit(rule.id, rule.name, rule.action, detail)
+        if rule.action == "block":
+            result.blocked = result.blocked or hit
+        else:
+            result.warnings.append(hit)
     return result

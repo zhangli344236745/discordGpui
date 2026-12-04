@@ -18,13 +18,18 @@ router = APIRouter(tags=["moderation"])
 
 
 def _rule_out(rule: AutoModRule, keywords: list[str]) -> dict:
+    config = rule.config or {}
     return {
         "id": rule.id,
         "server_id": rule.server_id,
         "name": rule.name,
         "enabled": rule.enabled,
         "action": rule.action,
+        "trigger": rule.trigger,
         "keywords": keywords,
+        "allow_domains": [str(item) for item in config.get("allow_domains", [])],
+        "max_links": int(config.get("max_links", 0)),
+        "mention_limit": int(config.get("mention_limit", 5)),
         "created_at": guild_admin.iso(rule.created_at),
     }
 
@@ -48,15 +53,30 @@ async def _rule_scope(db: AsyncSession, rule_id: str, user: User) -> tuple[AutoM
     return rule, server, perms
 
 
-def _clean_keywords(values: list[str]) -> list[str]:
+def _clean_keywords(values: list[str], *, require: bool = False) -> list[str]:
     cleaned: list[str] = []
     for value in values:
         word = value.strip()
         if word and word not in cleaned:
             cleaned.append(word)
-    if not cleaned:
+    if require and not cleaned:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "关键词不能为空", "keywords")
     return cleaned
+
+
+def _clean_domains(values: list[str]) -> list[str]:
+    cleaned: list[str] = []
+    for value in values:
+        domain = value.strip().lower()
+        for prefix in ("https://", "http://"):
+            if domain.startswith(prefix):
+                domain = domain[len(prefix) :]
+        domain = domain.split("/", 1)[0].split(":", 1)[0].lstrip(".")
+        if domain.startswith("www."):
+            domain = domain[4:]
+        if domain and domain not in cleaned:
+            cleaned.append(domain)
+    return cleaned[:50]
 
 
 @router.get("/servers/{server_id}/automod/rules")
@@ -83,6 +103,12 @@ async def create_automod_rule(
         name=body.name.strip(),
         enabled=body.enabled,
         action=body.action,
+        trigger=body.trigger,
+        config={
+            "allow_domains": _clean_domains(body.allow_domains),
+            "max_links": body.max_links,
+            "mention_limit": body.mention_limit,
+        },
     )
     db.add(rule)
     await db.flush()
@@ -112,9 +138,19 @@ async def patch_automod_rule(
         rule.action = body.action
     if body.enabled is not None:
         rule.enabled = body.enabled
+    if body.trigger is not None:
+        rule.trigger = body.trigger
+    config = dict(rule.config or {})
+    if body.allow_domains is not None:
+        config["allow_domains"] = _clean_domains(body.allow_domains)
+    if body.max_links is not None:
+        config["max_links"] = body.max_links
+    if body.mention_limit is not None:
+        config["mention_limit"] = body.mention_limit
+    rule.config = config
     keywords = await _keywords(db, rule.id)
     if body.keywords is not None:
-        keywords = _clean_keywords(body.keywords)
+        keywords = _clean_keywords(body.keywords, require=True)
         await db.execute(delete(AutoModKeyword).where(AutoModKeyword.rule_id == rule.id))
         for word in keywords:
             db.add(AutoModKeyword(rule_id=rule.id, keyword=word))

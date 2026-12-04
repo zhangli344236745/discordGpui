@@ -974,6 +974,19 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 );
                 item.id = rule.id.clone();
                 item.keywords = rule.keywords.clone();
+                if !rule.trigger.is_empty() {
+                    item.trigger = rule.trigger.clone();
+                }
+                item.description = match item.trigger.as_str() {
+                    "link" => "消息中的链接不在允许域名内，或单条链接数超限时触发".into(),
+                    "mention_spam" => "单条消息提及人数达到上限时触发".into(),
+                    _ => "消息包含任一关键词时触发".into(),
+                };
+                item.allow_domains = rule.allow_domains.clone();
+                item.max_links = rule.max_links;
+                if rule.mention_limit > 0 {
+                    item.mention_limit = rule.mention_limit;
+                }
                 item
             })
             .collect();

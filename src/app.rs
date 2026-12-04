@@ -1124,6 +1124,8 @@ pub struct DiscordApp {
     pub(crate) selected_automod: Option<String>,
     pub(crate) automod_name_edit: Entity<InputState>,
     pub(crate) automod_keyword_edit: Entity<InputState>,
+    pub(crate) automod_domains_edit: Entity<InputState>,
+    pub(crate) automod_limit_edit: Entity<InputState>,
     pub(crate) automod_notice: Option<String>,
     /// 语音状态提示（连接/重连/参与者变化），显示在语音状态条。
     pub(crate) voice_notice: Option<String>,
@@ -2354,6 +2356,11 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("规则名称，例如 广告拦截"));
         let automod_keyword_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入关键词后回车添加"));
+        let automod_domains_edit = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("允许的域名，逗号分隔，如 example.com")
+        });
+        let automod_limit_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("数量上限"));
         let member_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
         let member_nick_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器昵称"));
@@ -2649,6 +2656,26 @@ impl DiscordApp {
             |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                     this.add_automod_keyword(window, cx);
+                }
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &automod_domains_edit,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.save_automod_config(cx);
+                }
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &automod_limit_edit,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.save_automod_config(cx);
                 }
             },
         )
@@ -3064,6 +3091,8 @@ impl DiscordApp {
             selected_automod: None,
             automod_name_edit,
             automod_keyword_edit,
+            automod_domains_edit,
+            automod_limit_edit,
             automod_notice: None,
             voice_notice: None,
             invites: seed_invites(),
@@ -17912,10 +17941,22 @@ impl DiscordApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.selected_automod = Some(name);
+        self.selected_automod = Some(name.clone());
         self.automod_notice = None;
         self.automod_keyword_edit
             .update(cx, |input, cx| input.set_value("", window, cx));
+        if let Some(rule) = self.automod_rules.iter().find(|rule| rule.name == name) {
+            let domains = rule.allow_domains.join(", ");
+            let limit = if rule.trigger == "link" {
+                rule.max_links.to_string()
+            } else {
+                rule.mention_limit.to_string()
+            };
+            self.automod_domains_edit
+                .update(cx, |input, cx| input.set_value(&domains, window, cx));
+            self.automod_limit_edit
+                .update(cx, |input, cx| input.set_value(&limit, window, cx));
+        }
         cx.notify();
     }
 
@@ -18113,6 +18154,138 @@ impl DiscordApp {
                 });
             })
             .detach();
+        }
+        cx.notify();
+    }
+
+    /// 切换触发条件；链接/提及规则无需关键词。
+    pub(crate) fn set_automod_trigger(&mut self, trigger: &str, cx: &mut Context<Self>) {
+        let Some(current) = self.automod_rule_focus() else {
+            return;
+        };
+        let mut remote = None;
+        let mut audit_label = None;
+        if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
+            rule.trigger = trigger.to_string();
+            audit_label = Some(rule.trigger_label());
+            if !rule.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                remote = Some((
+                    net,
+                    rule.id.clone(),
+                    rule.allow_domains.clone(),
+                    rule.max_links,
+                    rule.mention_limit,
+                ));
+            }
+        }
+        if let Some(label) = audit_label {
+            self.log_audit(
+                AuditKind::Server,
+                "更新了自动审核规则",
+                format!("{current} · 触发条件 {label}"),
+            );
+        }
+        if let Some((net, rule_id, domains, max_links, mention_limit)) = remote {
+            let trigger = trigger.to_string();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_automod_config(
+                            &rule_id,
+                            &trigger,
+                            &domains,
+                            max_links,
+                            mention_limit,
+                        ),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.automod_notice =
+                            Some(format!("更新触发条件失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    /// 保存链接域名 / 数量上限（链接或提及规则）。
+    pub(crate) fn save_automod_config(&mut self, cx: &mut Context<Self>) {
+        let Some(current) = self.automod_rule_focus() else {
+            return;
+        };
+        let domains: Vec<String> = self
+            .automod_domains_edit
+            .read(cx)
+            .value()
+            .split([',', '\n', ' '])
+            .map(|item| item.trim().to_string())
+            .filter(|item| !item.is_empty())
+            .collect();
+        let limit = self
+            .automod_limit_edit
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u32>()
+            .unwrap_or(0);
+        let mut remote = None;
+        if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
+            if rule.trigger == "link" {
+                rule.allow_domains = domains.clone();
+                rule.max_links = limit;
+            } else if rule.trigger == "mention_spam" {
+                rule.mention_limit = limit.max(1);
+            }
+            if !rule.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                remote = Some((
+                    net,
+                    rule.id.clone(),
+                    rule.trigger.clone(),
+                    rule.allow_domains.clone(),
+                    rule.max_links,
+                    rule.mention_limit,
+                ));
+            }
+            self.log_audit(
+                AuditKind::Server,
+                "更新了自动审核规则",
+                format!("{current} · 配置已更新"),
+            );
+        }
+        if let Some((net, rule_id, trigger, domains, max_links, mention_limit)) = remote {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_automod_config(
+                            &rule_id,
+                            &trigger,
+                            &domains,
+                            max_links,
+                            mention_limit,
+                        ),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.automod_notice = Some(match result {
+                        Ok(_) => "规则配置已保存".into(),
+                        Err(error) => format!("保存失败：{}", error.user_message()),
+                    });
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else {
+            self.automod_notice = Some("规则配置已更新".into());
         }
         cx.notify();
     }

@@ -999,9 +999,14 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_muted()))
                                 .child(format!(
-                                    "{} · {} 个关键词",
+                                    "{} · {} · {}",
+                                    rule.trigger_label(),
                                     rule.action.label(),
-                                    rule.keywords.len()
+                                    if rule.trigger == "keyword" {
+                                        format!("{} 个关键词", rule.keywords.len())
+                                    } else {
+                                        "可配置".to_string()
+                                    }
                                 )),
                         ),
                 )
@@ -1162,8 +1167,37 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     )),
                             ),
                     )
-                    // 关键词 chips：每个可点 X 删除。
+                    // 触发条件：关键词 / 链接 / 提及刷屏。
                     .child(
+                        v_flex()
+                            .gap_2()
+                            .child(chip_label("触发条件"))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(automod_trigger_chip(
+                                        "关键词",
+                                        rule.trigger == "keyword",
+                                        "keyword",
+                                        cx,
+                                    ))
+                                    .child(automod_trigger_chip(
+                                        "链接过滤 / 刷屏",
+                                        rule.trigger == "link",
+                                        "link",
+                                        cx,
+                                    ))
+                                    .child(automod_trigger_chip(
+                                        "提及刷屏",
+                                        rule.trigger == "mention_spam",
+                                        "mention_spam",
+                                        cx,
+                                    )),
+                            ),
+                    )
+                    // 关键词 chips：每个可点 X 删除。
+                    .when(rule.trigger == "keyword", |el| {
+                        el.child(
                         v_flex()
                             .gap_2()
                             .child(
@@ -1248,7 +1282,104 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     ),
                             )
                             .child(hint("回车添加关键词；消息命中任一关键词即触发动作")),
-                    )
+                        )
+                    })
+                    .when(rule.trigger == "link", |el| {
+                        el.child(
+                            v_flex()
+                                .gap_2()
+                                .child(chip_label("链接规则"))
+                                .child(
+                                    div()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .child(
+                                            <Input as Sizable>::with_size(
+                                                Input::new(&app.automod_domains_edit),
+                                                Size::Small,
+                                            )
+                                            .w_full(),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .child(
+                                            <Input as Sizable>::with_size(
+                                                Input::new(&app.automod_limit_edit),
+                                                Size::Small,
+                                            )
+                                            .w_full(),
+                                        ),
+                                )
+                                .child(
+                                    h_flex()
+                                        .justify_between()
+                                        .items_center()
+                                        .child(hint(
+                                            "域名逗号分隔；单条链接数上限 0 = 不限制",
+                                        ))
+                                        .child(
+                                            div()
+                                                .h(px(28.))
+                                                .px_3()
+                                                .flex()
+                                                .items_center()
+                                                .rounded(px(4.))
+                                                .bg(rgb(palette::accent()))
+                                                .text_size(px(11.))
+                                                .text_color(rgb(palette::WHITE))
+                                                .id("automod-save-link")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.save_automod_config(cx);
+                                                }))
+                                                .child("保存链接规则"),
+                                        ),
+                                ),
+                        )
+                    })
+                    .when(rule.trigger == "mention_spam", |el| {
+                        el.child(
+                            v_flex()
+                                .gap_2()
+                                .child(chip_label("提及规则"))
+                                .child(
+                                    div()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .child(
+                                            <Input as Sizable>::with_size(
+                                                Input::new(&app.automod_limit_edit),
+                                                Size::Small,
+                                            )
+                                            .w_full(),
+                                        ),
+                                )
+                                .child(
+                                    h_flex()
+                                        .justify_between()
+                                        .items_center()
+                                        .child(hint("单条消息达到该提及数即触发"))
+                                        .child(
+                                            div()
+                                                .h(px(28.))
+                                                .px_3()
+                                                .flex()
+                                                .items_center()
+                                                .rounded(px(4.))
+                                                .bg(rgb(palette::accent()))
+                                                .text_size(px(11.))
+                                                .text_color(rgb(palette::WHITE))
+                                                .id("automod-save-mention")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.save_automod_config(cx);
+                                                }))
+                                                .child("保存提及规则"),
+                                        ),
+                                ),
+                        )
+                    })
                     // 删除规则。
                     .child(
                         h_flex()
@@ -1280,7 +1411,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     });
     shell(
         "自动审核",
-        "规则命中关键词时拦截或提醒消息（仅对服务器频道生效，不会写入真实后端）。",
+        "支持关键词、链接过滤/链接刷屏与提及刷屏；命中后拦截或提醒消息。",
     )
     .child(
         div()
@@ -4239,4 +4370,34 @@ fn retention(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             )
             .child(holds),
     )
+}
+
+fn automod_trigger_chip(
+    label: &'static str,
+    active: bool,
+    trigger: &'static str,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    div()
+        .h(px(28.))
+        .px_3()
+        .flex()
+        .items_center()
+        .rounded_full()
+        .bg(rgb(if active {
+            palette::accent()
+        } else {
+            palette::bg_rail()
+        }))
+        .text_size(px(11.))
+        .text_color(rgb(if active {
+            palette::WHITE
+        } else {
+            palette::text_secondary()
+        }))
+        .id(format!("automod-trigger-{trigger}"))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_automod_trigger(trigger, cx);
+        }))
+        .child(label)
 }

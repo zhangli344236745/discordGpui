@@ -1360,6 +1360,22 @@ pub struct AutoModRule {
     pub action: AutoModAction,
     #[serde(default = "default_automod_enabled")]
     pub enabled: bool,
+    #[serde(default = "default_automod_trigger")]
+    pub trigger: String,
+    #[serde(default)]
+    pub allow_domains: Vec<String>,
+    #[serde(default)]
+    pub max_links: u32,
+    #[serde(default = "default_mention_limit")]
+    pub mention_limit: u32,
+}
+
+fn default_automod_trigger() -> String {
+    "keyword".into()
+}
+
+fn default_mention_limit() -> u32 {
+    5
 }
 
 fn default_automod_enabled() -> bool {
@@ -1381,6 +1397,19 @@ impl AutoModRule {
             keywords: keywords.iter().map(|key| (*key).to_string()).collect(),
             action,
             enabled,
+            trigger: "keyword".into(),
+            allow_domains: Vec::new(),
+            max_links: 0,
+            mention_limit: 5,
+        }
+    }
+
+    /// 触发条件的中文名。
+    pub fn trigger_label(&self) -> &'static str {
+        match self.trigger.as_str() {
+            "link" => "链接",
+            "mention_spam" => "提及刷屏",
+            _ => "关键词",
         }
     }
 
