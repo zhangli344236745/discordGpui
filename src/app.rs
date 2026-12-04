@@ -18333,6 +18333,7 @@ impl DiscordApp {
                     rule.rate_limit,
                     rule.rate_window_seconds,
                     rule.exempt_role_ids.clone(),
+                    rule.exempt_channel_ids.clone(),
                 ));
             }
         }
@@ -18352,6 +18353,7 @@ impl DiscordApp {
             rate_limit,
             rate_window,
             exempt_roles,
+            exempt_channels,
         )) = remote
         {
             let trigger = trigger.to_string();
@@ -18367,6 +18369,7 @@ impl DiscordApp {
                             rate_limit,
                             rate_window,
                             &exempt_roles,
+                            &exempt_channels,
                         ),
                         true,
                     )
@@ -18375,6 +18378,93 @@ impl DiscordApp {
                     if let Err(error) = result {
                         app.automod_notice =
                             Some(format!("更新触发条件失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    /// 切换规则的频道豁免；被豁免频道内的消息跳过该规则。
+    pub(crate) fn toggle_automod_exempt_channel(
+        &mut self,
+        channel_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(current) = self.automod_rule_focus() else {
+            return;
+        };
+        let mut remote = None;
+        let mut added = false;
+        if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
+            if let Some(index) = rule
+                .exempt_channel_ids
+                .iter()
+                .position(|id| *id == channel_id)
+            {
+                rule.exempt_channel_ids.remove(index);
+            } else {
+                rule.exempt_channel_ids.push(channel_id.clone());
+                added = true;
+            }
+            if !rule.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                remote = Some((
+                    net,
+                    rule.id.clone(),
+                    rule.trigger.clone(),
+                    rule.allow_domains.clone(),
+                    rule.max_links,
+                    rule.mention_limit,
+                    rule.rate_limit,
+                    rule.rate_window_seconds,
+                    rule.exempt_role_ids.clone(),
+                    rule.exempt_channel_ids.clone(),
+                ));
+            }
+        }
+        self.log_audit(
+            AuditKind::Server,
+            "更新了自动审核规则",
+            format!("{current} · {}频道豁免", if added { "添加" } else { "移除" }),
+        );
+        if let Some((
+            net,
+            rule_id,
+            trigger,
+            domains,
+            max_links,
+            mention_limit,
+            rate_limit,
+            rate_window,
+            exempt_roles,
+            exempt_channels,
+        )) = remote
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_automod_config(
+                            &rule_id,
+                            &trigger,
+                            &domains,
+                            max_links,
+                            mention_limit,
+                            rate_limit,
+                            rate_window,
+                            &exempt_roles,
+                            &exempt_channels,
+                        ),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.automod_notice =
+                            Some(format!("更新豁免频道失败：{}", error.user_message()));
                         cx.notify();
                     }
                 });
@@ -18415,6 +18505,7 @@ impl DiscordApp {
                     rule.rate_limit,
                     rule.rate_window_seconds,
                     rule.exempt_role_ids.clone(),
+                    rule.exempt_channel_ids.clone(),
                 ));
             }
         }
@@ -18433,6 +18524,7 @@ impl DiscordApp {
             rate_limit,
             rate_window,
             exempt_roles,
+            exempt_channels,
         )) = remote
         {
             cx.spawn(async move |this, cx| {
@@ -18447,6 +18539,7 @@ impl DiscordApp {
                             rate_limit,
                             rate_window,
                             &exempt_roles,
+                            &exempt_channels,
                         ),
                         true,
                     )
@@ -18515,6 +18608,7 @@ impl DiscordApp {
                     rule.rate_limit,
                     rule.rate_window_seconds,
                     rule.exempt_role_ids.clone(),
+                    rule.exempt_channel_ids.clone(),
                 ));
             }
             self.log_audit(
@@ -18533,6 +18627,7 @@ impl DiscordApp {
             rate_limit,
             rate_window,
             exempt_roles,
+            exempt_channels,
         )) = remote
         {
             cx.spawn(async move |this, cx| {
@@ -18547,6 +18642,7 @@ impl DiscordApp {
                             rate_limit,
                             rate_window,
                             &exempt_roles,
+                            &exempt_channels,
                         ),
                         true,
                     )

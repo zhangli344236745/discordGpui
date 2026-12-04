@@ -98,6 +98,7 @@ async def scan(
     content: str,
     *,
     user_id: str | None = None,
+    channel_id: str | None = None,
     apply_rate: bool = True,
 ) -> AutoModResult:
     result = AutoModResult()
@@ -147,8 +148,12 @@ async def scan(
 
     lowered = content.lower()
     for rule in rules:
-        exempt = {str(item) for item in (rule.config or {}).get("exempt_role_ids") or []}
+        config = rule.config or {}
+        exempt = {str(item) for item in config.get("exempt_role_ids") or []}
         if exempt & member_roles:
+            continue
+        exempt_channels = {str(item) for item in config.get("exempt_channel_ids") or []}
+        if channel_id and channel_id in exempt_channels:
             continue
         detail: str | None = None
         if rule.trigger == "keyword":
@@ -162,7 +167,6 @@ async def scan(
         elif rule.trigger == "mention_spam":
             detail = _match_mentions(content, rule.config or {})
         elif rule.trigger == "rate" and user_id and apply_rate:
-            config = rule.config or {}
             limit = int(config.get("rate_limit") or 10)
             window = int(config.get("rate_window_seconds") or 10)
             count = await _recent_count(db, server_id, user_id, window)

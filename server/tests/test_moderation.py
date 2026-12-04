@@ -291,6 +291,75 @@ async def test_automod_exempt_roles(client: AsyncClient, world: dict) -> None:
     assert invalid.status_code == 400
 
 
+async def test_automod_exempt_channels(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    exempt_channel = world["channel"]["id"]
+    other = await client.post(
+        f"/api/v1/servers/{server_id}/channels",
+        headers=alice,
+        json={"name": "严格频道", "kind": "text"},
+    )
+    assert other.status_code == 201, other.text
+    other_channel = other.json()["id"]
+
+    rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "频道豁免",
+            "action": "block",
+            "keywords": ["频道词"],
+            "exempt_channel_ids": [exempt_channel],
+        },
+    )
+    assert rule.status_code == 201, rule.text
+    assert rule.json()["exempt_channel_ids"] == [exempt_channel]
+
+    allowed = await client.post(
+        f"/api/v1/channels/{exempt_channel}/messages",
+        headers=alice,
+        json={"content": "频道词在豁免频道"},
+    )
+    assert allowed.status_code == 201, allowed.text
+
+    blocked = await client.post(
+        f"/api/v1/channels/{other_channel}/messages",
+        headers=alice,
+        json={"content": "频道词在严格频道"},
+    )
+    assert blocked.status_code == 422
+
+    invalid = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "错误频道",
+            "action": "block",
+            "keywords": ["x"],
+            "exempt_channel_ids": ["not-a-channel"],
+        },
+    )
+    assert invalid.status_code == 400
+
+    # 试跑没有频道上下文，不执行频道豁免
+    tested = await client.post(
+        f"/api/v1/servers/{server_id}/automod/test",
+        headers=alice,
+        json={"content": "频道词"},
+    )
+    assert tested.status_code == 200
+    assert tested.json()["blocked"] is True
+
+    patched = await client.patch(
+        f"/api/v1/automod/rules/{rule.json()['id']}",
+        headers=alice,
+        json={"exempt_channel_ids": [exempt_channel, other_channel]},
+    )
+    assert patched.status_code == 200
+    assert set(patched.json()["exempt_channel_ids"]) == {exempt_channel, other_channel}
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

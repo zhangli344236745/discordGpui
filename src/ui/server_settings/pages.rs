@@ -1126,6 +1126,58 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 {
                     exempt_chips = exempt_chips.child(hint("暂无自定义角色"));
                 }
+                let server_name = app.active_server_name();
+                let mut channel_chips = h_flex().flex_wrap().gap_2();
+                let mut channel_count = 0;
+                if let Some(server) = app.servers.get(app.active_server) {
+                    for category in &server.categories {
+                        for channel in &category.channels {
+                            if channel.kind != crate::data::ChannelKind::Text {
+                                continue;
+                            }
+                            let key = format!("{server_name}/{}", channel.name);
+                            let Some(channel_id) = app.remote.channels.get(&key).cloned() else {
+                                continue;
+                            };
+                            channel_count += 1;
+                            let selected = rule
+                                .exempt_channel_ids
+                                .iter()
+                                .any(|id| *id == channel_id);
+                            let toggle_id = channel_id.clone();
+                            channel_chips = channel_chips.child(
+                                div()
+                                    .h(px(26.))
+                                    .px_3()
+                                    .flex()
+                                    .items_center()
+                                    .rounded_full()
+                                    .bg(rgb(if selected {
+                                        palette::bg_mention()
+                                    } else {
+                                        palette::bg_rail()
+                                    }))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(if selected {
+                                        palette::text_primary()
+                                    } else {
+                                        palette::text_muted()
+                                    }))
+                                    .id(format!("automod-exempt-channel-{channel_count}"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.toggle_automod_exempt_channel(
+                                            toggle_id.clone(),
+                                            cx,
+                                        );
+                                    }))
+                                    .child(format!("#{}", channel.name)),
+                            );
+                        }
+                    }
+                }
+                if channel_count == 0 {
+                    channel_chips = channel_chips.child(hint("暂无文本频道"));
+                }
 
                 detail = detail
                     .child(
@@ -1249,6 +1301,14 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .child(chip_label("豁免角色"))
                             .child(exempt_chips)
                             .child(hint("拥有任一豁免角色的成员不参与该规则扫描")),
+                    )
+                    // 频道豁免：这些频道内的消息跳过该规则。
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(chip_label("豁免频道"))
+                            .child(channel_chips)
+                            .child(hint("这些频道内的消息不参与该规则扫描")),
                     )
                     // 关键词 chips：每个可点 X 删除。
                     .when(rule.trigger == "keyword", |el| {

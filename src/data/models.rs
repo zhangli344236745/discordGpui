@@ -1380,6 +1380,8 @@ pub struct AutoModRule {
     pub rate_window_seconds: u32,
     #[serde(default)]
     pub exempt_role_ids: Vec<String>,
+    #[serde(default)]
+    pub exempt_channel_ids: Vec<String>,
 }
 
 fn default_automod_trigger() -> String {
@@ -1424,6 +1426,7 @@ impl AutoModRule {
             rate_limit: 10,
             rate_window_seconds: 10,
             exempt_role_ids: Vec::new(),
+            exempt_channel_ids: Vec::new(),
         }
     }
 

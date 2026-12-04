@@ -11,6 +11,7 @@ from app.models import (
     AuditEntry,
     AutoModKeyword,
     AutoModRule,
+    Channel,
     Role,
     Server,
     ServerMember,
@@ -41,6 +42,9 @@ def _rule_out(rule: AutoModRule, keywords: list[str]) -> dict:
         "rate_limit": int(config.get("rate_limit", 10)),
         "rate_window_seconds": int(config.get("rate_window_seconds", 10)),
         "exempt_role_ids": [str(item) for item in config.get("exempt_role_ids", [])],
+        "exempt_channel_ids": [
+            str(item) for item in config.get("exempt_channel_ids", [])
+        ],
         "created_at": guild_admin.iso(rule.created_at),
     }
 
@@ -93,6 +97,26 @@ async def _clean_exempt_roles(
     return cleaned
 
 
+async def _clean_exempt_channels(
+    db: AsyncSession, server_id: str, values: list[str]
+) -> list[str]:
+    cleaned = list(dict.fromkeys(item.strip() for item in values if item.strip()))
+    if not cleaned:
+        return []
+    existing = set(
+        (
+            await db.scalars(
+                select(Channel.id).where(
+                    Channel.server_id == server_id, Channel.id.in_(cleaned)
+                )
+            )
+        ).all()
+    )
+    if existing != set(cleaned):
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "豁免频道不存在", "exempt_channel_ids")
+    return cleaned
+
+
 def _clean_domains(values: list[str]) -> list[str]:
     cleaned: list[str] = []
     for value in values:
@@ -128,6 +152,9 @@ async def create_automod_rule(
     ctx.require("MANAGE_SERVER")
     keywords = _clean_keywords(body.keywords)
     exempt_roles = await _clean_exempt_roles(db, ctx.server.id, body.exempt_role_ids)
+    exempt_channels = await _clean_exempt_channels(
+        db, ctx.server.id, body.exempt_channel_ids
+    )
     rule = AutoModRule(
         server_id=ctx.server.id,
         name=body.name.strip(),
@@ -141,6 +168,7 @@ async def create_automod_rule(
             "rate_limit": body.rate_limit,
             "rate_window_seconds": body.rate_window_seconds,
             "exempt_role_ids": exempt_roles,
+            "exempt_channel_ids": exempt_channels,
         },
     )
     db.add(rule)
@@ -187,6 +215,10 @@ async def patch_automod_rule(
     if body.exempt_role_ids is not None:
         config["exempt_role_ids"] = await _clean_exempt_roles(
             db, server.id, body.exempt_role_ids
+        )
+    if body.exempt_channel_ids is not None:
+        config["exempt_channel_ids"] = await _clean_exempt_channels(
+            db, server.id, body.exempt_channel_ids
         )
     rule.config = config
     keywords = await _keywords(db, rule.id)
