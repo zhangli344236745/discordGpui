@@ -1229,6 +1229,102 @@ async def app_installations(
     ]
 
 
+@router.get("/apps/{app_id}/analytics")
+async def app_analytics(
+    app_id: str,
+    days: int = Query(default=7, ge=1, le=90),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    app = await _app_owner(db, app_id, user)
+    tokens = list(
+        (await db.scalars(select(BotToken).where(BotToken.app_id == app.id))).all()
+    )
+    def as_utc(value: datetime) -> datetime:
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+    install_dates: dict[str, datetime] = {}
+    active_servers: set[str] = set()
+    for token in tokens:
+        installed = as_utc(token.created_at)
+        current = install_dates.get(token.server_id)
+        if current is None or installed < current:
+            install_dates[token.server_id] = installed
+        if not token.revoked:
+            active_servers.add(token.server_id)
+    server_ids = set(install_dates)
+    cutoff = utcnow() - timedelta(days=days)
+    per_server: dict[str, int] = {server_id: 0 for server_id in server_ids}
+    per_day_messages: dict[str, int] = {}
+    if server_ids:
+        rows = (
+            await db.execute(
+                select(Message.created_at, Channel.server_id)
+                .join(Channel, Channel.id == Message.channel_id)
+                .where(
+                    Message.author_id == app.bot_user_id,
+                    Message.deleted_at.is_(None),
+                    Message.created_at >= cutoff,
+                    Channel.server_id.in_(server_ids),
+                )
+            )
+        ).all()
+        for created_at, server_id in rows:
+            per_server[server_id] = per_server.get(server_id, 0) + 1
+            key = created_at.date().isoformat()
+            per_day_messages[key] = per_day_messages.get(key, 0) + 1
+
+    today = utcnow().date()
+    daily = []
+    for offset in range(days - 1, -1, -1):
+        day = today - timedelta(days=offset)
+        key = day.isoformat()
+        daily.append(
+            {
+                "date": key,
+                "messages": per_day_messages.get(key, 0),
+                "installations": sum(
+                    1
+                    for installed in install_dates.values()
+                    if as_utc(installed).date() == day
+                ),
+            }
+        )
+
+    server_rows = {
+        row.id: row
+        for row in (
+            await db.scalars(select(Server).where(Server.id.in_(server_ids or {""})))
+        ).all()
+    }
+    servers = [
+        {
+            "server_id": server_id,
+            "server_name": server_rows[server_id].name
+            if server_id in server_rows
+            else "已删除服务器",
+            "messages": per_server.get(server_id, 0),
+            "installed_at": _iso(install_dates[server_id]),
+            "active": server_id in active_servers,
+        }
+        for server_id in server_ids
+    ]
+    servers.sort(key=lambda item: (-item["messages"], item["server_name"].lower()))
+
+    return {
+        "days": days,
+        "total_installations": len(server_ids),
+        "active_installations": len(active_servers),
+        "new_installations": sum(
+            1 for installed in install_dates.values() if as_utc(installed) >= cutoff
+        ),
+        "total_messages": sum(per_server.values()),
+        "active_servers": sum(1 for count in per_server.values() if count > 0),
+        "daily": daily,
+        "servers": servers[:10],
+    }
+
+
 @router.post("/apps/{app_id}/installations/{server_id}/token")
 async def rotate_app_token(
     app_id: str,

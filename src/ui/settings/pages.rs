@@ -2000,6 +2000,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     for (index, item) in app.developer_apps.iter().enumerate() {
         let submit_id = item.id.clone();
         let withdraw_id = item.id.clone();
+        let analytics_id = item.id.clone();
         let status = app_status_label(&item.review_status);
         let can_submit = matches!(item.review_status.as_str(), "draft" | "rejected");
         let can_withdraw = matches!(item.review_status.as_str(), "pending" | "approved");
@@ -2104,10 +2105,26 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             }))
                             .child("下架"),
                     )
-                }),
+                })
+                .child(
+                    div()
+                        .h(px(26.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_channel_hover()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id(format!("dev-analytics-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.load_developer_analytics(analytics_id.clone(), cx);
+                        }))
+                        .child("分析"),
+                ),
         );
     }
-    page.child(
+    page = page.child(
         v_flex()
             .w_full()
             .gap_2()
@@ -2116,7 +2133,225 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .bg(rgb(palette::bg_sidebar()))
             .child(group("我的应用"))
             .child(apps),
-    )
+    );
+
+    if let Some(app_id) = &app.dev_analytics_app {
+        let app_name = app
+            .developer_apps
+            .iter()
+            .find(|item| item.id == *app_id)
+            .map(|item| item.name.clone())
+            .unwrap_or_else(|| "应用分析".into());
+        let mut analytics_card = v_flex()
+            .w_full()
+            .gap_3()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(group("应用分析"))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .child(app_name.clone()),
+                            )
+                            .child(day_chip("近 7 天", app.dev_analytics_days == 7, 7, cx))
+                            .child(day_chip("近 30 天", app.dev_analytics_days == 30, 30, cx)),
+                    ),
+            );
+        if let Some(data) = &app.dev_analytics {
+            let stats = [
+                ("总安装", data.total_installations),
+                ("活跃安装", data.active_installations),
+                ("新增安装", data.new_installations),
+                ("发送消息", data.total_messages),
+            ];
+            let mut stat_rows = h_flex().gap_3().flex_wrap();
+            for (label, value) in stats {
+                stat_rows = stat_rows.child(
+                    v_flex()
+                        .gap_0p5()
+                        .px_3()
+                        .py_2()
+                        .rounded(px(6.))
+                        .bg(rgb(palette::bg_rail()))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_muted()))
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(18.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(value.to_string()),
+                        ),
+                );
+            }
+            analytics_card = analytics_card.child(stat_rows);
+
+            let max_messages = data
+                .daily
+                .iter()
+                .map(|day| day.messages)
+                .max()
+                .unwrap_or(0)
+                .max(1);
+            let mut bars = v_flex().gap_1();
+            for day in &data.daily {
+                let ratio = day.messages as f32 / max_messages as f32;
+                bars = bars.child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .w(px(78.))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(day.date.clone()),
+                        )
+                        .child(
+                            div().w(px(180.)).h(px(8.)).rounded_full().bg(rgb(palette::bg_rail())).child(
+                                div()
+                                    .w(px(2.0 + 178.0 * ratio))
+                                    .h(px(8.))
+                                    .rounded_full()
+                                    .bg(rgb(palette::accent())),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(day.messages.to_string()),
+                        )
+                        .when(day.installations > 0, |el| {
+                            el.child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::success()))
+                                    .child(format!("+{} 安装", day.installations)),
+                            )
+                        }),
+                );
+            }
+            analytics_card = analytics_card.child(
+                v_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child("每日消息"),
+                    )
+                    .child(bars),
+            );
+
+            if !data.servers.is_empty() {
+                let mut server_rows = v_flex().gap_1();
+                for row in &data.servers {
+                    server_rows = server_rows.child(
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_rail()))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(rgb(if row.active {
+                                                palette::success()
+                                            } else {
+                                                palette::text_dim()
+                                            }))
+                                            .child(if row.active { "●" } else { "○" }),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(rgb(palette::text_primary()))
+                                            .child(row.server_name.clone()),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .child(format!("{} 条消息", row.messages)),
+                            ),
+                    );
+                }
+                analytics_card = analytics_card.child(
+                    v_flex()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child("服务器使用"),
+                        )
+                        .child(server_rows),
+                );
+            }
+        } else if let Some(note) = &app.dev_analytics_notice {
+            analytics_card = analytics_card.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(note.clone()),
+            );
+        } else {
+            analytics_card = analytics_card.child(note_row("正在加载分析…"));
+        }
+        page = page.child(analytics_card);
+    }
+    page
+}
+
+fn day_chip(
+    label: &'static str,
+    active: bool,
+    days: u32,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    div()
+        .h(px(24.))
+        .px_2()
+        .flex()
+        .items_center()
+        .rounded(px(4.))
+        .bg(rgb(if active {
+            palette::accent()
+        } else {
+            palette::bg_rail()
+        }))
+        .text_size(px(10.))
+        .text_color(rgb(if active {
+            palette::WHITE
+        } else {
+            palette::text_secondary()
+        }))
+        .id(format!("dev-analytics-days-{days}"))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_developer_analytics_days(days, cx);
+        }))
+        .child(label)
 }
 
 fn app_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {

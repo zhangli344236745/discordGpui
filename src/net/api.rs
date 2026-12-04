@@ -217,6 +217,13 @@ pub fn create_bot_app(
     }))
 }
 
+pub fn bot_app_analytics(app_id: &str, days: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/apps/{app_id}/analytics?days={days}"),
+    )
+}
+
 pub fn submit_bot_app(app_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/apps/{app_id}/submit"))
 }

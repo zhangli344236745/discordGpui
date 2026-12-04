@@ -1094,6 +1094,10 @@ pub struct DiscordApp {
     pub(crate) dev_app_permissions: Vec<String>,
     pub(crate) dev_app_notice: Option<String>,
     pub(crate) dev_app_secret: Option<(String, String)>,
+    pub(crate) dev_analytics: Option<crate::net::dto::BotAppAnalyticsDto>,
+    pub(crate) dev_analytics_app: Option<String>,
+    pub(crate) dev_analytics_days: u32,
+    pub(crate) dev_analytics_notice: Option<String>,
     /// 用户设置「应用审核」：平台管理员待审队列。
     pub(crate) app_review_queue: Vec<crate::net::dto::BotAppDto>,
     pub(crate) app_review_note: Entity<InputState>,
@@ -3089,6 +3093,10 @@ impl DiscordApp {
             ],
             dev_app_notice: None,
             dev_app_secret: None,
+            dev_analytics: None,
+            dev_analytics_app: None,
+            dev_analytics_days: 7,
+            dev_analytics_notice: None,
             app_review_queue: Vec::new(),
             app_review_note,
             app_review_notice: None,
@@ -16508,6 +16516,61 @@ impl DiscordApp {
                     Err(error) => {
                         app.dev_app_notice =
                             Some(format!("加载应用失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn load_developer_analytics(
+        &mut self,
+        app_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.dev_analytics_app = Some(app_id);
+        self.dev_analytics = None;
+        self.dev_analytics_notice = None;
+        self.refresh_developer_analytics(cx);
+    }
+
+    pub(crate) fn set_developer_analytics_days(
+        &mut self,
+        days: u32,
+        cx: &mut Context<Self>,
+    ) {
+        self.dev_analytics_days = days;
+        if self.dev_analytics_app.is_some() {
+            self.refresh_developer_analytics(cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_developer_analytics(&mut self, cx: &mut Context<Self>) {
+        let Some(app_id) = self.dev_analytics_app.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let days = self.dev_analytics_days;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::BotAppAnalyticsDto>(
+                    api::bot_app_analytics(&app_id, days),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(data) => {
+                        app.dev_analytics = Some(data);
+                        app.dev_analytics_notice = None;
+                    }
+                    Err(error) => {
+                        app.dev_analytics_notice =
+                            Some(format!("加载分析失败：{}", error.user_message()))
                     }
                 }
                 cx.notify();

@@ -299,3 +299,87 @@ async def test_bot_install_permissions_enforced_at_runtime(client: AsyncClient) 
         assert legacy.status_code == 201, legacy.text
     finally:
         settings.platform_admin_emails = original_admins
+
+
+async def test_bot_app_analytics(client: AsyncClient) -> None:
+    from tests.conftest import first_channel
+
+    owner = await auth_headers(client, "app-analytics-owner@example.com")
+    reviewer = await auth_headers(client, "app-analytics-reviewer@example.com")
+    admin = await auth_headers(client, "app-analytics-admin@example.com")
+    original_admins = settings.platform_admin_emails
+    settings.platform_admin_emails = "app-analytics-reviewer@example.com"
+    try:
+        created = await client.post(
+            "/api/v1/apps",
+            headers=owner,
+            json={
+                "name": "分析机器人",
+                "description": "用于验证应用安装与使用分析接口的示例机器人应用",
+                "category": "utility",
+                "permissions": ["SEND_MESSAGES"],
+            },
+        )
+        assert created.status_code == 201, created.text
+        app = created.json()
+        assert (
+            await client.post(f"/api/v1/apps/{app['id']}/submit", headers=owner)
+        ).status_code == 200
+        assert (
+            await client.post(
+                f"/api/v1/admin/bot-apps/{app['id']}/review",
+                headers=reviewer,
+                json={"decision": "approve"},
+            )
+        ).status_code == 200
+
+        for name in ("分析服一", "分析服二"):
+            server = await create_server(client, admin, name)
+            channel = await first_channel(client, admin, server["id"])
+            installed = await client.post(
+                f"/api/v1/apps/{app['id']}/install/{server['id']}", headers=admin
+            )
+            assert installed.status_code == 200, installed.text
+            rotated = await client.post(
+                f"/api/v1/apps/{app['id']}/installations/{server['id']}/token",
+                headers=owner,
+            )
+            assert rotated.status_code == 200, rotated.text
+            sent = await client.post(
+                f"/api/v1/channels/{channel['id']}/messages",
+                headers={"Authorization": f"Bot {rotated.json()['token']}"},
+                json={"content": f"{name} 的机器人消息"},
+            )
+            assert sent.status_code == 201, sent.text
+
+        analytics = await client.get(
+            f"/api/v1/apps/{app['id']}/analytics?days=7", headers=owner
+        )
+        assert analytics.status_code == 200, analytics.text
+        data = analytics.json()
+        assert data["days"] == 7
+        assert data["total_installations"] == 2
+        assert data["active_installations"] == 2
+        assert data["new_installations"] == 2
+        assert data["total_messages"] == 2
+        assert data["active_servers"] == 2
+        assert sum(day["messages"] for day in data["daily"]) == 2
+        assert len(data["daily"]) == 7
+        assert {row["server_name"] for row in data["servers"]} == {"分析服一", "分析服二"}
+
+        month = await client.get(
+            f"/api/v1/apps/{app['id']}/analytics?days=30", headers=owner
+        )
+        assert month.status_code == 200
+        assert len(month.json()["daily"]) == 30
+
+        denied = await client.get(
+            f"/api/v1/apps/{app['id']}/analytics", headers=admin
+        )
+        assert denied.status_code == 404
+        bad = await client.get(
+            f"/api/v1/apps/{app['id']}/analytics?days=0", headers=owner
+        )
+        assert bad.status_code == 422
+    finally:
+        settings.platform_admin_emails = original_admins

@@ -997,6 +997,51 @@ pub struct BotAppDto {
     pub permissions: Vec<String>,
 }
 
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct BotAnalyticsDayDto {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub messages: u32,
+    #[serde(default)]
+    pub installations: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct BotAnalyticsServerDto {
+    #[serde(default)]
+    pub server_id: String,
+    #[serde(default)]
+    pub server_name: String,
+    #[serde(default)]
+    pub messages: u32,
+    #[serde(default)]
+    pub installed_at: Option<String>,
+    #[serde(default)]
+    pub active: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct BotAppAnalyticsDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub total_installations: u32,
+    #[serde(default)]
+    pub active_installations: u32,
+    #[serde(default)]
+    pub new_installations: u32,
+    #[serde(default)]
+    pub total_messages: u32,
+    #[serde(default)]
+    pub active_servers: u32,
+    #[serde(default)]
+    pub daily: Vec<BotAnalyticsDayDto>,
+    #[serde(default)]
+    pub servers: Vec<BotAnalyticsServerDto>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct StageMemberDto {
     #[serde(default)]
