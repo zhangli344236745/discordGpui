@@ -1085,6 +1085,47 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 let enabled = rule.enabled;
                 let action = rule.action;
                 let keyword_count = rule.keywords.len();
+                let mut exempt_chips = h_flex().flex_wrap().gap_2();
+                for (index, role) in app
+                    .roles
+                    .iter()
+                    .filter(|role| !role.is_everyone && !role.id.is_empty())
+                    .enumerate()
+                {
+                    let selected = rule.exempt_role_ids.iter().any(|id| *id == role.id);
+                    let role_id = role.id.clone();
+                    exempt_chips = exempt_chips.child(
+                        div()
+                            .h(px(26.))
+                            .px_3()
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .bg(rgb(if selected {
+                                palette::bg_mention()
+                            } else {
+                                palette::bg_rail()
+                            }))
+                            .text_size(px(11.))
+                            .text_color(rgb(if selected {
+                                palette::text_primary()
+                            } else {
+                                palette::text_muted()
+                            }))
+                            .id(format!("automod-exempt-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_automod_exempt_role(role_id.clone(), cx);
+                            }))
+                            .child(role.name.clone()),
+                    );
+                }
+                if app
+                    .roles
+                    .iter()
+                    .all(|role| role.is_everyone || role.id.is_empty())
+                {
+                    exempt_chips = exempt_chips.child(hint("暂无自定义角色"));
+                }
 
                 detail = detail
                     .child(
@@ -1200,6 +1241,14 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         cx,
                                     )),
                             ),
+                    )
+                    // 角色豁免：命中的成员跳过该规则。
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(chip_label("豁免角色"))
+                            .child(exempt_chips)
+                            .child(hint("拥有任一豁免角色的成员不参与该规则扫描")),
                     )
                     // 关键词 chips：每个可点 X 删除。
                     .when(rule.trigger == "keyword", |el| {

@@ -478,6 +478,8 @@ pub struct AutoModRuleDto {
     pub rate_limit: u32,
     #[serde(default)]
     pub rate_window_seconds: u32,
+    #[serde(default)]
+    pub exempt_role_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

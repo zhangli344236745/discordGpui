@@ -747,6 +747,7 @@ pub fn patch_automod_config(
     mention_limit: u32,
     rate_limit: u32,
     rate_window_seconds: u32,
+    exempt_role_ids: &[String],
 ) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/automod/rules/{rule_id}")).with_body(json!({
         "trigger": trigger,
@@ -755,6 +756,7 @@ pub fn patch_automod_config(
         "mention_limit": mention_limit,
         "rate_limit": rate_limit,
         "rate_window_seconds": rate_window_seconds,
+        "exempt_role_ids": exempt_role_ids,
     }))
 }
 

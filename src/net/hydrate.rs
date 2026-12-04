@@ -598,7 +598,13 @@ pub fn hydrate(data: BootData) -> Hydrated {
         let roles: Vec<Role> = role_dtos
             .iter()
             .filter(|role| !role.is_everyone)
-            .map(|role| Role::new(role.name.clone(), role.color).with_icon(role.icon.clone()))
+            .map(|role| {
+                let mut item =
+                    Role::new(role.name.clone(), role.color).with_icon(role.icon.clone());
+                item.id = role.id.clone();
+                item.is_everyone = role.is_everyone;
+                item
+            })
             .collect();
         for role in &role_dtos {
             index
@@ -994,6 +1000,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 if rule.rate_window_seconds > 0 {
                     item.rate_window_seconds = rule.rate_window_seconds;
                 }
+                item.exempt_role_ids = rule.exempt_role_ids.clone();
                 item
             })
             .collect();

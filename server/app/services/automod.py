@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import utcnow
-from app.models import AutoModKeyword, AutoModRule, Channel, Message
+from app.models import AutoModKeyword, AutoModRule, Channel, MemberRole, Message
 
 URL_RE = re.compile(r"https?://[^\s<>\"'）】]+", re.IGNORECASE)
 MENTION_RE = re.compile(r"@([\w\-\u4e00-\u9fff]{1,32})")
@@ -132,8 +132,24 @@ async def scan(
         for kw in keywords:
             by_rule.setdefault(kw.rule_id, []).append(kw.keyword)
 
+    member_roles: set[str] = set()
+    if user_id and any((rule.config or {}).get("exempt_role_ids") for rule in rules):
+        member_roles = set(
+            (
+                await db.scalars(
+                    select(MemberRole.role_id).where(
+                        MemberRole.server_id == server_id,
+                        MemberRole.user_id == user_id,
+                    )
+                )
+            ).all()
+        )
+
     lowered = content.lower()
     for rule in rules:
+        exempt = {str(item) for item in (rule.config or {}).get("exempt_role_ids") or []}
+        if exempt & member_roles:
+            continue
         detail: str | None = None
         if rule.trigger == "keyword":
             for word in by_rule.get(rule.id, []):

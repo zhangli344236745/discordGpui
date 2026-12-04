@@ -224,6 +224,73 @@ async def test_automod_message_rate_rule(client: AsyncClient, world: dict) -> No
     assert patched.json()["rate_window_seconds"] == 30
 
 
+async def test_automod_exempt_roles(client: AsyncClient, world: dict) -> None:
+    alice, bob = world["alice"], world["bob"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+
+    role = await client.post(
+        f"/api/v1/servers/{server_id}/roles",
+        headers=alice,
+        json={"name": "审核豁免", "color": 0x57F287},
+    )
+    assert role.status_code == 201, role.text
+    role_id = role.json()["id"]
+    assigned = await client.put(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/roles/{role_id}",
+        headers=alice,
+        json={"assigned": True},
+    )
+    assert assigned.status_code == 200, assigned.text
+
+    rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "豁免测试",
+            "action": "block",
+            "keywords": ["豁免词"],
+            "exempt_role_ids": [role_id],
+        },
+    )
+    assert rule.status_code == 201, rule.text
+    assert rule.json()["exempt_role_ids"] == [role_id]
+
+    exempt = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=bob,
+        json={"content": "豁免词也不拦"},
+    )
+    assert exempt.status_code == 201, exempt.text
+
+    other = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={"name": "不豁免", "action": "block", "keywords": ["普通词"]},
+    )
+    assert other.status_code == 201
+    blocked = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=bob,
+        json={"content": "普通词"},
+    )
+    assert blocked.status_code == 422
+
+    invalid = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "错误角色",
+            "action": "block",
+            "keywords": ["x"],
+            "exempt_role_ids": ["not-a-role"],
+        },
+    )
+    assert invalid.status_code == 400
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

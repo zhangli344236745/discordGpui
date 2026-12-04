@@ -7,7 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.deps import ServerContext, current_user, server_context
 from app.errors import ApiError, ErrorCode, forbidden, not_found
-from app.models import AuditEntry, AutoModKeyword, AutoModRule, Server, ServerMember, User
+from app.models import (
+    AuditEntry,
+    AutoModKeyword,
+    AutoModRule,
+    Role,
+    Server,
+    ServerMember,
+    User,
+)
 from app.realtime import outbox
 from app.realtime.events import Event
 from app.schemas.community import AutoModRuleIn, AutoModRulePatch, AutoModTestIn
@@ -32,6 +40,7 @@ def _rule_out(rule: AutoModRule, keywords: list[str]) -> dict:
         "mention_limit": int(config.get("mention_limit", 5)),
         "rate_limit": int(config.get("rate_limit", 10)),
         "rate_window_seconds": int(config.get("rate_window_seconds", 10)),
+        "exempt_role_ids": [str(item) for item in config.get("exempt_role_ids", [])],
         "created_at": guild_admin.iso(rule.created_at),
     }
 
@@ -63,6 +72,24 @@ def _clean_keywords(values: list[str], *, require: bool = False) -> list[str]:
             cleaned.append(word)
     if require and not cleaned:
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "关键词不能为空", "keywords")
+    return cleaned
+
+
+async def _clean_exempt_roles(
+    db: AsyncSession, server_id: str, values: list[str]
+) -> list[str]:
+    cleaned = list(dict.fromkeys(item.strip() for item in values if item.strip()))
+    if not cleaned:
+        return []
+    existing = set(
+        (
+            await db.scalars(
+                select(Role.id).where(Role.server_id == server_id, Role.id.in_(cleaned))
+            )
+        ).all()
+    )
+    if existing != set(cleaned):
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "豁免角色不存在", "exempt_role_ids")
     return cleaned
 
 
@@ -100,6 +127,7 @@ async def create_automod_rule(
 ) -> dict:
     ctx.require("MANAGE_SERVER")
     keywords = _clean_keywords(body.keywords)
+    exempt_roles = await _clean_exempt_roles(db, ctx.server.id, body.exempt_role_ids)
     rule = AutoModRule(
         server_id=ctx.server.id,
         name=body.name.strip(),
@@ -112,6 +140,7 @@ async def create_automod_rule(
             "mention_limit": body.mention_limit,
             "rate_limit": body.rate_limit,
             "rate_window_seconds": body.rate_window_seconds,
+            "exempt_role_ids": exempt_roles,
         },
     )
     db.add(rule)
@@ -155,6 +184,10 @@ async def patch_automod_rule(
         config["rate_limit"] = body.rate_limit
     if body.rate_window_seconds is not None:
         config["rate_window_seconds"] = body.rate_window_seconds
+    if body.exempt_role_ids is not None:
+        config["exempt_role_ids"] = await _clean_exempt_roles(
+            db, server.id, body.exempt_role_ids
+        )
     rule.config = config
     keywords = await _keywords(db, rule.id)
     if body.keywords is not None:

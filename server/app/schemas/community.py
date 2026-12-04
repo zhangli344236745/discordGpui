@@ -17,6 +17,7 @@ class AutoModRuleIn(BaseModel):
     mention_limit: int = Field(default=5, ge=1, le=50)
     rate_limit: int = Field(default=10, ge=1, le=100)
     rate_window_seconds: int = Field(default=10, ge=1, le=3600)
+    exempt_role_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
 class AutoModRulePatch(BaseModel):
@@ -30,6 +31,7 @@ class AutoModRulePatch(BaseModel):
     mention_limit: int | None = Field(default=None, ge=1, le=50)
     rate_limit: int | None = Field(default=None, ge=1, le=100)
     rate_window_seconds: int | None = Field(default=None, ge=1, le=3600)
+    exempt_role_ids: list[str] | None = Field(default=None, max_length=20)
 
 
 class AutoModTestIn(BaseModel):

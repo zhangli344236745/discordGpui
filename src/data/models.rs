@@ -1087,18 +1087,24 @@ impl DiscoverServer {
 /// 服务器角色：名称 + 颜色。成员按**角色名**归属，改名时由 app 层同步所有成员。
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Role {
+    #[serde(default)]
+    pub id: String,
     pub name: String,
     pub color: u32,
     #[serde(default)]
     pub icon: String,
+    #[serde(default)]
+    pub is_everyone: bool,
 }
 
 impl Role {
     pub fn new(name: impl Into<String>, color: u32) -> Self {
         Self {
+            id: String::new(),
             name: name.into(),
             color,
             icon: String::new(),
+            is_everyone: false,
         }
     }
 
@@ -1372,6 +1378,8 @@ pub struct AutoModRule {
     pub rate_limit: u32,
     #[serde(default = "default_rate_window")]
     pub rate_window_seconds: u32,
+    #[serde(default)]
+    pub exempt_role_ids: Vec<String>,
 }
 
 fn default_automod_trigger() -> String {
@@ -1415,6 +1423,7 @@ impl AutoModRule {
             mention_limit: 5,
             rate_limit: 10,
             rate_window_seconds: 10,
+            exempt_role_ids: Vec::new(),
         }
     }
 
