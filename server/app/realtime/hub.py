@@ -26,7 +26,13 @@ class Connection:
     key: str = field(default_factory=new_id)
     servers: set[str] = field(default_factory=set)
     dms: set[str] = field(default_factory=set)
+    # Bot 连接：仅接收允许的事件；None 表示人类客户端不限制
+    event_allow: set[str] | None = None
+    token_id: str | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def allows(self, event: str) -> bool:
+        return self.event_allow is None or event in self.event_allow
 
     async def send(self, event: str, data: dict, event_id: str | None = None) -> None:
         async with self.lock:
@@ -60,22 +66,28 @@ class Hub:
             # WebSocket 关闭由 gateway 的接收循环感知；这里只摘除订阅
         return len(targets)
 
+    def close_token(self, token_id: str) -> None:
+        """撤销 / 轮换 Bot 令牌时摘除对应连接。"""
+        for conn in self._all():
+            if conn.token_id == token_id:
+                self._conns.pop(conn.key, None)
+
     def _all(self) -> list[Connection]:
         return list(self._conns.values())
 
     async def to_user(self, user_id: str, event: str, data: dict, event_id: str | None = None) -> None:
         for conn in self._all():
-            if conn.user_id == user_id:
+            if conn.user_id == user_id and conn.allows(event):
                 await conn.send(event, data, event_id)
 
     async def to_server(self, server_id: str, event: str, data: dict, event_id: str | None = None) -> None:
         for conn in self._all():
-            if server_id in conn.servers:
+            if server_id in conn.servers and conn.allows(event):
                 await conn.send(event, data, event_id)
 
     async def to_dm(self, dm_id: str, event: str, data: dict, event_id: str | None = None) -> None:
         for conn in self._all():
-            if dm_id in conn.dms:
+            if dm_id in conn.dms and conn.allows(event):
                 await conn.send(event, data, event_id)
 
     async def dispatch(

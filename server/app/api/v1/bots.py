@@ -47,6 +47,7 @@ from app.models import (
 )
 from app.realtime.bus import bus
 from app.realtime.events import Event
+from app.realtime.hub import hub
 from app.schemas.message import MessageOut
 from app.services import notifications, ratelimit
 
@@ -71,6 +72,7 @@ APP_PERMISSIONS = (
     "ATTACH_FILES",
     "ADD_REACTIONS",
     "MANAGE_MESSAGES",
+    "MANAGE_SERVER",
     "CONNECT",
     "SPEAK",
     "USE_APPLICATION_COMMANDS",
@@ -84,7 +86,7 @@ class BotAppCreateIn(BaseModel):
     category: str = Field(default="other", pattern=r"^(game|music|moderation|utility|fun|other)$")
     website_url: str = Field(default="", max_length=200)
     scopes: list[str] = Field(default_factory=lambda: ["bot"], max_length=2)
-    permissions: list[str] = Field(default_factory=list, max_length=10)
+    permissions: list[str] = Field(default_factory=list, max_length=12)
 
 
 class BotAppPatchIn(BaseModel):
@@ -95,12 +97,12 @@ class BotAppPatchIn(BaseModel):
     )
     website_url: str | None = Field(default=None, max_length=200)
     scopes: list[str] | None = Field(default=None, max_length=2)
-    permissions: list[str] | None = Field(default=None, max_length=10)
+    permissions: list[str] | None = Field(default=None, max_length=12)
     published: bool | None = None
 
 
 class BotAppInstallIn(BaseModel):
-    permissions: list[str] | None = Field(default=None, max_length=10)
+    permissions: list[str] | None = Field(default=None, max_length=12)
 
 
 class BotAppReviewIn(BaseModel):
@@ -288,6 +290,7 @@ async def revoke_bot(
         raise not_found("机器人")
     for token in tokens:
         token.revoked = True
+        hub.close_token(token.id)
     await db.commit()
 
 
@@ -1247,6 +1250,7 @@ async def rotate_app_token(
         raise not_found("安装")
     for token in tokens:
         token.revoked = True
+        hub.close_token(token.id)
     raw = secrets.token_hex(32)
     db.add(
         BotToken(

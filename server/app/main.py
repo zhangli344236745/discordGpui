@@ -12,6 +12,7 @@ from app.config import BASE_DIR, settings
 from app.db import init_db
 from app.errors import ApiError, api_error_handler
 from app.realtime import outbox  # noqa: F401  注册 after_commit 广播监听
+from app.realtime.bot_gateway import router as bot_gateway_router
 from app.realtime.bus import close_bus, init_bus
 from app.realtime.gateway import router as gateway_router
 from app.services import calls as call_service
@@ -125,6 +126,7 @@ def create_app() -> FastAPI:
 
     app.include_router(api_router, prefix=settings.api_prefix)
     app.include_router(gateway_router)
+    app.include_router(bot_gateway_router)
     app.add_api_route("/metrics", ops.metrics_endpoint, include_in_schema=False)
     app.mount("/media", StaticFiles(directory=str(settings.upload_dir), check_dir=False), name="media")
     app.mount(

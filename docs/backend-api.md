@@ -11,7 +11,7 @@
 | 项 | 数量 |
 | --- | --- |
 | REST 端点 | **197 个操作 / 155 条路径**（含 P1 身份安全、P4 机器人集成、P5 举报合规；PUT 含附件直传） |
-| WebSocket 通道 | 2 条（Gateway 主通道 + 语音信令走 LiveKit） |
+| WebSocket 通道 | 3 条（用户 Gateway + Bot Gateway + 语音信令走 LiveKit） |
 | 下行事件 | 30 类 |
 | 数据表 | 51 张 |
 | 对象存储桶 | 1 个（`attachments`） |
@@ -468,6 +468,27 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 
 仅 4 种：`SUBSCRIBE`（改订阅）、`TYPING`、`VOICE_STATE`（进入/离开语音的轻量同步）、`PING`。
 其余全部走 REST（便于校验与幂等）。
+
+### 4.3 Bot Gateway
+
+**连接**：`wss://<host>/ws/bot?token=<bot_token>&since=<event_id>&intents=<event,...>`。
+- `token` 必须是未撤销的 Bot 安装令牌；只能连接安装所在服务器。
+- `intents` 为逗号分隔事件名，省略表示按权限接收全部事件。
+- 心跳：60 秒内至少发送一次 `{"op":"PING","d":{"t":...}}`，服务端回 `{"event":"PONG",...}`。
+- `since` 指向 `GatewayEvent` 游标；可补发落库到 outbox 的事件。消息类实时事件走在线广播，断线期间不补发。
+
+`READY` 返回 `bot`、`server_id`、`permissions`、`intents`、`heartbeat_interval` 与 `event_cursor`。
+
+**权限过滤**：安装权限和事件类型取交集。
+
+| 事件 | 需要权限 |
+| --- | --- |
+| `MESSAGE_CREATE/UPDATE/DELETE`、反应、`TYPING_START` | `READ_MESSAGE_HISTORY` |
+| 频道、分类、成员、`SERVER_UPDATE`、日程 | `VIEW_CHANNEL` |
+| 角色、邀请、自动审核、审计 | `MANAGE_SERVER` |
+| `VOICE_STATE_UPDATE`、`STAGE_UPDATE` | `CONNECT` |
+
+旧安装令牌 `permissions=NULL` 时回落到 Bot 用户的服务器角色权限。
 
 ---
 

@@ -1764,7 +1764,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 // 开发者 / 应用审核
 // ---------------------------------------------------------------------------
 
-const APP_PERMISSIONS: [(&str, &str); 10] = [
+const APP_PERMISSIONS: [(&str, &str); 11] = [
     ("VIEW_CHANNEL", "查看频道"),
     ("SEND_MESSAGES", "发送消息"),
     ("READ_MESSAGE_HISTORY", "读取历史"),
@@ -1772,6 +1772,7 @@ const APP_PERMISSIONS: [(&str, &str); 10] = [
     ("ATTACH_FILES", "上传附件"),
     ("ADD_REACTIONS", "添加反应"),
     ("MANAGE_MESSAGES", "管理消息"),
+    ("MANAGE_SERVER", "管理服务器"),
     ("CONNECT", "连接语音"),
     ("SPEAK", "语音说话"),
     ("USE_APPLICATION_COMMANDS", "使用命令"),
