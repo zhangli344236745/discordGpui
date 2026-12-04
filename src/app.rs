@@ -1134,6 +1134,8 @@ pub struct DiscordApp {
     pub(crate) automod_window_edit: Entity<InputState>,
     pub(crate) automod_schedule_from_edit: Entity<InputState>,
     pub(crate) automod_schedule_until_edit: Entity<InputState>,
+    pub(crate) automod_daily_from_edit: Entity<InputState>,
+    pub(crate) automod_daily_until_edit: Entity<InputState>,
     pub(crate) automod_notice: Option<String>,
     /// 语音状态提示（连接/重连/参与者变化），显示在语音状态条。
     pub(crate) voice_notice: Option<String>,
@@ -2381,6 +2383,10 @@ impl DiscordApp {
         let automod_schedule_until_edit = cx.new(|cx| {
             InputState::new(window, cx).placeholder("结束时间 ISO，留空表示长期")
         });
+        let automod_daily_from_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("每日开始，如 22:00（UTC）"));
+        let automod_daily_until_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("每日结束，如 06:00（UTC）"));
         let member_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
         let member_nick_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器昵称"));
@@ -2733,6 +2739,26 @@ impl DiscordApp {
             |this, _, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                     this.save_automod_schedule(cx);
+                }
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &automod_daily_from_edit,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.save_automod_daily(cx);
+                }
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &automod_daily_until_edit,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.save_automod_daily(cx);
                 }
             },
         )
@@ -3162,6 +3188,8 @@ impl DiscordApp {
             automod_window_edit,
             automod_schedule_from_edit,
             automod_schedule_until_edit,
+            automod_daily_from_edit,
+            automod_daily_until_edit,
             automod_notice: None,
             voice_notice: None,
             invites: seed_invites(),
@@ -18143,6 +18171,10 @@ impl DiscordApp {
                 .update(cx, |input, cx| input.set_value(&rule.active_from, window, cx));
             self.automod_schedule_until_edit
                 .update(cx, |input, cx| input.set_value(&rule.active_until, window, cx));
+            self.automod_daily_from_edit
+                .update(cx, |input, cx| input.set_value(&rule.daily_from, window, cx));
+            self.automod_daily_until_edit
+                .update(cx, |input, cx| input.set_value(&rule.daily_until, window, cx));
         }
         cx.notify();
     }
@@ -18622,9 +18654,11 @@ impl DiscordApp {
             .trim()
             .to_string();
         let mut remote = None;
+        let mut daily = (String::new(), String::new());
         if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
             rule.active_from = active_from.clone();
             rule.active_until = active_until.clone();
+            daily = (rule.daily_from.clone(), rule.daily_until.clone());
             if !rule.id.is_empty()
                 && let Some(net) = self.net.clone()
             {
@@ -18637,6 +18671,7 @@ impl DiscordApp {
             format!("{current} · 定时窗口已更新"),
         );
         if let Some((net, rule_id)) = remote {
+            let daily = daily.clone();
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute(
@@ -18644,6 +18679,8 @@ impl DiscordApp {
                             &rule_id,
                             &active_from,
                             &active_until,
+                            &daily.0,
+                            &daily.1,
                         ),
                         true,
                     )
@@ -18659,6 +18696,70 @@ impl DiscordApp {
             .detach();
         } else {
             self.automod_notice = Some("定时窗口已更新".into());
+        }
+        cx.notify();
+    }
+
+    /// 保存每日重复时段；两个都留空表示不限制。
+    pub(crate) fn save_automod_daily(&mut self, cx: &mut Context<Self>) {
+        let Some(current) = self.automod_rule_focus() else {
+            return;
+        };
+        let daily_from = self
+            .automod_daily_from_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let daily_until = self
+            .automod_daily_until_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let mut remote = None;
+        let mut window = (String::new(), String::new());
+        if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
+            rule.daily_from = daily_from.clone();
+            rule.daily_until = daily_until.clone();
+            window = (rule.active_from.clone(), rule.active_until.clone());
+            if !rule.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                remote = Some((net, rule.id.clone()));
+            }
+        }
+        self.log_audit(
+            AuditKind::Server,
+            "更新了自动审核规则",
+            format!("{current} · 每日时段已更新"),
+        );
+        if let Some((net, rule_id)) = remote {
+            let window = window.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_automod_schedule(
+                            &rule_id,
+                            &window.0,
+                            &window.1,
+                            &daily_from,
+                            &daily_until,
+                        ),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.automod_notice = Some(match result {
+                        Ok(_) => "每日时段已保存".into(),
+                        Err(error) => format!("保存失败：{}", error.user_message()),
+                    });
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else {
+            self.automod_notice = Some("每日时段已更新".into());
         }
         cx.notify();
     }

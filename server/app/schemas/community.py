@@ -22,6 +22,8 @@ class AutoModRuleIn(BaseModel):
     exempt_category_ids: list[str] = Field(default_factory=list, max_length=20)
     active_from: str = Field(default="", max_length=40)
     active_until: str = Field(default="", max_length=40)
+    daily_from: str = Field(default="", pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
+    daily_until: str = Field(default="", pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
 
 
 class AutoModRulePatch(BaseModel):
@@ -40,6 +42,8 @@ class AutoModRulePatch(BaseModel):
     exempt_category_ids: list[str] | None = Field(default=None, max_length=20)
     active_from: str | None = Field(default=None, max_length=40)
     active_until: str | None = Field(default=None, max_length=40)
+    daily_from: str | None = Field(default=None, pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
+    daily_until: str | None = Field(default=None, pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
 
 
 class AutoModTestIn(BaseModel):

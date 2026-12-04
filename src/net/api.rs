@@ -780,10 +780,14 @@ pub fn patch_automod_schedule(
     rule_id: &str,
     active_from: &str,
     active_until: &str,
+    daily_from: &str,
+    daily_until: &str,
 ) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/automod/rules/{rule_id}")).with_body(json!({
         "active_from": active_from,
         "active_until": active_until,
+        "daily_from": daily_from,
+        "daily_until": daily_until,
     }))
 }
 

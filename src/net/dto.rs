@@ -488,6 +488,10 @@ pub struct AutoModRuleDto {
     pub active_from: String,
     #[serde(default)]
     pub active_until: String,
+    #[serde(default)]
+    pub daily_from: String,
+    #[serde(default)]
+    pub daily_until: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

@@ -1008,11 +1008,16 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         "可配置".to_string()
                                     }
                                 ))
-                                .child(if !rule.active_from.is_empty() || !rule.active_until.is_empty() {
-                                    " · 定时"
-                                } else {
-                                    ""
-                                }),
+                                .child(
+                                    if !rule.active_from.is_empty()
+                                        || !rule.active_until.is_empty()
+                                        || !rule.daily_from.is_empty()
+                                    {
+                                        " · 定时"
+                                    } else {
+                                        ""
+                                    },
+                                ),
                         ),
                 )
                 .id(format!("automod-rule-{index}"))
@@ -1418,6 +1423,60 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                                 this.save_automod_schedule(cx);
                                             }))
                                             .child("保存定时"),
+                                    ),
+                            ),
+                    )
+                    // 每日重复时段：支持跨午夜，例如 22:00–06:00。
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(chip_label("每日时段"))
+                            .child(
+                                div()
+                                    .rounded(px(6.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .child(
+                                        <Input as Sizable>::with_size(
+                                            Input::new(&app.automod_daily_from_edit),
+                                            Size::Small,
+                                        )
+                                        .w_full(),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .rounded(px(6.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .child(
+                                        <Input as Sizable>::with_size(
+                                            Input::new(&app.automod_daily_until_edit),
+                                            Size::Small,
+                                        )
+                                        .w_full(),
+                                    ),
+                            )
+                            .child(
+                                h_flex()
+                                    .justify_between()
+                                    .items_center()
+                                    .child(hint(
+                                        "UTC HH:MM；同时留空表示每天生效；支持跨午夜",
+                                    ))
+                                    .child(
+                                        div()
+                                            .h(px(28.))
+                                            .px_3()
+                                            .flex()
+                                            .items_center()
+                                            .rounded(px(4.))
+                                            .bg(rgb(palette::accent()))
+                                            .text_size(px(11.))
+                                            .text_color(rgb(palette::WHITE))
+                                            .id("automod-save-daily")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.save_automod_daily(cx);
+                                            }))
+                                            .child("保存每日"),
                                     ),
                             ),
                     )

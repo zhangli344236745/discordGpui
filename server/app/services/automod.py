@@ -45,17 +45,34 @@ def parse_schedule(value: str) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def _minutes(value: str) -> int | None:
+    raw = value.strip()
+    if not raw:
+        return None
+    hour, minute = raw.split(":", 1)
+    return int(hour) * 60 + int(minute)
+
+
 def schedule_allows(config: dict, now: datetime | None = None) -> bool:
     now = now or utcnow()
     try:
         start = parse_schedule(str(config.get("active_from") or ""))
         end = parse_schedule(str(config.get("active_until") or ""))
+        daily_start = _minutes(str(config.get("daily_from") or ""))
+        daily_end = _minutes(str(config.get("daily_until") or ""))
     except ValueError:
         return True
     if start is not None and now < start:
         return False
     if end is not None and now > end:
         return False
+    if daily_start is not None and daily_end is not None:
+        current = now.hour * 60 + now.minute
+        if daily_start <= daily_end:
+            if not (daily_start <= current < daily_end):
+                return False
+        elif not (current >= daily_start or current < daily_end):
+            return False
     return True
 
 

@@ -56,6 +56,8 @@ def _rule_out(rule: AutoModRule, keywords: list[str]) -> dict:
         ],
         "active_from": str(config.get("active_from") or ""),
         "active_until": str(config.get("active_until") or ""),
+        "daily_from": str(config.get("daily_from") or ""),
+        "daily_until": str(config.get("daily_until") or ""),
         "created_at": guild_admin.iso(rule.created_at),
     }
 
@@ -173,6 +175,31 @@ def _clean_schedule(active_from: str, active_until: str) -> tuple[str, str]:
     )
 
 
+def _clean_daily(active_from: str, active_until: str) -> tuple[str, str]:
+    start_text = active_from.strip()
+    end_text = active_until.strip()
+    if bool(start_text) != bool(end_text):
+        raise ApiError(
+            400,
+            ErrorCode.VALIDATION_ERROR,
+            "每日时段需要同时填写开始与结束",
+            "daily_from",
+        )
+    if not start_text:
+        return "", ""
+    try:
+        start, end = automod._minutes(start_text), automod._minutes(end_text)
+    except ValueError:
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "每日时段格式应为 HH:MM", "daily_from"
+        ) from None
+    if start == end:
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "每日开始与结束不能相同", "daily_from"
+        )
+    return start_text, end_text
+
+
 def _clean_domains(values: list[str]) -> list[str]:
     cleaned: list[str] = []
     for value in values:
@@ -215,6 +242,7 @@ async def create_automod_rule(
         db, ctx.server.id, body.exempt_category_ids
     )
     active_from, active_until = _clean_schedule(body.active_from, body.active_until)
+    daily_from, daily_until = _clean_daily(body.daily_from, body.daily_until)
     rule = AutoModRule(
         server_id=ctx.server.id,
         name=body.name.strip(),
@@ -232,6 +260,8 @@ async def create_automod_rule(
             "exempt_category_ids": exempt_categories,
             "active_from": active_from,
             "active_until": active_until,
+            "daily_from": daily_from,
+            "daily_until": daily_until,
         },
     )
     db.add(rule)
@@ -298,6 +328,17 @@ async def patch_automod_rule(
         )
         config["active_from"] = active_from
         config["active_until"] = active_until
+    if body.daily_from is not None or body.daily_until is not None:
+        daily_from, daily_until = _clean_daily(
+            body.daily_from
+            if body.daily_from is not None
+            else str(config.get("daily_from") or ""),
+            body.daily_until
+            if body.daily_until is not None
+            else str(config.get("daily_until") or ""),
+        )
+        config["daily_from"] = daily_from
+        config["daily_until"] = daily_until
     rule.config = config
     keywords = await _keywords(db, rule.id)
     if body.keywords is not None:
@@ -389,6 +430,7 @@ async def import_automod_rules(
     schedules = [
         _clean_schedule(item.active_from, item.active_until) for item in body.rules
     ]
+    dailies = [_clean_daily(item.daily_from, item.daily_until) for item in body.rules]
     created: list[dict] = []
     skipped = 0
     for index, item in enumerate(body.rules):
@@ -419,6 +461,8 @@ async def import_automod_rules(
                 ],
                 "active_from": schedules[index][0],
                 "active_until": schedules[index][1],
+                "daily_from": dailies[index][0],
+                "daily_until": dailies[index][1],
             },
         )
         db.add(rule)

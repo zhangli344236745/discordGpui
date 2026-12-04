@@ -1388,6 +1388,10 @@ pub struct AutoModRule {
     pub active_from: String,
     #[serde(default)]
     pub active_until: String,
+    #[serde(default)]
+    pub daily_from: String,
+    #[serde(default)]
+    pub daily_until: String,
 }
 
 fn default_automod_trigger() -> String {
@@ -1436,6 +1440,8 @@ impl AutoModRule {
             exempt_category_ids: Vec::new(),
             active_from: String::new(),
             active_until: String::new(),
+            daily_from: String::new(),
+            daily_until: String::new(),
         }
     }
 
