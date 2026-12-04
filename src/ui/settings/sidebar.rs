@@ -32,6 +32,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         );
 
     for (index, (section, _label, icon)) in SECTIONS.iter().enumerate() {
+        if *section == crate::app::SettingsSection::AppReview && !app.me.platform_admin {
+            continue;
+        }
         let label = crate::i18n::settings_section_label(app.language, *section);
         let active = app.settings_section == *section;
         let value = *section;

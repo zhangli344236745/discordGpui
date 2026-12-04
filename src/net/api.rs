@@ -196,6 +196,47 @@ pub fn bot_apps() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/apps")
 }
 
+pub fn my_bot_apps() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/apps/mine")
+}
+
+pub fn create_bot_app(
+    name: &str,
+    description: &str,
+    category: &str,
+    website_url: &str,
+) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/apps").with_body(json!({
+        "name": name,
+        "description": description,
+        "category": category,
+        "website_url": website_url,
+    }))
+}
+
+pub fn submit_bot_app(app_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/apps/{app_id}/submit"))
+}
+
+pub fn withdraw_bot_app(app_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/apps/{app_id}/withdraw"))
+}
+
+pub fn admin_bot_apps(status: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/admin/bot-apps?status={status}"),
+    )
+}
+
+pub fn review_bot_app(app_id: &str, decision: &str, note: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/admin/bot-apps/{app_id}/review"),
+    )
+    .with_body(json!({ "decision": decision, "note": note }))
+}
+
 pub fn install_bot_app(app_id: &str, server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

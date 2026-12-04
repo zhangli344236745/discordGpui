@@ -7,6 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import get_db
 from app.errors import ErrorCode, forbidden, not_found, unauthorized
 from app.models import BotToken, Channel, Server, ServerMember, User
@@ -32,6 +33,21 @@ async def current_user(
     user = await db.get(User, payload["sub"])
     if user is None:
         raise unauthorized("账号不存在")
+    return user
+
+
+def is_platform_admin(user: User) -> bool:
+    emails = {
+        item.strip().lower()
+        for item in settings.platform_admin_emails.split(",")
+        if item.strip()
+    }
+    return bool(emails) and user.email.lower() in emails
+
+
+async def platform_admin(user: User = Depends(current_user)) -> User:
+    if not is_platform_admin(user):
+        raise forbidden("PLATFORM_ADMIN")
     return user
 
 

@@ -24,6 +24,7 @@ from app.models.guild import (
 )
 from app.models.integration import (
     BotApplication,
+    BotAppReview,
     BotToken,
     CommandUsage,
     EventSubscription,
@@ -90,6 +91,8 @@ from app.models.user import AuthToken, Session, User, UserSettings
 
 __all__ = [
     "Attachment",
+    "BotAppReview",
+    "BotAppReview",
     "BotApplication",
     "BotToken",
     "AuditEntry",

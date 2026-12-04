@@ -3,7 +3,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
-from app.deps import current_user
+from app.deps import current_user, is_platform_admin
 from app.errors import bad_request, conflict, not_found
 from app.ids import new_tag
 from app.models import (
@@ -23,6 +23,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 def _out(user: User, include_email: bool = False) -> UserOut:
     data = UserOut.model_validate(user)
     data.email = user.email if include_email else None
+    data.platform_admin = is_platform_admin(user)
     return data
 
 

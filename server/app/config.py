@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     app_base_url: str = "http://127.0.0.1:8080"
     email_token_ttl_minutes: int = 30
 
+    # 平台管理员：逗号分隔邮箱；可审核应用目录、处理平台级事务
+    platform_admin_emails: str = ""
+
     # 2FA
     totp_issuer: str = "Discord GPUI"
 

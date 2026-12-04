@@ -1945,6 +1945,8 @@ pub struct MyProfile {
     pub bio: String,
     pub custom_status: String,
     pub color: u32,
+    #[serde(default)]
+    pub platform_admin: bool,
 }
 
 impl Default for MyProfile {
@@ -1957,6 +1959,7 @@ impl Default for MyProfile {
             bio: String::new(),
             custom_status: String::new(),
             color: 0x5865f2,
+            platform_admin: false,
         }
     }
 }
@@ -1977,6 +1980,7 @@ impl MyProfile {
             bio: bio.into(),
             custom_status: String::new(),
             color,
+            platform_admin: false,
         }
     }
 

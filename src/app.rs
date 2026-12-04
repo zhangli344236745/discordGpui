@@ -579,6 +579,8 @@ pub(crate) enum SettingsSection {
     Language,
     Data,
     Support,
+    Developer,
+    AppReview,
 }
 
 /// 外观主题选项。浅色会真正切换色板；「跟随系统」在 Demo 里等同深色（不读系统外观）。
@@ -1083,6 +1085,18 @@ pub struct DiscordApp {
     pub(crate) eventsub_url_input: Entity<InputState>,
     pub(crate) eventsub_secret_input: Entity<InputState>,
     pub(crate) eventsub_notice: Option<String>,
+    /// 用户设置「开发者」：我的应用、送审与一次性 client_secret。
+    pub(crate) developer_apps: Vec<crate::net::dto::BotAppDto>,
+    pub(crate) dev_app_name_input: Entity<InputState>,
+    pub(crate) dev_app_description_input: Entity<InputState>,
+    pub(crate) dev_app_website_input: Entity<InputState>,
+    pub(crate) dev_app_category: String,
+    pub(crate) dev_app_notice: Option<String>,
+    pub(crate) dev_app_secret: Option<(String, String)>,
+    /// 用户设置「应用审核」：平台管理员待审队列。
+    pub(crate) app_review_queue: Vec<crate::net::dto::BotAppDto>,
+    pub(crate) app_review_note: Entity<InputState>,
+    pub(crate) app_review_notice: Option<String>,
     /// 服务器自定义表情（Demo：可移除与恢复，不做上传）。
     pub(crate) server_emojis: Vec<&'static str>,
     pub(crate) removed_server_emojis: Vec<&'static str>,
@@ -2262,6 +2276,14 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com/hook"));
         let eventsub_secret_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("HMAC 密钥（至少 16 位）"));
+        let dev_app_name_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("应用名称"));
+        let dev_app_description_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("应用用途（至少 20 字）"));
+        let dev_app_website_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("官网或文档（可选）"));
+        let app_review_note =
+            cx.new(|cx| InputState::new(window, cx).placeholder("审核意见（拒绝时必填）"));
         let appeal_reason_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("说明情况（至少 10 个字）"));
         let schedule_custom_input =
@@ -3003,6 +3025,16 @@ impl DiscordApp {
             eventsub_url_input,
             eventsub_secret_input,
             eventsub_notice: None,
+            developer_apps: Vec::new(),
+            dev_app_name_input,
+            dev_app_description_input,
+            dev_app_website_input,
+            dev_app_category: "utility".into(),
+            dev_app_notice: None,
+            dev_app_secret: None,
+            app_review_queue: Vec::new(),
+            app_review_note,
+            app_review_notice: None,
             security_sessions: Vec::new(),
             security_audit: Vec::new(),
             security_notice: None,
@@ -16370,6 +16402,191 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn set_dev_app_category(&mut self, category: &str, cx: &mut Context<Self>) {
+        self.dev_app_category = category.to_string();
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_developer_apps(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::BotAppDto>>(api::my_bot_apps(), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(rows) => {
+                        app.developer_apps = rows;
+                        app.dev_app_notice = None;
+                    }
+                    Err(error) => {
+                        app.dev_app_notice =
+                            Some(format!("加载应用失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn create_developer_app(&mut self, cx: &mut Context<Self>) {
+        let name = self.dev_app_name_input.read(cx).value().trim().to_string();
+        let description = self
+            .dev_app_description_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let website = self
+            .dev_app_website_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let category = self.dev_app_category.clone();
+        if name.chars().count() < 2 {
+            self.dev_app_notice = Some("应用名称至少 2 个字符".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<serde_json::Value>(
+                    api::create_bot_app(&name, &description, &category, &website),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(value) => {
+                        let app_name = value["name"].as_str().unwrap_or(&name).to_string();
+                        let secret = value["client_secret"].as_str().unwrap_or("").to_string();
+                        app.dev_app_secret = Some((app_name, secret));
+                        app.dev_app_notice = Some("应用已创建；client_secret 只显示一次".into());
+                        app.refresh_developer_apps(cx);
+                    }
+                    Err(error) => {
+                        app.dev_app_notice =
+                            Some(format!("创建失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn submit_developer_app(
+        &mut self,
+        app_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::submit_bot_app(&app_id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.dev_app_notice = Some(match result {
+                    Ok(_) => "已提交审核".into(),
+                    Err(error) => format!("提交失败：{}", error.user_message()),
+                });
+                app.refresh_developer_apps(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn withdraw_developer_app(
+        &mut self,
+        app_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::withdraw_bot_app(&app_id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.dev_app_notice = Some(match result {
+                    Ok(_) => "已下架".into(),
+                    Err(error) => format!("下架失败：{}", error.user_message()),
+                });
+                app.refresh_developer_apps(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn refresh_app_reviews(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::BotAppDto>>(
+                    api::admin_bot_apps("pending"),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(rows) => {
+                        app.app_review_queue = rows;
+                        app.app_review_notice = None;
+                    }
+                    Err(error) => {
+                        app.app_review_notice =
+                            Some(format!("加载审核队列失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn review_developer_app(
+        &mut self,
+        app_id: String,
+        approve: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let note = self
+            .app_review_note
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let decision = if approve { "approve" } else { "reject" };
+            let result = net
+                .execute(api::review_bot_app(&app_id, decision, &note), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.app_review_notice = Some(match result {
+                    Ok(_) if approve => "已通过并上架".into(),
+                    Ok(_) => "已拒绝".into(),
+                    Err(error) => format!("审核失败：{}", error.user_message()),
+                });
+                app.refresh_app_reviews(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn refresh_bot_apps(&mut self, cx: &mut Context<Self>) {
         let Some(net) = self.net.clone() else {
             return;
@@ -18892,6 +19109,12 @@ impl DiscordApp {
         }
         if section == SettingsSection::Support {
             self.refresh_support(cx);
+        }
+        if section == SettingsSection::Developer {
+            self.refresh_developer_apps(cx);
+        }
+        if section == SettingsSection::AppReview {
+            self.refresh_app_reviews(cx);
         }
         cx.notify();
     }

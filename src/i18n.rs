@@ -73,6 +73,8 @@ fn zh(key: &str) -> &'static str {
         "settings.language" => "语言",
         "settings.data" => "数据与存储",
         "settings.support" => "支持与状态",
+        "settings.developer" => "开发者",
+        "settings.app_review" => "应用审核",
         _ => "",
     }
 }
@@ -117,6 +119,8 @@ fn en(key: &str) -> &'static str {
         "settings.language" => "Language",
         "settings.data" => "Data & Storage",
         "settings.support" => "Support & Status",
+        "settings.developer" => "Developer",
+        "settings.app_review" => "App Review",
         _ => "",
     }
 }
@@ -140,6 +144,8 @@ pub fn settings_section_label(language: Language, section: SettingsSection) -> &
         SettingsSection::Language => "settings.language",
         SettingsSection::Data => "settings.data",
         SettingsSection::Support => "settings.support",
+        SettingsSection::Developer => "settings.developer",
+        SettingsSection::AppReview => "settings.app_review",
     };
     tr(language, key)
 }

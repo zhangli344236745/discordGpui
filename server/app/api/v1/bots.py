@@ -20,11 +20,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_db, utcnow
-from app.deps import ChannelContext, ServerContext, channel_context, current_user, server_context
+from app.deps import (
+    ChannelContext,
+    ServerContext,
+    channel_context,
+    current_user,
+    platform_admin,
+    server_context,
+)
 from app.errors import bad_request, conflict, not_found
 from app.ids import new_id, new_tag
 from app.models import (
     BotApplication,
+    BotAppReview,
     BotToken,
     Channel,
     CommandUsage,
@@ -40,7 +48,7 @@ from app.models import (
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.message import MessageOut
-from app.services import ratelimit
+from app.services import notifications, ratelimit
 
 router = APIRouter(tags=["integrations"])
 
@@ -53,16 +61,30 @@ class BotCreateIn(BaseModel):
     name: str = Field(min_length=2, max_length=32)
 
 
+APP_CATEGORIES = ("game", "music", "moderation", "utility", "fun", "other")
+
+
 class BotAppCreateIn(BaseModel):
     name: str = Field(min_length=2, max_length=48)
     description: str = Field(default="", max_length=400)
     icon_color: int = Field(default=0x5865F2, ge=0, le=0xFFFFFF)
+    category: str = Field(default="other", pattern=r"^(game|music|moderation|utility|fun|other)$")
+    website_url: str = Field(default="", max_length=200)
 
 
 class BotAppPatchIn(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=48)
     description: str | None = Field(default=None, max_length=400)
+    category: str | None = Field(
+        default=None, pattern=r"^(game|music|moderation|utility|fun|other)$"
+    )
+    website_url: str | None = Field(default=None, max_length=200)
     published: bool | None = None
+
+
+class BotAppReviewIn(BaseModel):
+    decision: str = Field(pattern=r"^(approve|reject)$")
+    note: str = Field(default="", max_length=300)
 
 
 class WebhookCreateIn(BaseModel):
@@ -771,7 +793,11 @@ __all__ = ["BUILTIN_COMMANDS", "router"]
 # ---------------------------------------------------------------------------
 
 
-def _app_out(app: BotApplication, owner: User | None = None) -> dict:
+def _app_out(
+    app: BotApplication,
+    owner: User | None = None,
+    installations: int = 0,
+) -> dict:
     return {
         "id": app.id,
         "name": app.name,
@@ -781,8 +807,38 @@ def _app_out(app: BotApplication, owner: User | None = None) -> dict:
         "published": app.published,
         "bot_user_id": app.bot_user_id,
         "owner_name": owner.display_name if owner else "",
+        "owner_id": app.owner_id,
+        "category": app.category,
+        "website_url": app.website_url,
+        "review_status": app.review_status,
+        "review_note": app.review_note,
+        "submitted_at": _iso(app.submitted_at),
+        "reviewed_at": _iso(app.reviewed_at),
+        "installations": installations,
         "created_at": _iso(app.created_at),
     }
+
+
+def _validate_listing(app: BotApplication) -> None:
+    if len(app.name.strip()) < 2:
+        raise bad_request("应用名称至少 2 个字符", "name")
+    if len(app.description.strip()) < 20:
+        raise bad_request("上架描述至少 20 个字符，方便用户了解用途", "description")
+    if app.category not in APP_CATEGORIES:
+        raise bad_request("分类不合法", "category")
+    if app.website_url and not app.website_url.startswith(("http://", "https://")):
+        raise bad_request("官网必须是 http/https", "website_url")
+
+
+def _submit_app(app: BotApplication) -> None:
+    if app.review_status == "pending":
+        raise conflict("应用已在审核中")
+    _validate_listing(app)
+    app.review_status = "pending"
+    app.review_note = ""
+    app.published = False
+    app.submitted_at = utcnow()
+
 
 
 async def _app_owner(
@@ -809,6 +865,9 @@ async def create_app(
         name=body.name.strip(),
         description=body.description.strip(),
         icon_color=body.icon_color,
+        category=body.category,
+        website_url=body.website_url.strip(),
+        review_status="draft",
         client_id=new_id(),
         client_secret_hash=_digest(secret),
         published=False,
@@ -838,7 +897,22 @@ async def list_apps(
             )
         ).all()
     }
-    return [_app_out(app, owners.get(app.owner_id)) for app in apps]
+    counts: dict[str, int] = {}
+    if apps:
+        for app_id, count in (
+            await db.execute(
+                select(BotToken.app_id, func.count())
+                .where(
+                    BotToken.app_id.in_([app.id for app in apps]),
+                    BotToken.revoked.is_(False),
+                )
+                .group_by(BotToken.app_id)
+            )
+        ).all():
+            counts[app_id] = int(count)
+    return [
+        _app_out(app, owners.get(app.owner_id), counts.get(app.id, 0)) for app in apps
+    ]
 
 
 @router.get("/apps/mine")
@@ -884,10 +958,116 @@ async def patch_app(
         app.name = body.name.strip()
     if body.description is not None:
         app.description = body.description.strip()
+    if body.category is not None:
+        app.category = body.category
+    if body.website_url is not None:
+        app.website_url = body.website_url.strip()
     if body.published is not None:
-        app.published = body.published
+        # 兼容旧契约：published=true 表示送审，false 表示下架回草稿
+        if body.published:
+            _submit_app(app)
+        else:
+            app.published = False
+            app.review_status = "draft"
+            app.review_note = ""
     await db.commit()
     return _app_out(app, user)
+
+
+@router.post("/apps/{app_id}/submit")
+async def submit_app(
+    app_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    app = await _app_owner(db, app_id, user)
+    _submit_app(app)
+    await db.commit()
+    return _app_out(app, user)
+
+
+@router.post("/apps/{app_id}/withdraw")
+async def withdraw_app(
+    app_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    app = await _app_owner(db, app_id, user)
+    app.published = False
+    app.review_status = "draft"
+    app.review_note = ""
+    await db.commit()
+    return _app_out(app, user)
+
+
+@router.get("/admin/bot-apps")
+async def admin_list_apps(
+    status_filter: str = Query(default="pending", alias="status"),
+    _: User = Depends(platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    stmt = select(BotApplication)
+    if status_filter != "all":
+        if status_filter not in {"pending", "approved", "rejected", "draft"}:
+            raise bad_request("状态不合法", "status")
+        stmt = stmt.where(BotApplication.review_status == status_filter)
+    apps = (await db.scalars(stmt.order_by(BotApplication.submitted_at.desc()).limit(100))).all()
+    owners = {
+        row.id: row
+        for row in (
+            await db.scalars(
+                select(User).where(User.id.in_([app.owner_id for app in apps] or [""]))
+            )
+        ).all()
+    }
+    return [_app_out(app, owners.get(app.owner_id)) for app in apps]
+
+
+@router.post("/admin/bot-apps/{app_id}/review")
+async def review_app(
+    app_id: str,
+    body: BotAppReviewIn,
+    reviewer: User = Depends(platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    app = await db.get(BotApplication, app_id)
+    if app is None:
+        raise not_found("应用")
+    if app.review_status != "pending":
+        raise conflict("应用不在审核中")
+    if body.decision == "reject" and len(body.note.strip()) < 2:
+        raise bad_request("拒绝时请填写原因", "note")
+    approved = body.decision == "approve"
+    app.review_status = "approved" if approved else "rejected"
+    app.review_note = body.note.strip()
+    app.published = approved
+    app.reviewed_at = utcnow()
+    app.reviewed_by = reviewer.id
+    db.add(
+        BotAppReview(
+            id=new_id(),
+            app_id=app.id,
+            reviewer_id=reviewer.id,
+            decision=app.review_status,
+            note=app.review_note,
+        )
+    )
+    notifications.create(
+        db,
+        app.owner_id,
+        "bot_app_review",
+        "bot_app",
+        app.id,
+        title="应用审核通过" if approved else "应用审核未通过",
+        body=(
+            f"「{app.name}」已上架应用目录。"
+            if approved
+            else f"「{app.name}」未通过：{app.review_note}"
+        ),
+    )
+    await db.commit()
+    owner = await db.get(User, app.owner_id)
+    return _app_out(app, owner)
 
 
 @router.post("/apps/{app_id}/install/{server_id}")

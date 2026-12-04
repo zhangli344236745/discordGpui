@@ -63,6 +63,8 @@ pub struct UserDto {
     pub status: String,
     #[serde(default)]
     pub email: Option<String>,
+    #[serde(default)]
+    pub platform_admin: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -958,7 +960,23 @@ pub struct BotAppDto {
     #[serde(default)]
     pub owner_name: String,
     #[serde(default)]
+    pub owner_id: String,
+    #[serde(default)]
     pub bot_user_id: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub website_url: String,
+    #[serde(default)]
+    pub review_status: String,
+    #[serde(default)]
+    pub review_note: String,
+    #[serde(default)]
+    pub submitted_at: Option<String>,
+    #[serde(default)]
+    pub reviewed_at: Option<String>,
+    #[serde(default)]
+    pub installations: u32,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

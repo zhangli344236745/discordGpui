@@ -15,6 +15,7 @@ class UserOut(BaseModel):
     email: str | None = None
     email_verified: bool = False
     totp_enabled: bool = False
+    platform_admin: bool = False
 
 
 class AuthorOut(BaseModel):

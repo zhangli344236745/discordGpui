@@ -28,6 +28,31 @@ class BotApplication(Base, IdMixin, CreatedAtMixin):
     client_id: Mapped[str] = mapped_column(String(24), unique=True, nullable=False)
     client_secret_hash: Mapped[str] = mapped_column(String(128), nullable=False)
     published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # 应用目录：分类、官网、审核状态（draft/pending/approved/rejected）
+    category: Mapped[str] = mapped_column(String(24), default="other", nullable=False)
+    website_url: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    review_status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    review_note: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class BotAppReview(Base, IdMixin, CreatedAtMixin):
+    """应用每次送审的审核记录；保留历史供开发者查看。"""
+
+    __tablename__ = "bot_app_reviews"
+
+    app_id: Mapped[str] = mapped_column(
+        ForeignKey("bot_applications.id", ondelete="CASCADE"), index=True
+    )
+    reviewer_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str] = mapped_column(String(300), default="", nullable=False)
 
 
 class BotToken(Base, IdMixin, CreatedAtMixin):
@@ -108,6 +133,7 @@ class ServerEmoji(Base, IdMixin, CreatedAtMixin):
 
 
 __all__ = [
+    "BotAppReview",
     "BotApplication",
     "BotToken",
     "CommandUsage",

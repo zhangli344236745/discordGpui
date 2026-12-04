@@ -29,6 +29,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         SettingsSection::Language => language(app, cx),
         SettingsSection::Data => data(app, cx),
         SettingsSection::Support => support(app, cx),
+        SettingsSection::Developer => developer(app, cx),
+        SettingsSection::AppReview => app_review(app, cx),
     }
 }
 
@@ -1755,5 +1757,454 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .bg(rgb(palette::bg_sidebar()))
             .child(group("我的工单"))
             .child(tickets),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// 开发者 / 应用审核
+// ---------------------------------------------------------------------------
+
+fn app_category_label(category: &str) -> &'static str {
+    match category {
+        "game" => "游戏",
+        "music" => "音乐",
+        "moderation" => "管理",
+        "utility" => "工具",
+        "fun" => "娱乐",
+        _ => "其他",
+    }
+}
+
+fn app_status_label(status: &str) -> (&'static str, u32) {
+    match status {
+        "approved" => ("已上架", palette::success()),
+        "pending" => ("审核中", palette::accent()),
+        "rejected" => ("未通过", palette::danger()),
+        _ => ("草稿", palette::text_dim()),
+    }
+}
+
+fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell(
+        "开发者",
+        "创建 Bot 应用、提交应用目录审核；通过后服务器管理员可以安装。",
+    );
+
+    if let Some(note) = &app.dev_app_notice {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(note.clone()),
+        );
+    }
+
+    let mut categories = h_flex().flex_wrap().gap_2();
+    for (key, label) in [
+        ("utility", "工具"),
+        ("moderation", "管理"),
+        ("game", "游戏"),
+        ("music", "音乐"),
+        ("fun", "娱乐"),
+        ("other", "其他"),
+    ] {
+        let selected = app.dev_app_category == key;
+        categories = categories.child(
+            div()
+                .h(px(26.))
+                .px_3()
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(rgb(if selected {
+                    palette::accent()
+                } else {
+                    palette::bg_rail()
+                }))
+                .text_size(px(11.))
+                .text_color(rgb(if selected {
+                    palette::WHITE
+                } else {
+                    palette::text_secondary()
+                }))
+                .id(format!("dev-category-{key}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_dev_app_category(key, cx);
+                }))
+                .child(label),
+        );
+    }
+
+    page = page.child(
+        v_flex()
+            .w_full()
+            .gap_2()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(group("创建应用"))
+            .child(form_field(
+                "名称",
+                "展示在应用目录中的名称",
+                <Input as Sizable>::with_size(Input::new(&app.dev_app_name_input), Size::Small)
+                    .w_full(),
+            ))
+            .child(form_field(
+                "描述",
+                "至少 20 字，说明应用做什么、需要哪些权限",
+                <Input as Sizable>::with_size(
+                    Input::new(&app.dev_app_description_input),
+                    Size::Small,
+                )
+                .w_full(),
+            ))
+            .child(form_field(
+                "官网 / 文档",
+                "可选，必须为 http/https",
+                <Input as Sizable>::with_size(Input::new(&app.dev_app_website_input), Size::Small)
+                    .w_full(),
+            ))
+            .child(categories)
+            .child(
+                h_flex().justify_end().child(
+                    div()
+                        .h(px(30.))
+                        .px_4()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::WHITE))
+                        .id("dev-create-app")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.create_developer_app(cx);
+                        }))
+                        .child("创建应用"),
+                ),
+            ),
+    );
+
+    if let Some((name, secret)) = &app.dev_app_secret {
+        let value = secret.clone();
+        page = page.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .p_3()
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::success()))
+                                .child(format!("{name} 的 client_secret（只显示一次）")),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(secret.clone()),
+                        ),
+                )
+                .child(
+                    div()
+                        .h(px(26.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_channel_hover()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_primary()))
+                        .id("dev-copy-secret")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.clone()));
+                            this.dev_app_notice = Some("client_secret 已复制".into());
+                            cx.notify();
+                        }))
+                        .child("复制"),
+                ),
+        );
+    }
+
+    let mut apps = v_flex().gap_1();
+    if app.developer_apps.is_empty() {
+        apps = apps.child(note_row("还没有创建应用。"));
+    }
+    for (index, item) in app.developer_apps.iter().enumerate() {
+        let submit_id = item.id.clone();
+        let withdraw_id = item.id.clone();
+        let status = app_status_label(&item.review_status);
+        let can_submit = matches!(item.review_status.as_str(), "draft" | "rejected");
+        let can_withdraw = matches!(item.review_status.as_str(), "pending" | "approved");
+        apps = apps.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .px_2()
+                .py_2()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    div()
+                        .w(px(30.))
+                        .h(px(30.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .bg(rgb(item.icon_color))
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(palette::WHITE))
+                        .child(item.name.chars().next().unwrap_or('?').to_string()),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_0()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .text_size(px(13.))
+                                        .text_color(rgb(palette::text_primary()))
+                                        .child(item.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(status.1))
+                                        .child(status.0),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!(
+                                    "{} · 安装 {}",
+                                    app_category_label(&item.category),
+                                    item.installations
+                                )),
+                        )
+                        .when(!item.review_note.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::danger()))
+                                    .child(format!("审核意见：{}", item.review_note)),
+                            )
+                        }),
+                )
+                .when(can_submit, |el| {
+                    el.child(
+                        div()
+                            .h(px(26.))
+                            .px_3()
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::accent()))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::WHITE))
+                            .id(format!("dev-submit-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.submit_developer_app(submit_id.clone(), cx);
+                            }))
+                            .child("送审"),
+                    )
+                })
+                .when(can_withdraw, |el| {
+                    el.child(
+                        div()
+                            .h(px(26.))
+                            .px_3()
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_channel_hover()))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .id(format!("dev-withdraw-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.withdraw_developer_app(withdraw_id.clone(), cx);
+                            }))
+                            .child("下架"),
+                    )
+                }),
+        );
+    }
+    page.child(
+        v_flex()
+            .w_full()
+            .gap_2()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(group("我的应用"))
+            .child(apps),
+    )
+}
+
+fn app_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    if !app.me.platform_admin {
+        return shell("应用审核", "只有平台管理员可以访问此页面。");
+    }
+    let mut page = shell(
+        "应用审核",
+        "审核开发者的应用上架申请；通过后立即进入应用目录。",
+    );
+    if let Some(note) = &app.app_review_notice {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(note.clone()),
+        );
+    }
+    page = page.child(form_field(
+        "审核意见",
+        "拒绝时必填，会随通知发送给开发者",
+        <Input as Sizable>::with_size(Input::new(&app.app_review_note), Size::Small).w_full(),
+    ));
+
+    let mut rows = v_flex().gap_1();
+    if app.app_review_queue.is_empty() {
+        rows = rows.child(note_row("当前没有待审应用。"));
+    }
+    for (index, item) in app.app_review_queue.iter().enumerate() {
+        let reject_id = item.id.clone();
+        let approve_id = item.id.clone();
+        rows = rows.child(
+            v_flex()
+                .gap_1()
+                .p_3()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .w(px(32.))
+                                .h(px(32.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(8.))
+                                .bg(rgb(item.icon_color))
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(palette::WHITE))
+                                .child(item.name.chars().next().unwrap_or('?').to_string()),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_0()
+                                .child(
+                                    div()
+                                        .text_size(px(13.))
+                                        .text_color(rgb(palette::text_primary()))
+                                        .child(format!(
+                                            "{} · {} · {}",
+                                            item.name,
+                                            app_category_label(&item.category),
+                                            item.owner_name
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(format!(
+                                            "提交于 {}",
+                                            item.submitted_at
+                                                .as_deref()
+                                                .unwrap_or("")
+                                                .get(0..16)
+                                                .unwrap_or("")
+                                                .replace('T', " ")
+                                        )),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(item.description.clone()),
+                )
+                .when(!item.website_url.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::accent()))
+                            .child(item.website_url.clone()),
+                    )
+                })
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .justify_end()
+                        .child(
+                            div()
+                                .h(px(26.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_channel_hover()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::danger()))
+                                .id(format!("review-reject-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.review_developer_app(reject_id.clone(), false, cx);
+                                }))
+                                .child("拒绝"),
+                        )
+                        .child(
+                            div()
+                                .h(px(26.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::success()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::WHITE))
+                                .id(format!("review-approve-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.review_developer_app(approve_id.clone(), true, cx);
+                                }))
+                                .child("通过"),
+                        ),
+                ),
+        );
+    }
+    page.child(
+        v_flex()
+            .w_full()
+            .gap_2()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(group("待审队列"))
+            .child(rows),
     )
 }

@@ -563,6 +563,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
     );
     me.custom_status = data.me.custom_status.clone();
     me.email_verified = data.me.email_verified;
+    me.platform_admin = data.me.platform_admin;
 
     let mut channel_unread: HashMap<&str, u32> = HashMap::new();
     for ChannelUnreadDto {
