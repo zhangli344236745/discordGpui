@@ -20,6 +20,8 @@ class AutoModRuleIn(BaseModel):
     exempt_role_ids: list[str] = Field(default_factory=list, max_length=20)
     exempt_channel_ids: list[str] = Field(default_factory=list, max_length=20)
     exempt_category_ids: list[str] = Field(default_factory=list, max_length=20)
+    active_from: str = Field(default="", max_length=40)
+    active_until: str = Field(default="", max_length=40)
 
 
 class AutoModRulePatch(BaseModel):
@@ -36,6 +38,8 @@ class AutoModRulePatch(BaseModel):
     exempt_role_ids: list[str] | None = Field(default=None, max_length=20)
     exempt_channel_ids: list[str] | None = Field(default=None, max_length=20)
     exempt_category_ids: list[str] | None = Field(default=None, max_length=20)
+    active_from: str | None = Field(default=None, max_length=40)
+    active_until: str | None = Field(default=None, max_length=40)
 
 
 class AutoModTestIn(BaseModel):

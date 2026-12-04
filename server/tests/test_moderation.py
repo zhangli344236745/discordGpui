@@ -458,6 +458,103 @@ async def test_automod_exempt_categories_and_import_export(
     assert again.json()["skipped"] >= 2
 
 
+async def test_automod_schedule_window(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    now = datetime.now(UTC)
+    future = (now + timedelta(hours=1)).isoformat()
+    past = (now - timedelta(hours=1)).isoformat()
+
+    future_rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "未来生效",
+            "action": "block",
+            "keywords": ["定时词"],
+            "active_from": future,
+        },
+    )
+    assert future_rule.status_code == 201, future_rule.text
+    allowed = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"content": "定时词"},
+    )
+    assert allowed.status_code == 201, allowed.text
+
+    expired_rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "已过期",
+            "action": "block",
+            "keywords": ["过期词"],
+            "active_until": past,
+        },
+    )
+    assert expired_rule.status_code == 201
+    assert (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/messages",
+            headers=alice,
+            json={"content": "过期词"},
+        )
+    ).status_code == 201
+
+    active_rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "当前生效",
+            "action": "block",
+            "keywords": ["生效词"],
+            "active_from": past,
+            "active_until": future,
+        },
+    )
+    assert active_rule.status_code == 201, active_rule.text
+    assert (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/messages",
+            headers=alice,
+            json={"content": "生效词"},
+        )
+    ).status_code == 422
+
+    invalid = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={"name": "错误时间", "action": "block", "keywords": ["x"], "active_from": "later"},
+    )
+    assert invalid.status_code == 400
+
+    reversed_window = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "倒置时间",
+            "action": "block",
+            "keywords": ["x"],
+            "active_from": future,
+            "active_until": past,
+        },
+    )
+    assert reversed_window.status_code == 400
+
+    exported = await client.get(
+        f"/api/v1/servers/{server_id}/automod/export", headers=alice
+    )
+    exported_rule = next(
+        item for item in exported.json()["rules"] if item["name"] == "当前生效"
+    )
+    assert exported_rule["active_from"]
+    assert exported_rule["active_until"]
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

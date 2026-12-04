@@ -1132,6 +1132,8 @@ pub struct DiscordApp {
     pub(crate) automod_domains_edit: Entity<InputState>,
     pub(crate) automod_limit_edit: Entity<InputState>,
     pub(crate) automod_window_edit: Entity<InputState>,
+    pub(crate) automod_schedule_from_edit: Entity<InputState>,
+    pub(crate) automod_schedule_until_edit: Entity<InputState>,
     pub(crate) automod_notice: Option<String>,
     /// 语音状态提示（连接/重连/参与者变化），显示在语音状态条。
     pub(crate) voice_notice: Option<String>,
@@ -2373,6 +2375,12 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("数量上限"));
         let automod_window_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("时间窗（秒）"));
+        let automod_schedule_from_edit = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("生效时间 ISO，例如 2026-12-05T00:00Z")
+        });
+        let automod_schedule_until_edit = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("结束时间 ISO，留空表示长期")
+        });
         let member_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
         let member_nick_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器昵称"));
@@ -2705,6 +2713,26 @@ impl DiscordApp {
             |this, _, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                     this.save_automod_config(cx);
+                }
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &automod_schedule_from_edit,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.save_automod_schedule(cx);
+                }
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &automod_schedule_until_edit,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.save_automod_schedule(cx);
                 }
             },
         )
@@ -3132,6 +3160,8 @@ impl DiscordApp {
             automod_domains_edit,
             automod_limit_edit,
             automod_window_edit,
+            automod_schedule_from_edit,
+            automod_schedule_until_edit,
             automod_notice: None,
             voice_notice: None,
             invites: seed_invites(),
@@ -18109,6 +18139,10 @@ impl DiscordApp {
                 .update(cx, |input, cx| input.set_value(&limit, window, cx));
             self.automod_window_edit
                 .update(cx, |input, cx| input.set_value(&window_value, window, cx));
+            self.automod_schedule_from_edit
+                .update(cx, |input, cx| input.set_value(&rule.active_from, window, cx));
+            self.automod_schedule_until_edit
+                .update(cx, |input, cx| input.set_value(&rule.active_until, window, cx));
         }
         cx.notify();
     }
@@ -18566,6 +18600,65 @@ impl DiscordApp {
                 });
             })
             .detach();
+        }
+        cx.notify();
+    }
+
+    /// 保存规则的生效/结束时间；空值表示长期生效。
+    pub(crate) fn save_automod_schedule(&mut self, cx: &mut Context<Self>) {
+        let Some(current) = self.automod_rule_focus() else {
+            return;
+        };
+        let active_from = self
+            .automod_schedule_from_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let active_until = self
+            .automod_schedule_until_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let mut remote = None;
+        if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
+            rule.active_from = active_from.clone();
+            rule.active_until = active_until.clone();
+            if !rule.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                remote = Some((net, rule.id.clone()));
+            }
+        }
+        self.log_audit(
+            AuditKind::Server,
+            "更新了自动审核规则",
+            format!("{current} · 定时窗口已更新"),
+        );
+        if let Some((net, rule_id)) = remote {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_automod_schedule(
+                            &rule_id,
+                            &active_from,
+                            &active_until,
+                        ),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.automod_notice = Some(match result {
+                        Ok(_) => "定时窗口已保存".into(),
+                        Err(error) => format!("保存失败：{}", error.user_message()),
+                    });
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else {
+            self.automod_notice = Some("定时窗口已更新".into());
         }
         cx.notify();
     }

@@ -1007,7 +1007,12 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     } else {
                                         "可配置".to_string()
                                     }
-                                )),
+                                ))
+                                .child(if !rule.active_from.is_empty() || !rule.active_until.is_empty() {
+                                    " · 定时"
+                                } else {
+                                    ""
+                                }),
                         ),
                 )
                 .id(format!("automod-rule-{index}"))
@@ -1363,6 +1368,58 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .child(chip_label("豁免分类"))
                             .child(category_chips)
                             .child(hint("分类下所有频道都不参与该规则扫描")),
+                    )
+                    // 定时生效：留空表示长期生效。
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(chip_label("定时生效"))
+                            .child(
+                                div()
+                                    .rounded(px(6.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .child(
+                                        <Input as Sizable>::with_size(
+                                            Input::new(&app.automod_schedule_from_edit),
+                                            Size::Small,
+                                        )
+                                        .w_full(),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .rounded(px(6.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .child(
+                                        <Input as Sizable>::with_size(
+                                            Input::new(&app.automod_schedule_until_edit),
+                                            Size::Small,
+                                        )
+                                        .w_full(),
+                                    ),
+                            )
+                            .child(
+                                h_flex()
+                                    .justify_between()
+                                    .items_center()
+                                    .child(hint("ISO 8601，留空表示不限制；按 UTC 解释无时区时间"))
+                                    .child(
+                                        div()
+                                            .h(px(28.))
+                                            .px_3()
+                                            .flex()
+                                            .items_center()
+                                            .rounded(px(4.))
+                                            .bg(rgb(palette::accent()))
+                                            .text_size(px(11.))
+                                            .text_color(rgb(palette::WHITE))
+                                            .id("automod-save-schedule")
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.save_automod_schedule(cx);
+                                            }))
+                                            .child("保存定时"),
+                                    ),
+                            ),
                     )
                     // 关键词 chips：每个可点 X 删除。
                     .when(rule.trigger == "keyword", |el| {

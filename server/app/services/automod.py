@@ -6,7 +6,7 @@ block 阻止落库，warn 落库但回传警告。所有规则按消息内容同
 
 import re
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 from sqlalchemy import func, select
@@ -35,6 +35,28 @@ class AutoModResult:
     @property
     def is_blocked(self) -> bool:
         return self.blocked is not None
+
+
+def parse_schedule(value: str) -> datetime | None:
+    raw = value.strip()
+    if not raw:
+        return None
+    parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def schedule_allows(config: dict, now: datetime | None = None) -> bool:
+    now = now or utcnow()
+    try:
+        start = parse_schedule(str(config.get("active_from") or ""))
+        end = parse_schedule(str(config.get("active_until") or ""))
+    except ValueError:
+        return True
+    if start is not None and now < start:
+        return False
+    if end is not None and now > end:
+        return False
+    return True
 
 
 def _host(url: str) -> str:
@@ -150,6 +172,8 @@ async def scan(
     lowered = content.lower()
     for rule in rules:
         config = rule.config or {}
+        if not schedule_allows(config):
+            continue
         exempt = {str(item) for item in config.get("exempt_role_ids") or []}
         if exempt & member_roles:
             continue

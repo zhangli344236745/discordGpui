@@ -54,6 +54,8 @@ def _rule_out(rule: AutoModRule, keywords: list[str]) -> dict:
         "exempt_category_ids": [
             str(item) for item in config.get("exempt_category_ids", [])
         ],
+        "active_from": str(config.get("active_from") or ""),
+        "active_until": str(config.get("active_until") or ""),
         "created_at": guild_admin.iso(rule.created_at),
     }
 
@@ -148,6 +150,29 @@ async def _clean_exempt_categories(
     return cleaned
 
 
+def _clean_schedule(active_from: str, active_until: str) -> tuple[str, str]:
+    start_text = active_from.strip()
+    end_text = active_until.strip()
+    try:
+        start = automod.parse_schedule(start_text)
+        end = automod.parse_schedule(end_text)
+    except ValueError:
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "时间格式应为 ISO 8601", "active_from"
+        ) from None
+    if start is not None and end is not None and start >= end:
+        raise ApiError(
+            400,
+            ErrorCode.VALIDATION_ERROR,
+            "生效时间必须早于结束时间",
+            "active_from",
+        )
+    return (
+        start.isoformat().replace("+00:00", "Z") if start else "",
+        end.isoformat().replace("+00:00", "Z") if end else "",
+    )
+
+
 def _clean_domains(values: list[str]) -> list[str]:
     cleaned: list[str] = []
     for value in values:
@@ -189,6 +214,7 @@ async def create_automod_rule(
     exempt_categories = await _clean_exempt_categories(
         db, ctx.server.id, body.exempt_category_ids
     )
+    active_from, active_until = _clean_schedule(body.active_from, body.active_until)
     rule = AutoModRule(
         server_id=ctx.server.id,
         name=body.name.strip(),
@@ -204,6 +230,8 @@ async def create_automod_rule(
             "exempt_role_ids": exempt_roles,
             "exempt_channel_ids": exempt_channels,
             "exempt_category_ids": exempt_categories,
+            "active_from": active_from,
+            "active_until": active_until,
         },
     )
     db.add(rule)
@@ -259,6 +287,17 @@ async def patch_automod_rule(
         config["exempt_category_ids"] = await _clean_exempt_categories(
             db, server.id, body.exempt_category_ids
         )
+    if body.active_from is not None or body.active_until is not None:
+        active_from, active_until = _clean_schedule(
+            body.active_from
+            if body.active_from is not None
+            else str(config.get("active_from") or ""),
+            body.active_until
+            if body.active_until is not None
+            else str(config.get("active_until") or ""),
+        )
+        config["active_from"] = active_from
+        config["active_until"] = active_until
     rule.config = config
     keywords = await _keywords(db, rule.id)
     if body.keywords is not None:
@@ -347,9 +386,12 @@ async def import_automod_rules(
     category_ids = set(
         (await db.scalars(select(Category.id).where(Category.server_id == ctx.server.id))).all()
     )
+    schedules = [
+        _clean_schedule(item.active_from, item.active_until) for item in body.rules
+    ]
     created: list[dict] = []
     skipped = 0
-    for item in body.rules:
+    for index, item in enumerate(body.rules):
         name = item.name.strip()
         if name in existing_names:
             skipped += 1
@@ -375,6 +417,8 @@ async def import_automod_rules(
                 "exempt_category_ids": [
                     cid for cid in item.exempt_category_ids if cid in category_ids
                 ],
+                "active_from": schedules[index][0],
+                "active_until": schedules[index][1],
             },
         )
         db.add(rule)
