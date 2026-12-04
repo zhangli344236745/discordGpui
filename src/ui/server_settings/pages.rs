@@ -1990,7 +1990,13 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .truncate()
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(format!("{} · {}", item.owner_name, item.description)),
+                                .child(format!(
+                                    "{} · ★ {:.1}（{}）· {}",
+                                    item.owner_name,
+                                    item.rating_average,
+                                    item.rating_count,
+                                    item.description
+                                )),
                         )
                         .when(!item.permissions.is_empty(), |el| {
                             el.child(
@@ -2009,6 +2015,28 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             )
                         }),
                 )
+                .when(installed, |el| {
+                    let mut stars = h_flex().gap_0p5().items_center().child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child("评分"),
+                    );
+                    for score in 1..=5u32 {
+                        let rate_id = app_id.clone();
+                        stars = stars.child(
+                            div()
+                                .text_size(px(15.))
+                                .text_color(rgb(palette::accent()))
+                                .id(format!("app-rate-{index}-{score}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.rate_bot_app(rate_id.clone(), score, cx);
+                                }))
+                                .child("★"),
+                        );
+                    }
+                    el.child(stars)
+                })
                 .child(
                     div()
                         .px_2()

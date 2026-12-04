@@ -2054,9 +2054,11 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
                                 .child(format!(
-                                    "{} · {} 项权限 · 安装 {}",
+                                    "{} · {} 项权限 · ★ {:.1}（{}）· 安装 {}",
                                     app_category_label(&item.category),
                                     item.permissions.len(),
+                                    item.rating_average,
+                                    item.rating_count,
                                     item.installations
                                 )),
                         )

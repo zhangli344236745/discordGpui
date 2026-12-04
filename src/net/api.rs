@@ -217,6 +217,11 @@ pub fn create_bot_app(
     }))
 }
 
+pub fn rate_bot_app(app_id: &str, rating: u32) -> ApiRequest {
+    ApiRequest::new(Method::Put, format!("/api/v1/apps/{app_id}/rating"))
+        .with_body(json!({ "rating": rating }))
+}
+
 pub fn bot_app_analytics(app_id: &str, days: u32) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

@@ -16741,6 +16741,29 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn rate_bot_app(
+        &mut self,
+        app_id: String,
+        rating: u32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::rate_bot_app(&app_id, rating), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.integrations_notice = Some(match result {
+                    Ok(_) => format!("已提交 {rating} 星评价"),
+                    Err(error) => format!("评分失败：{}", error.user_message()),
+                });
+                app.refresh_bot_apps(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn refresh_bot_apps(&mut self, cx: &mut Context<Self>) {
         let Some(net) = self.net.clone() else {
             return;

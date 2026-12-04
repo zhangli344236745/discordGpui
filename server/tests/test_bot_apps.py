@@ -383,3 +383,125 @@ async def test_bot_app_analytics(client: AsyncClient) -> None:
         assert bad.status_code == 422
     finally:
         settings.platform_admin_emails = original_admins
+
+
+async def test_bot_app_ratings(client: AsyncClient) -> None:
+
+    from app.db import SessionLocal
+    from app.models import ServerMember
+
+    owner = await auth_headers(client, "app-rating-owner@example.com")
+    reviewer = await auth_headers(client, "app-rating-reviewer@example.com")
+    admin = await auth_headers(client, "app-rating-admin@example.com")
+    second = await auth_headers(client, "app-rating-second@example.com")
+    outsider = await auth_headers(client, "app-rating-outsider@example.com")
+    original_admins = settings.platform_admin_emails
+    settings.platform_admin_emails = "app-rating-reviewer@example.com"
+    try:
+        created = await client.post(
+            "/api/v1/apps",
+            headers=owner,
+            json={
+                "name": "评分机器人",
+                "description": "用于验证应用评分、平均分与评价列表的示例应用",
+                "category": "utility",
+                "permissions": ["SEND_MESSAGES"],
+            },
+        )
+        assert created.status_code == 201, created.text
+        app = created.json()
+        assert (
+            await client.post(f"/api/v1/apps/{app['id']}/submit", headers=owner)
+        ).status_code == 200
+        assert (
+            await client.post(
+                f"/api/v1/admin/bot-apps/{app['id']}/review",
+                headers=reviewer,
+                json={"decision": "approve"},
+            )
+        ).status_code == 200
+        server = await create_server(client, admin, "评分安装服")
+        assert (
+            await client.post(
+                f"/api/v1/apps/{app['id']}/install/{server['id']}", headers=admin
+            )
+        ).status_code == 200
+
+        rated = await client.put(
+            f"/api/v1/apps/{app['id']}/rating",
+            headers=admin,
+            json={"rating": 5, "comment": "很好用"},
+        )
+        assert rated.status_code == 200, rated.text
+        assert rated.json()["average"] == 5.0
+        assert rated.json()["count"] == 1
+
+        listed = await client.get(
+            f"/api/v1/apps/{app['id']}/ratings", headers=admin
+        )
+        assert listed.status_code == 200, listed.text
+        assert listed.json()["my_rating"] == 5
+        assert listed.json()["items"][0]["comment"] == "很好用"
+
+        updated = await client.put(
+            f"/api/v1/apps/{app['id']}/rating",
+            headers=admin,
+            json={"rating": 3},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["count"] == 1
+        assert updated.json()["average"] == 3.0
+
+        second_me = (await client.get("/api/v1/users/@me", headers=second)).json()
+        async with SessionLocal() as db:
+            if await db.get(ServerMember, (server["id"], second_me["id"])) is None:
+                db.add(
+                    ServerMember(
+                        server_id=server["id"], user_id=second_me["id"], nickname=""
+                    )
+                )
+                await db.commit()
+        second_rating = await client.put(
+            f"/api/v1/apps/{app['id']}/rating",
+            headers=second,
+            json={"rating": 4, "comment": ""},
+        )
+        assert second_rating.status_code == 200
+        assert second_rating.json()["count"] == 2
+        assert second_rating.json()["average"] == 3.5
+        assert second_rating.json()["distribution"] == [0, 0, 1, 1, 0]
+
+        denied = await client.put(
+            f"/api/v1/apps/{app['id']}/rating",
+            headers=outsider,
+            json={"rating": 5},
+        )
+        assert denied.status_code == 403
+
+        directory = await client.get("/api/v1/apps", headers=admin)
+        row = next(item for item in directory.json() if item["id"] == app["id"])
+        assert row["rating_count"] == 2
+        assert row["rating_average"] == 3.5
+
+        mine = await client.get("/api/v1/apps/mine", headers=owner)
+        row = next(item for item in mine.json() if item["id"] == app["id"])
+        assert row["rating_count"] == 2
+
+        removed = await client.delete(
+            f"/api/v1/apps/{app['id']}/rating", headers=admin
+        )
+        assert removed.status_code == 204
+        after = await client.get(
+            f"/api/v1/apps/{app['id']}/ratings", headers=admin
+        )
+        assert after.json()["count"] == 1
+        assert after.json()["my_rating"] is None
+
+        bad = await client.put(
+            f"/api/v1/apps/{app['id']}/rating",
+            headers=admin,
+            json={"rating": 6},
+        )
+        assert bad.status_code == 422
+    finally:
+        settings.platform_admin_emails = original_admins

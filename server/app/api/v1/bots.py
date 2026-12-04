@@ -28,10 +28,11 @@ from app.deps import (
     platform_admin,
     server_context,
 )
-from app.errors import bad_request, conflict, not_found
+from app.errors import bad_request, conflict, forbidden, not_found
 from app.ids import new_id, new_tag
 from app.models import (
     BotApplication,
+    BotAppRating,
     BotAppReview,
     BotToken,
     Channel,
@@ -99,6 +100,11 @@ class BotAppPatchIn(BaseModel):
     scopes: list[str] | None = Field(default=None, max_length=2)
     permissions: list[str] | None = Field(default=None, max_length=12)
     published: bool | None = None
+
+
+class BotAppRatingIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=300)
 
 
 class BotAppInstallIn(BaseModel):
@@ -817,10 +823,33 @@ __all__ = ["BUILTIN_COMMANDS", "router"]
 # ---------------------------------------------------------------------------
 
 
+async def _rating_stats(
+    db: AsyncSession, app_ids: list[str]
+) -> dict[str, tuple[float, int]]:
+    if not app_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(
+                BotAppRating.app_id,
+                func.avg(BotAppRating.rating),
+                func.count(),
+            )
+            .where(BotAppRating.app_id.in_(app_ids))
+            .group_by(BotAppRating.app_id)
+        )
+    ).all()
+    return {
+        app_id: (round(float(average or 0), 2), int(count)) for app_id, average, count in rows
+    }
+
+
 def _app_out(
     app: BotApplication,
     owner: User | None = None,
     installations: int = 0,
+    rating_average: float = 0.0,
+    rating_count: int = 0,
 ) -> dict:
     return {
         "id": app.id,
@@ -841,6 +870,8 @@ def _app_out(
         "submitted_at": _iso(app.submitted_at),
         "reviewed_at": _iso(app.reviewed_at),
         "installations": installations,
+        "rating_average": rating_average,
+        "rating_count": rating_count,
         "created_at": _iso(app.created_at),
     }
 
@@ -971,9 +1002,17 @@ async def list_apps(
         apps.sort(key=lambda item: item.created_at, reverse=True)
     else:
         apps.sort(key=lambda item: item.name.lower())
+    apps = apps[:50]
+    ratings = await _rating_stats(db, [app.id for app in apps])
     return [
-        _app_out(app, owners.get(app.owner_id), counts.get(app.id, 0))
-        for app in apps[:50]
+        _app_out(
+            app,
+            owners.get(app.owner_id),
+            counts.get(app.id, 0),
+            ratings.get(app.id, (0.0, 0))[0],
+            ratings.get(app.id, (0.0, 0))[1],
+        )
+        for app in apps
     ]
 
 
@@ -1002,8 +1041,17 @@ async def my_apps(
             )
         ).all():
             counts[app_id] = int(count)
+    ratings = await _rating_stats(db, [app.id for app in apps])
     return [
-        {**_app_out(app, user), "installations": counts.get(app.id, 0)}
+        {
+            **_app_out(
+                app,
+                user,
+                counts.get(app.id, 0),
+                ratings.get(app.id, (0.0, 0))[0],
+                ratings.get(app.id, (0.0, 0))[1],
+            )
+        }
         for app in apps
     ]
 
@@ -1089,7 +1137,16 @@ async def admin_list_apps(
             )
         ).all()
     }
-    return [_app_out(app, owners.get(app.owner_id)) for app in apps]
+    ratings = await _rating_stats(db, [app.id for app in apps])
+    return [
+        _app_out(
+            app,
+            owners.get(app.owner_id),
+            rating_average=ratings.get(app.id, (0.0, 0))[0],
+            rating_count=ratings.get(app.id, (0.0, 0))[1],
+        )
+        for app in apps
+    ]
 
 
 @router.post("/admin/bot-apps/{app_id}/review")
@@ -1191,6 +1248,151 @@ async def install_app(
         "server_id": server_id,
         "permissions": granted,
     }
+
+
+async def _visible_app(db: AsyncSession, app_id: str, user: User) -> BotApplication:
+    app = await db.get(BotApplication, app_id)
+    if app is None or (not app.published and app.owner_id != user.id):
+        raise not_found("应用")
+    return app
+
+
+async def _can_rate(db: AsyncSession, app: BotApplication, user: User) -> bool:
+    server_ids = list(
+        (
+            await db.scalars(
+                select(BotToken.server_id)
+                .where(BotToken.app_id == app.id, BotToken.revoked.is_(False))
+                .distinct()
+            )
+        ).all()
+    )
+    if not server_ids:
+        return False
+    member = await db.scalar(
+        select(ServerMember.server_id)
+        .where(
+            ServerMember.user_id == user.id,
+            ServerMember.server_id.in_(server_ids),
+        )
+        .limit(1)
+    )
+    return member is not None
+
+
+async def _rating_summary(db: AsyncSession, app_id: str) -> dict:
+    rows = (
+        await db.execute(
+            select(BotAppRating.rating, func.count())
+            .where(BotAppRating.app_id == app_id)
+            .group_by(BotAppRating.rating)
+        )
+    ).all()
+    distribution = {score: 0 for score in range(1, 6)}
+    for score, count in rows:
+        distribution[int(score)] = int(count)
+    total = sum(distribution.values())
+    average = (
+        round(sum(score * count for score, count in distribution.items()) / total, 2)
+        if total
+        else 0.0
+    )
+    return {
+        "average": average,
+        "count": total,
+        "distribution": [distribution[score] for score in range(1, 6)],
+    }
+
+
+@router.put("/apps/{app_id}/rating")
+async def rate_app(
+    app_id: str,
+    body: BotAppRatingIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    app = await _visible_app(db, app_id, user)
+    if not await _can_rate(db, app, user):
+        raise forbidden("RATE_APP")
+    row = await db.scalar(
+        select(BotAppRating).where(
+            BotAppRating.app_id == app.id, BotAppRating.user_id == user.id
+        )
+    )
+    comment = body.comment.strip()
+    if row is None:
+        row = BotAppRating(
+            id=new_id(),
+            app_id=app.id,
+            user_id=user.id,
+            rating=body.rating,
+            comment=comment,
+        )
+        db.add(row)
+    else:
+        row.rating = body.rating
+        row.comment = comment
+    await db.commit()
+    summary = await _rating_summary(db, app.id)
+    return {"rating": row.rating, "comment": row.comment, **summary}
+
+
+@router.get("/apps/{app_id}/ratings")
+async def list_app_ratings(
+    app_id: str,
+    limit: int = Query(default=30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    app = await _visible_app(db, app_id, user)
+    rows = (
+        await db.execute(
+            select(BotAppRating, User)
+            .join(User, User.id == BotAppRating.user_id)
+            .where(BotAppRating.app_id == app.id)
+            .order_by(BotAppRating.updated_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    summary = await _rating_summary(db, app.id)
+    mine = await db.scalar(
+        select(BotAppRating).where(
+            BotAppRating.app_id == app.id, BotAppRating.user_id == user.id
+        )
+    )
+    return {
+        **summary,
+        "my_rating": mine.rating if mine else None,
+        "my_comment": mine.comment if mine else "",
+        "items": [
+            {
+                "user_id": row.user_id,
+                "user_name": author.display_name,
+                "avatar_color": author.avatar_color,
+                "rating": row.rating,
+                "comment": row.comment,
+                "updated_at": _iso(row.updated_at),
+            }
+            for row, author in rows
+        ],
+    }
+
+
+@router.delete("/apps/{app_id}/rating", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_app_rating(
+    app_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    app = await _visible_app(db, app_id, user)
+    row = await db.scalar(
+        select(BotAppRating).where(
+            BotAppRating.app_id == app.id, BotAppRating.user_id == user.id
+        )
+    )
+    if row is not None:
+        await db.delete(row)
+        await db.commit()
 
 
 @router.get("/apps/{app_id}/installations")

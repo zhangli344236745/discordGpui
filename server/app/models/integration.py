@@ -58,6 +58,26 @@ class BotAppReview(Base, IdMixin, CreatedAtMixin):
     note: Mapped[str] = mapped_column(String(300), default="", nullable=False)
 
 
+class BotAppRating(Base, IdMixin, CreatedAtMixin):
+    """应用评分：每个用户对每个应用一条，可更新。"""
+
+    __tablename__ = "bot_app_ratings"
+
+    app_id: Mapped[str] = mapped_column(
+        ForeignKey("bot_applications.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)
+    comment: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (Index("uq_bot_app_ratings_app_user", "app_id", "user_id", unique=True),)
+
+
 class BotToken(Base, IdMixin, CreatedAtMixin):
     __tablename__ = "bot_tokens"
 
@@ -138,6 +158,7 @@ class ServerEmoji(Base, IdMixin, CreatedAtMixin):
 
 
 __all__ = [
+    "BotAppRating",
     "BotAppReview",
     "BotApplication",
     "BotToken",

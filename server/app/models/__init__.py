@@ -24,6 +24,7 @@ from app.models.guild import (
 )
 from app.models.integration import (
     BotApplication,
+    BotAppRating,
     BotAppReview,
     BotToken,
     CommandUsage,
@@ -91,7 +92,10 @@ from app.models.user import AuthToken, Session, User, UserSettings
 
 __all__ = [
     "Attachment",
+    "BotAppRating",
+    "BotAppRating",
     "BotAppReview",
+    "BotAppRating",
     "BotAppReview",
     "BotApplication",
     "BotToken",

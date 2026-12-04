@@ -781,6 +781,10 @@ pub struct MemberPermissionsDto {
     pub roles: Vec<RoleDto>,
     #[serde(default)]
     pub permissions: Vec<String>,
+    #[serde(default)]
+    pub rating_average: f32,
+    #[serde(default)]
+    pub rating_count: u32,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -959,7 +963,7 @@ pub struct GroupMessageDto {
     pub reactions: Vec<serde_json::Value>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct BotAppDto {
     #[serde(default)]
     pub id: String,
@@ -995,6 +999,10 @@ pub struct BotAppDto {
     pub scopes: Vec<String>,
     #[serde(default)]
     pub permissions: Vec<String>,
+    #[serde(default)]
+    pub rating_average: f32,
+    #[serde(default)]
+    pub rating_count: u32,
 }
 
 
