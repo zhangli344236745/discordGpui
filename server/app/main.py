@@ -17,6 +17,7 @@ from app.realtime.gateway import router as gateway_router
 from app.services import calls as call_service
 from app.services import (
     error_reporting,
+    event_delivery,
     reminders,
     retention,
     scheduled_messages,
@@ -39,6 +40,7 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
     call_watchdog = call_service.start()
     reminder_task = reminders.start()
     scheduled_task = scheduled_messages.start()
+    event_delivery_task = event_delivery.start()
     log.info("ready: %s", settings.database_url)
     try:
         yield
@@ -47,6 +49,7 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
         await call_service.stop(call_watchdog)
         await reminders.stop(reminder_task)
         await scheduled_messages.stop(scheduled_task)
+        await event_delivery.stop(event_delivery_task)
         await close_bus()
 
 

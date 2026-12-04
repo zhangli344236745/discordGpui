@@ -1325,6 +1325,29 @@ pub fn export_group_messages(group_id: &str) -> ApiRequest {
 
 /// 创建定时消息。
 /// 请求语音消息转录。
+/// 服务器事件订阅列表。
+pub fn event_subscriptions(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/event-subscriptions"),
+    )
+}
+
+pub fn create_event_subscription(server_id: &str, url: &str, secret: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/event-subscriptions"),
+    )
+    .with_body(json!({ "url": url, "secret": secret, "events": [] }))
+}
+
+pub fn delete_event_subscription(server_id: &str, subscription_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/event-subscriptions/{subscription_id}"),
+    )
+}
+
 /// 提交封禁申诉。
 pub fn create_appeal(server_id: &str, reason: &str) -> ApiRequest {
     ApiRequest::new(

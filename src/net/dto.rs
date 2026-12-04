@@ -834,6 +834,36 @@ pub struct GroupDmDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct EventSubscriptionDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub server_id: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub secret: String,
+    #[serde(default)]
+    pub events: Vec<String>,
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub last_event_id: Option<String>,
+    #[serde(default)]
+    pub last_status: Option<i32>,
+    #[serde(default)]
+    pub last_error: String,
+    #[serde(default)]
+    pub last_delivery_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct EventSubscriptionListDto {
+    #[serde(default)]
+    pub items: Vec<EventSubscriptionDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct AppealDto {
     #[serde(default)]
     pub id: String,

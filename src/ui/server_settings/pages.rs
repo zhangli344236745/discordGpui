@@ -35,6 +35,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ServerSettingsSection::Members => members(app, cx),
         ServerSettingsSection::Commands => commands(app, cx),
         ServerSettingsSection::Integrations => integrations(app, cx),
+        ServerSettingsSection::EventSubs => event_subscriptions(app, cx),
         ServerSettingsSection::Audit => audit(app, cx),
         ServerSettingsSection::Boost => boost(app, cx),
     }
@@ -3057,6 +3058,122 @@ fn appeals(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 })
                 .child(rows),
         )
+}
+
+// ---------------------------------------------------------------------------
+// 事件订阅
+// ---------------------------------------------------------------------------
+
+fn event_subscriptions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut rows = v_flex().gap_1();
+    for item in &app.event_subscriptions {
+        let id = item.id.clone();
+        rows = rows.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .px_2()
+                .py_1()
+                .rounded(px(5.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(11.5))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(item.url.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(if item.last_status.is_some_and(|s| s >= 400) {
+                                    palette::danger()
+                                } else {
+                                    palette::text_dim()
+                                }))
+                                .child(match item.last_status {
+                                    Some(status) => format!("上次投递 HTTP {status}"),
+                                    None => "尚未投递".to_string(),
+                                }),
+                        ),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .text_size(px(10.))
+                        .text_color(rgb(if item.active {
+                            palette::success()
+                        } else {
+                            palette::text_dim()
+                        }))
+                        .child(if item.active { "启用" } else { "停用" }),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::danger()))
+                        .id(format!("eventsub-delete-{id}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.delete_event_subscription(id.clone(), cx);
+                        }))
+                        .child("删除"),
+                ),
+        );
+    }
+    if app.event_subscriptions.is_empty() {
+        rows = rows.child(hint("还没有事件订阅。"));
+    }
+    shell(
+        "事件订阅",
+        "把服务器 GatewayEvent 以 HMAC-SHA256 签名 POST 到外部 URL；同一事件只投递一次。",
+    )
+    .child(
+        card()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        <Input as Sizable>::with_size(Input::new(&app.eventsub_url_input), Size::Small)
+                            .flex_1(),
+                    )
+                    .child(
+                        <Input as Sizable>::with_size(Input::new(&app.eventsub_secret_input), Size::Small)
+                            .w(px(180.)),
+                    )
+                    .child(
+                        div()
+                            .h(px(28.))
+                            .px_3()
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::accent()))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::WHITE))
+                            .id("eventsub-create")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.create_event_subscription(cx);
+                            }))
+                            .child("创建"),
+                    ),
+            )
+            .when(app.eventsub_notice.is_some(), |el| {
+                el.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(app.eventsub_notice.clone().unwrap_or_default()),
+                )
+            })
+            .child(rows),
+    )
 }
 
 // ---------------------------------------------------------------------------

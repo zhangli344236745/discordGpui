@@ -6,7 +6,7 @@ Webhook 挂到一个频道并拥有自己的 bot 用户作为消息作者。
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import utcnow
@@ -115,3 +115,28 @@ __all__ = [
     "SlashCommand",
     "Webhook",
 ]
+
+
+class EventSubscription(Base, IdMixin, CreatedAtMixin):
+    """服务器事件推送订阅；按 GatewayEvent 游标顺序投递。"""
+
+    __tablename__ = "event_subscriptions"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    secret: Mapped[str] = mapped_column(String(128), nullable=False)
+    events: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    last_event_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    last_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    last_delivery_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        Index("ix_event_subscriptions_server_active", "server_id", "active"),
+    )

@@ -633,6 +633,7 @@ pub(crate) enum ServerSettingsSection {
     Members,
     Commands,
     Integrations,
+    EventSubs,
     Audit,
     Boost,
 }
@@ -1078,6 +1079,10 @@ pub struct DiscordApp {
     pub(crate) bot_secret: Option<(String, String)>,
     pub(crate) webhook_secret: Option<(String, String)>,
     pub(crate) integrations_notice: Option<String>,
+    pub(crate) event_subscriptions: Vec<crate::net::dto::EventSubscriptionDto>,
+    pub(crate) eventsub_url_input: Entity<InputState>,
+    pub(crate) eventsub_secret_input: Entity<InputState>,
+    pub(crate) eventsub_notice: Option<String>,
     /// 服务器自定义表情（Demo：可移除与恢复，不做上传）。
     pub(crate) server_emojis: Vec<&'static str>,
     pub(crate) removed_server_emojis: Vec<&'static str>,
@@ -2253,6 +2258,10 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("群公告（留空即清除）"));
         let group_role_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义角色名称"));
+        let eventsub_url_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com/hook"));
+        let eventsub_secret_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("HMAC 密钥（至少 16 位）"));
         let appeal_reason_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("说明情况（至少 10 个字）"));
         let schedule_custom_input =
@@ -2990,6 +2999,10 @@ impl DiscordApp {
             bot_secret: None,
             webhook_secret: None,
             integrations_notice: None,
+            event_subscriptions: Vec::new(),
+            eventsub_url_input,
+            eventsub_secret_input,
+            eventsub_notice: None,
             security_sessions: Vec::new(),
             security_audit: Vec::new(),
             security_notice: None,
@@ -15786,6 +15799,9 @@ impl DiscordApp {
             self.refresh_integrations(cx);
             self.refresh_bot_apps(cx);
         }
+        if section == ServerSettingsSection::EventSubs {
+            self.refresh_event_subscriptions(cx);
+        }
         if section == ServerSettingsSection::Emoji {
             self.refresh_server_emojis(cx);
         }
@@ -16255,6 +16271,105 @@ impl DiscordApp {
     }
 
     /// 拉取机器人 / Webhook 列表（进入页面与增删后调用）。
+    pub(crate) fn refresh_event_subscriptions(&mut self, cx: &mut Context<Self>) {
+        let server_name = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server_name).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::EventSubscriptionListDto>(
+                    api::event_subscriptions(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(list) => {
+                        app.event_subscriptions = list.items;
+                        app.eventsub_notice = None;
+                    }
+                    Err(error) => {
+                        app.eventsub_notice =
+                            Some(format!("加载订阅失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn create_event_subscription(&mut self, cx: &mut Context<Self>) {
+        let url = self.eventsub_url_input.read(cx).value().trim().to_string();
+        let secret = self.eventsub_secret_input.read(cx).value().trim().to_string();
+        if !url.starts_with("http://") && !url.starts_with("https://") {
+            self.eventsub_notice = Some("URL 必须是 http/https".into());
+            cx.notify();
+            return;
+        }
+        if secret.chars().count() < 16 {
+            self.eventsub_notice = Some("密钥至少 16 位".into());
+            cx.notify();
+            return;
+        }
+        let server_name = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server_name).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::create_event_subscription(&server_id, &url, &secret), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.eventsub_notice = Some(match result {
+                    Ok(_) => "事件订阅已创建".into(),
+                    Err(error) => format!("创建失败：{}", error.user_message()),
+                });
+                app.refresh_event_subscriptions(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn delete_event_subscription(
+        &mut self,
+        subscription_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let server_name = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server_name).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::delete_event_subscription(&server_id, &subscription_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.eventsub_notice = Some(match result {
+                    Ok(_) => "事件订阅已删除".into(),
+                    Err(error) => format!("删除失败：{}", error.user_message()),
+                });
+                app.refresh_event_subscriptions(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn refresh_bot_apps(&mut self, cx: &mut Context<Self>) {
         let Some(net) = self.net.clone() else {
             return;
