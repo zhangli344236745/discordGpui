@@ -1368,6 +1368,10 @@ pub struct AutoModRule {
     pub max_links: u32,
     #[serde(default = "default_mention_limit")]
     pub mention_limit: u32,
+    #[serde(default = "default_rate_limit")]
+    pub rate_limit: u32,
+    #[serde(default = "default_rate_window")]
+    pub rate_window_seconds: u32,
 }
 
 fn default_automod_trigger() -> String {
@@ -1376,6 +1380,14 @@ fn default_automod_trigger() -> String {
 
 fn default_mention_limit() -> u32 {
     5
+}
+
+fn default_rate_limit() -> u32 {
+    10
+}
+
+fn default_rate_window() -> u32 {
+    10
 }
 
 fn default_automod_enabled() -> bool {
@@ -1401,6 +1413,8 @@ impl AutoModRule {
             allow_domains: Vec::new(),
             max_links: 0,
             mention_limit: 5,
+            rate_limit: 10,
+            rate_window_seconds: 10,
         }
     }
 
@@ -1409,6 +1423,7 @@ impl AutoModRule {
         match self.trigger.as_str() {
             "link" => "链接",
             "mention_spam" => "提及刷屏",
+            "rate" => "消息频率",
             _ => "关键词",
         }
     }

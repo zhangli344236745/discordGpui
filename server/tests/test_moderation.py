@@ -165,6 +165,65 @@ async def test_automod_link_and_mention_rules(client: AsyncClient, world: dict) 
     assert spam_limit.json()["mention_limit"] == 4
 
 
+async def test_automod_message_rate_rule(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+
+    rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "消息频率",
+            "action": "block",
+            "trigger": "rate",
+            "rate_limit": 2,
+            "rate_window_seconds": 60,
+        },
+    )
+    assert rule.status_code == 201, rule.text
+    assert rule.json()["rate_limit"] == 2
+    assert rule.json()["rate_window_seconds"] == 60
+
+    first = await client.post(
+        f"/api/v1/channels/{channel_id}/messages", headers=alice, json={"content": "第一条"}
+    )
+    assert first.status_code == 201, first.text
+    second = await client.post(
+        f"/api/v1/channels/{channel_id}/messages", headers=alice, json={"content": "第二条"}
+    )
+    assert second.status_code == 201, second.text
+    blocked = await client.post(
+        f"/api/v1/channels/{channel_id}/messages", headers=alice, json={"content": "第三条"}
+    )
+    assert blocked.status_code == 422
+    assert "上限 2" in blocked.json()["error"]["matched_keyword"]
+
+    # 编辑不受频率规则影响
+    edited = await client.patch(
+        f"/api/v1/messages/{first.json()['id']}",
+        headers=alice,
+        json={"content": "编辑后的第一条"},
+    )
+    assert edited.status_code == 200, edited.text
+
+    # 试跑没有作者上下文，不执行频率规则
+    tested = await client.post(
+        f"/api/v1/servers/{server_id}/automod/test", headers=alice, json={"content": "试跑"}
+    )
+    assert tested.status_code == 200
+    assert tested.json()["blocked"] is False
+
+    patched = await client.patch(
+        f"/api/v1/automod/rules/{rule.json()['id']}",
+        headers=alice,
+        json={"rate_limit": 5, "rate_window_seconds": 30},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["rate_limit"] == 5
+    assert patched.json()["rate_window_seconds"] == 30
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

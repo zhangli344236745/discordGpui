@@ -382,7 +382,9 @@ async def send_message(
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "附件、贴纸、GIF 只能选一种", "content")
 
     # 自动审核：block 直接拒绝且不落库
-    scan = await automod.scan(db, channel.server_id, body.content)
+    scan = await automod.scan(
+        db, channel.server_id, body.content, user_id=user.id
+    )
     if scan.is_blocked:
         assert scan.blocked is not None
         raise ApiError(
@@ -529,7 +531,9 @@ async def edit_message(
     if body.version is not None and body.version != ctx.message.version:
         raise conflict("消息已被修改，请刷新", "version")
 
-    scan = await automod.scan(db, ctx.channel.server_id, body.content)
+    scan = await automod.scan(
+        db, ctx.channel.server_id, body.content, user_id=user.id, apply_rate=False
+    )
     if scan.is_blocked:
         assert scan.blocked is not None
         raise ApiError(

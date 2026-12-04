@@ -1127,6 +1127,7 @@ pub struct DiscordApp {
     pub(crate) automod_keyword_edit: Entity<InputState>,
     pub(crate) automod_domains_edit: Entity<InputState>,
     pub(crate) automod_limit_edit: Entity<InputState>,
+    pub(crate) automod_window_edit: Entity<InputState>,
     pub(crate) automod_notice: Option<String>,
     /// 语音状态提示（连接/重连/参与者变化），显示在语音状态条。
     pub(crate) voice_notice: Option<String>,
@@ -2366,6 +2367,8 @@ impl DiscordApp {
         });
         let automod_limit_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("数量上限"));
+        let automod_window_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("时间窗（秒）"));
         let member_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
         let member_nick_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器昵称"));
@@ -2684,6 +2687,16 @@ impl DiscordApp {
         .detach();
         cx.subscribe_in(
             &automod_limit_edit,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.save_automod_config(cx);
+                }
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &automod_window_edit,
             window,
             |this, _, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
@@ -3110,6 +3123,7 @@ impl DiscordApp {
             automod_keyword_edit,
             automod_domains_edit,
             automod_limit_edit,
+            automod_window_edit,
             automod_notice: None,
             voice_notice: None,
             invites: seed_invites(),
@@ -17997,13 +18011,18 @@ impl DiscordApp {
             let domains = rule.allow_domains.join(", ");
             let limit = if rule.trigger == "link" {
                 rule.max_links.to_string()
+            } else if rule.trigger == "rate" {
+                rule.rate_limit.to_string()
             } else {
                 rule.mention_limit.to_string()
             };
+            let window_value = rule.rate_window_seconds.to_string();
             self.automod_domains_edit
                 .update(cx, |input, cx| input.set_value(&domains, window, cx));
             self.automod_limit_edit
                 .update(cx, |input, cx| input.set_value(&limit, window, cx));
+            self.automod_window_edit
+                .update(cx, |input, cx| input.set_value(&window_value, window, cx));
         }
         cx.notify();
     }
@@ -18225,6 +18244,8 @@ impl DiscordApp {
                     rule.allow_domains.clone(),
                     rule.max_links,
                     rule.mention_limit,
+                    rule.rate_limit,
+                    rule.rate_window_seconds,
                 ));
             }
         }
@@ -18235,7 +18256,9 @@ impl DiscordApp {
                 format!("{current} · 触发条件 {label}"),
             );
         }
-        if let Some((net, rule_id, domains, max_links, mention_limit)) = remote {
+        if let Some((net, rule_id, domains, max_links, mention_limit, rate_limit, rate_window)) =
+            remote
+        {
             let trigger = trigger.to_string();
             cx.spawn(async move |this, cx| {
                 let result = net
@@ -18246,6 +18269,8 @@ impl DiscordApp {
                             &domains,
                             max_links,
                             mention_limit,
+                            rate_limit,
+                            rate_window,
                         ),
                         true,
                     )
@@ -18283,6 +18308,13 @@ impl DiscordApp {
             .trim()
             .parse::<u32>()
             .unwrap_or(0);
+        let window_seconds = self
+            .automod_window_edit
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u32>()
+            .unwrap_or(0);
         let mut remote = None;
         if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
             if rule.trigger == "link" {
@@ -18290,6 +18322,9 @@ impl DiscordApp {
                 rule.max_links = limit;
             } else if rule.trigger == "mention_spam" {
                 rule.mention_limit = limit.max(1);
+            } else if rule.trigger == "rate" {
+                rule.rate_limit = limit.max(1);
+                rule.rate_window_seconds = window_seconds.max(1);
             }
             if !rule.id.is_empty()
                 && let Some(net) = self.net.clone()
@@ -18301,6 +18336,8 @@ impl DiscordApp {
                     rule.allow_domains.clone(),
                     rule.max_links,
                     rule.mention_limit,
+                    rule.rate_limit,
+                    rule.rate_window_seconds,
                 ));
             }
             self.log_audit(
@@ -18309,7 +18346,17 @@ impl DiscordApp {
                 format!("{current} · 配置已更新"),
             );
         }
-        if let Some((net, rule_id, trigger, domains, max_links, mention_limit)) = remote {
+        if let Some((
+            net,
+            rule_id,
+            trigger,
+            domains,
+            max_links,
+            mention_limit,
+            rate_limit,
+            rate_window,
+        )) = remote
+        {
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute(
@@ -18319,6 +18366,8 @@ impl DiscordApp {
                             &domains,
                             max_links,
                             mention_limit,
+                            rate_limit,
+                            rate_window,
                         ),
                         true,
                     )

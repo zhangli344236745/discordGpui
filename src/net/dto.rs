@@ -474,6 +474,10 @@ pub struct AutoModRuleDto {
     pub max_links: u32,
     #[serde(default)]
     pub mention_limit: u32,
+    #[serde(default)]
+    pub rate_limit: u32,
+    #[serde(default)]
+    pub rate_window_seconds: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

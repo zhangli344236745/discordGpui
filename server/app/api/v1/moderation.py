@@ -30,6 +30,8 @@ def _rule_out(rule: AutoModRule, keywords: list[str]) -> dict:
         "allow_domains": [str(item) for item in config.get("allow_domains", [])],
         "max_links": int(config.get("max_links", 0)),
         "mention_limit": int(config.get("mention_limit", 5)),
+        "rate_limit": int(config.get("rate_limit", 10)),
+        "rate_window_seconds": int(config.get("rate_window_seconds", 10)),
         "created_at": guild_admin.iso(rule.created_at),
     }
 
@@ -108,6 +110,8 @@ async def create_automod_rule(
             "allow_domains": _clean_domains(body.allow_domains),
             "max_links": body.max_links,
             "mention_limit": body.mention_limit,
+            "rate_limit": body.rate_limit,
+            "rate_window_seconds": body.rate_window_seconds,
         },
     )
     db.add(rule)
@@ -147,6 +151,10 @@ async def patch_automod_rule(
         config["max_links"] = body.max_links
     if body.mention_limit is not None:
         config["mention_limit"] = body.mention_limit
+    if body.rate_limit is not None:
+        config["rate_limit"] = body.rate_limit
+    if body.rate_window_seconds is not None:
+        config["rate_window_seconds"] = body.rate_window_seconds
     rule.config = config
     keywords = await _keywords(db, rule.id)
     if body.keywords is not None:

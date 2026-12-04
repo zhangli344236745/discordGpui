@@ -6,12 +6,14 @@ block 阻止落库，warn 落库但回传警告。所有规则按消息内容同
 
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta
 from urllib.parse import urlparse
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AutoModKeyword, AutoModRule
+from app.db import utcnow
+from app.models import AutoModKeyword, AutoModRule, Channel, Message
 
 URL_RE = re.compile(r"https?://[^\s<>\"'）】]+", re.IGNORECASE)
 MENTION_RE = re.compile(r"@([\w\-\u4e00-\u9fff]{1,32})")
@@ -70,7 +72,34 @@ def _match_mentions(content: str, config: dict) -> str | None:
     return None
 
 
-async def scan(db: AsyncSession, server_id: str, content: str) -> AutoModResult:
+async def _recent_count(
+    db: AsyncSession, server_id: str, user_id: str, window_seconds: int
+) -> int:
+    cutoff = utcnow() - timedelta(seconds=window_seconds)
+    return int(
+        await db.scalar(
+            select(func.count())
+            .select_from(Message)
+            .join(Channel, Channel.id == Message.channel_id)
+            .where(
+                Channel.server_id == server_id,
+                Message.author_id == user_id,
+                Message.deleted_at.is_(None),
+                Message.created_at > cutoff,
+            )
+        )
+        or 0
+    )
+
+
+async def scan(
+    db: AsyncSession,
+    server_id: str,
+    content: str,
+    *,
+    user_id: str | None = None,
+    apply_rate: bool = True,
+) -> AutoModResult:
     result = AutoModResult()
     if not content.strip():
         return result
@@ -116,6 +145,13 @@ async def scan(db: AsyncSession, server_id: str, content: str) -> AutoModResult:
             detail = _match_link(content, rule.config or {})
         elif rule.trigger == "mention_spam":
             detail = _match_mentions(content, rule.config or {})
+        elif rule.trigger == "rate" and user_id and apply_rate:
+            config = rule.config or {}
+            limit = int(config.get("rate_limit") or 10)
+            window = int(config.get("rate_window_seconds") or 10)
+            count = await _recent_count(db, server_id, user_id, window)
+            if count >= limit:
+                detail = f"{count} 条 / {window}s（上限 {limit}）"
         if detail is None:
             continue
         hit = AutoModHit(rule.id, rule.name, rule.action, detail)

@@ -1192,6 +1192,12 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         rule.trigger == "mention_spam",
                                         "mention_spam",
                                         cx,
+                                    ))
+                                    .child(automod_trigger_chip(
+                                        "消息频率",
+                                        rule.trigger == "rate",
+                                        "rate",
+                                        cx,
                                     )),
                             ),
                     )
@@ -1376,6 +1382,59 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                                     this.save_automod_config(cx);
                                                 }))
                                                 .child("保存提及规则"),
+                                        ),
+                                ),
+                        )
+                    })
+                    .when(rule.trigger == "rate", |el| {
+                        el.child(
+                            v_flex()
+                                .gap_2()
+                                .child(chip_label("消息频率规则"))
+                                .child(
+                                    div()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .child(
+                                            <Input as Sizable>::with_size(
+                                                Input::new(&app.automod_limit_edit),
+                                                Size::Small,
+                                            )
+                                            .w_full(),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_rail()))
+                                        .child(
+                                            <Input as Sizable>::with_size(
+                                                Input::new(&app.automod_window_edit),
+                                                Size::Small,
+                                            )
+                                            .w_full(),
+                                        ),
+                                )
+                                .child(
+                                    h_flex()
+                                        .justify_between()
+                                        .items_center()
+                                        .child(hint("统计该成员在服务器内的消息；时间窗按秒"))
+                                        .child(
+                                            div()
+                                                .h(px(28.))
+                                                .px_3()
+                                                .flex()
+                                                .items_center()
+                                                .rounded(px(4.))
+                                                .bg(rgb(palette::accent()))
+                                                .text_size(px(11.))
+                                                .text_color(rgb(palette::WHITE))
+                                                .id("automod-save-rate")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.save_automod_config(cx);
+                                                }))
+                                                .child("保存频率规则"),
                                         ),
                                 ),
                         )
