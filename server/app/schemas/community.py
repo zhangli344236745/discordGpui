@@ -19,6 +19,7 @@ class AutoModRuleIn(BaseModel):
     rate_window_seconds: int = Field(default=10, ge=1, le=3600)
     exempt_role_ids: list[str] = Field(default_factory=list, max_length=20)
     exempt_channel_ids: list[str] = Field(default_factory=list, max_length=20)
+    exempt_category_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
 class AutoModRulePatch(BaseModel):
@@ -34,7 +35,12 @@ class AutoModRulePatch(BaseModel):
     rate_window_seconds: int | None = Field(default=None, ge=1, le=3600)
     exempt_role_ids: list[str] | None = Field(default=None, max_length=20)
     exempt_channel_ids: list[str] | None = Field(default=None, max_length=20)
+    exempt_category_ids: list[str] | None = Field(default=None, max_length=20)
 
 
 class AutoModTestIn(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
+
+
+class AutoModImportIn(BaseModel):
+    rules: list[AutoModRuleIn] = Field(min_length=1, max_length=50)

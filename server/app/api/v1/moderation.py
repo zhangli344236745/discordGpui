@@ -11,6 +11,7 @@ from app.models import (
     AuditEntry,
     AutoModKeyword,
     AutoModRule,
+    Category,
     Channel,
     Role,
     Server,
@@ -19,7 +20,12 @@ from app.models import (
 )
 from app.realtime import outbox
 from app.realtime.events import Event
-from app.schemas.community import AutoModRuleIn, AutoModRulePatch, AutoModTestIn
+from app.schemas.community import (
+    AutoModImportIn,
+    AutoModRuleIn,
+    AutoModRulePatch,
+    AutoModTestIn,
+)
 from app.services import audit, automod, guild_admin
 from app.services.permissions import effective_permissions
 
@@ -44,6 +50,9 @@ def _rule_out(rule: AutoModRule, keywords: list[str]) -> dict:
         "exempt_role_ids": [str(item) for item in config.get("exempt_role_ids", [])],
         "exempt_channel_ids": [
             str(item) for item in config.get("exempt_channel_ids", [])
+        ],
+        "exempt_category_ids": [
+            str(item) for item in config.get("exempt_category_ids", [])
         ],
         "created_at": guild_admin.iso(rule.created_at),
     }
@@ -117,6 +126,28 @@ async def _clean_exempt_channels(
     return cleaned
 
 
+async def _clean_exempt_categories(
+    db: AsyncSession, server_id: str, values: list[str]
+) -> list[str]:
+    cleaned = list(dict.fromkeys(item.strip() for item in values if item.strip()))
+    if not cleaned:
+        return []
+    existing = set(
+        (
+            await db.scalars(
+                select(Category.id).where(
+                    Category.server_id == server_id, Category.id.in_(cleaned)
+                )
+            )
+        ).all()
+    )
+    if existing != set(cleaned):
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "豁免类别不存在", "exempt_category_ids"
+        )
+    return cleaned
+
+
 def _clean_domains(values: list[str]) -> list[str]:
     cleaned: list[str] = []
     for value in values:
@@ -155,6 +186,9 @@ async def create_automod_rule(
     exempt_channels = await _clean_exempt_channels(
         db, ctx.server.id, body.exempt_channel_ids
     )
+    exempt_categories = await _clean_exempt_categories(
+        db, ctx.server.id, body.exempt_category_ids
+    )
     rule = AutoModRule(
         server_id=ctx.server.id,
         name=body.name.strip(),
@@ -169,6 +203,7 @@ async def create_automod_rule(
             "rate_window_seconds": body.rate_window_seconds,
             "exempt_role_ids": exempt_roles,
             "exempt_channel_ids": exempt_channels,
+            "exempt_category_ids": exempt_categories,
         },
     )
     db.add(rule)
@@ -220,6 +255,10 @@ async def patch_automod_rule(
         config["exempt_channel_ids"] = await _clean_exempt_channels(
             db, server.id, body.exempt_channel_ids
         )
+    if body.exempt_category_ids is not None:
+        config["exempt_category_ids"] = await _clean_exempt_categories(
+            db, server.id, body.exempt_category_ids
+        )
     rule.config = config
     keywords = await _keywords(db, rule.id)
     if body.keywords is not None:
@@ -265,6 +304,96 @@ async def test_automod(
         for hit in ([result.blocked] if result.blocked else []) + result.warnings
     ]
     return {"blocked": result.blocked is not None, "matches": matches}
+
+
+@router.get("/servers/{server_id}/automod/export")
+async def export_automod_rules(
+    ctx: ServerContext = Depends(server_context), db: AsyncSession = Depends(get_db)
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    rules = list(
+        (await db.scalars(select(AutoModRule).where(AutoModRule.server_id == ctx.server.id))).all()
+    )
+    items = []
+    for rule in rules:
+        payload = _rule_out(rule, await _keywords(db, rule.id))
+        payload.pop("id", None)
+        payload.pop("server_id", None)
+        payload.pop("created_at", None)
+        items.append(payload)
+    return {"version": 1, "rules": items}
+
+
+@router.post("/servers/{server_id}/automod/import")
+async def import_automod_rules(
+    body: AutoModImportIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    existing_names = set(
+        (
+            await db.scalars(
+                select(AutoModRule.name).where(AutoModRule.server_id == ctx.server.id)
+            )
+        ).all()
+    )
+    role_ids = set(
+        (await db.scalars(select(Role.id).where(Role.server_id == ctx.server.id))).all()
+    )
+    channel_ids = set(
+        (await db.scalars(select(Channel.id).where(Channel.server_id == ctx.server.id))).all()
+    )
+    category_ids = set(
+        (await db.scalars(select(Category.id).where(Category.server_id == ctx.server.id))).all()
+    )
+    created: list[dict] = []
+    skipped = 0
+    for item in body.rules:
+        name = item.name.strip()
+        if name in existing_names:
+            skipped += 1
+            continue
+        existing_names.add(name)
+        keywords = _clean_keywords(item.keywords)
+        rule = AutoModRule(
+            server_id=ctx.server.id,
+            name=name,
+            enabled=item.enabled,
+            action=item.action,
+            trigger=item.trigger,
+            config={
+                "allow_domains": _clean_domains(item.allow_domains),
+                "max_links": item.max_links,
+                "mention_limit": item.mention_limit,
+                "rate_limit": item.rate_limit,
+                "rate_window_seconds": item.rate_window_seconds,
+                "exempt_role_ids": [rid for rid in item.exempt_role_ids if rid in role_ids],
+                "exempt_channel_ids": [
+                    cid for cid in item.exempt_channel_ids if cid in channel_ids
+                ],
+                "exempt_category_ids": [
+                    cid for cid in item.exempt_category_ids if cid in category_ids
+                ],
+            },
+        )
+        db.add(rule)
+        await db.flush()
+        for word in keywords:
+            db.add(AutoModKeyword(rule_id=rule.id, keyword=word))
+        payload = _rule_out(rule, keywords)
+        created.append(payload)
+        outbox.queue(db, "server", ctx.server.id, Event.AUTOMOD_RULE_CREATE, payload)
+    if created:
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_SERVER,
+            f"导入了 {len(created)} 条自动审核规则",
+        )
+    await db.commit()
+    return {"created": len(created), "skipped": skipped, "rules": created}
 
 
 @router.get("/servers/{server_id}/audit")

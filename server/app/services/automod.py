@@ -99,6 +99,7 @@ async def scan(
     *,
     user_id: str | None = None,
     channel_id: str | None = None,
+    category_id: str | None = None,
     apply_rate: bool = True,
 ) -> AutoModResult:
     result = AutoModResult()
@@ -154,6 +155,11 @@ async def scan(
             continue
         exempt_channels = {str(item) for item in config.get("exempt_channel_ids") or []}
         if channel_id and channel_id in exempt_channels:
+            continue
+        exempt_categories = {
+            str(item) for item in config.get("exempt_category_ids") or []
+        }
+        if category_id and category_id in exempt_categories:
             continue
         detail: str | None = None
         if rule.trigger == "keyword":

@@ -3,6 +3,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.models import MemberRole, Role, ServerMember
+from tests.conftest import create_server
 
 
 async def _add_member(world: dict, user_id: str) -> None:
@@ -358,6 +359,103 @@ async def test_automod_exempt_channels(client: AsyncClient, world: dict) -> None
     )
     assert patched.status_code == 200
     assert set(patched.json()["exempt_channel_ids"]) == {exempt_channel, other_channel}
+
+
+async def test_automod_exempt_categories_and_import_export(
+    client: AsyncClient, world: dict
+) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    category = await client.post(
+        f"/api/v1/servers/{server_id}/categories",
+        headers=alice,
+        json={"name": "豁免分类"},
+    )
+    assert category.status_code == 201, category.text
+    category_id = category.json()["id"]
+    channel = await client.post(
+        f"/api/v1/servers/{server_id}/channels",
+        headers=alice,
+        json={"name": "分类频道", "kind": "text", "category_id": category_id},
+    )
+    assert channel.status_code == 201, channel.text
+
+    rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "分类豁免",
+            "action": "block",
+            "keywords": ["分类词"],
+            "exempt_category_ids": [category_id],
+        },
+    )
+    assert rule.status_code == 201, rule.text
+    assert rule.json()["exempt_category_ids"] == [category_id]
+
+    allowed = await client.post(
+        f"/api/v1/channels/{channel.json()['id']}/messages",
+        headers=alice,
+        json={"content": "分类词"},
+    )
+    assert allowed.status_code == 201, allowed.text
+    blocked = await client.post(
+        f"/api/v1/channels/{world['channel']['id']}/messages",
+        headers=alice,
+        json={"content": "分类词"},
+    )
+    assert blocked.status_code == 422
+
+    invalid = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "错误分类",
+            "action": "block",
+            "keywords": ["x"],
+            "exempt_category_ids": ["not-a-category"],
+        },
+    )
+    assert invalid.status_code == 400
+
+    second_rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={"name": "导入规则", "action": "warn", "keywords": ["导入词"]},
+    )
+    assert second_rule.status_code == 201
+
+    exported = await client.get(
+        f"/api/v1/servers/{server_id}/automod/export", headers=alice
+    )
+    assert exported.status_code == 200, exported.text
+    payload = exported.json()
+    assert payload["version"] == 1
+    assert {item["name"] for item in payload["rules"]} >= {"分类豁免", "导入规则"}
+
+    other = await create_server(client, alice, "导入目标服")
+    imported = await client.post(
+        f"/api/v1/servers/{other['id']}/automod/import",
+        headers=alice,
+        json={"rules": payload["rules"]},
+    )
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["created"] >= 2
+    imported_rule = next(
+        item for item in imported.json()["rules"] if item["name"] == "分类豁免"
+    )
+    # 跨服引用自动丢弃，关键词与触发条件保留
+    assert imported_rule["exempt_category_ids"] == []
+    assert imported_rule["keywords"] == ["分类词"]
+
+    again = await client.post(
+        f"/api/v1/servers/{other['id']}/automod/import",
+        headers=alice,
+        json={"rules": payload["rules"]},
+    )
+    assert again.status_code == 200
+    assert again.json()["created"] == 0
+    assert again.json()["skipped"] >= 2
 
 
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:

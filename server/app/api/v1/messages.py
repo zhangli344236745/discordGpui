@@ -388,6 +388,7 @@ async def send_message(
         body.content,
         user_id=user.id,
         channel_id=channel.id,
+        category_id=channel.category_id,
     )
     if scan.is_blocked:
         assert scan.blocked is not None
@@ -541,6 +542,7 @@ async def edit_message(
         body.content,
         user_id=user.id,
         channel_id=ctx.channel.id,
+        category_id=ctx.channel.category_id,
         apply_rate=False,
     )
     if scan.is_blocked:

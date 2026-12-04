@@ -1382,6 +1382,8 @@ pub struct AutoModRule {
     pub exempt_role_ids: Vec<String>,
     #[serde(default)]
     pub exempt_channel_ids: Vec<String>,
+    #[serde(default)]
+    pub exempt_category_ids: Vec<String>,
 }
 
 fn default_automod_trigger() -> String {
@@ -1427,6 +1429,7 @@ impl AutoModRule {
             rate_window_seconds: 10,
             exempt_role_ids: Vec::new(),
             exempt_channel_ids: Vec::new(),
+            exempt_category_ids: Vec::new(),
         }
     }
 

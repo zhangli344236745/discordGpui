@@ -18334,6 +18334,7 @@ impl DiscordApp {
                     rule.rate_window_seconds,
                     rule.exempt_role_ids.clone(),
                     rule.exempt_channel_ids.clone(),
+                    rule.exempt_category_ids.clone(),
                 ));
             }
         }
@@ -18354,6 +18355,7 @@ impl DiscordApp {
             rate_window,
             exempt_roles,
             exempt_channels,
+            exempt_categories,
         )) = remote
         {
             let trigger = trigger.to_string();
@@ -18370,6 +18372,7 @@ impl DiscordApp {
                             rate_window,
                             &exempt_roles,
                             &exempt_channels,
+                            &exempt_categories,
                         ),
                         true,
                     )
@@ -18423,6 +18426,7 @@ impl DiscordApp {
                     rule.rate_window_seconds,
                     rule.exempt_role_ids.clone(),
                     rule.exempt_channel_ids.clone(),
+                    rule.exempt_category_ids.clone(),
                 ));
             }
         }
@@ -18442,6 +18446,7 @@ impl DiscordApp {
             rate_window,
             exempt_roles,
             exempt_channels,
+            exempt_categories,
         )) = remote
         {
             cx.spawn(async move |this, cx| {
@@ -18457,6 +18462,7 @@ impl DiscordApp {
                             rate_window,
                             &exempt_roles,
                             &exempt_channels,
+                            &exempt_categories,
                         ),
                         true,
                     )
@@ -18472,6 +18478,186 @@ impl DiscordApp {
             .detach();
         }
         cx.notify();
+    }
+
+    /// 切换规则的分类豁免；豁免分类下的频道跳过该规则。
+    pub(crate) fn toggle_automod_exempt_category(
+        &mut self,
+        category_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(current) = self.automod_rule_focus() else {
+            return;
+        };
+        let mut remote = None;
+        let mut added = false;
+        if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
+            if let Some(index) = rule
+                .exempt_category_ids
+                .iter()
+                .position(|id| *id == category_id)
+            {
+                rule.exempt_category_ids.remove(index);
+            } else {
+                rule.exempt_category_ids.push(category_id.clone());
+                added = true;
+            }
+            if !rule.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                remote = Some((
+                    net,
+                    rule.id.clone(),
+                    rule.trigger.clone(),
+                    rule.allow_domains.clone(),
+                    rule.max_links,
+                    rule.mention_limit,
+                    rule.rate_limit,
+                    rule.rate_window_seconds,
+                    rule.exempt_role_ids.clone(),
+                    rule.exempt_channel_ids.clone(),
+                    rule.exempt_category_ids.clone(),
+                ));
+            }
+        }
+        self.log_audit(
+            AuditKind::Server,
+            "更新了自动审核规则",
+            format!("{current} · {}分类豁免", if added { "添加" } else { "移除" }),
+        );
+        if let Some((
+            net,
+            rule_id,
+            trigger,
+            domains,
+            max_links,
+            mention_limit,
+            rate_limit,
+            rate_window,
+            exempt_roles,
+            exempt_channels,
+            exempt_categories,
+        )) = remote
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_automod_config(
+                            &rule_id,
+                            &trigger,
+                            &domains,
+                            max_links,
+                            mention_limit,
+                            rate_limit,
+                            rate_window,
+                            &exempt_roles,
+                            &exempt_channels,
+                            &exempt_categories,
+                        ),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.automod_notice =
+                            Some(format!("更新豁免分类失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn export_automod_rules(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<serde_json::Value>(api::export_automod_rules(&server_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(value) => match serde_json::to_string_pretty(&value) {
+                        Ok(text) => {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                            app.automod_notice = Some("规则已导出到剪贴板".into());
+                        }
+                        Err(error) => {
+                            app.automod_notice = Some(format!("导出失败：{error}"));
+                        }
+                    },
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("导出失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn import_automod_rules(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            self.automod_notice = Some("剪贴板为空".into());
+            cx.notify();
+            return;
+        };
+        let Some(value) = serde_json::from_str::<serde_json::Value>(&text).ok() else {
+            self.automod_notice = Some("剪贴板不是有效 JSON".into());
+            cx.notify();
+            return;
+        };
+        let rules = value
+            .get("rules")
+            .cloned()
+            .unwrap_or_else(|| value.clone());
+        if !rules.is_array() {
+            self.automod_notice = Some("导入内容必须包含 rules 数组".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::import_automod_rules(&server_id, rules), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.automod_notice = Some("规则导入完成".into());
+                        app.refresh_structure(cx);
+                    }
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("导入失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// 切换规则的角色豁免；被豁免的成员不参与该规则扫描。
@@ -18506,6 +18692,7 @@ impl DiscordApp {
                     rule.rate_window_seconds,
                     rule.exempt_role_ids.clone(),
                     rule.exempt_channel_ids.clone(),
+                    rule.exempt_category_ids.clone(),
                 ));
             }
         }
@@ -18525,6 +18712,7 @@ impl DiscordApp {
             rate_window,
             exempt_roles,
             exempt_channels,
+            exempt_categories,
         )) = remote
         {
             cx.spawn(async move |this, cx| {
@@ -18540,6 +18728,7 @@ impl DiscordApp {
                             rate_window,
                             &exempt_roles,
                             &exempt_channels,
+                            &exempt_categories,
                         ),
                         true,
                     )
@@ -18609,6 +18798,7 @@ impl DiscordApp {
                     rule.rate_window_seconds,
                     rule.exempt_role_ids.clone(),
                     rule.exempt_channel_ids.clone(),
+                    rule.exempt_category_ids.clone(),
                 ));
             }
             self.log_audit(
@@ -18628,6 +18818,7 @@ impl DiscordApp {
             rate_window,
             exempt_roles,
             exempt_channels,
+            exempt_categories,
         )) = remote
         {
             cx.spawn(async move |this, cx| {
@@ -18643,6 +18834,7 @@ impl DiscordApp {
                             rate_window,
                             &exempt_roles,
                             &exempt_channels,
+                            &exempt_categories,
                         ),
                         true,
                     )

@@ -482,6 +482,8 @@ pub struct AutoModRuleDto {
     pub exempt_role_ids: Vec<String>,
     #[serde(default)]
     pub exempt_channel_ids: Vec<String>,
+    #[serde(default)]
+    pub exempt_category_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

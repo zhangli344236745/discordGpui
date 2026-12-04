@@ -1002,6 +1002,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 }
                 item.exempt_role_ids = rule.exempt_role_ids.clone();
                 item.exempt_channel_ids = rule.exempt_channel_ids.clone();
+                item.exempt_category_ids = rule.exempt_category_ids.clone();
                 item
             })
             .collect();

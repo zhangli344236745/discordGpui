@@ -1178,6 +1178,52 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 if channel_count == 0 {
                     channel_chips = channel_chips.child(hint("暂无文本频道"));
                 }
+                let mut category_chips = h_flex().flex_wrap().gap_2();
+                let mut category_count = 0;
+                if let Some(server) = app.servers.get(app.active_server) {
+                    for category in &server.categories {
+                        let key = format!("{server_name}/{}", category.name);
+                        let Some(category_id) = app.remote.categories.get(&key).cloned() else {
+                            continue;
+                        };
+                        category_count += 1;
+                        let selected = rule
+                            .exempt_category_ids
+                            .iter()
+                            .any(|id| *id == category_id);
+                        let toggle_id = category_id.clone();
+                        category_chips = category_chips.child(
+                            div()
+                                .h(px(26.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded_full()
+                                .bg(rgb(if selected {
+                                    palette::bg_mention()
+                                } else {
+                                    palette::bg_rail()
+                                }))
+                                .text_size(px(11.))
+                                .text_color(rgb(if selected {
+                                    palette::text_primary()
+                                } else {
+                                    palette::text_muted()
+                                }))
+                                .id(format!("automod-exempt-category-{category_count}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.toggle_automod_exempt_category(
+                                        toggle_id.clone(),
+                                        cx,
+                                    );
+                                }))
+                                .child(category.name.clone()),
+                        );
+                    }
+                }
+                if category_count == 0 {
+                    category_chips = category_chips.child(hint("暂无分类"));
+                }
 
                 detail = detail
                     .child(
@@ -1309,6 +1355,14 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .child(chip_label("豁免频道"))
                             .child(channel_chips)
                             .child(hint("这些频道内的消息不参与该规则扫描")),
+                    )
+                    // 分类豁免：整个分类下的频道都跳过该规则。
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(chip_label("豁免分类"))
+                            .child(category_chips)
+                            .child(hint("分类下所有频道都不参与该规则扫描")),
                     )
                     // 关键词 chips：每个可点 X 删除。
                     .when(rule.trigger == "keyword", |el| {
@@ -1586,6 +1640,42 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .text_size(px(11.))
             .text_color(rgb(palette::text_dim()))
             .child(notice),
+    )
+    .child(
+        h_flex()
+            .gap_2()
+            .child(
+                div()
+                    .h(px(26.))
+                    .px_3()
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_rail()))
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .id("automod-export")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.export_automod_rules(cx);
+                    }))
+                    .child("导出到剪贴板"),
+            )
+            .child(
+                div()
+                    .h(px(26.))
+                    .px_3()
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_rail()))
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .id("automod-import")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.import_automod_rules(cx);
+                    }))
+                    .child("从剪贴板导入"),
+            ),
     )
     .child(
         h_flex()
