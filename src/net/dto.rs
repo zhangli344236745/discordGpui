@@ -985,6 +985,10 @@ pub struct BotAppDto {
     pub reviewed_at: Option<String>,
     #[serde(default)]
     pub installations: u32,
+    #[serde(default)]
+    pub scopes: Vec<String>,
+    #[serde(default)]
+    pub permissions: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

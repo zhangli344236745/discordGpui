@@ -31,6 +31,9 @@ class BotApplication(Base, IdMixin, CreatedAtMixin):
     # 应用目录：分类、官网、审核状态（draft/pending/approved/rejected）
     category: Mapped[str] = mapped_column(String(24), default="other", nullable=False)
     website_url: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    # 应用权限清单：安装时向服务器管理员展示，并记录到安装令牌
+    scopes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    permissions: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     review_status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
     review_note: Mapped[str] = mapped_column(String(300), default="", nullable=False)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -64,6 +67,8 @@ class BotToken(Base, IdMixin, CreatedAtMixin):
     bot_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    # 安装时实际授予的权限（应用声明权限的子集）
+    permissions: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 

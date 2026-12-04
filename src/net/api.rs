@@ -205,12 +205,15 @@ pub fn create_bot_app(
     description: &str,
     category: &str,
     website_url: &str,
+    permissions: &[String],
 ) -> ApiRequest {
     ApiRequest::new(Method::Post, "/api/v1/apps").with_body(json!({
         "name": name,
         "description": description,
         "category": category,
         "website_url": website_url,
+        "scopes": ["bot", "applications.commands"],
+        "permissions": permissions,
     }))
 }
 

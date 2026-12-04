@@ -1091,6 +1091,7 @@ pub struct DiscordApp {
     pub(crate) dev_app_description_input: Entity<InputState>,
     pub(crate) dev_app_website_input: Entity<InputState>,
     pub(crate) dev_app_category: String,
+    pub(crate) dev_app_permissions: Vec<String>,
     pub(crate) dev_app_notice: Option<String>,
     pub(crate) dev_app_secret: Option<(String, String)>,
     /// 用户设置「应用审核」：平台管理员待审队列。
@@ -1180,6 +1181,8 @@ pub struct DiscordApp {
     pub(crate) voice_record_seconds: u32,
     pub(crate) voice_record_levels: Vec<u8>,
     pub(crate) bot_apps: Vec<crate::net::dto::BotAppDto>,
+    pub(crate) bot_app_search: Entity<InputState>,
+    pub(crate) bot_app_category: String,
     pub(crate) installed_bot_apps: std::collections::HashSet<String>,
     pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
@@ -2342,6 +2345,8 @@ impl DiscordApp {
         let command_response_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("回复模板，可含 {args}"));
         let bot_name_edit = cx.new(|cx| InputState::new(window, cx).placeholder("机器人名称"));
+        let bot_app_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索应用名称或用途"));
         let twofa_code_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("6 位验证码或恢复码"));
         let old_password_edit =
@@ -2432,6 +2437,13 @@ impl DiscordApp {
         cx.subscribe_in(&dm_search, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.dm_query = this.dm_search.read(cx).value().to_string();
+                cx.notify();
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&bot_app_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
         })
@@ -3057,6 +3069,11 @@ impl DiscordApp {
             dev_app_description_input,
             dev_app_website_input,
             dev_app_category: "utility".into(),
+            dev_app_permissions: vec![
+                "SEND_MESSAGES".into(),
+                "READ_MESSAGE_HISTORY".into(),
+                "EMBED_LINKS".into(),
+            ],
             dev_app_notice: None,
             dev_app_secret: None,
             app_review_queue: Vec::new(),
@@ -3133,6 +3150,8 @@ impl DiscordApp {
             voice_record_seconds: 0,
             voice_record_levels: Vec::new(),
             bot_apps: Vec::new(),
+            bot_app_search,
+            bot_app_category: "all".into(),
             installed_bot_apps: std::collections::HashSet::new(),
             invite_analytics: None,
             voice_devices: None,
@@ -16436,6 +16455,28 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn toggle_dev_app_permission(
+        &mut self,
+        permission: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(index) = self
+            .dev_app_permissions
+            .iter()
+            .position(|item| item == permission)
+        {
+            self.dev_app_permissions.remove(index);
+        } else {
+            self.dev_app_permissions.push(permission.to_string());
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_bot_app_category(&mut self, category: &str, cx: &mut Context<Self>) {
+        self.bot_app_category = category.to_string();
+        cx.notify();
+    }
+
     pub(crate) fn refresh_developer_apps(&mut self, cx: &mut Context<Self>) {
         let Some(net) = self.net.clone() else {
             return;
@@ -16476,6 +16517,7 @@ impl DiscordApp {
             .trim()
             .to_string();
         let category = self.dev_app_category.clone();
+        let permissions = self.dev_app_permissions.clone();
         if name.chars().count() < 2 {
             self.dev_app_notice = Some("应用名称至少 2 个字符".into());
             cx.notify();
@@ -16487,7 +16529,13 @@ impl DiscordApp {
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<serde_json::Value>(
-                    api::create_bot_app(&name, &description, &category, &website),
+                    api::create_bot_app(
+                        &name,
+                        &description,
+                        &category,
+                        &website,
+                        &permissions,
+                    ),
                     true,
                 )
                 .await;

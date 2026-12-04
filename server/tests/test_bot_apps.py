@@ -133,3 +133,61 @@ async def test_bot_app_reject_and_resubmit(client: AsyncClient) -> None:
         assert no_note.status_code == 400
     finally:
         settings.platform_admin_emails = original_admins
+
+
+async def test_bot_app_permissions_and_directory_search(client: AsyncClient) -> None:
+    owner = await auth_headers(client, "app-perm-owner@example.com")
+    reviewer = await auth_headers(client, "app-perm-reviewer@example.com")
+    admin = await auth_headers(client, "app-perm-admin@example.com")
+    original_admins = settings.platform_admin_emails
+    settings.platform_admin_emails = "app-perm-reviewer@example.com"
+    try:
+        created = await client.post(
+            "/api/v1/apps",
+            headers=owner,
+            json={
+                "name": "搜索测试机器人",
+                "description": "用于验证权限清单与应用目录搜索排序的示例机器人",
+                "category": "utility",
+                "scopes": ["bot", "applications.commands"],
+                "permissions": ["SEND_MESSAGES", "EMBED_LINKS", "VIEW_CHANNEL"],
+            },
+        )
+        assert created.status_code == 201, created.text
+        app = created.json()
+        assert app["scopes"] == ["bot", "applications.commands"]
+        assert app["permissions"] == ["SEND_MESSAGES", "EMBED_LINKS", "VIEW_CHANNEL"]
+
+        submitted = await client.post(f"/api/v1/apps/{app['id']}/submit", headers=owner)
+        assert submitted.status_code == 200
+        approved = await client.post(
+            f"/api/v1/admin/bot-apps/{app['id']}/review",
+            headers=reviewer,
+            json={"decision": "approve"},
+        )
+        assert approved.status_code == 200
+
+        server = await create_server(client, admin, "权限安装服")
+        installed = await client.post(
+            f"/api/v1/apps/{app['id']}/install/{server['id']}",
+            headers=admin,
+            json={"permissions": ["SEND_MESSAGES", "VIEW_CHANNEL"]},
+        )
+        assert installed.status_code == 200, installed.text
+        assert installed.json()["permissions"] == ["SEND_MESSAGES", "VIEW_CHANNEL"]
+
+        denied = await client.post(
+            f"/api/v1/apps/{app['id']}/install/{server['id']}",
+            headers=admin,
+            json={"permissions": ["MANAGE_SERVER"]},
+        )
+        assert denied.status_code == 400
+
+        found = await client.get("/api/v1/apps?q=搜索测试", headers=admin)
+        assert [item["id"] for item in found.json()] == [app["id"]]
+        empty = await client.get("/api/v1/apps?q=不存在的应用", headers=admin)
+        assert empty.json() == []
+        by_category = await client.get("/api/v1/apps?category=game", headers=admin)
+        assert all(item["category"] == "game" for item in by_category.json())
+    finally:
+        settings.platform_admin_emails = original_admins

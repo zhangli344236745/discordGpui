@@ -1764,6 +1764,27 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 // 开发者 / 应用审核
 // ---------------------------------------------------------------------------
 
+const APP_PERMISSIONS: [(&str, &str); 10] = [
+    ("VIEW_CHANNEL", "查看频道"),
+    ("SEND_MESSAGES", "发送消息"),
+    ("READ_MESSAGE_HISTORY", "读取历史"),
+    ("EMBED_LINKS", "嵌入链接"),
+    ("ATTACH_FILES", "上传附件"),
+    ("ADD_REACTIONS", "添加反应"),
+    ("MANAGE_MESSAGES", "管理消息"),
+    ("CONNECT", "连接语音"),
+    ("SPEAK", "语音说话"),
+    ("USE_APPLICATION_COMMANDS", "使用命令"),
+];
+
+fn app_permission_label(permission: &str) -> &str {
+    APP_PERMISSIONS
+        .iter()
+        .find(|(key, _)| *key == permission)
+        .map(|(_, label)| *label)
+        .unwrap_or(permission)
+}
+
 fn app_category_label(category: &str) -> &'static str {
     match category {
         "game" => "游戏",
@@ -1835,6 +1856,35 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
+    let mut permission_chips = h_flex().flex_wrap().gap_2();
+    for (key, label) in APP_PERMISSIONS {
+        let selected = app.dev_app_permissions.iter().any(|item| item == key);
+        permission_chips = permission_chips.child(
+            div()
+                .h(px(26.))
+                .px_3()
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(rgb(if selected {
+                    palette::bg_mention()
+                } else {
+                    palette::bg_rail()
+                }))
+                .text_size(px(11.))
+                .text_color(rgb(if selected {
+                    palette::text_primary()
+                } else {
+                    palette::text_muted()
+                }))
+                .id(format!("dev-perm-{key}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.toggle_dev_app_permission(key, cx);
+                }))
+                .child(label),
+        );
+    }
+
     page = page.child(
         v_flex()
             .w_full()
@@ -1865,6 +1915,14 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .w_full(),
             ))
             .child(categories)
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(palette::text_secondary()))
+                    .child("需要的权限"),
+            )
+            .child(permission_chips)
             .child(
                 h_flex().justify_end().child(
                     div()
@@ -1994,8 +2052,9 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
                                 .child(format!(
-                                    "{} · 安装 {}",
+                                    "{} · {} 项权限 · 安装 {}",
                                     app_category_label(&item.category),
+                                    item.permissions.len(),
                                     item.installations
                                 )),
                         )

@@ -1789,8 +1789,49 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
 
     let mut apps_card = card().child(field_label("应用目录"));
-    if app.bot_apps.is_empty() {
-        apps_card = apps_card.child(hint("还没有公开应用。开发者可通过 POST /api/v1/apps 创建并发布。"));
+    let mut toolbar = h_flex().gap_2().items_center().flex_wrap().child(
+        div().w(px(220.)).child(
+            <Input as Sizable>::with_size(Input::new(&app.bot_app_search), Size::Small).w_full(),
+        ),
+    );
+    for (key, label) in [
+        ("all", "全部"),
+        ("utility", "工具"),
+        ("moderation", "管理"),
+        ("game", "游戏"),
+        ("music", "音乐"),
+        ("fun", "娱乐"),
+        ("other", "其他"),
+    ] {
+        toolbar = toolbar.child(filter_chip(
+            label,
+            app.bot_app_category == key,
+            format!("bot-app-category-{key}"),
+            Box::new(move |this: &mut DiscordApp, _, cx| {
+                this.set_bot_app_category(key, cx);
+            }),
+            cx,
+        ));
+    }
+    apps_card = apps_card.child(toolbar);
+
+    let query = app.bot_app_search.read(cx).value().trim().to_lowercase();
+    let visible: Vec<&crate::net::dto::BotAppDto> = app
+        .bot_apps
+        .iter()
+        .filter(|item| {
+            (app.bot_app_category == "all" || item.category == app.bot_app_category)
+                && (query.is_empty()
+                    || item.name.to_lowercase().contains(&query)
+                    || item.description.to_lowercase().contains(&query))
+        })
+        .collect();
+    if visible.is_empty() {
+        apps_card = apps_card.child(hint(if app.bot_apps.is_empty() {
+            "还没有公开应用。开发者可在「用户设置 → 开发者」创建并送审。"
+        } else {
+            "没有符合搜索条件的应用。"
+        }));
     }
     let server_id = app
         .remote
@@ -1798,7 +1839,7 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .get(&app.active_server_name())
         .cloned()
         .unwrap_or_default();
-    for (index, item) in app.bot_apps.iter().enumerate() {
+    for (index, item) in visible.into_iter().enumerate() {
         let app_id = item.id.clone();
         let installed = app
             .installed_bot_apps
@@ -1842,7 +1883,23 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
                                 .child(format!("{} · {}", item.owner_name, item.description)),
-                        ),
+                        )
+                        .when(!item.permissions.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::accent()))
+                                    .child(format!(
+                                        "权限：{}",
+                                        item.permissions
+                                            .iter()
+                                            .map(|permission| app_permission_label(permission))
+                                            .collect::<Vec<_>>()
+                                            .join("、")
+                                    )),
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -4400,4 +4457,20 @@ fn automod_trigger_chip(
             this.set_automod_trigger(trigger, cx);
         }))
         .child(label)
+}
+
+fn app_permission_label(permission: &str) -> &str {
+    match permission {
+        "VIEW_CHANNEL" => "查看频道",
+        "SEND_MESSAGES" => "发送消息",
+        "READ_MESSAGE_HISTORY" => "读取历史",
+        "EMBED_LINKS" => "嵌入链接",
+        "ATTACH_FILES" => "上传附件",
+        "ADD_REACTIONS" => "添加反应",
+        "MANAGE_MESSAGES" => "管理消息",
+        "CONNECT" => "连接语音",
+        "SPEAK" => "语音说话",
+        "USE_APPLICATION_COMMANDS" => "使用命令",
+        _ => permission,
+    }
 }

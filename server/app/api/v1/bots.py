@@ -62,6 +62,19 @@ class BotCreateIn(BaseModel):
 
 
 APP_CATEGORIES = ("game", "music", "moderation", "utility", "fun", "other")
+APP_SCOPES = ("bot", "applications.commands")
+APP_PERMISSIONS = (
+    "VIEW_CHANNEL",
+    "SEND_MESSAGES",
+    "READ_MESSAGE_HISTORY",
+    "EMBED_LINKS",
+    "ATTACH_FILES",
+    "ADD_REACTIONS",
+    "MANAGE_MESSAGES",
+    "CONNECT",
+    "SPEAK",
+    "USE_APPLICATION_COMMANDS",
+)
 
 
 class BotAppCreateIn(BaseModel):
@@ -70,6 +83,8 @@ class BotAppCreateIn(BaseModel):
     icon_color: int = Field(default=0x5865F2, ge=0, le=0xFFFFFF)
     category: str = Field(default="other", pattern=r"^(game|music|moderation|utility|fun|other)$")
     website_url: str = Field(default="", max_length=200)
+    scopes: list[str] = Field(default_factory=lambda: ["bot"], max_length=2)
+    permissions: list[str] = Field(default_factory=list, max_length=10)
 
 
 class BotAppPatchIn(BaseModel):
@@ -79,7 +94,13 @@ class BotAppPatchIn(BaseModel):
         default=None, pattern=r"^(game|music|moderation|utility|fun|other)$"
     )
     website_url: str | None = Field(default=None, max_length=200)
+    scopes: list[str] | None = Field(default=None, max_length=2)
+    permissions: list[str] | None = Field(default=None, max_length=10)
     published: bool | None = None
+
+
+class BotAppInstallIn(BaseModel):
+    permissions: list[str] | None = Field(default=None, max_length=10)
 
 
 class BotAppReviewIn(BaseModel):
@@ -810,6 +831,8 @@ def _app_out(
         "owner_id": app.owner_id,
         "category": app.category,
         "website_url": app.website_url,
+        "scopes": app.scopes or ["bot"],
+        "permissions": app.permissions or [],
         "review_status": app.review_status,
         "review_note": app.review_note,
         "submitted_at": _iso(app.submitted_at),
@@ -817,6 +840,20 @@ def _app_out(
         "installations": installations,
         "created_at": _iso(app.created_at),
     }
+
+
+def _clean_access(scopes: list[str], permissions: list[str]) -> tuple[list[str], list[str]]:
+    clean_scopes = list(dict.fromkeys(item.strip() for item in scopes if item.strip()))
+    clean_perms = list(dict.fromkeys(item.strip() for item in permissions if item.strip()))
+    invalid = [item for item in clean_scopes if item not in APP_SCOPES]
+    if invalid:
+        raise bad_request(f"未知 scope：{invalid[0]}", "scopes")
+    invalid = [item for item in clean_perms if item not in APP_PERMISSIONS]
+    if invalid:
+        raise bad_request(f"未知权限：{invalid[0]}", "permissions")
+    if not clean_scopes:
+        raise bad_request("至少选择一个 scope", "scopes")
+    return clean_scopes, clean_perms
 
 
 def _validate_listing(app: BotApplication) -> None:
@@ -856,6 +893,7 @@ async def create_app(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ) -> dict:
+    access_scopes, access_permissions = _clean_access(body.scopes, body.permissions)
     bot_user = await _create_bot_user(db, f"{body.name} Bot")
     secret = secrets.token_hex(32)
     app = BotApplication(
@@ -867,6 +905,8 @@ async def create_app(
         icon_color=body.icon_color,
         category=body.category,
         website_url=body.website_url.strip(),
+        scopes=access_scopes,
+        permissions=access_permissions,
         review_status="draft",
         client_id=new_id(),
         client_secret_hash=_digest(secret),
@@ -879,6 +919,9 @@ async def create_app(
 
 @router.get("/apps")
 async def list_apps(
+    q: str = Query(default="", max_length=64),
+    category: str = Query(default=""),
+    sort: str = Query(default="popular", pattern="^(popular|new|name)$"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ) -> list[dict]:
@@ -910,8 +953,24 @@ async def list_apps(
             )
         ).all():
             counts[app_id] = int(count)
+    if category:
+        apps = [app for app in apps if app.category == category]
+    needle = q.strip().lower()
+    if needle:
+        apps = [
+            app
+            for app in apps
+            if needle in app.name.lower() or needle in app.description.lower()
+        ]
+    if sort == "popular":
+        apps.sort(key=lambda item: (-counts.get(item.id, 0), item.name.lower()))
+    elif sort == "new":
+        apps.sort(key=lambda item: item.created_at, reverse=True)
+    else:
+        apps.sort(key=lambda item: item.name.lower())
     return [
-        _app_out(app, owners.get(app.owner_id), counts.get(app.id, 0)) for app in apps
+        _app_out(app, owners.get(app.owner_id), counts.get(app.id, 0))
+        for app in apps[:50]
     ]
 
 
@@ -962,6 +1021,13 @@ async def patch_app(
         app.category = body.category
     if body.website_url is not None:
         app.website_url = body.website_url.strip()
+    if body.scopes is not None or body.permissions is not None:
+        access_scopes, access_permissions = _clean_access(
+            body.scopes if body.scopes is not None else (app.scopes or ["bot"]),
+            body.permissions if body.permissions is not None else (app.permissions or []),
+        )
+        app.scopes = access_scopes
+        app.permissions = access_permissions
     if body.published is not None:
         # 兼容旧契约：published=true 表示送审，false 表示下架回草稿
         if body.published:
@@ -1074,6 +1140,7 @@ async def review_app(
 async def install_app(
     app_id: str,
     server_id: str,
+    body: BotAppInstallIn | None = None,
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -1081,6 +1148,14 @@ async def install_app(
     app = await db.get(BotApplication, app_id)
     if app is None or (not app.published and app.owner_id != ctx.user.id):
         raise not_found("应用")
+    declared = app.permissions or []
+    granted = declared
+    if body is not None and body.permissions is not None:
+        requested = list(dict.fromkeys(item.strip() for item in body.permissions if item.strip()))
+        invalid = [item for item in requested if item not in declared]
+        if invalid:
+            raise bad_request(f"应用未声明权限：{invalid[0]}", "permissions")
+        granted = requested
     existing = await db.scalar(
         select(BotToken).where(
             BotToken.app_id == app.id,
@@ -1097,10 +1172,19 @@ async def install_app(
                 bot_user_id=app.bot_user_id,
                 server_id=server_id,
                 token_hash=_digest(secrets.token_hex(32)),
+                permissions=granted,
             )
         )
         await db.commit()
-    return {"installed": True, "app_id": app.id, "server_id": server_id}
+    elif body is not None and body.permissions is not None:
+        existing.permissions = granted
+        await db.commit()
+    return {
+        "installed": True,
+        "app_id": app.id,
+        "server_id": server_id,
+        "permissions": granted,
+    }
 
 
 @router.get("/apps/{app_id}/installations")
