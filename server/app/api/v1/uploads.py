@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request, status
@@ -13,10 +14,27 @@ from app.errors import forbidden, not_found
 from app.ids import new_id
 from app.models import Attachment, User
 from app.schemas.message import UploadIn
-from app.services import media
+from app.services import media, media_scan
 from app.services import storage as storage_service
 
 router = APIRouter(tags=["uploads"])
+log = logging.getLogger("server.uploads")
+
+
+async def _scan_media(data: bytes, filename: str, mime: str) -> None:
+    try:
+        await media_scan.scan(data, filename, mime)
+    except media_scan.MaliciousMedia as error:
+        raise errors.bad_request(f"文件未通过安全扫描：{error}", "file") from None
+    except media_scan.ScanUnavailable as error:
+        if settings.media_scan_fail_closed:
+            raise errors.ApiError(
+                503,
+                errors.ErrorCode.NOT_IMPLEMENTED,
+                "媒体安全扫描暂不可用，请稍后重试",
+                "file",
+            ) from None
+        log.warning("media scan unavailable, allowing upload: %s", error)
 
 
 async def _used_bytes(db: AsyncSession, user_id: str) -> int:
@@ -80,6 +98,7 @@ async def upload_content(
     _check_quota(await _used_bytes(db, user.id), len(data))
     if reason := media.verify_claimed(att.mime, data):
         raise errors.bad_request(reason, "mime")
+    await _scan_media(data, att.filename, att.mime)
 
     size = await asyncio.to_thread(storage_service.storage.save, att.storage_key, data)
     att.size = size
@@ -147,6 +166,7 @@ async def complete_upload(
         raise errors.bad_request("分片文件缺失，请重新上传", "size")
     if reason := media.verify_claimed(att.mime, data):
         raise errors.bad_request(reason, "mime")
+    await _scan_media(data, att.filename, att.mime)
     size = await asyncio.to_thread(storage_service.storage.save, att.storage_key, data)
     att.size = size
     thumb = media.thumbnail(data)

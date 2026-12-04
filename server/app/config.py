@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     translate_model: str = "gpt-4o-mini"
     translate_timeout_seconds: float = 60.0
 
+    # 媒体安全扫描：POST multipart 到外部扫描服务；未配置时跳过
+    media_scan_url: str = ""
+    media_scan_key: str = ""
+    media_scan_timeout_seconds: float = 30.0
+    media_scan_fail_closed: bool = False
+
     # LiveKit
     # 本地开发默认连本机 LiveKit（ws）；生产用 LIVEKIT_URL=wss://... 覆盖
     livekit_url: str = "ws://127.0.0.1:7880"
