@@ -191,3 +191,111 @@ async def test_bot_app_permissions_and_directory_search(client: AsyncClient) -> 
         assert all(item["category"] == "game" for item in by_category.json())
     finally:
         settings.platform_admin_emails = original_admins
+
+
+async def test_bot_install_permissions_enforced_at_runtime(client: AsyncClient) -> None:
+    from app.db import SessionLocal
+    from app.models import BotToken
+    from tests.conftest import first_channel
+
+    owner = await auth_headers(client, "app-runtime-owner@example.com")
+    reviewer = await auth_headers(client, "app-runtime-reviewer@example.com")
+    admin = await auth_headers(client, "app-runtime-admin@example.com")
+    original_admins = settings.platform_admin_emails
+    settings.platform_admin_emails = "app-runtime-reviewer@example.com"
+
+    async def publish(name: str, permissions: list[str]) -> dict:
+        created = await client.post(
+            "/api/v1/apps",
+            headers=owner,
+            json={
+                "name": name,
+                "description": "用于验证安装权限运行时校验的示例机器人应用",
+                "category": "utility",
+                "permissions": permissions,
+            },
+        )
+        assert created.status_code == 201, created.text
+        app = created.json()
+        assert (
+            await client.post(f"/api/v1/apps/{app['id']}/submit", headers=owner)
+        ).status_code == 200
+        approved = await client.post(
+            f"/api/v1/admin/bot-apps/{app['id']}/review",
+            headers=reviewer,
+            json={"decision": "approve"},
+        )
+        assert approved.status_code == 200, approved.text
+        return app
+
+    async def install(app: dict, server_id: str, permissions: list[str] | None = None) -> str:
+        body = {} if permissions is None else {"permissions": permissions}
+        result = await client.post(
+            f"/api/v1/apps/{app['id']}/install/{server_id}", headers=admin, json=body
+        )
+        assert result.status_code == 200, result.text
+        rotated = await client.post(
+            f"/api/v1/apps/{app['id']}/installations/{server_id}/token", headers=owner
+        )
+        assert rotated.status_code == 200, rotated.text
+        return rotated.json()["token"]
+
+    try:
+        server = await create_server(client, admin, "运行时权限服")
+        channel = await first_channel(client, admin, server["id"])
+
+        sender = await publish("发送机器人", ["SEND_MESSAGES"])
+        token = await install(sender, server["id"], ["SEND_MESSAGES"])
+        ok = await client.post(
+            f"/api/v1/channels/{channel['id']}/messages",
+            headers={"Authorization": f"Bot {token}"},
+            json={"content": "有发送权限"},
+        )
+        assert ok.status_code == 201, ok.text
+
+        attachment_denied = await client.post(
+            f"/api/v1/channels/{channel['id']}/messages",
+            headers={"Authorization": f"Bot {token}"},
+            json={"content": "带附件", "attachment_ids": ["missing"]},
+        )
+        assert attachment_denied.status_code == 403
+        assert "ATTACH_FILES" in attachment_denied.json()["error"]["message"]
+
+        viewer = await publish("只读机器人", ["VIEW_CHANNEL"])
+        viewer_token = await install(viewer, server["id"])
+        denied = await client.post(
+            f"/api/v1/channels/{channel['id']}/messages",
+            headers={"Authorization": f"Bot {viewer_token}"},
+            json={"content": "没有发送权限"},
+        )
+        assert denied.status_code == 403
+        assert "SEND_MESSAGES" in denied.json()["error"]["message"]
+
+        other = await create_server(client, admin, "另一台服")
+        other_channel = await first_channel(client, admin, other["id"])
+        cross = await client.post(
+            f"/api/v1/channels/{other_channel['id']}/messages",
+            headers={"Authorization": f"Bot {token}"},
+            json={"content": "跨服"},
+        )
+        assert cross.status_code == 404
+
+        # 旧安装令牌 permissions=NULL：沿用历史行为，不做安装级限制
+        async with SessionLocal() as db:
+            from sqlalchemy import select
+
+            row = await db.scalar(
+                select(BotToken).where(
+                    BotToken.app_id == sender["id"], BotToken.revoked.is_(False)
+                )
+            )
+            row.permissions = None
+            await db.commit()
+        legacy = await client.post(
+            f"/api/v1/channels/{channel['id']}/messages",
+            headers={"Authorization": f"Bot {token}"},
+            json={"content": "旧令牌"},
+        )
+        assert legacy.status_code == 201, legacy.text
+    finally:
+        settings.platform_admin_emails = original_admins

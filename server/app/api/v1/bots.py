@@ -1148,9 +1148,12 @@ async def install_app(
     app = await db.get(BotApplication, app_id)
     if app is None or (not app.published and app.owner_id != ctx.user.id):
         raise not_found("应用")
-    declared = app.permissions or []
+    declared = app.permissions
+    # 旧应用没有权限清单：安装令牌保持 NULL，表示沿用历史的不限制行为
     granted = declared
     if body is not None and body.permissions is not None:
+        if declared is None:
+            raise bad_request("该应用未声明权限，无法指定安装权限", "permissions")
         requested = list(dict.fromkeys(item.strip() for item in body.permissions if item.strip()))
         invalid = [item for item in requested if item not in declared]
         if invalid:
@@ -1252,6 +1255,7 @@ async def rotate_app_token(
             bot_user_id=app.bot_user_id,
             server_id=server_id,
             token_hash=_digest(raw),
+            permissions=tokens[0].permissions,
         )
     )
     await db.commit()

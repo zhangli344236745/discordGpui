@@ -71,8 +71,30 @@ async def principal(
         user = await db.get(User, row.bot_user_id)
         if user is None:
             raise unauthorized("账号不存在")
+        # 供端点做安装级权限校验；JWT 请求不设置该属性
+        request.state.bot_token = row
         return user
     return await current_user(cred, db)
+
+
+async def bot_install(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> BotToken | None:
+    """当前请求若使用 Bot 令牌，返回安装记录；JWT 请求返回 None。"""
+    cached = getattr(request.state, "bot_token", None)
+    if cached is not None:
+        return cached
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bot "):
+        return None
+    raw = header[4:].strip()
+    return await db.scalar(
+        select(BotToken).where(
+            BotToken.token_hash == hashlib.sha256(raw.encode()).hexdigest(),
+            BotToken.revoked.is_(False),
+        )
+    )
 
 
 @dataclass
@@ -150,6 +172,7 @@ async def channel_context(
 
 __all__ = [
     "ChannelContext",
+    "bot_install",
     "principal",
     "ServerContext",
     "channel_context",

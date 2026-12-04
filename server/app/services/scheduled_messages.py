@@ -41,6 +41,7 @@ async def _deliver_one(row: ScheduledMessage, user: User) -> str:
                 MessageCreate(content=row.content, attachment_ids=row.attachment_ids or [], client_nonce=nonce),
                 db,
                 user,
+                install=None,
             )
         elif row.scope_type == "dm":
             result = await dm_api.send_dm_message(

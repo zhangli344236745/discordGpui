@@ -10,11 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import SessionLocal, get_db, utcnow
-from app.deps import current_user, principal
+from app.deps import bot_install, current_user, principal
 from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
 from app.ids import new_id
 from app.models import (
     Attachment,
+    BotToken,
     Channel,
     ChannelUserState,
     DmChannel,
@@ -280,10 +281,22 @@ async def send_message(
     body: MessageCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(principal),
+    install: BotToken | None = Depends(bot_install),
 ) -> MessageOut:
     channel = await db.get(Channel, channel_id)
     if channel is None:
         raise not_found("频道")
+    # Bot 安装级校验：令牌只能用于安装它的服务器，且不能超过授予权限
+    if install is not None:
+        if install.server_id != channel.server_id:
+            raise not_found("频道")
+        if install.permissions is not None:
+            required = {"SEND_MESSAGES"}
+            if body.attachment_ids or body.voice_duration_ms is not None:
+                required.add("ATTACH_FILES")
+            missing = required - set(install.permissions)
+            if missing:
+                raise forbidden(sorted(missing)[0])
     perms = await effective_permissions(db, channel.server_id, user.id, channel.id)
     if "VIEW_CHANNEL" not in perms:
         raise not_found("频道")
