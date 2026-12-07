@@ -582,6 +582,7 @@ pub(crate) enum SettingsSection {
     Developer,
     AppReview,
     ServerReview,
+    OpsDashboard,
 }
 
 /// 外观主题选项。浅色会真正切换色板；「跟随系统」在 Demo 里等同深色（不读系统外观）。
@@ -896,6 +897,9 @@ pub struct DiscordApp {
     pub(crate) server_review_queue: Vec<crate::net::dto::ServerReviewDto>,
     pub(crate) server_review_note: Entity<InputState>,
     pub(crate) server_review_notice: Option<String>,
+    pub(crate) ops_overview: Option<crate::net::dto::AdminOverviewDto>,
+    pub(crate) ops_days: u32,
+    pub(crate) ops_notice: Option<String>,
     pub(crate) audit_by_server: HashMap<String, Vec<AuditEntry>>,
     pub(crate) has_more_messages: HashMap<String, bool>,
     /// 私信是否还有更早历史（好友名 → has_more）。
@@ -3122,6 +3126,9 @@ impl DiscordApp {
             server_review_queue: Vec::new(),
             server_review_note,
             server_review_notice: None,
+            ops_overview: None,
+            ops_days: 7,
+            ops_notice: None,
             audit_by_server: HashMap::new(),
             has_more_messages: HashMap::new(),
             dm_has_more: HashMap::new(),
@@ -17507,6 +17514,41 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn refresh_ops_overview(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let days = self.ops_days;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::AdminOverviewDto>(
+                    api::admin_overview(days),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(data) => {
+                        app.ops_overview = Some(data);
+                        app.ops_notice = None;
+                    }
+                    Err(error) => {
+                        app.ops_notice =
+                            Some(format!("加载运营数据失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn set_ops_days(&mut self, days: u32, cx: &mut Context<Self>) {
+        self.ops_days = days;
+        self.refresh_ops_overview(cx);
+        cx.notify();
+    }
+
     pub(crate) fn refresh_server_reviews(&mut self, cx: &mut Context<Self>) {
         let Some(net) = self.net.clone() else {
             return;
@@ -21978,6 +22020,9 @@ impl DiscordApp {
         }
         if section == SettingsSection::ServerReview {
             self.refresh_server_reviews(cx);
+        }
+        if section == SettingsSection::OpsDashboard {
+            self.refresh_ops_overview(cx);
         }
         cx.notify();
     }

@@ -2072,3 +2072,49 @@ pub struct PermissionTemplateDiffDto {
     #[serde(default)]
     pub override_changes: Vec<PermissionTemplateOverrideDiffDto>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct AdminOverviewDayDto {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub messages: u32,
+    #[serde(default)]
+    pub active_users: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct AdminOverviewServerDto {
+    #[serde(default)]
+    pub server_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub messages: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct AdminOverviewDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub total_users: u64,
+    #[serde(default)]
+    pub new_users: u64,
+    #[serde(default)]
+    pub active_users: u64,
+    #[serde(default)]
+    pub total_servers: u64,
+    #[serde(default)]
+    pub public_servers: u64,
+    #[serde(default)]
+    pub pending_reports: u64,
+    #[serde(default)]
+    pub messages: u64,
+    #[serde(default)]
+    pub storage_bytes: u64,
+    #[serde(default)]
+    pub daily: Vec<AdminOverviewDayDto>,
+    #[serde(default)]
+    pub top_servers: Vec<AdminOverviewServerDto>,
+}

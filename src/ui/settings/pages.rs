@@ -32,6 +32,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         SettingsSection::Developer => developer(app, cx),
         SettingsSection::AppReview => app_review(app, cx),
         SettingsSection::ServerReview => server_review(app, cx),
+        SettingsSection::OpsDashboard => ops_dashboard(app, cx),
     }
 }
 
@@ -2644,4 +2645,213 @@ fn server_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(group("待审队列"))
             .child(rows),
     )
+}
+
+// ---------------------------------------------------------------------------
+// 平台运营看板
+// ---------------------------------------------------------------------------
+
+fn ops_dashboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    if !app.me.platform_admin {
+        return shell("运营看板", "只有平台管理员可以访问此页面。");
+    }
+    let mut page = shell(
+        "运营看板",
+        "用户、消息、服务器与审核概况；仅统计所选时间窗。",
+    );
+    let mut chips = h_flex().gap_2();
+    for days in [7u32, 30, 90] {
+        let active = app.ops_days == days;
+        chips = chips.child(
+            div()
+                .h(px(26.))
+                .px_3()
+                .flex()
+                .items_center()
+                .rounded(px(4.))
+                .bg(rgb(if active {
+                    palette::accent()
+                } else {
+                    palette::bg_rail()
+                }))
+                .text_size(px(11.))
+                .text_color(rgb(if active {
+                    palette::WHITE
+                } else {
+                    palette::text_secondary()
+                }))
+                .id(format!("ops-days-{days}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_ops_days(days, cx);
+                }))
+                .child(format!("近 {days} 天")),
+        );
+    }
+    page = page.child(chips);
+    if let Some(note) = &app.ops_notice {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(note.clone()),
+        );
+    }
+
+    if let Some(data) = &app.ops_overview {
+        let stats = [
+            ("总用户", data.total_users.to_string()),
+            ("新增用户", data.new_users.to_string()),
+            ("活跃用户", data.active_users.to_string()),
+            ("消息数", data.messages.to_string()),
+            ("服务器", data.total_servers.to_string()),
+            ("公开服务器", data.public_servers.to_string()),
+            ("待处理举报", data.pending_reports.to_string()),
+            ("存储占用", format_bytes(data.storage_bytes)),
+        ];
+        let mut tiles = h_flex().flex_wrap().gap_2();
+        for (label, value) in stats {
+            tiles = tiles.child(
+                v_flex()
+                    .w(px(140.))
+                    .gap_0p5()
+                    .p_3()
+                    .rounded(px(6.))
+                    .bg(rgb(palette::bg_sidebar()))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_muted()))
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(18.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(palette::text_primary()))
+                            .child(value),
+                    ),
+            );
+        }
+        page = page.child(tiles);
+
+        let max_messages = data
+            .daily
+            .iter()
+            .map(|day| day.messages)
+            .max()
+            .unwrap_or(0)
+            .max(1);
+        let mut bars = v_flex().gap_1();
+        for day in &data.daily {
+            let ratio = day.messages as f32 / max_messages as f32;
+            bars = bars.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .w(px(76.))
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(day.date.clone()),
+                    )
+                    .child(
+                        div().w(px(260.)).h(px(8.)).rounded_full().bg(rgb(palette::bg_rail())).child(
+                            div()
+                                .w(px(2.0 + 258.0 * ratio))
+                                .h(px(8.))
+                                .rounded_full()
+                                .bg(rgb(palette::accent())),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(format!(
+                                "{} 条 · {} 活跃",
+                                day.messages, day.active_users
+                            )),
+                    ),
+            );
+        }
+        page = page.child(
+            v_flex()
+                .w_full()
+                .gap_2()
+                .p_3()
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(group("每日消息"))
+                .child(bars),
+        );
+
+        if !data.top_servers.is_empty() {
+            let mut rows = v_flex().gap_1();
+            for (index, server) in data.top_servers.iter().enumerate() {
+                rows = rows.child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(format!("#{}", index + 1)),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(rgb(palette::text_primary()))
+                                        .child(server.name.clone()),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!("{} 条消息", server.messages)),
+                        ),
+                );
+            }
+            page = page.child(
+                v_flex()
+                    .w_full()
+                    .gap_2()
+                    .p_3()
+                    .rounded(px(8.))
+                    .bg(rgb(palette::bg_sidebar()))
+                    .child(group("消息最多的服务器"))
+                    .child(rows),
+            );
+        }
+    } else {
+        page = page.child(note_row("正在加载运营数据…"));
+    }
+    page
+}
+
+fn format_bytes(bytes: u64) -> String {
+    let mut value = bytes as f64;
+    let mut unit = "B";
+    for next in ["KB", "MB", "GB", "TB"] {
+        if value < 1024.0 {
+            break;
+        }
+        value /= 1024.0;
+        unit = next;
+    }
+    if unit == "B" {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {unit}")
+    }
 }

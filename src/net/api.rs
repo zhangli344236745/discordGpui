@@ -955,6 +955,10 @@ pub fn withdraw_server_discovery(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn admin_overview(days: u32) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/admin/overview?days={days}"))
+}
+
 pub fn server_review_queue(status: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,
