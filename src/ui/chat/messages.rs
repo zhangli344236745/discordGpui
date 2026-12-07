@@ -2201,6 +2201,22 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .rounded(px(4.))
                                 .bg(rgb(palette::bg_rail()))
                                 .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id("voice-manager-export")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.export_voice_bundle(cx);
+                                }))
+                                .child("打包导出"),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
                                 .id("voice-manager-close")
                                 .on_click(cx.listener(|this, _, _, cx| {

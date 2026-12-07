@@ -8305,6 +8305,131 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn export_voice_bundle(&mut self, cx: &mut Context<Self>) {
+        let selected = self.voice_manager_selected.clone();
+        let items: Vec<(String, String, String, String, Vec<String>, u32)> = self
+            .current_messages()
+            .iter()
+            .filter(|message| message.voice.is_some())
+            .filter(|message| {
+                selected.is_empty() || selected.contains(&message.id)
+            })
+            .filter_map(|message| {
+                message.voice.as_ref().map(|voice| {
+                    (
+                        message.id.clone(),
+                        voice.url.clone(),
+                        message.author.to_string(),
+                        message.time.to_string(),
+                        voice.tags.clone(),
+                        voice.duration_ms,
+                    )
+                })
+            })
+            .collect();
+        if items.is_empty() {
+            self.automod_notice = Some("没有可导出的语音消息".into());
+            cx.notify();
+            return;
+        }
+        if items.iter().any(|item| item.1.is_empty()) {
+            self.automod_notice = Some("部分语音缺少下载地址，已跳过".into());
+        }
+        let Some(parent) = rfd::FileDialog::new().pick_folder() else {
+            return;
+        };
+        self.automod_notice = Some(format!("正在打包 {} 条语音…", items.len()));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    use std::io::Read;
+                    let stamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|value| value.as_secs())
+                        .unwrap_or_default();
+                    let folder = parent.join(format!("voice-export-{stamp}"));
+                    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+                    let mut markdown = String::from("# 语音导出\n\n");
+                    let mut saved = 0;
+                    for (message_id, url, author, time, tags, duration_ms) in items {
+                        if url.is_empty() {
+                            continue;
+                        }
+                        let Ok(response) = ureq::get(&url).call() else {
+                            continue;
+                        };
+                        let mut data = Vec::new();
+                        if response
+                            .into_reader()
+                            .read_to_end(&mut data)
+                            .is_err()
+                            || data.is_empty()
+                        {
+                            continue;
+                        }
+                        let filename = crate::voice::download_filename(&message_id, &url);
+                        if std::fs::write(folder.join(&filename), &data).is_err() {
+                            continue;
+                        }
+                        saved += 1;
+                        let seconds = duration_ms / 1000;
+                        markdown.push_str(&format!(
+                            "- **{author}** [{seconds_min}:{seconds_rest:02}] `{filename}` {tags}\n",
+                            seconds_min = seconds / 60,
+                            seconds_rest = seconds % 60,
+                            tags = if tags.is_empty() {
+                                String::new()
+                            } else {
+                                tags.iter()
+                                    .map(|tag| format!("#{tag}"))
+                                    .collect::<Vec<_>>()
+                                    .join(" ")
+                            }
+                        ));
+                        if !time.is_empty() {
+                            markdown.push_str(&format!("  - 时间：{time}\n"));
+                        }
+                    }
+                    std::fs::write(folder.join("transcripts.md"), markdown)
+                        .map_err(|error| error.to_string())?;
+                    let archive = parent.join(format!("voice-export-{stamp}.zip"));
+                    let zip_ok = std::process::Command::new("zip")
+                        .arg("-q")
+                        .arg("-r")
+                        .arg(&archive)
+                        .arg(format!("voice-export-{stamp}"))
+                        .current_dir(&parent)
+                        .status()
+                        .is_ok_and(|status| status.success());
+                    Ok::<(usize, Option<std::path::PathBuf>, std::path::PathBuf), String>((
+                        saved,
+                        zip_ok.then_some(archive),
+                        folder,
+                    ))
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.automod_notice = Some(match result {
+                    Ok((count, zip, folder)) => {
+                        if let Some(zip) = zip {
+                            format!("已导出 {count} 条语音：{}", zip.display())
+                        } else {
+                            format!(
+                                "已导出 {count} 条语音（未生成 zip）：{}",
+                                folder.display()
+                            )
+                        }
+                    }
+                    Err(error) => format!("语音打包失败：{error}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn toggle_voice_manager(&mut self, cx: &mut Context<Self>) {
         self.voice_manager_open = !self.voice_manager_open;
         if !self.voice_manager_open {
