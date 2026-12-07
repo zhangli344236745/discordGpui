@@ -1717,4 +1717,28 @@ pub struct OncallDto {
     pub user_name: String,
     #[serde(default)]
     pub note: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub shift_id: Option<String>,
+    #[serde(default)]
+    pub shift_starts_at: Option<String>,
+    #[serde(default)]
+    pub shift_ends_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallShiftDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub user_name: String,
+    #[serde(default)]
+    pub starts_at: String,
+    #[serde(default)]
+    pub ends_at: String,
+    #[serde(default)]
+    pub note: String,
 }

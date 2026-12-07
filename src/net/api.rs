@@ -820,6 +820,39 @@ pub fn delete_automod_holiday(holiday_id: &str) -> ApiRequest {
     )
 }
 
+pub fn oncall_shifts(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/oncall/shifts"),
+    )
+}
+
+pub fn add_oncall_shift(
+    server_id: &str,
+    user_id: &str,
+    starts_at: &str,
+    ends_at: &str,
+    note: &str,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/oncall/shifts"),
+    )
+    .with_body(json!({
+        "user_id": user_id,
+        "starts_at": starts_at,
+        "ends_at": ends_at,
+        "note": note,
+    }))
+}
+
+pub fn delete_oncall_shift(shift_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/oncall/shifts/{shift_id}"),
+    )
+}
+
 pub fn server_oncall(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/oncall"))
 }

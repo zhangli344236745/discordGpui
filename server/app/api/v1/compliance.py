@@ -28,6 +28,7 @@ from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.security import verify_password
 from app.services import notifications
+from app.services import oncall as oncall_service
 from app.services.permissions import effective_permissions
 
 router = APIRouter(tags=["compliance"])
@@ -135,12 +136,13 @@ async def create_report(
     oncall_id = None
     if server_id:
         server = await db.get(Server, server_id)
+        oncall_note = ""
         if server is not None:
-            oncall_id = server.oncall_user_id
+            oncall_id, oncall_note, _source = await oncall_service.resolve(db, server)
         if oncall_id:
             detail = f"{body.reason}（{body.target_kind}）"
-            if server is not None and server.oncall_note:
-                detail = f"{detail}：{server.oncall_note}"
+            if oncall_note:
+                detail = f"{detail}：{oncall_note}"
             notifications.create(
                 db,
                 oncall_id,

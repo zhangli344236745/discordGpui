@@ -1143,6 +1143,10 @@ pub struct DiscordApp {
     pub(crate) oncall_user_name: String,
     pub(crate) oncall_note: String,
     pub(crate) oncall_note_edit: Entity<InputState>,
+    pub(crate) oncall_shifts: Vec<crate::net::dto::OncallShiftDto>,
+    pub(crate) oncall_source: String,
+    pub(crate) oncall_shift_start_edit: Entity<InputState>,
+    pub(crate) oncall_shift_end_edit: Entity<InputState>,
     pub(crate) automod_admin_notice: Option<String>,
     pub(crate) automod_notice: Option<String>,
     /// 语音状态提示（连接/重连/参与者变化），显示在语音状态条。
@@ -2401,6 +2405,11 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("节日名称（可选）"));
         let oncall_note_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("值班备注（可选）"));
+        let oncall_shift_start_edit = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("轮班开始 ISO，例如 2026-12-07T22:00Z")
+        });
+        let oncall_shift_end_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("轮班结束 ISO"));
         let member_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
         let member_nick_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器昵称"));
@@ -3211,6 +3220,10 @@ impl DiscordApp {
             oncall_user_name: String::new(),
             oncall_note: String::new(),
             oncall_note_edit,
+            oncall_shifts: Vec::new(),
+            oncall_source: String::new(),
+            oncall_shift_start_edit,
+            oncall_shift_end_edit,
             automod_admin_notice: None,
             automod_notice: None,
             voice_notice: None,
@@ -18881,14 +18894,24 @@ impl DiscordApp {
             let oncall = net
                 .execute_as::<crate::net::dto::OncallDto>(api::server_oncall(&server_id), true)
                 .await;
+            let shifts = net
+                .execute_as::<Vec<crate::net::dto::OncallShiftDto>>(
+                    api::oncall_shifts(&server_id),
+                    true,
+                )
+                .await;
             let _ = this.update(cx, |app, cx| {
                 if let Ok(rows) = holidays {
                     app.automod_holidays = rows;
+                }
+                if let Ok(rows) = shifts {
+                    app.oncall_shifts = rows;
                 }
                 if let Ok(row) = oncall {
                     app.oncall_user_id = row.user_id.clone();
                     app.oncall_user_name = row.user_name;
                     app.oncall_note = row.note;
+                    app.oncall_source = row.source;
                 }
                 cx.notify();
             });
@@ -19039,6 +19062,82 @@ impl DiscordApp {
                 app.automod_admin_notice = Some(match result {
                     Ok(_) => "值班联系人已保存".into(),
                     Err(error) => format!("保存失败：{}", error.user_message()),
+                });
+                app.refresh_automod_admin(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn add_oncall_shift(&mut self, cx: &mut Context<Self>) {
+        let Some(user_id) = self.oncall_user_id.clone() else {
+            self.automod_admin_notice = Some("请先选择值班成员".into());
+            cx.notify();
+            return;
+        };
+        let starts_at = self
+            .oncall_shift_start_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let ends_at = self
+            .oncall_shift_end_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if starts_at.is_empty() || ends_at.is_empty() {
+            self.automod_admin_notice = Some("请填写轮班开始与结束时间".into());
+            cx.notify();
+            return;
+        }
+        let note = self.oncall_note_edit.read(cx).value().trim().to_string();
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::add_oncall_shift(&server_id, &user_id, &starts_at, &ends_at, &note),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.automod_admin_notice = Some(match result {
+                    Ok(_) => "轮班已添加".into(),
+                    Err(error) => format!("添加失败：{}", error.user_message()),
+                });
+                app.refresh_automod_admin(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn delete_oncall_shift(
+        &mut self,
+        shift_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::delete_oncall_shift(&shift_id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.automod_admin_notice = Some(match result {
+                    Ok(_) => "轮班已删除".into(),
+                    Err(error) => format!("删除失败：{}", error.user_message()),
                 });
                 app.refresh_automod_admin(cx);
                 cx.notify();

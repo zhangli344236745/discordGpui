@@ -21,6 +21,7 @@ from app.models.guild import (
     Role,
     Server,
     ServerMember,
+    ServerOncallShift,
 )
 from app.models.integration import (
     BotApplication,
@@ -169,6 +170,7 @@ __all__ = [
     "ServerEmoji",
     "ServerEvent",
     "ServerMember",
+    "ServerOncallShift",
     "SlashCommand",
     "Session",
     "Thread",

@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +16,7 @@ from app.models import (
     Role,
     Server,
     ServerMember,
+    ServerOncallShift,
     User,
     WelcomeAccept,
     WelcomeRecommended,
@@ -23,8 +26,9 @@ from app.models import (
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.guild import ServerCreate, ServerOut, ServerPatch
-from app.schemas.guild_admin import OncallIn
+from app.schemas.guild_admin import OncallIn, OncallShiftIn
 from app.services import audit, guild_admin
+from app.services import oncall as oncall_service
 from app.services.permissions import BASE_PERMISSIONS
 from app.services.templates import Template, get_template, list_templates
 
@@ -380,15 +384,17 @@ async def get_oncall(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     ctx.require("MANAGE_SERVER")
-    user = (
-        await db.get(User, ctx.server.oncall_user_id)
-        if ctx.server.oncall_user_id
-        else None
-    )
+    user_id, note, source = await oncall_service.resolve(db, ctx.server)
+    user = await db.get(User, user_id) if user_id else None
+    shift = await oncall_service.current_shift(db, ctx.server.id)
     return {
-        "user_id": ctx.server.oncall_user_id,
+        "user_id": user_id,
         "user_name": user.display_name if user else "",
-        "note": ctx.server.oncall_note,
+        "note": note,
+        "source": source,
+        "shift_id": shift.id if shift else None,
+        "shift_starts_at": guild_admin.iso(shift.starts_at) if shift else None,
+        "shift_ends_at": guild_admin.iso(shift.ends_at) if shift else None,
     }
 
 
@@ -420,3 +426,135 @@ async def set_oncall(
         "user_name": user.display_name if user else "",
         "note": ctx.server.oncall_note,
     }
+
+
+@router.get("/{server_id}/oncall/shifts")
+async def list_oncall_shifts(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    ctx.require("MANAGE_SERVER")
+    rows = list(
+        (
+            await db.scalars(
+                select(ServerOncallShift)
+                .where(ServerOncallShift.server_id == ctx.server.id)
+                .order_by(ServerOncallShift.starts_at.desc())
+                .limit(100)
+            )
+        ).all()
+    )
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.user_id for row in rows] or [""]))
+            )
+        ).all()
+    }
+    return [
+        {
+            "id": row.id,
+            "user_id": row.user_id,
+            "user_name": users[row.user_id].display_name
+            if row.user_id in users
+            else "已注销用户",
+            "starts_at": guild_admin.iso(row.starts_at),
+            "ends_at": guild_admin.iso(row.ends_at),
+            "note": row.note,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/{server_id}/oncall/shifts", status_code=201)
+async def create_oncall_shift(
+    body: OncallShiftIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    if await db.get(ServerMember, (ctx.server.id, body.user_id)) is None:
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "值班人必须是服务器成员", "user_id"
+        )
+    try:
+        starts_at = oncall_service.parse_time(body.starts_at)
+        ends_at = oncall_service.parse_time(body.ends_at)
+    except ValueError:
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "时间格式应为 ISO 8601", "starts_at"
+        ) from None
+    if ends_at <= starts_at:
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "结束时间必须晚于开始时间", "ends_at"
+        )
+    if ends_at - starts_at > timedelta(days=30):
+        raise ApiError(
+            400, ErrorCode.VALIDATION_ERROR, "单次轮班最长 30 天", "ends_at"
+        )
+    overlap = await db.scalar(
+        select(ServerOncallShift.id).where(
+            ServerOncallShift.server_id == ctx.server.id,
+            ServerOncallShift.starts_at < ends_at,
+            ServerOncallShift.ends_at > starts_at,
+        )
+    )
+    if overlap:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "轮班时间与已有安排重叠")
+    shift = ServerOncallShift(
+        id=new_id(),
+        server_id=ctx.server.id,
+        user_id=body.user_id,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        note=body.note.strip(),
+        created_by=ctx.user.id,
+    )
+    db.add(shift)
+    audit.log(
+        db,
+        ctx.server.id,
+        ctx.user.id,
+        audit.KIND_SERVER,
+        f"添加值班轮班 / {body.user_id}",
+    )
+    await db.commit()
+    user = await db.get(User, body.user_id)
+    return {
+        "id": shift.id,
+        "user_id": shift.user_id,
+        "user_name": user.display_name if user else "",
+        "starts_at": guild_admin.iso(shift.starts_at),
+        "ends_at": guild_admin.iso(shift.ends_at),
+        "note": shift.note,
+    }
+
+
+@router.delete("/oncall/shifts/{shift_id}", status_code=204)
+async def delete_oncall_shift(
+    shift_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    shift = await db.get(ServerOncallShift, shift_id)
+    if shift is None:
+        raise not_found("轮班")
+    if await db.get(ServerMember, (shift.server_id, user.id)) is None:
+        raise not_found("轮班")
+    from app.services.permissions import effective_permissions
+
+    perms = await effective_permissions(db, shift.server_id, user.id)
+    if "MANAGE_SERVER" not in perms:
+        raise ApiError(
+            403, ErrorCode.FORBIDDEN, "缺少 MANAGE_SERVER", field="permission"
+        )
+    await db.delete(shift)
+    audit.log(
+        db,
+        shift.server_id,
+        user.id,
+        audit.KIND_SERVER,
+        f"删除值班轮班 / {shift.user_id}",
+    )
+    await db.commit()

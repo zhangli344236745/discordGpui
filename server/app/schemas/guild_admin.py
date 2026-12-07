@@ -76,3 +76,10 @@ class BanIn(BaseModel):
 class OncallIn(BaseModel):
     user_id: str | None = Field(default=None, max_length=24)
     note: str = Field(default="", max_length=200)
+
+
+class OncallShiftIn(BaseModel):
+    user_id: str = Field(min_length=1, max_length=24)
+    starts_at: str = Field(min_length=10, max_length=40)
+    ends_at: str = Field(min_length=10, max_length=40)
+    note: str = Field(default="", max_length=200)

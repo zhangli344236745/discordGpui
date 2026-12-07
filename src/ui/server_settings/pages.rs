@@ -1942,6 +1942,51 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(member.display().to_string()),
         );
     }
+    let mut shift_rows = v_flex().gap_1();
+    for (index, shift) in app.oncall_shifts.iter().enumerate() {
+        let shift_id = shift.id.clone();
+        shift_rows = shift_rows.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    div()
+                        .w(px(90.))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(shift.user_name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!(
+                            "{} → {}",
+                            shift.starts_at.get(0..16).unwrap_or("").replace('T', " "),
+                            shift.ends_at.get(0..16).unwrap_or("").replace('T', " ")
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::danger()))
+                        .id(format!("automod-shift-delete-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.delete_oncall_shift(shift_id.clone(), cx);
+                        }))
+                        .child("删除"),
+                ),
+        );
+    }
+    if app.oncall_shifts.is_empty() {
+        shift_rows = shift_rows.child(hint("还没有轮班安排。"));
+    }
     let oncall_card = card()
         .child(field_label("值班联系人"))
         .child(
@@ -1952,7 +1997,12 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     "未设置；新举报将只通知有处理权限的成员".to_string()
                 } else {
                     format!(
-                        "当前：{}{}",
+                        "当前{}：{}{}",
+                        if app.oncall_source == "shift" {
+                            "轮班"
+                        } else {
+                            "兜底"
+                        },
                         app.oncall_user_name,
                         if app.oncall_note.is_empty() {
                             String::new()
@@ -1974,7 +2024,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         )
         .child(
             h_flex().justify_between().items_center().child(
-                hint("点击成员选择/取消；备注留空会清除"),
+                hint("点击成员选择/取消；备注同时用于兜底与轮班"),
             ).child(
                 div()
                     .h(px(26.))
@@ -1989,8 +2039,51 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.save_oncall(cx);
                     }))
-                    .child("保存值班"),
+                    .child("保存兜底值班"),
             ),
+        )
+        .child(
+            item_section_label("轮班安排"),
+        )
+        .child(shift_rows)
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(
+                    div().flex_1().child(
+                        <Input as Sizable>::with_size(
+                            Input::new(&app.oncall_shift_start_edit),
+                            Size::Small,
+                        )
+                        .w_full(),
+                    ),
+                )
+                .child(
+                    div().flex_1().child(
+                        <Input as Sizable>::with_size(
+                            Input::new(&app.oncall_shift_end_edit),
+                            Size::Small,
+                        )
+                        .w_full(),
+                    ),
+                )
+                .child(
+                    div()
+                        .h(px(26.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::WHITE))
+                        .id("automod-shift-add")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.add_oncall_shift(cx);
+                        }))
+                        .child("添加轮班"),
+                ),
         );
 
     shell(
@@ -5152,4 +5245,13 @@ fn automod_holiday_chip(
             this.set_automod_holiday_mode(mode, cx);
         }))
         .child(label)
+}
+
+fn item_section_label(text: &'static str) -> Div {
+    div()
+        .pt_2()
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(palette::text_secondary()))
+        .child(text)
 }

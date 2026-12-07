@@ -105,3 +105,24 @@ class Ban(Base, CreatedAtMixin):
     banned_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
 
     __table_args__ = (UniqueConstraint("server_id", "user_id", name="ux_bans_server_user"),)
+
+
+class ServerOncallShift(Base, IdMixin, CreatedAtMixin):
+    """值班轮班：按时间区间指定负责人，优先于服务器兜底值班人。"""
+
+    __tablename__ = "server_oncall_shifts"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    note: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+
+    __table_args__ = (
+        Index("ix_server_oncall_shifts_server_time", "server_id", "starts_at", "ends_at"),
+    )

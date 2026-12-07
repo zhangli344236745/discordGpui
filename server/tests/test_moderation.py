@@ -871,6 +871,130 @@ async def test_automod_holiday_mode_and_oncall(client: AsyncClient, world: dict)
         assert rows
 
 
+async def test_oncall_shift_rotation(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models import Notification
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    now = datetime.now(UTC)
+    starts = (now - timedelta(hours=1)).isoformat()
+    ends = (now + timedelta(hours=1)).isoformat()
+
+    created = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": starts,
+            "ends_at": ends,
+            "note": "夜间轮班",
+        },
+    )
+    assert created.status_code == 201, created.text
+    shift_id = created.json()["id"]
+
+    current = await client.get(f"/api/v1/servers/{server_id}/oncall", headers=alice)
+    assert current.status_code == 200, current.text
+    assert current.json()["user_id"] == bob_id
+    assert current.json()["source"] == "shift"
+    assert current.json()["note"] == "夜间轮班"
+
+    overlap = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (now - timedelta(minutes=30)).isoformat(),
+            "ends_at": (now + timedelta(minutes=30)).isoformat(),
+        },
+    )
+    assert overlap.status_code == 400
+
+    reversed_window = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (now + timedelta(hours=3)).isoformat(),
+            "ends_at": (now + timedelta(hours=2)).isoformat(),
+        },
+    )
+    assert reversed_window.status_code == 400
+
+    invalid_user = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": "not-a-member",
+            "starts_at": (now + timedelta(hours=4)).isoformat(),
+            "ends_at": (now + timedelta(hours=5)).isoformat(),
+        },
+    )
+    assert invalid_user.status_code == 400
+
+    listed = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/shifts", headers=alice
+    )
+    assert shift_id in [row["id"] for row in listed.json()]
+
+    # 设置兜底值班人后删除轮班，应回落到兜底
+    fallback = await client.put(
+        f"/api/v1/servers/{server_id}/oncall",
+        headers=alice,
+        json={"user_id": bob_id, "note": "兜底"},
+    )
+    assert fallback.status_code == 200
+    removed = await client.delete(
+        f"/api/v1/servers/oncall/shifts/{shift_id}", headers=alice
+    )
+    assert removed.status_code == 204
+    after = await client.get(f"/api/v1/servers/{server_id}/oncall", headers=alice)
+    assert after.json()["source"] == "fallback"
+
+    # 新建轮班后举报应通知轮班人
+    created_again = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (now - timedelta(minutes=5)).isoformat(),
+            "ends_at": (now + timedelta(minutes=30)).isoformat(),
+            "note": "临时值班",
+        },
+    )
+    assert created_again.status_code == 201
+    target = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"content": "轮班举报"},
+    )
+    report = await client.post(
+        "/api/v1/reports",
+        headers=alice,
+        json={
+            "target_kind": "message",
+            "target_id": target.json()["id"],
+            "reason": "spam",
+        },
+    )
+    assert report.status_code == 201, report.text
+    async with SessionLocal() as db:
+        rows = (
+            await db.scalars(
+                select(Notification).where(
+                    Notification.user_id == bob_id,
+                    Notification.kind == "report_oncall",
+                )
+            )
+        ).all()
+        assert rows
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]
