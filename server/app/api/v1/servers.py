@@ -611,6 +611,99 @@ async def revoke_oncall_feed_token(
     await db.commit()
 
 
+@router.get("/{server_id}/oncall/health")
+async def oncall_health(
+    days: int = Query(default=7, ge=1, le=90),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    now = utcnow()
+    until = now + timedelta(days=days)
+    rows = list(
+        (
+            await db.scalars(
+                select(ServerOncallShift)
+                .where(
+                    ServerOncallShift.server_id == ctx.server.id,
+                    ServerOncallShift.ends_at > now,
+                    ServerOncallShift.starts_at < until,
+                )
+                .order_by(ServerOncallShift.starts_at)
+            )
+        ).all()
+    )
+    intervals = []
+    per_user: dict[str, int] = {}
+    warnings = []
+    for row in rows:
+        start = max(oncall_service.as_utc(row.starts_at), now)
+        end = min(oncall_service.as_utc(row.ends_at), until)
+        if end > start:
+            intervals.append((start, end))
+            per_user[row.user_id] = per_user.get(row.user_id, 0) + int(
+                (end - start).total_seconds() // 60
+            )
+            if end - start > timedelta(hours=12):
+                warnings.append(
+                    {
+                        "kind": "long_shift",
+                        "message": f"存在超过 12 小时的长班次（{int((end - start).total_seconds() // 3600)} 小时）",
+                        "minutes": int((end - start).total_seconds() // 60),
+                        "user_id": row.user_id,
+                    }
+                )
+    covered = 0
+    gaps = []
+    if ctx.server.oncall_user_id:
+        covered = int((until - now).total_seconds() // 60)
+    else:
+        cursor = now
+        for start, end in sorted(intervals):
+            if start > cursor:
+                gaps.append((cursor, start))
+            cursor = max(cursor, end)
+        if cursor < until:
+            gaps.append((cursor, until))
+        covered = int((until - now).total_seconds() // 60) - sum(
+            int((end - start).total_seconds() // 60) for start, end in gaps
+        )
+        if gaps:
+            warnings.insert(
+                0,
+                {
+                    "kind": "gap",
+                    "message": f"未来 {days} 天有 {len(gaps)} 段无人值班",
+                    "minutes": sum(
+                        int((end - start).total_seconds() // 60) for start, end in gaps
+                    ),
+                },
+            )
+    total = max(0, int((until - now).total_seconds() // 60))
+    coverage = round(covered / total * 100, 1) if total else 100.0
+    if per_user and len(per_user) > 1:
+        top_user, top_minutes = max(per_user.items(), key=lambda item: item[1])
+        share = top_minutes / sum(per_user.values())
+        if share >= 0.6:
+            warnings.append(
+                {
+                    "kind": "overload",
+                    "message": f"一名成员承担了 {round(share * 100)}% 的值班时长",
+                    "minutes": top_minutes,
+                    "user_id": top_user,
+                }
+            )
+    return {
+        "days": days,
+        "coverage_percent": coverage,
+        "uncovered_minutes": total - covered,
+        "gaps": [
+            {"start": start.isoformat(), "end": end.isoformat()} for start, end in gaps[:10]
+        ],
+        "warnings": warnings,
+    }
+
+
 @router.get("/{server_id}/oncall/trend")
 async def oncall_trend(
     days: int = Query(default=30, ge=1, le=90),

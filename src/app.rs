@@ -1151,6 +1151,7 @@ pub struct DiscordApp {
     pub(crate) oncall_history_user: Option<String>,
     pub(crate) oncall_stats: Option<crate::net::dto::OncallStatsDto>,
     pub(crate) oncall_trend: Option<crate::net::dto::OncallTrendDto>,
+    pub(crate) oncall_health: Option<crate::net::dto::OncallHealthDto>,
     pub(crate) oncall_stats_days: u32,
     pub(crate) oncall_view: String,
     pub(crate) oncall_source: String,
@@ -3237,6 +3238,7 @@ impl DiscordApp {
             oncall_history_user: None,
             oncall_stats: None,
             oncall_trend: None,
+            oncall_health: None,
             oncall_stats_days: 30,
             oncall_view: "list".into(),
             oncall_source: String::new(),
@@ -18937,6 +18939,12 @@ impl DiscordApp {
                     true,
                 )
                 .await;
+            let health = net
+                .execute_as::<crate::net::dto::OncallHealthDto>(
+                    api::oncall_health(&server_id, stats_days),
+                    true,
+                )
+                .await;
             let _ = this.update(cx, |app, cx| {
                 if let Ok(rows) = holidays {
                     app.automod_holidays = rows;
@@ -18952,6 +18960,9 @@ impl DiscordApp {
                 }
                 if let Ok(data) = trend {
                     app.oncall_trend = Some(data);
+                }
+                if let Ok(data) = health {
+                    app.oncall_health = Some(data);
                 }
                 if let Ok(row) = oncall {
                     app.oncall_user_id = row.user_id.clone();
@@ -19355,12 +19366,21 @@ impl DiscordApp {
                     true,
                 )
                 .await;
+            let health = net
+                .execute_as::<crate::net::dto::OncallHealthDto>(
+                    api::oncall_health(&server_id, days),
+                    true,
+                )
+                .await;
             let _ = this.update(cx, |app, cx| {
                 if let Ok(data) = stats {
                     app.oncall_stats = Some(data);
                 }
                 if let Ok(data) = trend {
                     app.oncall_trend = Some(data);
+                }
+                if let Ok(data) = health {
+                    app.oncall_health = Some(data);
                 }
                 cx.notify();
             });

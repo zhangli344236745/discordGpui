@@ -1828,3 +1828,37 @@ pub struct OncallTrendDto {
     #[serde(default)]
     pub items: Vec<OncallTrendDayDto>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct OncallWarningDto {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub minutes: u32,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallGapDto {
+    #[serde(default)]
+    pub start: String,
+    #[serde(default)]
+    pub end: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct OncallHealthDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub coverage_percent: f32,
+    #[serde(default)]
+    pub uncovered_minutes: u32,
+    #[serde(default)]
+    pub gaps: Vec<OncallGapDto>,
+    #[serde(default)]
+    pub warnings: Vec<OncallWarningDto>,
+}

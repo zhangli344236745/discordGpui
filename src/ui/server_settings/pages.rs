@@ -2464,6 +2464,73 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .child(oncall_stats_chip("90 天", 90, app.oncall_stats_days, cx)),
             ),
     );
+    if let Some(health) = &app.oncall_health {
+        stats_card = stats_card.child(
+            h_flex()
+                .gap_3()
+                .items_center()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(if health.coverage_percent >= 99.0 {
+                            palette::success()
+                        } else if health.coverage_percent >= 80.0 {
+                            palette::accent()
+                        } else {
+                            palette::danger()
+                        }))
+                        .child(format!("覆盖率 {:.0}%", health.coverage_percent)),
+                )
+                .when(health.uncovered_minutes > 0, |el| {
+                    el.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::danger()))
+                            .child(format!(
+                                "空档 {}",
+                                duration_label(health.uncovered_minutes)
+                            )),
+                    )
+                }),
+        );
+        for warning in &health.warnings {
+            stats_card = stats_card.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .bg(rgb(if warning.kind == "overload" {
+                        palette::bg_mention()
+                    } else {
+                        palette::bg_rail()
+                    }))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(if warning.kind == "gap" {
+                                palette::danger()
+                            } else {
+                                palette::text_secondary()
+                            }))
+                            .child(match warning.kind.as_str() {
+                                "gap" => "空档",
+                                "overload" => "负载",
+                                "long_shift" => "长班",
+                                _ => "提示",
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(warning.message.clone()),
+                    ),
+            );
+        }
+    }
     if let Some(stats) = &app.oncall_stats {
         stats_card = stats_card.child(
             div()

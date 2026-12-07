@@ -841,6 +841,13 @@ pub fn revoke_oncall_feed(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn oncall_health(server_id: &str, days: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/oncall/health?days={days}"),
+    )
+}
+
 pub fn oncall_trend(server_id: &str, days: u32) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

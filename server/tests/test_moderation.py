@@ -1369,6 +1369,73 @@ async def test_oncall_minutes_trend(client: AsyncClient, world: dict) -> None:
     assert bad.status_code == 422
 
 
+async def test_oncall_load_health(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    alice_id = world["alice_user"]["id"]
+    await _add_member(world, bob_id)
+    now = datetime.now(UTC)
+
+    empty = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/health?days=7", headers=alice
+    )
+    assert empty.status_code == 200, empty.text
+    data = empty.json()
+    assert data["coverage_percent"] == 0.0
+    assert data["uncovered_minutes"] > 0
+    assert any(item["kind"] == "gap" for item in data["warnings"])
+
+    await client.put(
+        f"/api/v1/servers/{server_id}/oncall",
+        headers=alice,
+        json={"user_id": bob_id, "note": "兜底覆盖"},
+    )
+    covered = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/health?days=7", headers=alice
+    )
+    assert covered.json()["coverage_percent"] == 100.0
+    assert covered.json()["uncovered_minutes"] == 0
+    assert not any(item["kind"] == "gap" for item in covered.json()["warnings"])
+
+    await client.put(
+        f"/api/v1/servers/{server_id}/oncall",
+        headers=alice,
+        json={"user_id": None},
+    )
+    long_shift = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": now.isoformat(),
+            "ends_at": (now + timedelta(hours=20)).isoformat(),
+        },
+    )
+    assert long_shift.status_code == 201, long_shift.text
+    short_shift = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": alice_id,
+            "starts_at": (now + timedelta(hours=21)).isoformat(),
+            "ends_at": (now + timedelta(hours=22)).isoformat(),
+        },
+    )
+    assert short_shift.status_code == 201, short_shift.text
+
+    loaded = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/health?days=7", headers=alice
+    )
+    assert loaded.status_code == 200
+    kinds = {item["kind"] for item in loaded.json()["warnings"]}
+    assert "long_shift" in kinds
+    assert "overload" in kinds
+    assert 0 < loaded.json()["coverage_percent"] < 100
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]
