@@ -149,6 +149,26 @@ fn voice_cache_path(url: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("dgpui-voice-{:016x}.audio", hasher.finish()))
 }
 
+/// 精确裁剪参数：`-ss` 放在 `-i` 之后，ffmpeg 会解码到目标时间点，
+/// 避免按关键帧定位造成的偏移。输出 Opus 以控制临时文件体积。
+pub fn precise_trim_args(source: &str, start_ms: u32, target: &str) -> Vec<String> {
+    vec![
+        "-y".into(),
+        "-loglevel".into(),
+        "quiet".into(),
+        "-i".into(),
+        source.into(),
+        "-ss".into(),
+        format!("{:.3}", start_ms as f64 / 1000.0),
+        "-vn".into(),
+        "-c:a".into(),
+        "libopus".into(),
+        "-b:a".into(),
+        "96k".into(),
+        target.into(),
+    ]
+}
+
 pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> PlaybackHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let child = Arc::new(std::sync::Mutex::new(None));
@@ -181,14 +201,41 @@ pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> Playback
             if path.as_os_str().is_empty() || flag.load(Ordering::Relaxed) {
                 return;
             }
+            let mut source = path.clone();
+            let mut temp_clip: Option<std::path::PathBuf> = None;
+            if start_ms > 0 && !flag.load(Ordering::Relaxed) {
+                use std::hash::{Hash, Hasher};
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                url.hash(&mut hasher);
+                start_ms.hash(&mut hasher);
+                let target = std::env::temp_dir().join(format!(
+                    "dgpui-seek-{:016x}-{start_ms}.ogg",
+                    hasher.finish()
+                ));
+                let status = std::process::Command::new("ffmpeg")
+                    .args(precise_trim_args(
+                        &path.to_string_lossy(),
+                        start_ms,
+                        &target.to_string_lossy(),
+                    ))
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
+                if status.is_ok_and(|status| status.success()) && target.exists() {
+                    source = target.clone();
+                    temp_clip = Some(target);
+                }
+            }
             let mut command = std::process::Command::new("ffplay");
-            command
-                .args(["-nodisp", "-autoexit", "-loglevel", "quiet", "-ss"])
-                .arg(format!("{:.2}", start_ms as f64 / 1000.0));
+            command.args(["-nodisp", "-autoexit", "-loglevel", "quiet"]);
+            if temp_clip.is_none() && start_ms > 0 {
+                command
+                    .args(["-ss", &format!("{:.2}", start_ms as f64 / 1000.0)]);
+            }
             if let Some(filter) = rate_filter(rate) {
                 command.args(["-af", &filter]);
             }
-            command.arg(&path);
+            command.arg(&source);
             if let Ok(mut process) = command
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
@@ -204,6 +251,9 @@ pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> Playback
                 }
                 if let Ok(mut guard) = slot.lock() {
                     guard.take();
+                }
+                if let Some(target) = temp_clip {
+                    let _ = std::fs::remove_file(target);
                 }
             }
         })
@@ -306,5 +356,16 @@ mod tests {
         assert_eq!(next_rate(1.5), 2.0);
         assert_eq!(next_rate(2.0), 0.5);
     }
-}
 
+    #[test]
+    fn precise_trim_seeks_after_input() {
+        use super::precise_trim_args;
+
+        let args = precise_trim_args("voice.ogg", 1234, "clip.ogg");
+        let input = args.iter().position(|item| item == "-i").unwrap();
+        let seek = args.iter().position(|item| item == "-ss").unwrap();
+        assert!(seek > input);
+        assert!(args.contains(&"1.234".to_string()));
+        assert!(args.contains(&"libopus".to_string()));
+    }
+}
