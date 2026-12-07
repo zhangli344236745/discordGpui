@@ -1,5 +1,7 @@
 from httpx import AsyncClient
 
+from app.db import SessionLocal
+from app.models import Server
 from tests.conftest import auth_headers, create_server
 
 
@@ -8,6 +10,13 @@ async def test_discover_tags_sort_and_pagination(client: AsyncClient) -> None:
     first = await create_server(client, owner, "游戏一")
     second = await create_server(client, owner, "音乐社")
     third = await create_server(client, owner, "游戏二")
+
+    async with SessionLocal() as db:
+        for item in (first, second, third):
+            row = await db.get(Server, item["id"])
+            row.discovery_status = "approved"
+            row.is_public = True
+        await db.commit()
 
     for server, category, tags in (
         (first, "游戏", ["游戏", "中文"]),

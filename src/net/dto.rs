@@ -107,6 +107,10 @@ pub struct ServerDto {
     pub member_count: u32,
     #[serde(default)]
     pub notify_level: String,
+    #[serde(default)]
+    pub discovery_status: String,
+    #[serde(default)]
+    pub discovery_note: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -1861,4 +1865,22 @@ pub struct OncallHealthDto {
     pub gaps: Vec<OncallGapDto>,
     #[serde(default)]
     pub warnings: Vec<OncallWarningDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct ServerReviewDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub owner_name: String,
+    #[serde(default)]
+    pub discovery_status: String,
+    #[serde(default)]
+    pub discovery_note: String,
+    #[serde(default)]
+    pub member_count: u32,
 }

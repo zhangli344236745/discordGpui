@@ -278,6 +278,85 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(chips)
             .child(hint("限制新成员发言：验证邮箱、账号时长，降低刷号与骚扰。"))
     })
+    .child({
+        let (status, note) = app
+            .discovery_by_server
+            .get(&app.active_server_name())
+            .cloned()
+            .unwrap_or(("draft".into(), String::new()));
+        let (label, color) = match status.as_str() {
+            "pending" => ("审核中", palette::accent()),
+            "approved" => ("已上架", palette::success()),
+            "rejected" => ("未通过", palette::danger()),
+            _ => ("未提交", palette::text_dim()),
+        };
+        let can_submit = matches!(status.as_str(), "draft" | "rejected");
+        let can_withdraw = matches!(status.as_str(), "pending" | "approved");
+        let mut card = card()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(field_label("发现页上架"))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(color))
+                            .child(label),
+                    ),
+            )
+            .child(hint("简介至少 20 字；审核通过后才会出现在公开目录。"));
+        if !note.is_empty() {
+            card = card.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::danger()))
+                    .child(format!("审核意见：{note}")),
+            );
+        }
+        card = card.child(
+            h_flex()
+                .gap_2()
+                .justify_end()
+                .when(can_submit, |el| {
+                    el.child(
+                        div()
+                            .h(px(28.))
+                            .px_3()
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::accent()))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::WHITE))
+                            .id("server-discovery-submit")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.submit_server_discovery(cx);
+                            }))
+                            .child("提交审核"),
+                    )
+                })
+                .when(can_withdraw, |el| {
+                    el.child(
+                        div()
+                            .h(px(28.))
+                            .px_3()
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_channel_hover()))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .id("server-discovery-withdraw")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.withdraw_server_discovery(cx);
+                            }))
+                            .child("撤回上架"),
+                    )
+                }),
+        );
+        card
+    })
 }
 
 // ---------------------------------------------------------------------------

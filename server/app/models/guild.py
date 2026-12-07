@@ -33,6 +33,18 @@ class Server(Base, IdMixin, CreatedAtMixin):
     member_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notify_level: Mapped[str] = mapped_column(String(16), default="all", nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # 发现页审核：draft/pending/approved/rejected
+    discovery_status: Mapped[str] = mapped_column(
+        String(16), default="draft", nullable=False
+    )
+    discovery_note: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    discovery_submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    discovery_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    discovery_reviewed_by: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # 值班联系人：举报等审核事件优先通知
     oncall_user_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     oncall_note: Mapped[str] = mapped_column(String(200), default="", nullable=False)

@@ -581,6 +581,7 @@ pub(crate) enum SettingsSection {
     Support,
     Developer,
     AppReview,
+    ServerReview,
 }
 
 /// 外观主题选项。浅色会真正切换色板；「跟随系统」在 Demo 里等同深色（不读系统外观）。
@@ -887,6 +888,10 @@ pub struct DiscordApp {
     pub(crate) notification_has_more: bool,
     pub(crate) notification_loading_more: bool,
     pub(crate) automod_by_server: HashMap<String, Vec<AutoModRule>>,
+    pub(crate) discovery_by_server: HashMap<String, (String, String)>,
+    pub(crate) server_review_queue: Vec<crate::net::dto::ServerReviewDto>,
+    pub(crate) server_review_note: Entity<InputState>,
+    pub(crate) server_review_notice: Option<String>,
     pub(crate) audit_by_server: HashMap<String, Vec<AuditEntry>>,
     pub(crate) has_more_messages: HashMap<String, bool>,
     /// 私信是否还有更早历史（好友名 → has_more）。
@@ -2409,6 +2414,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("每日开始，如 22:00（UTC）"));
         let automod_daily_until_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("每日结束，如 06:00（UTC）"));
+        let server_review_note =
+            cx.new(|cx| InputState::new(window, cx).placeholder("审核意见（拒绝时必填）"));
         let automod_holiday_date_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("日期 YYYY-MM-DD"));
         let automod_holiday_name_edit =
@@ -3015,6 +3022,10 @@ impl DiscordApp {
             notification_has_more: false,
             notification_loading_more: false,
             automod_by_server: HashMap::new(),
+            discovery_by_server: HashMap::new(),
+            server_review_queue: Vec::new(),
+            server_review_note,
+            server_review_notice: None,
             audit_by_server: HashMap::new(),
             has_more_messages: HashMap::new(),
             dm_has_more: HashMap::new(),
@@ -16615,6 +16626,125 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn submit_server_discovery(&mut self, cx: &mut Context<Self>) {
+        let server_name = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server_name).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::submit_server_discovery(&server_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.discovery_by_server
+                            .insert(server_name.clone(), ("pending".into(), String::new()));
+                        app.server_review_notice = Some("已提交发现页审核".into());
+                    }
+                    Err(error) => {
+                        app.server_review_notice =
+                            Some(format!("提交失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn withdraw_server_discovery(&mut self, cx: &mut Context<Self>) {
+        let server_name = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server_name).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::withdraw_server_discovery(&server_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.discovery_by_server
+                            .insert(server_name.clone(), ("draft".into(), String::new()));
+                        app.server_review_notice = Some("已撤回发现页上架".into());
+                    }
+                    Err(error) => {
+                        app.server_review_notice =
+                            Some(format!("撤回失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn refresh_server_reviews(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ServerReviewDto>>(
+                    api::server_review_queue("pending"),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(rows) => {
+                        app.server_review_queue = rows;
+                        app.server_review_notice = None;
+                    }
+                    Err(error) => {
+                        app.server_review_notice =
+                            Some(format!("加载服务器审核队列失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn review_server_discovery(
+        &mut self,
+        server_id: String,
+        approve: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let note = self.server_review_note.read(cx).value().trim().to_string();
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let decision = if approve { "approve" } else { "reject" };
+            let result = net
+                .execute(
+                    api::review_server_discovery(&server_id, decision, &note),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.server_review_notice = Some(match result {
+                    Ok(_) if approve => "服务器已上架发现页".into(),
+                    Ok(_) => "服务器审核已拒绝".into(),
+                    Err(error) => format!("审核失败：{}", error.user_message()),
+                });
+                app.refresh_server_reviews(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn refresh_developer_apps(&mut self, cx: &mut Context<Self>) {
         let Some(net) = self.net.clone() else {
             return;
@@ -20725,6 +20855,9 @@ impl DiscordApp {
         if section == SettingsSection::AppReview {
             self.refresh_app_reviews(cx);
         }
+        if section == SettingsSection::ServerReview {
+            self.refresh_server_reviews(cx);
+        }
         cx.notify();
     }
 
@@ -23212,6 +23345,7 @@ impl DiscordApp {
         self.last_read_ids = data.last_read;
         self.bookmarks = data.bookmarks;
         self.automod_by_server = data.automod_by_server;
+        self.discovery_by_server = data.discovery_by_server;
         self.audit_by_server = data.audit_by_server;
         self.automod_rules = self
             .automod_by_server

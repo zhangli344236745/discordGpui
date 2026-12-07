@@ -916,6 +916,39 @@ pub fn delete_oncall_shift(shift_id: &str) -> ApiRequest {
     )
 }
 
+pub fn submit_server_discovery(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/discover/submit"),
+    )
+}
+
+pub fn withdraw_server_discovery(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/discover/withdraw"),
+    )
+}
+
+pub fn server_review_queue(status: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/discover/admin/servers?status={status}"),
+    )
+}
+
+pub fn review_server_discovery(
+    server_id: &str,
+    decision: &str,
+    note: &str,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/discover/admin/servers/{server_id}/review"),
+    )
+    .with_body(json!({ "decision": decision, "note": note }))
+}
+
 pub fn server_oncall(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/oncall"))
 }

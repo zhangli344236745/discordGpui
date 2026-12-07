@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_db, utcnow
-from app.deps import ServerContext, current_user, server_context
+from app.deps import ServerContext, current_user, platform_admin, server_context
 from app.errors import ApiError, ErrorCode, conflict, not_found
 from app.ids import new_id
 from app.models import (
@@ -28,9 +28,9 @@ from app.models import (
 )
 from app.realtime.bus import bus
 from app.realtime.events import Event
-from app.schemas.guild import ServerCreate, ServerOut, ServerPatch
+from app.schemas.guild import DiscoverReviewIn, ServerCreate, ServerOut, ServerPatch
 from app.schemas.guild_admin import OncallIn, OncallShiftIn
-from app.services import audit, guild_admin
+from app.services import audit, guild_admin, notifications
 from app.services import oncall as oncall_service
 from app.services.permissions import BASE_PERMISSIONS
 from app.services.templates import Template, get_template, list_templates
@@ -304,7 +304,9 @@ async def discover(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ) -> list[dict]:
-    stmt = select(Server).where(Server.is_public.is_(True))
+    stmt = select(Server).where(
+        Server.is_public.is_(True), Server.discovery_status == "approved"
+    )
     if q:
         stmt = stmt.where(func.lower(Server.name).contains(q.lower()))
     if category and category != "all":
@@ -378,6 +380,127 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
             "recommended": list(recommended),
             "accepted": accepted is not None,
         },
+    }
+
+
+@router.post("/{server_id}/discover/submit")
+async def submit_discovery(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    if len(ctx.server.description.strip()) < 20:
+        raise ApiError(
+            400,
+            ErrorCode.VALIDATION_ERROR,
+            "上架简介至少 20 个字符，方便用户了解服务器",
+            "description",
+        )
+    if ctx.server.discovery_status == "pending":
+        raise conflict("服务器已在审核中")
+    ctx.server.discovery_status = "pending"
+    ctx.server.discovery_note = ""
+    ctx.server.discovery_submitted_at = utcnow()
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_SERVER, "提交发现页审核")
+    await db.commit()
+    owner = await db.get(User, ctx.server.owner_id)
+    return {
+        **ServerOut.model_validate(ctx.server).model_dump(),
+        "owner_name": owner.display_name if owner else "",
+    }
+
+
+@router.post("/{server_id}/discover/withdraw")
+async def withdraw_discovery(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    ctx.server.discovery_status = "draft"
+    ctx.server.discovery_note = ""
+    ctx.server.is_public = False
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_SERVER, "撤回发现页上架")
+    await db.commit()
+    return ServerOut.model_validate(ctx.server).model_dump()
+
+
+@discover_router.get("/admin/servers")
+async def admin_discover_queue(
+    status_filter: str = Query(default="pending", alias="status"),
+    _: User = Depends(platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    stmt = select(Server)
+    if status_filter != "all":
+        if status_filter not in {"pending", "approved", "rejected", "draft"}:
+            raise ApiError(400, ErrorCode.VALIDATION_ERROR, "状态不合法", "status")
+        stmt = stmt.where(Server.discovery_status == status_filter)
+    rows = list(
+        (
+            await db.scalars(
+                stmt.order_by(Server.discovery_submitted_at.desc()).limit(100)
+            )
+        ).all()
+    )
+    owners = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(
+                    User.id.in_([row.owner_id for row in rows] or [""])
+                )
+            )
+        ).all()
+    }
+    return [
+        {
+            **ServerOut.model_validate(row).model_dump(),
+            "owner_name": owners[row.owner_id].display_name
+            if row.owner_id in owners
+            else "",
+        }
+        for row in rows
+    ]
+
+
+@discover_router.post("/admin/servers/{server_id}/review")
+async def review_discovery(
+    server_id: str,
+    body: DiscoverReviewIn,
+    reviewer: User = Depends(platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    server = await db.get(Server, server_id)
+    if server is None:
+        raise not_found("服务器")
+    if server.discovery_status != "pending":
+        raise conflict("服务器不在审核中")
+    if body.decision == "reject" and len(body.note.strip()) < 2:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "拒绝时请填写原因", "note")
+    approved = body.decision == "approve"
+    server.discovery_status = "approved" if approved else "rejected"
+    server.discovery_note = body.note.strip()
+    server.discovery_reviewed_at = utcnow()
+    server.discovery_reviewed_by = reviewer.id
+    server.is_public = approved
+    notifications.create(
+        db,
+        server.owner_id,
+        "server_discovery",
+        "server",
+        server.id,
+        title="服务器审核通过" if approved else "服务器审核未通过",
+        body=(
+            f"「{server.name}」已上架发现页。"
+            if approved
+            else f"「{server.name}」未通过：{server.discovery_note}"
+        ),
+    )
+    await db.commit()
+    owner = await db.get(User, server.owner_id)
+    return {
+        **ServerOut.model_validate(server).model_dump(),
+        "owner_name": owner.display_name if owner else "",
     }
 
 

@@ -15,6 +15,8 @@ class ServerOut(BaseModel):
     verification_level: int = 0
     member_count: int
     notify_level: str
+    discovery_status: str = "draft"
+    discovery_note: str = ""
 
 
 class ServerCreate(BaseModel):
@@ -111,3 +113,8 @@ class InviteOut(BaseModel):
     expires_at: str | None
     revoked: bool
     valid: bool
+
+
+class DiscoverReviewIn(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    note: str = Field(default="", max_length=300)

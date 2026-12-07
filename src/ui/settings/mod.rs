@@ -25,6 +25,7 @@ pub(crate) const SECTIONS: &[(SettingsSection, &str, IconName)] = &[
     (SettingsSection::Support, "支持与状态", IconName::LifeBuoy),
     (SettingsSection::Developer, "开发者", IconName::Bot),
     (SettingsSection::AppReview, "应用审核", IconName::ShieldCheck),
+    (SettingsSection::ServerReview, "服务器审核", IconName::Server),
 ];
 
 /// 当前分类的标题文案。

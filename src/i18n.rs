@@ -75,6 +75,7 @@ fn zh(key: &str) -> &'static str {
         "settings.support" => "支持与状态",
         "settings.developer" => "开发者",
         "settings.app_review" => "应用审核",
+        "settings.server_review" => "服务器审核",
         _ => "",
     }
 }
@@ -121,6 +122,7 @@ fn en(key: &str) -> &'static str {
         "settings.support" => "Support & Status",
         "settings.developer" => "Developer",
         "settings.app_review" => "App Review",
+        "settings.server_review" => "Server Review",
         _ => "",
     }
 }
@@ -146,6 +148,7 @@ pub fn settings_section_label(language: Language, section: SettingsSection) -> &
         SettingsSection::Support => "settings.support",
         SettingsSection::Developer => "settings.developer",
         SettingsSection::AppReview => "settings.app_review",
+        SettingsSection::ServerReview => "settings.server_review",
     };
     tr(language, key)
 }

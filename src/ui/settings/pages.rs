@@ -31,6 +31,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         SettingsSection::Support => support(app, cx),
         SettingsSection::Developer => developer(app, cx),
         SettingsSection::AppReview => app_review(app, cx),
+        SettingsSection::ServerReview => server_review(app, cx),
     }
 }
 
@@ -2488,6 +2489,123 @@ fn app_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .id(format!("review-approve-{index}"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.review_developer_app(approve_id.clone(), true, cx);
+                                }))
+                                .child("通过"),
+                        ),
+                ),
+        );
+    }
+    page.child(
+        v_flex()
+            .w_full()
+            .gap_2()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(group("待审队列"))
+            .child(rows),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// 服务器发现页审核
+// ---------------------------------------------------------------------------
+
+fn server_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    if !app.me.platform_admin {
+        return shell("服务器审核", "只有平台管理员可以访问此页面。");
+    }
+    let mut page = shell(
+        "服务器审核",
+        "审核服务器上架发现页的申请；通过后才会出现在公开目录。",
+    );
+    if let Some(note) = &app.server_review_notice {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(note.clone()),
+        );
+    }
+    page = page.child(form_field(
+        "审核意见",
+        "拒绝时必填，会随通知发送给服务器所有者",
+        <Input as Sizable>::with_size(Input::new(&app.server_review_note), Size::Small).w_full(),
+    ));
+
+    let mut rows = v_flex().gap_1();
+    if app.server_review_queue.is_empty() {
+        rows = rows.child(note_row("当前没有待审服务器。"));
+    }
+    for (index, item) in app.server_review_queue.iter().enumerate() {
+        let reject_id = item.id.clone();
+        let approve_id = item.id.clone();
+        rows = rows.child(
+            v_flex()
+                .gap_1()
+                .p_3()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .child(
+                            v_flex()
+                                .gap_0()
+                                .child(
+                                    div()
+                                        .text_size(px(13.))
+                                        .text_color(rgb(palette::text_primary()))
+                                        .child(format!("{} · {}", item.name, item.owner_name)),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(format!("{} 名成员", item.member_count)),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(item.description.clone()),
+                )
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .justify_end()
+                        .child(
+                            div()
+                                .h(px(26.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_channel_hover()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::danger()))
+                                .id(format!("server-review-reject-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.review_server_discovery(reject_id.clone(), false, cx);
+                                }))
+                                .child("拒绝"),
+                        )
+                        .child(
+                            div()
+                                .h(px(26.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::success()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::WHITE))
+                                .id(format!("server-review-approve-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.review_server_discovery(approve_id.clone(), true, cx);
                                 }))
                                 .child("通过"),
                         ),
