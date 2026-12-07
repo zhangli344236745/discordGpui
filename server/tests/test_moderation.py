@@ -995,6 +995,83 @@ async def test_oncall_shift_rotation(client: AsyncClient, world: dict) -> None:
         assert rows
 
 
+async def test_oncall_handoff_notifications(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models import Notification
+    from app.services import oncall_handoff
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    alice_id = world["alice_user"]["id"]
+    await _add_member(world, bob_id)
+    now = datetime.now(UTC)
+
+    current = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (now - timedelta(hours=1)).isoformat(),
+            "ends_at": (now + timedelta(hours=1)).isoformat(),
+            "note": "当前班",
+        },
+    )
+    assert current.status_code == 201, current.text
+
+    assert await oncall_handoff.run_once() >= 1
+    async with SessionLocal() as db:
+        starts = (
+            await db.scalars(
+                select(Notification).where(
+                    Notification.user_id == bob_id,
+                    Notification.kind == "oncall_handoff",
+                    Notification.title == "值班开始",
+                )
+            )
+        ).all()
+        assert starts
+    assert await oncall_handoff.run_once() == 0
+
+    past = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": world["alice_user"]["id"],
+            "starts_at": (now - timedelta(hours=4)).isoformat(),
+            "ends_at": (now - timedelta(hours=2)).isoformat(),
+            "note": "上一班",
+        },
+    )
+    assert past.status_code == 201, past.text
+
+    sent = await oncall_handoff.run_once()
+    assert sent >= 2
+    async with SessionLocal() as db:
+        ended = (
+            await db.scalars(
+                select(Notification).where(
+                    Notification.user_id == alice_id,
+                    Notification.kind == "oncall_handoff",
+                    Notification.title == "值班结束",
+                )
+            )
+        ).all()
+        assert ended
+        handoff = (
+            await db.scalars(
+                select(Notification).where(
+                    Notification.user_id == bob_id,
+                    Notification.kind == "oncall_handoff",
+                    Notification.title == "值班交接",
+                )
+            )
+        ).all()
+        assert handoff
+    assert await oncall_handoff.run_once() == 0
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

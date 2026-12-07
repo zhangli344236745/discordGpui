@@ -19,6 +19,7 @@ from app.services import calls as call_service
 from app.services import (
     error_reporting,
     event_delivery,
+    oncall_handoff,
     reminders,
     retention,
     scheduled_messages,
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
     reminder_task = reminders.start()
     scheduled_task = scheduled_messages.start()
     event_delivery_task = event_delivery.start()
+    oncall_task = oncall_handoff.start()
     log.info("ready: %s", settings.database_url)
     try:
         yield
@@ -51,6 +53,7 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
         await reminders.stop(reminder_task)
         await scheduled_messages.stop(scheduled_task)
         await event_delivery.stop(event_delivery_task)
+        await oncall_handoff.stop(oncall_task)
         await close_bus()
 
 
