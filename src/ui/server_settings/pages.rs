@@ -4597,10 +4597,115 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
+    let mut permission_rows = v_flex().gap_1();
+    for (index, entry) in app.permission_changes.iter().take(20).enumerate() {
+        let scope = if entry.scope == "channel" {
+            format!("频道 #{}", entry.channel_name)
+        } else {
+            "服务器权限".to_string()
+        };
+        let mut details = v_flex().gap_0();
+        for change in &entry.changes {
+            let role_name = app
+                .roles
+                .iter()
+                .find(|role| role.id == change.role_id)
+                .map(|role| role.name.clone())
+                .unwrap_or_else(|| change.role_id.clone());
+            let state = |value: &str| match value {
+                "allow" => "允许",
+                "deny" => "拒绝",
+                _ => "继承",
+            };
+            details = details.child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(format!(
+                        "{} · {}：{} → {}",
+                        role_name,
+                        change.permission,
+                        state(&change.before),
+                        state(&change.after)
+                    )),
+            );
+        }
+        permission_rows = permission_rows.child(
+            v_flex()
+                .gap_0p5()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(format!("{} · {}", entry.actor_name, scope)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(
+                                    entry
+                                        .created_at
+                                        .get(0..16)
+                                        .unwrap_or("")
+                                        .replace('T', " "),
+                                ),
+                        ),
+                )
+                .child(details)
+                .id(format!("permission-change-{index}")),
+        );
+    }
+    if app.permission_changes.is_empty() {
+        permission_rows = permission_rows.child(hint("还没有权限变更记录。"));
+    }
+    let permission_card = card()
+        .child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(field_label("权限差异"))
+                .child(
+                    h_flex()
+                        .h(px(26.))
+                        .px_2()
+                        .gap_1()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id("permission-changes-export")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_permission_changes(cx);
+                        }))
+                        .child(ico(IconName::Download, Size::XSmall))
+                        .child("导出差异 CSV"),
+                ),
+        )
+        .when(app.permission_change_notice.is_some(), |el| {
+            el.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(app.permission_change_notice.clone().unwrap_or_default()),
+            )
+        })
+        .child(permission_rows);
+
     shell(
         "审核日志",
         "记录本机的服务器、频道、角色、邀请与表情变更，按操作时间倒序排列。",
     )
+    .child(permission_card)
     .child(
         card()
             .child(filters)

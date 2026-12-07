@@ -1982,3 +1982,37 @@ pub struct DiscoverMemberDto {
     #[serde(default)]
     pub bot: bool,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct PermissionChangeItemDto {
+    #[serde(default)]
+    pub role_id: String,
+    #[serde(default)]
+    pub permission: String,
+    #[serde(default)]
+    pub before: String,
+    #[serde(default)]
+    pub after: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct PermissionChangeDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub actor_name: String,
+    #[serde(default)]
+    pub scope: String,
+    #[serde(default)]
+    pub channel_name: String,
+    #[serde(default)]
+    pub changes: Vec<PermissionChangeItemDto>,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct PermissionChangesDto {
+    #[serde(default)]
+    pub items: Vec<PermissionChangeDto>,
+}

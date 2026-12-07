@@ -2,18 +2,20 @@
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.deps import ChannelContext, ServerContext, channel_context, current_user, server_context
 from app.errors import ApiError, ErrorCode, forbidden, not_found
+from app.ids import new_id
 from app.models import (
     Ban,
     Channel,
     ChannelOverride,
     MemberRole,
+    PermissionChange,
     PermissionGrant,
     Role,
     Server,
@@ -67,6 +69,73 @@ async def _member_out(db: AsyncSession, server_id: str, user_id: str, owner_id: 
     if found is None:
         raise not_found("成员")
     return found
+
+
+async def _grant_snapshot(
+    db: AsyncSession, server_id: str, role_ids: set[str]
+) -> dict[tuple[str, str], str]:
+    if not role_ids:
+        return {}
+    rows = (
+        await db.scalars(
+            select(PermissionGrant).where(
+                PermissionGrant.server_id == server_id,
+                PermissionGrant.role_id.in_(role_ids),
+            )
+        )
+    ).all()
+    return {(row.role_id, row.permission): row.state for row in rows}
+
+
+async def _override_snapshot(
+    db: AsyncSession, channel_id: str, role_ids: set[str]
+) -> dict[tuple[str, str], str]:
+    if not role_ids:
+        return {}
+    rows = (
+        await db.scalars(
+            select(ChannelOverride).where(
+                ChannelOverride.channel_id == channel_id,
+                ChannelOverride.role_id.in_(role_ids),
+            )
+        )
+    ).all()
+    return {(row.role_id, row.permission): row.state for row in rows}
+
+
+def _record_permission_change(
+    db: AsyncSession,
+    server_id: str,
+    actor_id: str,
+    scope: str,
+    channel_id: str | None,
+    before: dict[tuple[str, str], str],
+    after: dict[tuple[str, str], str],
+) -> None:
+    changes = []
+    for role_id, permission in set(before) | set(after):
+        previous = before.get((role_id, permission), "inherit")
+        current = after.get((role_id, permission), "inherit")
+        if previous != current:
+            changes.append(
+                {
+                    "role_id": role_id,
+                    "permission": permission,
+                    "before": previous,
+                    "after": current,
+                }
+            )
+    if changes:
+        db.add(
+            PermissionChange(
+                id=new_id(),
+                server_id=server_id,
+                actor_id=actor_id,
+                scope=scope,
+                channel_id=channel_id,
+                changes=changes,
+            )
+        )
 
 
 async def _role_scope(
@@ -491,6 +560,128 @@ async def get_permission_matrix(
     }
 
 
+@router.get("/servers/{server_id}/permissions/changes")
+async def list_permission_changes(
+    limit: int = Query(default=50, ge=1, le=200),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_ROLES")
+    rows = list(
+        (
+            await db.scalars(
+                select(PermissionChange)
+                .where(PermissionChange.server_id == ctx.server.id)
+                .order_by(PermissionChange.id.desc())
+                .limit(limit)
+            )
+        ).all()
+    )
+    actors = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.actor_id for row in rows] or [""]))
+            )
+        ).all()
+    }
+    channels = {
+        channel.id: channel.name
+        for channel in (
+            await db.scalars(
+                select(Channel).where(
+                    Channel.id.in_([row.channel_id for row in rows if row.channel_id] or [""])
+                )
+            )
+        ).all()
+    }
+    return {
+        "items": [
+            {
+                "id": row.id,
+                "actor_id": row.actor_id,
+                "actor_name": actors[row.actor_id].display_name
+                if row.actor_id in actors
+                else "已注销用户",
+                "scope": row.scope,
+                "channel_id": row.channel_id,
+                "channel_name": channels.get(row.channel_id or "", ""),
+                "changes": row.changes,
+                "created_at": guild_admin.iso(row.created_at),
+            }
+            for row in rows
+        ]
+    }
+
+
+def _csv_cell(value: str) -> str:
+    if any(char in value for char in [",", '"', "\n", "\r"]):
+        return '"' + value.replace('"', '""') + '"'
+    return value
+
+
+@router.get("/servers/{server_id}/permissions/changes.csv")
+async def export_permission_changes(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    ctx.require("MANAGE_ROLES")
+    rows = list(
+        (
+            await db.scalars(
+                select(PermissionChange)
+                .where(PermissionChange.server_id == ctx.server.id)
+                .order_by(PermissionChange.id.desc())
+                .limit(500)
+            )
+        ).all()
+    )
+    actors = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.actor_id for row in rows] or [""]))
+            )
+        ).all()
+    }
+    channels = {
+        channel.id: channel.name
+        for channel in (
+            await db.scalars(
+                select(Channel).where(
+                    Channel.id.in_([row.channel_id for row in rows if row.channel_id] or [""])
+                )
+            )
+        ).all()
+    }
+    lines = ["created_at,actor,scope,channel,role_id,permission,before,after"]
+    for row in rows:
+        actor = actors.get(row.actor_id)
+        actor_name = actor.display_name if actor else "已注销用户"
+        channel_name = channels.get(row.channel_id or "", "")
+        for change in row.changes or []:
+            lines.append(
+                ",".join(
+                    [
+                        _csv_cell(guild_admin.iso(row.created_at) or ""),
+                        _csv_cell(actor_name),
+                        _csv_cell(row.scope),
+                        _csv_cell(channel_name),
+                        _csv_cell(str(change.get("role_id", ""))),
+                        _csv_cell(str(change.get("permission", ""))),
+                        _csv_cell(str(change.get("before", ""))),
+                        _csv_cell(str(change.get("after", ""))),
+                    ]
+                )
+            )
+    body = "\r\n".join(lines) + "\r\n"
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="permission-changes.csv"'},
+    )
+
+
 @router.put("/servers/{server_id}/permissions")
 async def write_permission_matrix(
     body: PermissionMatrixIn,
@@ -514,6 +705,7 @@ async def write_permission_matrix(
         guild_admin.assert_role_manageable(actor_top, role)
 
     role_ids = {item.role_id for item in body.items}
+    before = await _grant_snapshot(db, ctx.server.id, role_ids)
     if role_ids:
         await db.execute(
             delete(PermissionGrant).where(
@@ -530,6 +722,16 @@ async def write_permission_matrix(
                     state=item.state,
                 )
             )
+    await db.flush()
+    _record_permission_change(
+        db,
+        ctx.server.id,
+        ctx.user.id,
+        "server",
+        None,
+        before,
+        await _grant_snapshot(db, ctx.server.id, role_ids),
+    )
     audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_ROLE, "更新了权限矩阵")
     outbox.queue(db, "server", ctx.server.id, Event.PERMISSIONS_UPDATE, {"server_id": ctx.server.id})
     await db.commit()
@@ -591,6 +793,11 @@ async def batch_channel_overrides(
         if role is None:
             raise not_found("角色")
         guild_admin.assert_role_manageable(actor_top, role)
+    role_ids = {item.role_id for item in body.items}
+    before_by_channel = {
+        channel.id: await _override_snapshot(db, channel.id, role_ids)
+        for channel in channels
+    }
     for channel in channels:
         for item in body.items:
             await db.execute(
@@ -609,6 +816,17 @@ async def batch_channel_overrides(
                         state=item.state,
                     )
                 )
+    await db.flush()
+    for channel in channels:
+        _record_permission_change(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            "channel",
+            channel.id,
+            before_by_channel[channel.id],
+            await _override_snapshot(db, channel.id, role_ids),
+        )
     outbox.queue(
         db,
         "server",
@@ -726,6 +944,8 @@ async def write_channel_overrides(
             raise not_found("角色")
         guild_admin.assert_role_manageable(actor_top, role)
 
+    role_ids = {item.role_id for item in body.items}
+    before = await _override_snapshot(db, ctx.channel.id, role_ids)
     for item in body.items:
         await db.execute(
             delete(ChannelOverride).where(
@@ -743,6 +963,16 @@ async def write_channel_overrides(
                     state=item.state,
                 )
             )
+    await db.flush()
+    _record_permission_change(
+        db,
+        ctx.server.id,
+        ctx.user.id,
+        "channel",
+        ctx.channel.id,
+        before,
+        await _override_snapshot(db, ctx.channel.id, role_ids),
+    )
     outbox.queue(db, "server", ctx.server.id, Event.PERMISSIONS_UPDATE, {"server_id": ctx.server.id})
     await db.commit()
     return {"updated": len(body.items)}

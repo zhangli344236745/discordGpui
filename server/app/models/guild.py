@@ -150,3 +150,19 @@ class ServerOncallShift(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (
         Index("ix_server_oncall_shifts_server_time", "server_id", "starts_at", "ends_at"),
     )
+
+
+class PermissionChange(Base, IdMixin, CreatedAtMixin):
+    """权限矩阵/频道覆盖的结构化差异，用于审计报告。"""
+
+    __tablename__ = "permission_changes"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    actor_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    scope: Mapped[str] = mapped_column(String(8), nullable=False)  # server/channel
+    channel_id: Mapped[str | None] = mapped_column(
+        ForeignKey("channels.id", ondelete="SET NULL"), nullable=True
+    )
+    changes: Mapped[list] = mapped_column(JSON, default=list, nullable=False)

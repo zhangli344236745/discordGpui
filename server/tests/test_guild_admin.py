@@ -84,6 +84,28 @@ async def test_roles_hierarchy_and_matrix(client: AsyncClient, world: dict) -> N
     read = (await client.get(f"/api/v1/servers/{server_id}/permissions", headers=alice)).json()
     assert {"role_id": role_id, "permission": "MANAGE_ROLES", "state": "allow"} in read["items"]
 
+    changes = await client.get(
+        f"/api/v1/servers/{server_id}/permissions/changes", headers=alice
+    )
+    assert changes.status_code == 200, changes.text
+    entry = changes.json()["items"][0]
+    assert entry["scope"] == "server"
+    assert entry["actor_name"]
+    assert entry["changes"] == [
+        {
+            "role_id": role_id,
+            "permission": "MANAGE_ROLES",
+            "before": "inherit",
+            "after": "allow",
+        }
+    ]
+    csv = await client.get(
+        f"/api/v1/servers/{server_id}/permissions/changes.csv", headers=alice
+    )
+    assert csv.status_code == 200, csv.text
+    assert "created_at,actor,scope,channel,role_id,permission,before,after" in csv.text
+    assert "MANAGE_ROLES" in csv.text and "inherit" in csv.text and "allow" in csv.text
+
     bad_permission = await client.put(
         f"/api/v1/servers/{server_id}/permissions",
         headers=alice,

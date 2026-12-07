@@ -1116,6 +1116,13 @@ pub fn server_roles(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/roles"))
 }
 
+pub fn permission_changes(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/permissions/changes?limit=50"),
+    )
+}
+
 pub fn server_permissions(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/permissions"))
 }

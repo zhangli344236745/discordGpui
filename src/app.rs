@@ -1191,6 +1191,8 @@ pub struct DiscordApp {
     pub(crate) audit: Vec<AuditEntry>,
     pub(crate) audit_filter: Option<AuditKind>,
     pub(crate) audit_export_notice: Option<String>,
+    pub(crate) permission_changes: Vec<crate::net::dto::PermissionChangeDto>,
+    pub(crate) permission_change_notice: Option<String>,
 
     // 语音房间面板：连接语音时展示参与者与本地设备状态。
     pub(crate) show_voice_room: bool,
@@ -3359,6 +3361,8 @@ impl DiscordApp {
             audit: seed_audit(),
             audit_filter: None,
             audit_export_notice: None,
+            permission_changes: Vec::new(),
+            permission_change_notice: None,
             show_voice_room: false,
             voice_participants: Vec::new(),
             voice_room: None,
@@ -16815,6 +16819,9 @@ impl DiscordApp {
         if section == ServerSettingsSection::AutoMod {
             self.refresh_automod_admin(cx);
         }
+        if section == ServerSettingsSection::Audit {
+            self.refresh_permission_changes(cx);
+        }
         if section == ServerSettingsSection::Soundboard {
             self.refresh_soundboard(cx);
         }
@@ -21265,6 +21272,83 @@ impl DiscordApp {
     // ---------------------------- 审核日志 ----------------------------
 
     /// 最新一条日志的序号；日志为空时是 0，新条目自然从 1 开始。
+    pub(crate) fn refresh_permission_changes(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::PermissionChangesDto>(
+                    api::permission_changes(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(data) => {
+                        app.permission_changes = data.items;
+                        app.permission_change_notice = None;
+                    }
+                    Err(error) => {
+                        app.permission_change_notice =
+                            Some(format!("加载权限差异失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn export_permission_changes(&mut self, cx: &mut Context<Self>) {
+        let role_name = |roles: &[crate::data::Role], role_id: &str| {
+            roles
+                .iter()
+                .find(|role| role.id == role_id)
+                .map(|role| role.name.clone())
+                .unwrap_or_else(|| role_id.to_string())
+        };
+        let cell = |value: &str| {
+            if value.contains([',', '"', '\n', '\r']) {
+                format!("\"{}\"", value.replace('"', "\"\""))
+            } else {
+                value.to_string()
+            }
+        };
+        let mut lines = vec![
+            "created_at,actor,scope,channel,role,permission,before,after".to_string(),
+        ];
+        for entry in &self.permission_changes {
+            for change in &entry.changes {
+                lines.push(
+                    [
+                        cell(&entry.created_at),
+                        cell(&entry.actor_name),
+                        cell(&entry.scope),
+                        cell(&entry.channel_name),
+                        cell(&role_name(&self.roles, &change.role_id)),
+                        cell(&change.permission),
+                        cell(&change.before),
+                        cell(&change.after),
+                    ]
+                    .join(","),
+                );
+            }
+        }
+        let csv = lines.join("\r\n") + "\r\n";
+        cx.write_to_clipboard(ClipboardItem::new_string(csv));
+        self.permission_change_notice = Some("权限差异 CSV 已复制".into());
+        cx.notify();
+    }
+
     pub(crate) fn audit_newest_seq(&self) -> u32 {
         self.audit.last().map(|entry| entry.seq).unwrap_or(0)
     }
