@@ -647,6 +647,99 @@ async def test_automod_daily_window(client: AsyncClient, world: dict) -> None:
     assert exported_rule["daily_until"] == inside_until
 
 
+async def test_automod_daily_weekdays(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    now = datetime.now(UTC)
+    today = now.isoweekday()
+    other_day = today % 7 + 1
+
+    def clock(value: datetime) -> str:
+        return value.strftime("%H:%M")
+
+    window = {
+        "daily_from": clock(now - timedelta(minutes=5)),
+        "daily_until": clock(now + timedelta(minutes=5)),
+    }
+
+    today_rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "今天生效",
+            "action": "block",
+            "keywords": ["星期词"],
+            "daily_days": [today],
+            **window,
+        },
+    )
+    assert today_rule.status_code == 201, today_rule.text
+    assert today_rule.json()["daily_days"] == [today]
+    assert (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/messages",
+            headers=alice,
+            json={"content": "星期词"},
+        )
+    ).status_code == 422
+
+    other_rule = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "其他天生效",
+            "action": "block",
+            "keywords": ["他日词"],
+            "daily_days": [other_day],
+            **window,
+        },
+    )
+    assert other_rule.status_code == 201
+    assert (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/messages",
+            headers=alice,
+            json={"content": "他日词"},
+        )
+    ).status_code == 201
+
+    invalid_day = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "错误星期",
+            "action": "block",
+            "keywords": ["x"],
+            "daily_days": [8],
+            **window,
+        },
+    )
+    assert invalid_day.status_code == 400
+
+    days_without_window = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "缺时段",
+            "action": "block",
+            "keywords": ["x"],
+            "daily_days": [today],
+        },
+    )
+    assert days_without_window.status_code == 400
+
+    exported = await client.get(
+        f"/api/v1/servers/{server_id}/automod/export", headers=alice
+    )
+    exported_rule = next(
+        item for item in exported.json()["rules"] if item["name"] == "今天生效"
+    )
+    assert exported_rule["daily_days"] == [today]
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

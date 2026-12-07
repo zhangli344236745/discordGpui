@@ -1007,6 +1007,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 item.active_until = rule.active_until.clone();
                 item.daily_from = rule.daily_from.clone();
                 item.daily_until = rule.daily_until.clone();
+                item.daily_days = rule.daily_days.clone();
                 item
             })
             .collect();

@@ -1392,6 +1392,8 @@ pub struct AutoModRule {
     pub daily_from: String,
     #[serde(default)]
     pub daily_until: String,
+    #[serde(default)]
+    pub daily_days: Vec<u32>,
 }
 
 fn default_automod_trigger() -> String {
@@ -1442,6 +1444,7 @@ impl AutoModRule {
             active_until: String::new(),
             daily_from: String::new(),
             daily_until: String::new(),
+            daily_days: Vec::new(),
         }
     }
 

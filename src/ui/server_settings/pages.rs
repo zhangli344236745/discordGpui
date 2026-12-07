@@ -1234,6 +1234,42 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 if category_count == 0 {
                     category_chips = category_chips.child(hint("暂无分类"));
                 }
+                let mut weekday_chips = h_flex().flex_wrap().gap_2();
+                for (day, label) in [
+                    (1u32, "周一"),
+                    (2, "周二"),
+                    (3, "周三"),
+                    (4, "周四"),
+                    (5, "周五"),
+                    (6, "周六"),
+                    (7, "周日"),
+                ] {
+                    let selected = rule.daily_days.contains(&day);
+                    weekday_chips = weekday_chips.child(
+                        div()
+                            .h(px(26.))
+                            .px_3()
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .bg(rgb(if selected {
+                                palette::bg_mention()
+                            } else {
+                                palette::bg_rail()
+                            }))
+                            .text_size(px(11.))
+                            .text_color(rgb(if selected {
+                                palette::text_primary()
+                            } else {
+                                palette::text_muted()
+                            }))
+                            .id(format!("automod-weekday-{day}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_automod_daily_day(day, cx);
+                            }))
+                            .child(label),
+                    );
+                }
 
                 detail = detail
                     .child(
@@ -1479,6 +1515,14 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             .child("保存每日"),
                                     ),
                             ),
+                    )
+                    // 每日时段适用星期；不选表示每天。
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(chip_label("每日星期"))
+                            .child(weekday_chips)
+                            .child(hint("不选表示每天；仅在填写每日时段后生效")),
                     )
                     // 关键词 chips：每个可点 X 删除。
                     .when(rule.trigger == "keyword", |el| {

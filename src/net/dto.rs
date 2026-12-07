@@ -492,6 +492,8 @@ pub struct AutoModRuleDto {
     pub daily_from: String,
     #[serde(default)]
     pub daily_until: String,
+    #[serde(default)]
+    pub daily_days: Vec<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

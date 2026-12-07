@@ -18654,11 +18654,15 @@ impl DiscordApp {
             .trim()
             .to_string();
         let mut remote = None;
-        let mut daily = (String::new(), String::new());
+        let mut daily = (String::new(), String::new(), Vec::new());
         if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
             rule.active_from = active_from.clone();
             rule.active_until = active_until.clone();
-            daily = (rule.daily_from.clone(), rule.daily_until.clone());
+            daily = (
+                rule.daily_from.clone(),
+                rule.daily_until.clone(),
+                rule.daily_days.clone(),
+            );
             if !rule.id.is_empty()
                 && let Some(net) = self.net.clone()
             {
@@ -18681,6 +18685,7 @@ impl DiscordApp {
                             &active_until,
                             &daily.0,
                             &daily.1,
+                            &daily.2,
                         ),
                         true,
                     )
@@ -18718,11 +18723,15 @@ impl DiscordApp {
             .trim()
             .to_string();
         let mut remote = None;
-        let mut window = (String::new(), String::new());
+        let mut window = (String::new(), String::new(), Vec::new());
         if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
             rule.daily_from = daily_from.clone();
             rule.daily_until = daily_until.clone();
-            window = (rule.active_from.clone(), rule.active_until.clone());
+            window = (
+                rule.active_from.clone(),
+                rule.active_until.clone(),
+                rule.daily_days.clone(),
+            );
             if !rule.id.is_empty()
                 && let Some(net) = self.net.clone()
             {
@@ -18745,6 +18754,7 @@ impl DiscordApp {
                             &window.1,
                             &daily_from,
                             &daily_until,
+                            &window.2,
                         ),
                         true,
                     )
@@ -18760,6 +18770,66 @@ impl DiscordApp {
             .detach();
         } else {
             self.automod_notice = Some("每日时段已更新".into());
+        }
+        cx.notify();
+    }
+
+    /// 切换每日时段适用星期；1=周一，7=周日。
+    pub(crate) fn toggle_automod_daily_day(&mut self, day: u32, cx: &mut Context<Self>) {
+        let Some(current) = self.automod_rule_focus() else {
+            return;
+        };
+        let mut remote = None;
+        let mut window = (String::new(), String::new(), Vec::new());
+        let mut daily = (String::new(), String::new());
+        if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
+            if let Some(index) = rule.daily_days.iter().position(|item| *item == day) {
+                rule.daily_days.remove(index);
+            } else {
+                rule.daily_days.push(day);
+                rule.daily_days.sort_unstable();
+            }
+            window = (
+                rule.active_from.clone(),
+                rule.active_until.clone(),
+                rule.daily_days.clone(),
+            );
+            daily = (rule.daily_from.clone(), rule.daily_until.clone());
+            if !rule.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                remote = Some((net, rule.id.clone()));
+            }
+        }
+        self.log_audit(
+            AuditKind::Server,
+            "更新了自动审核规则",
+            format!("{current} · 每日星期已更新"),
+        );
+        if let Some((net, rule_id)) = remote {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_automod_schedule(
+                            &rule_id,
+                            &window.0,
+                            &window.1,
+                            &daily.0,
+                            &daily.1,
+                            &window.2,
+                        ),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.automod_notice =
+                            Some(format!("更新星期失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
         }
         cx.notify();
     }

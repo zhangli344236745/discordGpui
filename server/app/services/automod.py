@@ -60,11 +60,14 @@ def schedule_allows(config: dict, now: datetime | None = None) -> bool:
         end = parse_schedule(str(config.get("active_until") or ""))
         daily_start = _minutes(str(config.get("daily_from") or ""))
         daily_end = _minutes(str(config.get("daily_until") or ""))
+        daily_days = {int(item) for item in config.get("daily_days") or []}
     except ValueError:
         return True
     if start is not None and now < start:
         return False
     if end is not None and now > end:
+        return False
+    if daily_days and now.isoweekday() not in daily_days:
         return False
     if daily_start is not None and daily_end is not None:
         current = now.hour * 60 + now.minute

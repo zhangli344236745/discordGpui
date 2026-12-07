@@ -24,6 +24,7 @@ class AutoModRuleIn(BaseModel):
     active_until: str = Field(default="", max_length=40)
     daily_from: str = Field(default="", pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
     daily_until: str = Field(default="", pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
+    daily_days: list[int] = Field(default_factory=list, max_length=7)
 
 
 class AutoModRulePatch(BaseModel):
@@ -44,6 +45,7 @@ class AutoModRulePatch(BaseModel):
     active_until: str | None = Field(default=None, max_length=40)
     daily_from: str | None = Field(default=None, pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
     daily_until: str | None = Field(default=None, pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
+    daily_days: list[int] | None = Field(default=None, max_length=7)
 
 
 class AutoModTestIn(BaseModel):
