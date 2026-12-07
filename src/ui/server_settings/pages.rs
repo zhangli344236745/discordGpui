@@ -1084,6 +1084,73 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         body = body.child(card().child(hint("当前服务器没有角色，请先在「角色」分类创建")));
     }
 
+    let mut template_rows = v_flex().gap_1();
+    for (index, item) in app.permission_templates.iter().enumerate() {
+        let apply_id = item.id.clone();
+        let delete_id = item.id.clone();
+        template_rows = template_rows.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(format!("{} v{}", item.name, item.version)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!(
+                            "{} · {}",
+                            item.created_by,
+                            item.created_at.get(0..16).unwrap_or("").replace('T', " ")
+                        )),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::WHITE))
+                        .id(format!("permission-template-apply-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.apply_saved_permission_template(apply_id.clone(), cx);
+                        }))
+                        .child("应用"),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_sidebar()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::danger()))
+                        .id(format!("permission-template-delete-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.delete_saved_permission_template(delete_id.clone(), cx);
+                        }))
+                        .child("删除"),
+                ),
+        );
+    }
+    if app.permission_templates.is_empty() {
+        template_rows = template_rows.child(hint("还没有保存的模板。"));
+    }
     let template_card = card()
         .child(field_label("跨服务器权限模板"))
         .child(hint("导出当前服务器角色、权限矩阵与频道覆盖；在另一台服务器从剪贴板导入。同名角色会合并，缺失角色自动创建。"))
@@ -1131,7 +1198,38 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         }))
                         .child("从剪贴板导入"),
                 ),
-        );
+        )
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(
+                    div().flex_1().child(
+                        <Input as Sizable>::with_size(
+                            Input::new(&app.permission_template_name_edit),
+                            Size::Small,
+                        )
+                        .w_full(),
+                    ),
+                )
+                .child(
+                    div()
+                        .h(px(26.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id("permission-template-save")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save_permission_template(cx);
+                        }))
+                        .child("保存当前为新版本"),
+                ),
+        )
+        .child(template_rows);
 
     shell(
         "权限",

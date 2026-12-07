@@ -166,3 +166,27 @@ class PermissionChange(Base, IdMixin, CreatedAtMixin):
         ForeignKey("channels.id", ondelete="SET NULL"), nullable=True
     )
     changes: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+
+
+class PermissionTemplate(Base, IdMixin, CreatedAtMixin):
+    """服务器权限模板快照，支持多版本保存与复用。"""
+
+    __tablename__ = "permission_templates"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    template: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+
+    __table_args__ = (
+        Index(
+            "uq_permission_templates_server_name_version",
+            "server_id",
+            "name",
+            "version",
+            unique=True,
+        ),
+    )

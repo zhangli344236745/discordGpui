@@ -1194,6 +1194,8 @@ pub struct DiscordApp {
     pub(crate) permission_changes: Vec<crate::net::dto::PermissionChangeDto>,
     pub(crate) permission_change_notice: Option<String>,
     pub(crate) permission_template_notice: Option<String>,
+    pub(crate) permission_templates: Vec<crate::net::dto::PermissionTemplateSummaryDto>,
+    pub(crate) permission_template_name_edit: Entity<InputState>,
 
     // 语音房间面板：连接语音时展示参与者与本地设备状态。
     pub(crate) show_voice_room: bool,
@@ -2489,6 +2491,9 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("每日开始，如 22:00（UTC）"));
         let automod_daily_until_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("每日结束，如 06:00（UTC）"));
+        let permission_template_name_edit = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("模板名称，例如：标准版")
+        });
         let server_review_note =
             cx.new(|cx| InputState::new(window, cx).placeholder("审核意见（拒绝时必填）"));
         let automod_holiday_date_edit =
@@ -3365,6 +3370,8 @@ impl DiscordApp {
             permission_changes: Vec::new(),
             permission_change_notice: None,
             permission_template_notice: None,
+            permission_templates: Vec::new(),
+            permission_template_name_edit,
             show_voice_room: false,
             voice_participants: Vec::new(),
             voice_room: None,
@@ -16824,6 +16831,9 @@ impl DiscordApp {
         if section == ServerSettingsSection::Audit {
             self.refresh_permission_changes(cx);
         }
+        if section == ServerSettingsSection::Permissions {
+            self.refresh_permission_templates(cx);
+        }
         if section == ServerSettingsSection::Soundboard {
             self.refresh_soundboard(cx);
         }
@@ -21274,6 +21284,122 @@ impl DiscordApp {
     // ---------------------------- 审核日志 ----------------------------
 
     /// 最新一条日志的序号；日志为空时是 0，新条目自然从 1 开始。
+    pub(crate) fn refresh_permission_templates(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::PermissionTemplateSummaryDto>>(
+                    api::permission_template_list(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(rows) = result {
+                    app.permission_templates = rows;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn save_permission_template(&mut self, cx: &mut Context<Self>) {
+        let name = self
+            .permission_template_name_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if name.is_empty() {
+            self.permission_template_notice = Some("请输入模板名称".into());
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::save_permission_template(&server_id, &name), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.permission_template_notice = Some(match result {
+                    Ok(_) => "当前权限已保存为新版本".into(),
+                    Err(error) => format!("保存失败：{}", error.user_message()),
+                });
+                app.refresh_permission_templates(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn apply_saved_permission_template(
+        &mut self,
+        template_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::apply_permission_template(&template_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.permission_template_notice = Some(match result {
+                    Ok(_) => "权限模板已应用".into(),
+                    Err(error) => format!("应用失败：{}", error.user_message()),
+                });
+                app.refresh_structure(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn delete_saved_permission_template(
+        &mut self,
+        template_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::delete_permission_template(&template_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.permission_template_notice = Some(match result {
+                    Ok(_) => "权限模板已删除".into(),
+                    Err(error) => format!("删除失败：{}", error.user_message()),
+                });
+                app.refresh_permission_templates(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn export_permission_template(&mut self, cx: &mut Context<Self>) {
         let Some(server_id) = self
             .remote

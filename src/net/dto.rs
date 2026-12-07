@@ -2016,3 +2016,17 @@ pub struct PermissionChangesDto {
     #[serde(default)]
     pub items: Vec<PermissionChangeDto>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct PermissionTemplateSummaryDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub created_by: String,
+    #[serde(default)]
+    pub created_at: String,
+}

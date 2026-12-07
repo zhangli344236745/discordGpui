@@ -17,6 +17,7 @@ from app.models import (
     MemberRole,
     PermissionChange,
     PermissionGrant,
+    PermissionTemplate,
     Role,
     Server,
     ServerMember,
@@ -682,16 +683,11 @@ async def export_permission_changes(
     )
 
 
-@router.get("/servers/{server_id}/permission-template")
-async def export_permission_template(
-    ctx: ServerContext = Depends(server_context),
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    ctx.require("MANAGE_ROLES")
+async def _build_permission_template(db: AsyncSession, server_id: str) -> dict:
     roles = list(
         (
             await db.scalars(
-                select(Role).where(Role.server_id == ctx.server.id).order_by(Role.position)
+                select(Role).where(Role.server_id == server_id).order_by(Role.position)
             )
         ).all()
     )
@@ -699,7 +695,7 @@ async def export_permission_template(
     grants = (
         await db.scalars(
             select(PermissionGrant).where(
-                PermissionGrant.server_id == ctx.server.id,
+                PermissionGrant.server_id == server_id,
                 PermissionGrant.role_id.in_(role_ids or {""}),
             )
         )
@@ -711,7 +707,7 @@ async def export_permission_template(
         await db.scalars(
             select(ChannelOverride).where(
                 ChannelOverride.channel_id.in_(
-                    select(Channel.id).where(Channel.server_id == ctx.server.id)
+                    select(Channel.id).where(Channel.server_id == server_id)
                 ),
                 ChannelOverride.role_id.in_(role_ids or {""}),
             )
@@ -720,7 +716,7 @@ async def export_permission_template(
     channels = {
         channel.id: channel.name
         for channel in (
-            await db.scalars(select(Channel).where(Channel.server_id == ctx.server.id))
+            await db.scalars(select(Channel).where(Channel.server_id == server_id))
         ).all()
     }
     role_names = {role.id: role.name for role in roles}
@@ -750,11 +746,8 @@ async def export_permission_template(
     }
 
 
-@router.post("/servers/{server_id}/permission-template")
-async def import_permission_template(
-    body: dict,
-    ctx: ServerContext = Depends(server_context),
-    db: AsyncSession = Depends(get_db),
+async def _apply_permission_template(
+    db: AsyncSession, ctx: ServerContext, body: dict
 ) -> dict:
     ctx.require("MANAGE_ROLES")
     template_roles = body.get("roles")
@@ -780,10 +773,7 @@ async def import_permission_template(
             continue
         name = str(item.get("name") or "").strip()[:32]
         is_everyone = bool(item.get("is_everyone"))
-        if is_everyone:
-            role = everyone
-        else:
-            role = by_name.get(name)
+        role = everyone if is_everyone else by_name.get(name)
         if role is None:
             if not name:
                 continue
@@ -850,7 +840,9 @@ async def import_permission_template(
         channels = {
             channel.name: channel
             for channel in (
-                await db.scalars(select(Channel).where(Channel.server_id == ctx.server.id))
+                await db.scalars(
+                    select(Channel).where(Channel.server_id == ctx.server.id)
+                )
             ).all()
         }
         roles_by_name = {role.name: role for role in roles + updated_roles}
@@ -915,6 +907,142 @@ async def import_permission_template(
         "created_roles": created,
         "channel_overrides": applied_overrides,
     }
+
+
+@router.get("/servers/{server_id}/permission-template")
+async def export_permission_template(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_ROLES")
+    return await _build_permission_template(db, ctx.server.id)
+
+
+@router.post("/servers/{server_id}/permission-template")
+async def import_permission_template(
+    body: dict,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return await _apply_permission_template(db, ctx, body)
+
+
+@router.get("/servers/{server_id}/permission-templates")
+async def list_permission_templates(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    ctx.require("MANAGE_ROLES")
+    rows = list(
+        (
+            await db.scalars(
+                select(PermissionTemplate)
+                .where(PermissionTemplate.server_id == ctx.server.id)
+                .order_by(PermissionTemplate.name, PermissionTemplate.version.desc())
+            )
+        ).all()
+    )
+    actors = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.created_by for row in rows] or [""]))
+            )
+        ).all()
+    }
+    return [
+        {
+            "id": row.id,
+            "name": row.name,
+            "version": row.version,
+            "created_by": actors[row.created_by].display_name
+            if row.created_by in actors
+            else "已注销用户",
+            "created_at": guild_admin.iso(row.created_at),
+        }
+        for row in rows
+    ]
+
+
+@router.post("/servers/{server_id}/permission-templates", status_code=201)
+async def save_permission_template(
+    body: dict,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_ROLES")
+    name = str(body.get("name") or "").strip()[:64]
+    if not name:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "模板名称不能为空", "name")
+    template = body.get("template")
+    if not isinstance(template, dict):
+        template = await _build_permission_template(db, ctx.server.id)
+    latest = await db.scalar(
+        select(func.max(PermissionTemplate.version)).where(
+            PermissionTemplate.server_id == ctx.server.id,
+            PermissionTemplate.name == name,
+        )
+    )
+    row = PermissionTemplate(
+        id=new_id(),
+        server_id=ctx.server.id,
+        name=name,
+        version=int(latest or 0) + 1,
+        template=template,
+        created_by=ctx.user.id,
+    )
+    db.add(row)
+    await db.commit()
+    return {
+        "id": row.id,
+        "name": row.name,
+        "version": row.version,
+        "created_at": guild_admin.iso(row.created_at),
+    }
+
+
+@router.post("/permission-templates/{template_id}/apply")
+async def apply_permission_template(
+    template_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    row = await db.get(PermissionTemplate, template_id)
+    if row is None:
+        raise not_found("权限模板")
+    server = await db.get(Server, row.server_id)
+    if server is None or await db.get(ServerMember, (server.id, user.id)) is None:
+        raise not_found("权限模板")
+    perms = await effective_permissions(db, server.id, user.id)
+    if "MANAGE_ROLES" not in perms:
+        raise forbidden("MANAGE_ROLES")
+    from app.deps import ServerContext
+
+    ctx = ServerContext(
+        server=server,
+        member=await guild_admin.get_member(db, server.id, user.id),
+        perms=perms,
+        user=user,
+    )
+    return await _apply_permission_template(db, ctx, row.template)
+
+
+@router.delete("/permission-templates/{template_id}", status_code=204)
+async def delete_permission_template(
+    template_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    row = await db.get(PermissionTemplate, template_id)
+    if row is None:
+        raise not_found("权限模板")
+    if await db.get(ServerMember, (row.server_id, user.id)) is None:
+        raise not_found("权限模板")
+    perms = await effective_permissions(db, row.server_id, user.id)
+    if "MANAGE_ROLES" not in perms:
+        raise forbidden("MANAGE_ROLES")
+    await db.delete(row)
+    await db.commit()
 
 
 @router.put("/servers/{server_id}/permissions")

@@ -634,3 +634,77 @@ async def test_permission_template_export_import(client: AsyncClient) -> None:
     assert again.json()["created_roles"] == 0
     roles_after = (await client.get(f"/api/v1/servers/{target['id']}/roles", headers=owner)).json()
     assert len([item for item in roles_after if item["name"] == "审核员"]) == 1
+
+
+async def test_permission_template_versions(client: AsyncClient) -> None:
+    from tests.conftest import auth_headers, create_server
+
+    owner = await auth_headers(client, "template-version@example.com")
+    server = await create_server(client, owner, "模板版本服")
+    role = await client.post(
+        f"/api/v1/servers/{server['id']}/roles",
+        headers=owner,
+        json={"name": "版主", "color": 0x5865F2},
+    )
+    role_id = role.json()["id"]
+    await client.put(
+        f"/api/v1/servers/{server['id']}/permissions",
+        headers=owner,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "KICK_MEMBERS", "state": "allow"}
+            ]
+        },
+    )
+    first = await client.post(
+        f"/api/v1/servers/{server['id']}/permission-templates",
+        headers=owner,
+        json={"name": "标准版"},
+    )
+    assert first.status_code == 201, first.text
+    assert first.json()["version"] == 1
+
+    await client.put(
+        f"/api/v1/servers/{server['id']}/permissions",
+        headers=owner,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "KICK_MEMBERS", "state": "deny"}
+            ]
+        },
+    )
+    second = await client.post(
+        f"/api/v1/servers/{server['id']}/permission-templates",
+        headers=owner,
+        json={"name": "标准版"},
+    )
+    assert second.status_code == 201
+    assert second.json()["version"] == 2
+
+    listed = await client.get(
+        f"/api/v1/servers/{server['id']}/permission-templates", headers=owner
+    )
+    assert listed.status_code == 200
+    assert [row["version"] for row in listed.json()] == [2, 1]
+
+    applied = await client.post(
+        f"/api/v1/permission-templates/{first.json()['id']}/apply", headers=owner
+    )
+    assert applied.status_code == 200, applied.text
+    matrix = (
+        await client.get(f"/api/v1/servers/{server['id']}/permissions", headers=owner)
+    ).json()
+    assert {
+        "role_id": role_id,
+        "permission": "KICK_MEMBERS",
+        "state": "allow",
+    } in matrix["items"]
+
+    removed = await client.delete(
+        f"/api/v1/permission-templates/{first.json()['id']}", headers=owner
+    )
+    assert removed.status_code == 204
+    after = await client.get(
+        f"/api/v1/servers/{server['id']}/permission-templates", headers=owner
+    )
+    assert len(after.json()) == 1

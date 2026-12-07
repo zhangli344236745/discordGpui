@@ -1116,6 +1116,35 @@ pub fn server_roles(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/roles"))
 }
 
+pub fn permission_template_list(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/permission-templates"),
+    )
+}
+
+pub fn save_permission_template(server_id: &str, name: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/permission-templates"),
+    )
+    .with_body(json!({ "name": name }))
+}
+
+pub fn apply_permission_template(template_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/permission-templates/{template_id}/apply"),
+    )
+}
+
+pub fn delete_permission_template(template_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/permission-templates/{template_id}"),
+    )
+}
+
 pub fn permission_template(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,
