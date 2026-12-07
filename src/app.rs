@@ -1206,6 +1206,7 @@ pub struct DiscordApp {
     pub(crate) voice_recorder: Option<crate::voice::record::Recorder>,
     pub(crate) stage_data: Option<crate::net::dto::StageDto>,
     pub(crate) stage_notice: Option<String>,
+    pub(crate) stage_my_role: Option<String>,
     pub(crate) voice_preview: Option<VoiceDraft>,
     pub(crate) voice_upload: Option<VoiceUploadState>,
     pub(crate) voice_playback: Option<VoicePlaybackState>,
@@ -3337,6 +3338,7 @@ impl DiscordApp {
             voice_recorder: None,
             stage_data: None,
             stage_notice: None,
+            stage_my_role: None,
             voice_preview: None,
             voice_upload: None,
             voice_playback: None,
@@ -11395,6 +11397,38 @@ impl DiscordApp {
                 .await;
             let _ = this.update(cx, |app, cx| {
                 if let Ok(data) = result {
+                    let role = data
+                        .stage
+                        .as_ref()
+                        .and_then(|stage| {
+                            stage
+                                .members
+                                .iter()
+                                .find(|member| member.id == app.remote.me_id)
+                                .map(|member| member.role.clone())
+                        });
+                    if role != app.stage_my_role {
+                        app.stage_my_role = role.clone();
+                        match role.as_deref() {
+                            Some("speaker") => {
+                                app.mic_on = true;
+                                if let Some(handle) = &app.voice_handle {
+                                    let _ = handle.commands.send_blocking(
+                                        crate::voice::VoiceCommand::SetMic(true),
+                                    );
+                                }
+                                app.stage_notice = Some("你已被允许发言".into());
+                            }
+                            Some(_) | None => {
+                                app.mic_on = false;
+                                if let Some(handle) = &app.voice_handle {
+                                    let _ = handle.commands.send_blocking(
+                                        crate::voice::VoiceCommand::SetMic(false),
+                                    );
+                                }
+                            }
+                        }
+                    }
                     app.stage_data = data.stage;
                     cx.notify();
                 }
@@ -11420,6 +11454,13 @@ impl DiscordApp {
                 match result {
                     Ok(_) => {
                         app.stage_notice = Some("Stage 已开始".into());
+                        app.stage_my_role = Some("speaker".into());
+                        app.mic_on = true;
+                        if let Some(handle) = &app.voice_handle {
+                            let _ = handle
+                                .commands
+                                .send_blocking(crate::voice::VoiceCommand::SetMic(true));
+                        }
                         app.refresh_stage(cx);
                     }
                     Err(error) => {
@@ -11511,6 +11552,7 @@ impl DiscordApp {
         cx.spawn(async move |this, cx| {
             let _ = net.execute(api::leave_stage(&stage.id), true).await;
             let _ = this.update(cx, |app, cx| {
+                app.stage_my_role = None;
                 app.refresh_stage(cx);
                 cx.notify();
             });
@@ -11529,6 +11571,13 @@ impl DiscordApp {
             let _ = net.execute(api::end_stage(&stage.id), true).await;
             let _ = this.update(cx, |app, cx| {
                 app.stage_data = None;
+                app.stage_my_role = None;
+                app.mic_on = false;
+                if app.voice_channel.as_ref().map(|(_, name)| name)
+                    == Some(&app.active_channel)
+                {
+                    app.toggle_voice(app.active_server, app.active_channel.clone(), cx);
+                }
                 app.stage_notice = Some("Stage 已结束".into());
                 cx.notify();
             });

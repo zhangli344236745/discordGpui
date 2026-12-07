@@ -9,6 +9,8 @@ from app.db import get_db, utcnow
 from app.deps import ChannelContext, channel_context, current_user
 from app.errors import conflict, forbidden, not_found
 from app.ids import new_id
+from app.livekit import rooms as livekit_rooms
+from app.livekit.token import server_room
 from app.models import StageInstance, StageMember, User
 from app.realtime.bus import bus
 from app.realtime.events import Event
@@ -146,6 +148,9 @@ async def join_stage(
     stage = await _stage_for_user(db, stage_id, user)
     await _upsert_member(db, stage.id, user.id, "audience")
     await db.commit()
+    await livekit_rooms.mute_published_track(
+        server_room(stage.server_id, stage.channel_id), user.id, True
+    )
     await _broadcast(db, stage)
 
 
@@ -178,6 +183,11 @@ async def promote_speaker(
         raise forbidden("MANAGE_CHANNELS")
     await _upsert_member(db, stage.id, user_id, body.role)
     await db.commit()
+    await livekit_rooms.mute_published_track(
+        server_room(stage.server_id, stage.channel_id),
+        user_id,
+        body.role != "speaker",
+    )
     await _broadcast(db, stage)
 
 

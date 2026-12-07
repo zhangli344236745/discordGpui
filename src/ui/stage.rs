@@ -173,6 +173,36 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .on_click(cx.listener(|this, _, _, cx| this.join_stage(cx)))
                             .child(if my_role.is_some() { "已在 Stage" } else { "加入听众" }),
                     )
+                    .when(my_role == Some("speaker"), |el| {
+                        el.child(
+                            div()
+                                .px_3()
+                                .h(px(28.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(if app.mic_on {
+                                    palette::success()
+                                } else {
+                                    palette::bg_rail()
+                                }))
+                                .text_size(px(11.))
+                                .text_color(rgb(if app.mic_on {
+                                    palette::WHITE
+                                } else {
+                                    palette::text_secondary()
+                                }))
+                                .id("stage-mic")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_mic(cx);
+                                }))
+                                .child(if app.mic_on {
+                                    "麦克风已开"
+                                } else {
+                                    "打开麦克风"
+                                }),
+                        )
+                    })
                     .when(my_role != Some("speaker"), |el| {
                         el.child(
                             div()
