@@ -681,6 +681,19 @@ async def test_permission_template_versions(client: AsyncClient) -> None:
     assert second.status_code == 201
     assert second.json()["version"] == 2
 
+    diff = await client.get(
+        f"/api/v1/permission-templates/{first.json()['id']}/diff", headers=owner
+    )
+    assert diff.status_code == 200, diff.text
+    assert diff.json()["template_name"] == "标准版"
+    assert any(
+        item["role_name"] == "版主"
+        and item["permission"] == "KICK_MEMBERS"
+        and item["before"] == "allow"
+        and item["after"] == "deny"
+        for item in diff.json()["permission_changes"]
+    )
+
     listed = await client.get(
         f"/api/v1/servers/{server['id']}/permission-templates", headers=owner
     )

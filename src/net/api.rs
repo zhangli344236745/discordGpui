@@ -1131,6 +1131,13 @@ pub fn save_permission_template(server_id: &str, name: &str) -> ApiRequest {
     .with_body(json!({ "name": name }))
 }
 
+pub fn permission_template_diff(template_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/permission-templates/{template_id}/diff"),
+    )
+}
+
 pub fn apply_permission_template(template_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

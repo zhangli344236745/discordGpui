@@ -1027,6 +1027,87 @@ async def apply_permission_template(
     return await _apply_permission_template(db, ctx, row.template)
 
 
+@router.get("/permission-templates/{template_id}/diff")
+async def diff_permission_template(
+    template_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    row = await db.get(PermissionTemplate, template_id)
+    if row is None:
+        raise not_found("权限模板")
+    if await db.get(ServerMember, (row.server_id, user.id)) is None:
+        raise not_found("权限模板")
+    perms = await effective_permissions(db, row.server_id, user.id)
+    if "MANAGE_ROLES" not in perms:
+        raise forbidden("MANAGE_ROLES")
+    before = row.template or {}
+    after = await _build_permission_template(db, row.server_id)
+    before_roles = {
+        (item.get("is_everyone") and "@everyone" or str(item.get("name") or "")): item
+        for item in before.get("roles", [])
+    }
+    after_roles = {
+        (item.get("is_everyone") and "@everyone" or str(item.get("name") or "")): item
+        for item in after.get("roles", [])
+    }
+    role_names = set(before_roles) | set(after_roles)
+    permission_changes = []
+    for role_name in sorted(role_names):
+        old = (before_roles.get(role_name) or {}).get("permissions") or {}
+        new = (after_roles.get(role_name) or {}).get("permissions") or {}
+        for permission in sorted(set(old) | set(new)):
+            previous = old.get(permission, "inherit")
+            current = new.get(permission, "inherit")
+            if previous != current:
+                permission_changes.append(
+                    {
+                        "role_name": role_name,
+                        "permission": permission,
+                        "before": previous,
+                        "after": current,
+                    }
+                )
+    before_overrides = {
+        (
+            str(item.get("channel_name") or ""),
+            str(item.get("role_name") or ""),
+            str(item.get("permission") or ""),
+        ): str(item.get("state") or "")
+        for item in before.get("channel_overrides", [])
+    }
+    after_overrides = {
+        (
+            str(item.get("channel_name") or ""),
+            str(item.get("role_name") or ""),
+            str(item.get("permission") or ""),
+        ): str(item.get("state") or "")
+        for item in after.get("channel_overrides", [])
+    }
+    override_changes = []
+    for key in sorted(set(before_overrides) | set(after_overrides)):
+        previous = before_overrides.get(key, "inherit")
+        current = after_overrides.get(key, "inherit")
+        if previous != current:
+            override_changes.append(
+                {
+                    "channel_name": key[0],
+                    "role_name": key[1],
+                    "permission": key[2],
+                    "before": previous,
+                    "after": current,
+                }
+            )
+    return {
+        "template_name": row.name,
+        "version": row.version,
+        "roles_added": sorted(set(after_roles) - set(before_roles)),
+        "roles_removed": sorted(set(before_roles) - set(after_roles)),
+        "permission_changes": permission_changes[:200],
+        "override_changes": override_changes[:200],
+    }
+
+
 @router.delete("/permission-templates/{template_id}", status_code=204)
 async def delete_permission_template(
     template_id: str,

@@ -2030,3 +2030,45 @@ pub struct PermissionTemplateSummaryDto {
     #[serde(default)]
     pub created_at: String,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct PermissionTemplateDiffItemDto {
+    #[serde(default)]
+    pub role_name: String,
+    #[serde(default)]
+    pub permission: String,
+    #[serde(default)]
+    pub before: String,
+    #[serde(default)]
+    pub after: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct PermissionTemplateOverrideDiffDto {
+    #[serde(default)]
+    pub channel_name: String,
+    #[serde(default)]
+    pub role_name: String,
+    #[serde(default)]
+    pub permission: String,
+    #[serde(default)]
+    pub before: String,
+    #[serde(default)]
+    pub after: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct PermissionTemplateDiffDto {
+    #[serde(default)]
+    pub template_name: String,
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub roles_added: Vec<String>,
+    #[serde(default)]
+    pub roles_removed: Vec<String>,
+    #[serde(default)]
+    pub permission_changes: Vec<PermissionTemplateDiffItemDto>,
+    #[serde(default)]
+    pub override_changes: Vec<PermissionTemplateOverrideDiffDto>,
+}

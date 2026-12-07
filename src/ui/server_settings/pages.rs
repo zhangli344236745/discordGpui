@@ -1121,6 +1121,25 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .flex()
                         .items_center()
                         .rounded(px(4.))
+                        .bg(rgb(palette::bg_sidebar()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id(format!("permission-template-diff-{index}"))
+                        .on_click(cx.listener({
+                            let diff_id = item.id.clone();
+                            move |this, _, _, cx| {
+                                this.load_permission_template_diff(diff_id.clone(), cx);
+                            }
+                        }))
+                        .child("对比当前"),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
                         .bg(rgb(palette::accent()))
                         .text_size(px(10.))
                         .text_color(rgb(palette::WHITE))
@@ -1151,6 +1170,84 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     if app.permission_templates.is_empty() {
         template_rows = template_rows.child(hint("还没有保存的模板。"));
     }
+    let mut diff_box = v_flex().gap_1();
+    if let Some(diff) = &app.permission_template_diff {
+        diff_box = diff_box
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_primary()))
+                            .child(format!(
+                                "对比：{} v{} → 当前",
+                                diff.template_name, diff.version
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child("模板 → 当前"),
+                    ),
+            );
+        if !diff.roles_added.is_empty() {
+            diff_box = diff_box.child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::success()))
+                    .child(format!("新增角色：{}", diff.roles_added.join("、"))),
+            );
+        }
+        if !diff.roles_removed.is_empty() {
+            diff_box = diff_box.child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::danger()))
+                    .child(format!("缺失角色：{}", diff.roles_removed.join("、"))),
+            );
+        }
+        for change in &diff.permission_changes {
+            diff_box = diff_box.child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(format!(
+                        "{} · {}：{} → {}",
+                        change.role_name,
+                        change.permission,
+                        change.before,
+                        change.after
+                    )),
+            );
+        }
+        for change in &diff.override_changes {
+            diff_box = diff_box.child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_muted()))
+                    .child(format!(
+                        "#{} · {} · {}：{} → {}",
+                        change.channel_name,
+                        change.role_name,
+                        change.permission,
+                        change.before,
+                        change.after
+                    )),
+            );
+        }
+        if diff.permission_changes.is_empty()
+            && diff.override_changes.is_empty()
+            && diff.roles_added.is_empty()
+            && diff.roles_removed.is_empty()
+        {
+            diff_box = diff_box.child(hint("模板与当前权限一致。"));
+        }
+    }
+
     let template_card = card()
         .child(field_label("跨服务器权限模板"))
         .child(hint("导出当前服务器角色、权限矩阵与频道覆盖；在另一台服务器从剪贴板导入。同名角色会合并，缺失角色自动创建。"))
@@ -1229,7 +1326,8 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .child("保存当前为新版本"),
                 ),
         )
-        .child(template_rows);
+        .child(template_rows)
+        .when(app.permission_template_diff.is_some(), |el| el.child(diff_box));
 
     shell(
         "权限",

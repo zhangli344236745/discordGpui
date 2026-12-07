@@ -1196,6 +1196,7 @@ pub struct DiscordApp {
     pub(crate) permission_template_notice: Option<String>,
     pub(crate) permission_templates: Vec<crate::net::dto::PermissionTemplateSummaryDto>,
     pub(crate) permission_template_name_edit: Entity<InputState>,
+    pub(crate) permission_template_diff: Option<crate::net::dto::PermissionTemplateDiffDto>,
 
     // 语音房间面板：连接语音时展示参与者与本地设备状态。
     pub(crate) show_voice_room: bool,
@@ -3372,6 +3373,7 @@ impl DiscordApp {
             permission_template_notice: None,
             permission_templates: Vec::new(),
             permission_template_name_edit,
+            permission_template_diff: None,
             show_voice_room: false,
             voice_participants: Vec::new(),
             voice_room: None,
@@ -21284,6 +21286,35 @@ impl DiscordApp {
     // ---------------------------- 审核日志 ----------------------------
 
     /// 最新一条日志的序号；日志为空时是 0，新条目自然从 1 开始。
+    pub(crate) fn load_permission_template_diff(
+        &mut self,
+        template_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::PermissionTemplateDiffDto>(
+                    api::permission_template_diff(&template_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(diff) => app.permission_template_diff = Some(diff),
+                    Err(error) => {
+                        app.permission_template_notice =
+                            Some(format!("对比失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn refresh_permission_templates(&mut self, cx: &mut Context<Self>) {
         let Some(server_id) = self
             .remote
