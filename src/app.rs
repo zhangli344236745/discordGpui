@@ -1150,6 +1150,7 @@ pub struct DiscordApp {
     pub(crate) oncall_history_offset: u32,
     pub(crate) oncall_history_user: Option<String>,
     pub(crate) oncall_stats: Option<crate::net::dto::OncallStatsDto>,
+    pub(crate) oncall_trend: Option<crate::net::dto::OncallTrendDto>,
     pub(crate) oncall_stats_days: u32,
     pub(crate) oncall_view: String,
     pub(crate) oncall_source: String,
@@ -3235,6 +3236,7 @@ impl DiscordApp {
             oncall_history_offset: 0,
             oncall_history_user: None,
             oncall_stats: None,
+            oncall_trend: None,
             oncall_stats_days: 30,
             oncall_view: "list".into(),
             oncall_source: String::new(),
@@ -18929,6 +18931,12 @@ impl DiscordApp {
                     true,
                 )
                 .await;
+            let trend = net
+                .execute_as::<crate::net::dto::OncallTrendDto>(
+                    api::oncall_trend(&server_id, stats_days),
+                    true,
+                )
+                .await;
             let _ = this.update(cx, |app, cx| {
                 if let Ok(rows) = holidays {
                     app.automod_holidays = rows;
@@ -18941,6 +18949,9 @@ impl DiscordApp {
                 }
                 if let Ok(data) = stats {
                     app.oncall_stats = Some(data);
+                }
+                if let Ok(data) = trend {
+                    app.oncall_trend = Some(data);
                 }
                 if let Ok(row) = oncall {
                     app.oncall_user_id = row.user_id.clone();
@@ -19332,15 +19343,24 @@ impl DiscordApp {
             return;
         };
         cx.spawn(async move |this, cx| {
-            let result = net
+            let stats = net
                 .execute_as::<crate::net::dto::OncallStatsDto>(
                     api::oncall_stats(&server_id, days),
                     true,
                 )
                 .await;
+            let trend = net
+                .execute_as::<crate::net::dto::OncallTrendDto>(
+                    api::oncall_trend(&server_id, days),
+                    true,
+                )
+                .await;
             let _ = this.update(cx, |app, cx| {
-                if let Ok(data) = result {
+                if let Ok(data) = stats {
                     app.oncall_stats = Some(data);
+                }
+                if let Ok(data) = trend {
+                    app.oncall_trend = Some(data);
                 }
                 cx.notify();
             });

@@ -1808,3 +1808,23 @@ pub struct OncallStatsDto {
     #[serde(default)]
     pub items: Vec<OncallStatDto>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallTrendDayDto {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub minutes: u32,
+    #[serde(default)]
+    pub shift_count: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallTrendDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub total_minutes: u32,
+    #[serde(default)]
+    pub items: Vec<OncallTrendDayDto>,
+}

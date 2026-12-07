@@ -2541,6 +2541,64 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             rows = rows.child(hint("窗口内没有值班记录。"));
         }
         stats_card = stats_card.child(rows);
+        if let Some(trend) = &app.oncall_trend {
+            let max_minutes = trend
+                .items
+                .iter()
+                .map(|item| item.minutes)
+                .max()
+                .unwrap_or(0)
+                .max(1);
+            let mut bars = h_flex().items_end().gap(px(1.)).h(px(40.));
+            for day in &trend.items {
+                let ratio = day.minutes as f32 / max_minutes as f32;
+                bars = bars.child(
+                    div()
+                        .w(px(5.))
+                        .h(px(2.0 + 36.0 * ratio))
+                        .rounded(px(1.))
+                        .bg(rgb(if day.minutes == 0 {
+                            palette::bg_rail()
+                        } else {
+                            palette::accent()
+                        })),
+                );
+            }
+            stats_card = stats_card.child(
+                v_flex()
+                    .gap_1()
+                    .pt_1()
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_muted()))
+                                    .child("每日趋势"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .child(format!(
+                                        "{} → {}",
+                                        trend
+                                            .items
+                                            .first()
+                                            .map(|item| item.date.clone())
+                                            .unwrap_or_default(),
+                                        trend
+                                            .items
+                                            .last()
+                                            .map(|item| item.date.clone())
+                                            .unwrap_or_default()
+                                    )),
+                            ),
+                    )
+                    .child(bars),
+            );
+        }
     } else {
         stats_card = stats_card.child(hint("正在加载统计数据…"));
     }

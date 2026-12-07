@@ -1324,6 +1324,51 @@ async def test_oncall_hours_stats(client: AsyncClient, world: dict) -> None:
     assert bad.status_code == 422
 
 
+async def test_oncall_minutes_trend(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, time, timedelta
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    now = datetime.now(UTC)
+    midnight = datetime.combine(now.date(), time.min).replace(tzinfo=UTC)
+
+    cross_day = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (midnight - timedelta(minutes=30)).isoformat(),
+            "ends_at": (midnight + timedelta(minutes=30)).isoformat(),
+        },
+    )
+    assert cross_day.status_code == 201, cross_day.text
+
+    trend = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/trend?days=7", headers=alice
+    )
+    assert trend.status_code == 200, trend.text
+    data = trend.json()
+    assert data["days"] == 7
+    assert len(data["items"]) == 7
+    assert data["items"][-1]["date"] == now.date().isoformat()
+    assert data["items"][-2]["date"] == (now.date() - timedelta(days=1)).isoformat()
+    assert data["items"][-2]["minutes"] == 30
+    assert 0 <= data["items"][-1]["minutes"] <= 30
+    assert data["total_minutes"] >= 30
+    assert data["items"][-2]["shift_count"] == 1
+
+    month = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/trend?days=30", headers=alice
+    )
+    assert len(month.json()["items"]) == 30
+    bad = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/trend?days=0", headers=alice
+    )
+    assert bad.status_code == 422
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

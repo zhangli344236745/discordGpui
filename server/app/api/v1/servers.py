@@ -611,6 +611,56 @@ async def revoke_oncall_feed_token(
     await db.commit()
 
 
+@router.get("/{server_id}/oncall/trend")
+async def oncall_trend(
+    days: int = Query(default=30, ge=1, le=90),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    now = utcnow()
+    start_day = now.date() - timedelta(days=days - 1)
+    window_start = datetime.combine(start_day, datetime.min.time()).replace(tzinfo=UTC)
+    rows = list(
+        (
+            await db.scalars(
+                select(ServerOncallShift).where(
+                    ServerOncallShift.server_id == ctx.server.id,
+                    ServerOncallShift.ends_at > window_start,
+                    ServerOncallShift.starts_at <= now,
+                )
+            )
+        ).all()
+    )
+    items = []
+    for offset in range(days):
+        day = start_day + timedelta(days=offset)
+        day_start = datetime.combine(day, datetime.min.time()).replace(tzinfo=UTC)
+        day_end = day_start + timedelta(days=1)
+        effective_end = min(day_end, now)
+        minutes = 0
+        shift_count = 0
+        if effective_end > day_start:
+            for row in rows:
+                start = max(oncall_service.as_utc(row.starts_at), day_start)
+                end = min(oncall_service.as_utc(row.ends_at), effective_end)
+                if end > start:
+                    minutes += int((end - start).total_seconds() // 60)
+                    shift_count += 1
+        items.append(
+            {
+                "date": day.isoformat(),
+                "minutes": minutes,
+                "shift_count": shift_count,
+            }
+        )
+    return {
+        "days": days,
+        "total_minutes": sum(item["minutes"] for item in items),
+        "items": items,
+    }
+
+
 @router.get("/{server_id}/oncall/stats")
 async def oncall_stats(
     days: int = Query(default=30, ge=1, le=365),
