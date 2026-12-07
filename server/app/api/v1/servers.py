@@ -333,6 +333,68 @@ async def discover(
     ]
 
 
+@discover_router.get("/recommended")
+async def discover_recommended(
+    limit: int = Query(default=6, ge=1, le=20),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> list[dict]:
+    joined_rows = list(
+        (
+            await db.execute(
+                select(Server.category, Server.tags)
+                .join(ServerMember, ServerMember.server_id == Server.id)
+                .where(ServerMember.user_id == user.id)
+            )
+        ).all()
+    )
+    categories = {category for category, _ in joined_rows if category}
+    tags = {tag for _, values in joined_rows for tag in (values or [])}
+    joined_ids = set(
+        (
+            await db.scalars(
+                select(ServerMember.server_id).where(ServerMember.user_id == user.id)
+            )
+        ).all()
+    )
+    candidates = list(
+        (
+            await db.scalars(
+                select(Server)
+                .where(
+                    Server.is_public.is_(True),
+                    Server.discovery_status == "approved",
+                    Server.id.notin_(joined_ids or {""}),
+                )
+                .order_by(Server.member_count.desc())
+                .limit(200)
+            )
+        ).all()
+    )
+    scored = []
+    for server in candidates:
+        score = min(30.0, server.member_count / 20)
+        reason = "热门社区"
+        if server.category in categories:
+            score += 40
+            reason = f"因为你常看「{server.category}」"
+        overlap = tags & set(server.tags or [])
+        if overlap:
+            score += 12 * len(overlap)
+            if reason == "热门社区":
+                reason = f"与你加入的社区都关注「{next(iter(overlap))}」"
+        scored.append((score, server, reason))
+    scored.sort(key=lambda item: (-item[0], item[1].name.lower()))
+    return [
+        {
+            **ServerOut.model_validate(server).model_dump(),
+            "joined": False,
+            "reason": reason,
+        }
+        for _, server, reason in scored[:limit]
+    ]
+
+
 @discover_router.post("/servers/{server_id}/join")
 async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)) -> dict:
     server = await db.get(Server, server_id)

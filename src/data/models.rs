@@ -1060,6 +1060,7 @@ pub struct DiscoverServer {
     pub description: String,
     pub tags: Vec<String>,
     pub joined: bool,
+    pub reason: String,
 }
 
 impl DiscoverServer {
@@ -1080,6 +1081,7 @@ impl DiscoverServer {
             description: description.into(),
             tags: Vec::new(),
             joined: false,
+            reason: String::new(),
         }
     }
 }

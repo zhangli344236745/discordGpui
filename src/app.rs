@@ -1274,6 +1274,7 @@ pub struct DiscordApp {
 
     // 探索页：公开服务器候选、搜索框与分类筛选。
     pub(crate) discover_servers: Vec<DiscoverServer>,
+    pub(crate) discover_recommended: Vec<DiscoverServer>,
     pub(crate) discover_search: Entity<InputState>,
     pub(crate) discover_filter: String,
     /// None 表示「全部」分类。
@@ -3326,6 +3327,7 @@ impl DiscordApp {
             voice_handle: None,
             dm_call: None,
             discover_servers: seed_discover_servers(),
+            discover_recommended: Vec::new(),
             discover_search,
             discover_filter: String::new(),
             discover_category: None,
@@ -15700,6 +15702,7 @@ impl DiscordApp {
         self.discover_servers.clear();
         self.discover_has_more = false;
         self.refresh_discover(true, cx);
+        self.refresh_discover_recommended(cx);
         self.discover_search
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.profile_target = None;
@@ -15765,6 +15768,68 @@ impl DiscordApp {
                     }
                     app.discover_has_more = more;
                     cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_discover_recommended(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::DiscoverServerDto>>(
+                    api::discover_recommended(6),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(rows) = result {
+                    app.discover_recommended = rows
+                        .iter()
+                        .map(crate::net::hydrate::discover_server_from)
+                        .collect();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn join_recommended_server(
+        &mut self,
+        server_id: String,
+        server_name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(existing) = self.servers.iter().position(|server| server.name == server_name) {
+            self.select_server(existing, window, cx);
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.pending_server_id = Some(server_id.clone());
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::join_discover_server(&server_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.refresh_structure(cx);
+                    app.refresh_discover(true, cx);
+                    app.refresh_discover_recommended(cx);
+                    app.open_welcome(server_name.clone(), cx);
+                }
+                Err(error) => {
+                    app.automod_notice = Some(format!("加入失败：{}", error.user_message()));
                 }
             });
         })

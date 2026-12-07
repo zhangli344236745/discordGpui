@@ -125,6 +125,7 @@ pub(crate) fn discover_server_from(dto: &DiscoverServerDto) -> DiscoverServer {
         description: dto.description.clone(),
         tags: dto.tags.clone(),
         joined: dto.joined,
+        reason: dto.reason.clone(),
     }
 }
 

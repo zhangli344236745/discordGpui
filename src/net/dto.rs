@@ -84,6 +84,8 @@ pub struct DiscoverServerDto {
     pub member_count: u64,
     #[serde(default)]
     pub joined: bool,
+    #[serde(default)]
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

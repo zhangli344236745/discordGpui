@@ -175,6 +175,20 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .child("挑一个感兴趣的社区加入，加入后会出现在左侧服务器栏。"),
                 ),
         )
+        .when(!app.discover_recommended.is_empty(), |el| {
+            el.child(
+                v_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_primary()))
+                            .child("为你推荐"),
+                    )
+                    .child(recommended_row(app, cx)),
+            )
+        })
         .child(chips)
         .child(
             div()
@@ -212,6 +226,104 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 ),
             )
         })
+}
+
+fn recommended_row(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut row = h_flex().flex_wrap().gap_3();
+    for (index, entry) in app.discover_recommended.iter().enumerate() {
+        let joined = entry.joined
+            || app.servers.iter().any(|server| server.name == entry.name);
+        let server_id = entry.id.clone();
+        let server_name = entry.name.clone();
+        row = row.child(
+            v_flex()
+                .w(px(232.))
+                .p_3()
+                .gap_2()
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .border_1()
+                .border_color(rgb(palette::bg_divider()))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .w(px(32.))
+                                .h(px(32.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(8.))
+                                .bg(rgb(entry.color))
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(palette::WHITE))
+                                .child(entry.badge.clone()),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_0()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(palette::text_primary()))
+                                        .child(entry.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(9.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(format!("{} 名成员", entry.members)),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::accent()))
+                        .child(entry.reason.clone()),
+                )
+                .child(
+                    div()
+                        .h(px(24.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .bg(rgb(if joined {
+                            palette::bg_rail()
+                        } else {
+                            palette::accent()
+                        }))
+                        .text_size(px(10.))
+                        .text_color(rgb(if joined {
+                            palette::text_dim()
+                        } else {
+                            palette::WHITE
+                        }))
+                        .id(format!("discover-recommended-join-{index}"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if !joined {
+                                this.join_recommended_server(
+                                    server_id.clone(),
+                                    server_name.clone(),
+                                    window,
+                                    cx,
+                                );
+                            }
+                        }))
+                        .child(if joined { "已加入" } else { "加入" }),
+                ),
+        );
+    }
+    row
 }
 
 /// 单张服务器卡片：徽标、名称、分类、简介、成员数与加入按钮。
