@@ -2118,3 +2118,41 @@ pub struct AdminOverviewDto {
     #[serde(default)]
     pub top_servers: Vec<AdminOverviewServerDto>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct SlaComponentDto {
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub checks: u64,
+    #[serde(default)]
+    pub uptime: f32,
+    #[serde(default)]
+    pub incidents: u64,
+    #[serde(default)]
+    pub status: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct SlaDayDto {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub checks: u64,
+    #[serde(default)]
+    pub uptime: f32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct SlaDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub generated_at: String,
+    #[serde(default)]
+    pub components: Vec<SlaComponentDto>,
+    #[serde(default)]
+    pub daily: Vec<SlaDayDto>,
+}

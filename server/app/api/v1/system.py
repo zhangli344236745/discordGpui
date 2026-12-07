@@ -1,6 +1,6 @@
 import json
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy import select, text
@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_db
 from app.errors import not_found
-from app.models import ErrorEvent
+from app.models import ErrorEvent, ServiceCheck
 from app.realtime.bus import bus
 from app.services import catalog
+from app.services import health as health_service
 
 router = APIRouter(tags=["system"])
 
@@ -43,36 +44,84 @@ HELP_ARTICLES = [
 
 @router.get("/status")
 async def service_status(db: AsyncSession = Depends(get_db)) -> dict:
-    db_ok = True
-    try:
-        await db.execute(text("SELECT 1"))
-    except Exception:  # pragma: no cover - 只在 DB 故障时触发
-        db_ok = False
-    components = [
-        {"key": "api", "name": "API", "status": "operational"},
-        {
-            "key": "database",
-            "name": "数据库",
-            "status": "operational" if db_ok else "degraded",
-        },
-        {
-            "key": "realtime",
-            "name": "实时网关",
-            "status": "operational",
-            "detail": f"{bus.size} 个连接",
-        },
-        {
-            "key": "voice",
-            "name": "语音与视频",
-            "status": "operational" if settings.livekit_url else "degraded",
-        },
-        {"key": "media", "name": "附件与图片", "status": "operational"},
-    ]
-    degraded = any(item["status"] != "operational" for item in components)
+    items = await health_service.components(db)
     return {
-        "status": "degraded" if degraded else "operational",
-        "components": components,
+        "status": health_service.overall(items),
+        "components": items,
         "checked_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+    }
+
+
+@router.get("/status/sla")
+async def service_sla(
+    days: int = 30,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    days = max(1, min(90, int(days)))
+    now = datetime.now(UTC)
+    cutoff = (now - timedelta(days=days)).replace(tzinfo=None)
+    rows = list(
+        (
+            await db.scalars(
+                select(ServiceCheck)
+                .where(ServiceCheck.checked_at >= cutoff)
+                .order_by(ServiceCheck.checked_at)
+            )
+        ).all()
+    )
+    names = {
+        "api": "API",
+        "database": "数据库",
+        "realtime": "实时网关",
+        "voice": "语音与视频",
+        "media": "附件与图片",
+    }
+    per_component: dict[str, list[ServiceCheck]] = {}
+    for row in rows:
+        per_component.setdefault(row.component, []).append(row)
+    components = []
+    for key, name in names.items():
+        checks = per_component.get(key, [])
+        total = len(checks)
+        up = sum(1 for row in checks if row.status == "operational")
+        incidents = 0
+        previous = "operational"
+        for row in checks:
+            if previous == "operational" and row.status != "operational":
+                incidents += 1
+            previous = row.status
+        components.append(
+            {
+                "key": key,
+                "name": name,
+                "checks": total,
+                "uptime": round(up * 100 / total, 2) if total else 100.0,
+                "incidents": incidents,
+                "status": checks[-1].status if checks else "unknown",
+            }
+        )
+    daily_rows: dict[str, list[ServiceCheck]] = {}
+    for row in rows:
+        daily_rows.setdefault(row.checked_at.date().isoformat(), []).append(row)
+    daily = []
+    start_day = now.date() - timedelta(days=days - 1)
+    for offset in range(days):
+        day = start_day + timedelta(days=offset)
+        key = day.isoformat()
+        checks = daily_rows.get(key, [])
+        up = sum(1 for row in checks if row.status == "operational")
+        daily.append(
+            {
+                "date": key,
+                "checks": len(checks),
+                "uptime": round(up * 100 / len(checks), 2) if checks else 100.0,
+            }
+        )
+    return {
+        "days": days,
+        "generated_at": now.isoformat().replace("+00:00", "Z"),
+        "components": components,
+        "daily": daily,
     }
 
 

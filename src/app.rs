@@ -859,6 +859,9 @@ pub struct DiscordApp {
     pub(crate) support_notice: Option<String>,
     pub(crate) support_tickets: Vec<crate::net::dto::SupportTicketDto>,
     pub(crate) service_status: Option<crate::net::dto::ServiceStatusDto>,
+    pub(crate) service_sla: Option<crate::net::dto::SlaDto>,
+    pub(crate) sla_days: u32,
+    pub(crate) sla_notice: Option<String>,
     pub(crate) release_info: Option<crate::net::dto::ReleaseInfoDto>,
     pub(crate) update_notice: Option<String>,
     pub(crate) update_downloading: bool,
@@ -3090,6 +3093,9 @@ impl DiscordApp {
             support_notice: None,
             support_tickets: Vec::new(),
             service_status: None,
+            service_sla: None,
+            sla_days: 30,
+            sla_notice: None,
             release_info: None,
             update_notice: None,
             update_downloading: false,
@@ -21853,6 +21859,38 @@ impl DiscordApp {
     }
 
     /// 切换设置页左侧分类。
+    pub(crate) fn refresh_service_sla(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let days = self.sla_days;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::SlaDto>(api::service_sla(days), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(data) => {
+                        app.service_sla = Some(data);
+                        app.sla_notice = None;
+                    }
+                    Err(error) => {
+                        app.sla_notice =
+                            Some(format!("加载可用率失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn set_sla_days(&mut self, days: u32, cx: &mut Context<Self>) {
+        self.sla_days = days;
+        self.refresh_service_sla(cx);
+        cx.notify();
+    }
+
     pub(crate) fn refresh_support(&mut self, cx: &mut Context<Self>) {
         let Some(net) = self.net.clone() else {
             return;
@@ -22011,6 +22049,7 @@ impl DiscordApp {
         }
         if section == SettingsSection::Support {
             self.refresh_support(cx);
+            self.refresh_service_sla(cx);
         }
         if section == SettingsSection::Developer {
             self.refresh_developer_apps(cx);

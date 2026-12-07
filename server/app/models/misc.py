@@ -246,3 +246,15 @@ class Appeal(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (
         Index("ix_ban_appeals_server_status", "server_id", "status", "created_at"),
     )
+
+
+class ServiceCheck(Base, IdMixin, CreatedAtMixin):
+    """健康检查采样点，用于计算 SLA / 可用率。"""
+
+    __tablename__ = "service_checks"
+
+    component: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )

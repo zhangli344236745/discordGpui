@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     media_scan_timeout_seconds: float = 30.0
     media_scan_fail_closed: bool = False
 
+    # 健康检查采样：SLA 报表
+    health_sample_seconds: int = 300
+    health_retention_days: int = 90
+
     # LiveKit
     # 本地开发默认连本机 LiveKit（ws）；生产用 LIVEKIT_URL=wss://... 覆盖
     livekit_url: str = "ws://127.0.0.1:7880"

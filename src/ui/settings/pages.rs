@@ -1663,6 +1663,158 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(status_rows),
     );
 
+    let mut sla_chips = h_flex().gap_2();
+    for days in [7u32, 30, 90] {
+        let active = app.sla_days == days;
+        sla_chips = sla_chips.child(
+            div()
+                .h(px(24.))
+                .px_2()
+                .flex()
+                .items_center()
+                .rounded(px(4.))
+                .bg(rgb(if active {
+                    palette::accent()
+                } else {
+                    palette::bg_rail()
+                }))
+                .text_size(px(10.))
+                .text_color(rgb(if active {
+                    palette::WHITE
+                } else {
+                    palette::text_secondary()
+                }))
+                .id(format!("sla-days-{days}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_sla_days(days, cx);
+                }))
+                .child(format!("近 {days} 天")),
+        );
+    }
+    let mut sla_rows = v_flex().gap_1();
+    if let Some(sla) = &app.service_sla {
+        for component in &sla.components {
+            let color = if component.checks == 0 {
+                palette::text_dim()
+            } else if component.uptime >= 99.0 {
+                palette::success()
+            } else if component.uptime >= 95.0 {
+                palette::accent()
+            } else {
+                palette::danger()
+            };
+            sla_rows = sla_rows.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_rail()))
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_primary()))
+                            .child(component.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.))
+                            .text_size(px(11.))
+                            .text_color(rgb(color))
+                            .child(if component.checks == 0 {
+                                "暂无采样".to_string()
+                            } else {
+                                format!("{:.2}%", component.uptime)
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(format!(
+                                "{} 次检查 · {} 次降级",
+                                component.checks, component.incidents
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(if component.status == "operational" {
+                                palette::success()
+                            } else {
+                                palette::danger()
+                            }))
+                            .child(if component.status == "operational" {
+                                "正常"
+                            } else {
+                                "降级"
+                            }),
+                    ),
+            );
+        }
+        let mut daily_bars = h_flex().items_end().gap(px(1.)).h(px(34.));
+        for day in sla.daily.iter().filter(|day| day.checks > 0) {
+            let ratio = (day.uptime / 100.0).clamp(0.0, 1.0);
+            daily_bars = daily_bars.child(
+                div()
+                    .w(px(5.))
+                    .h(px(2.0 + 30.0 * ratio))
+                    .rounded(px(1.))
+                    .bg(rgb(if day.uptime >= 99.0 {
+                        palette::success()
+                    } else if day.uptime >= 95.0 {
+                        palette::accent()
+                    } else {
+                        palette::danger()
+                    }))
+                    .id(format!("sla-day-{}", day.date)),
+            );
+        }
+        sla_rows = sla_rows.child(
+            v_flex()
+                .gap_1()
+                .pt_1()
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_muted()))
+                        .child(format!(
+                            "每日可用率 · 采样 {}",
+                            sla.generated_at.get(0..16).unwrap_or("").replace('T', " ")
+                        )),
+                )
+                .child(daily_bars),
+        );
+    } else if let Some(note) = &app.sla_notice {
+        sla_rows = sla_rows.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(note.clone()),
+        );
+    } else {
+        sla_rows = sla_rows.child(note_row("正在加载可用率…"));
+    }
+    page = page.child(
+        v_flex()
+            .w_full()
+            .gap_2()
+            .p_3()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(group("可用率 / SLA"))
+                    .child(sla_chips),
+            )
+            .child(sla_rows),
+    );
+
     let mut categories = h_flex().flex_wrap().gap_2();
     for (key, label) in [
         ("bug", "问题反馈"),

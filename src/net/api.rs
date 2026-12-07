@@ -311,6 +311,10 @@ pub fn create_support_ticket(category: &str, subject: &str, body: &str) -> ApiRe
     }))
 }
 
+pub fn service_sla(days: u32) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/status/sla?days={days}"))
+}
+
 pub fn service_status() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/status")
 }
