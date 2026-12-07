@@ -720,6 +720,8 @@ pub struct DiscordApp {
     /// 「清除已读」移除的通知 key，仅本次会话生效。
     pub(crate) cleared_notifications: Vec<String>,
     pub(crate) mic_on: bool,
+    pub(crate) push_to_talk: bool,
+    pub(crate) ptt_active: bool,
     pub(crate) headphones_on: bool,
     pub(crate) notifications_on: bool,
 
@@ -2940,6 +2942,8 @@ impl DiscordApp {
             inbox_server_filter: None,
             cleared_notifications: Vec::new(),
             mic_on: true,
+            push_to_talk: false,
+            ptt_active: false,
             headphones_on: true,
             notifications_on: true,
             emoji_picker_open: false,
@@ -6287,6 +6291,10 @@ impl DiscordApp {
             self.mic_on = value;
             applied += 1;
         }
+        if let Some(value) = prefs.push_to_talk {
+            self.push_to_talk = value;
+            applied += 1;
+        }
         if let Some(value) = prefs.headphones_on {
             self.headphones_on = value;
             applied += 1;
@@ -9443,6 +9451,18 @@ impl DiscordApp {
     // 快捷键与快速切换器
     // -----------------------------------------------------------------------
 
+    pub(crate) fn handle_key_up(&mut self, event: &KeyUpEvent, cx: &mut Context<Self>) {
+        if event.keystroke.key.as_str() == "v" && self.ptt_active {
+            self.ptt_active = false;
+            if let Some(handle) = &self.voice_handle {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+            }
+            cx.notify();
+        }
+    }
+
     /// 所有键盘快捷键的唯一入口，由顶层 Render 注册的全局 key 监听器调用。
     pub(crate) fn handle_shortcut(
         &mut self,
@@ -9452,6 +9472,25 @@ impl DiscordApp {
     ) {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
+
+        if self.push_to_talk
+            && key == "v"
+            && !modifiers.control
+            && !modifiers.platform
+            && !modifiers.alt
+            && self.root_focus.is_focused(window)
+            && self.voice_channel.is_some()
+            && !self.ptt_active
+        {
+            self.ptt_active = true;
+            if let Some(handle) = &self.voice_handle {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetMic(true));
+            }
+            cx.notify();
+            return;
+        }
 
         if key == "," && (modifiers.control || modifiers.platform) {
             if self.show_settings {
@@ -24167,6 +24206,7 @@ impl DiscordApp {
             dnd_end_hour: Some(self.dnd_end_hour),
             dnd_days: Some(self.dnd_days),
             mic_on: Some(self.mic_on),
+            push_to_talk: Some(self.push_to_talk),
             headphones_on: Some(self.headphones_on),
             show_members: Some(self.show_members),
             input_volume: Some(self.input_volume),
@@ -24822,6 +24862,20 @@ impl DiscordApp {
         self.mic_on = !self.mic_on;
         self.sync_voice_state(cx);
         self.sync_group_call_state(cx);
+    }
+
+    pub(crate) fn set_push_to_talk(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.push_to_talk = enabled;
+        self.ptt_active = false;
+        if enabled {
+            self.mic_on = false;
+            if let Some(handle) = &self.voice_handle {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+            }
+        }
+        cx.notify();
     }
 
     /// 把远端视频帧转成 GPUI 图像并记录首帧状态（仅 voice-livekit 构建）。
@@ -25485,6 +25539,9 @@ impl Render for DiscordApp {
             .track_focus(&root_focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.handle_shortcut(event, window, cx);
+            }))
+            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
+                this.handle_key_up(event, cx);
             }))
             .child(content)
             // 通话浮窗挂在根层：切频道、开设置/探索页时仍保持可见。

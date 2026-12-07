@@ -154,6 +154,8 @@ pub struct Preferences {
     #[serde(default)]
     pub mic_on: Option<bool>,
     #[serde(default)]
+    pub push_to_talk: Option<bool>,
+    #[serde(default)]
     pub headphones_on: Option<bool>,
     #[serde(default)]
     pub show_members: Option<bool>,

@@ -862,6 +862,17 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         Box::new(|this, _, _| this.adjust_output_volume(5)),
         cx,
     ));
+    page = page.child(group("语音输入")).child(toggle_row(
+        "按键说话（V）",
+        "开启后默认静音，按住 V 时临时开麦；输入框聚焦时不触发。",
+        app.push_to_talk,
+        "settings-voice-ptt",
+        Box::new(|this, _, cx| {
+            let next = !this.push_to_talk;
+            this.set_push_to_talk(next, cx);
+        }),
+        cx,
+    ));
     page = page.child(group("通知")).child(toggle_row(
         "通知音效",
         "收到消息或来电时播放提示音。",
