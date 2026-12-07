@@ -611,6 +611,59 @@ async def revoke_oncall_feed_token(
     await db.commit()
 
 
+@router.get("/{server_id}/oncall/history")
+async def oncall_history(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=5000),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    now = utcnow()
+    rows = list(
+        (
+            await db.scalars(
+                select(ServerOncallShift)
+                .where(
+                    ServerOncallShift.server_id == ctx.server.id,
+                    ServerOncallShift.ends_at <= now,
+                )
+                .order_by(ServerOncallShift.ends_at.desc())
+                .offset(offset)
+                .limit(limit + 1)
+            )
+        ).all()
+    )
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.user_id for row in rows] or [""]))
+            )
+        ).all()
+    }
+    return {
+        "items": [
+            {
+                "id": row.id,
+                "user_id": row.user_id,
+                "user_name": users[row.user_id].display_name
+                if row.user_id in users
+                else "已注销用户",
+                "starts_at": guild_admin.iso(row.starts_at),
+                "ends_at": guild_admin.iso(row.ends_at),
+                "note": row.note,
+                "active": False,
+            }
+            for row in rows
+        ],
+        "has_more": has_more,
+        "next_offset": offset + len(rows) if has_more else None,
+    }
+
+
 @router.get("/{server_id}/oncall/calendar")
 async def oncall_calendar(
     days: int = Query(default=30, ge=7, le=31),

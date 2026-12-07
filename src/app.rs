@@ -1145,6 +1145,9 @@ pub struct DiscordApp {
     pub(crate) oncall_note_edit: Entity<InputState>,
     pub(crate) oncall_shifts: Vec<crate::net::dto::OncallShiftDto>,
     pub(crate) oncall_calendar: Option<crate::net::dto::OncallCalendarDto>,
+    pub(crate) oncall_history: Vec<crate::net::dto::OncallShiftDto>,
+    pub(crate) oncall_history_has_more: bool,
+    pub(crate) oncall_history_offset: u32,
     pub(crate) oncall_view: String,
     pub(crate) oncall_source: String,
     pub(crate) oncall_shift_start_edit: Entity<InputState>,
@@ -3224,6 +3227,9 @@ impl DiscordApp {
             oncall_note_edit,
             oncall_shifts: Vec::new(),
             oncall_calendar: None,
+            oncall_history: Vec::new(),
+            oncall_history_has_more: false,
+            oncall_history_offset: 0,
             oncall_view: "list".into(),
             oncall_source: String::new(),
             oncall_shift_start_edit,
@@ -19288,7 +19294,55 @@ impl DiscordApp {
 
     pub(crate) fn set_oncall_view(&mut self, view: &str, cx: &mut Context<Self>) {
         self.oncall_view = view.to_string();
+        if view == "history" {
+            self.refresh_oncall_history(true, cx);
+        }
         cx.notify();
+    }
+
+    pub(crate) fn refresh_oncall_history(
+        &mut self,
+        reset: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let offset = if reset { 0 } else { self.oncall_history_offset };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::OncallHistoryDto>(
+                    api::oncall_history(&server_id, 20, offset),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(data) => {
+                    if offset == 0 {
+                        app.oncall_history = data.items;
+                    } else {
+                        app.oncall_history.extend(data.items);
+                    }
+                    app.oncall_history_has_more = data.has_more;
+                    app.oncall_history_offset = data.next_offset.unwrap_or(0);
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.automod_admin_notice =
+                        Some(format!("加载值班历史失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn export_automod_rules(&mut self, cx: &mut Context<Self>) {

@@ -1772,3 +1772,13 @@ pub struct OncallFeedDto {
     #[serde(default)]
     pub url: String,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallHistoryDto {
+    #[serde(default)]
+    pub items: Vec<OncallShiftDto>,
+    #[serde(default)]
+    pub has_more: bool,
+    #[serde(default)]
+    pub next_offset: Option<u32>,
+}

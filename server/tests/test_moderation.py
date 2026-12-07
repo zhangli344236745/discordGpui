@@ -1182,6 +1182,64 @@ async def test_oncall_export_and_ical_feed(client: AsyncClient, world: dict) -> 
     ).status_code == 404
 
 
+async def test_oncall_history_pagination(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    now = datetime.now(UTC)
+
+    for index in range(2):
+        created = await client.post(
+            f"/api/v1/servers/{server_id}/oncall/shifts",
+            headers=alice,
+            json={
+                "user_id": bob_id,
+                "starts_at": (now - timedelta(hours=6 - index)).isoformat(),
+                "ends_at": (now - timedelta(hours=5 - index)).isoformat(),
+                "note": f"历史 {index}",
+            },
+        )
+        assert created.status_code == 201, created.text
+
+    current = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (now - timedelta(minutes=5)).isoformat(),
+            "ends_at": (now + timedelta(minutes=30)).isoformat(),
+        },
+    )
+    assert current.status_code == 201
+
+    first = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/history?limit=1&offset=0",
+        headers=alice,
+    )
+    assert first.status_code == 200, first.text
+    data = first.json()
+    assert len(data["items"]) == 1
+    assert data["items"][0]["note"] == "历史 1"
+    assert data["has_more"] is True
+    assert data["next_offset"] == 1
+
+    second = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/history?limit=1&offset=1",
+        headers=alice,
+    )
+    assert second.status_code == 200
+    assert second.json()["items"][0]["note"] == "历史 0"
+    assert second.json()["has_more"] is False
+
+    all_rows = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/history?limit=20", headers=alice
+    )
+    assert all(row["note"].startswith("历史") for row in all_rows.json()["items"])
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

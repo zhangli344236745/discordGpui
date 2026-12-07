@@ -2115,6 +2115,52 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         calendar_grid = calendar_grid.child(hint("正在加载日历…"));
     }
 
+    let mut history_rows = v_flex().gap_1();
+    for (index, shift) in app.oncall_history.iter().enumerate() {
+        history_rows = history_rows.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    div()
+                        .w(px(86.))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!(
+                            "{} {}",
+                            shift.starts_at.get(5..10).unwrap_or(""),
+                            shift.starts_at.get(11..16).unwrap_or("")
+                        )),
+                )
+                .child(
+                    div()
+                        .w(px(90.))
+                        .truncate()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(shift.user_name.clone()),
+                )
+                .when(!shift.note.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(shift.note.clone()),
+                    )
+                }),
+        );
+        let _ = index;
+    }
+    if app.oncall_history.is_empty() {
+        history_rows = history_rows.child(hint("还没有已结束的轮班。"));
+    }
+
     let oncall_card = card()
         .child(field_label("值班联系人"))
         .child(
@@ -2195,11 +2241,45 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             "month",
                             app.oncall_view == "month",
                             cx,
+                        ))
+                        .child(oncall_view_chip(
+                            "历史",
+                            "history",
+                            app.oncall_view == "history",
+                            cx,
                         )),
                 ),
         )
         .when(app.oncall_view == "list", |el| el.child(shift_rows))
-        .when(app.oncall_view != "list", |el| el.child(calendar_grid))
+        .when(
+            app.oncall_view == "week" || app.oncall_view == "month",
+            |el| el.child(calendar_grid),
+        )
+        .when(app.oncall_view == "history", |el| {
+            el.child(history_rows).when(
+                app.oncall_history_has_more,
+                |el| {
+                    el.child(
+                        h_flex().justify_end().child(
+                            div()
+                                .h(px(24.))
+                                .px_2()
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id("oncall-history-more")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.refresh_oncall_history(false, cx);
+                                }))
+                                .child("加载更多"),
+                        ),
+                    )
+                },
+            )
+        })
         .child(
             h_flex()
                 .gap_2()

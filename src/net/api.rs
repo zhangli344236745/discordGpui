@@ -841,6 +841,15 @@ pub fn revoke_oncall_feed(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn oncall_history(server_id: &str, limit: u32, offset: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!(
+            "/api/v1/servers/{server_id}/oncall/history?limit={limit}&offset={offset}"
+        ),
+    )
+}
+
 pub fn oncall_calendar(server_id: &str, days: u32) -> ApiRequest {
     ApiRequest::new(
         Method::Get,
