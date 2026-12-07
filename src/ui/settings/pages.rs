@@ -873,6 +873,17 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         }),
         cx,
     ));
+    page = page.child(group("降噪")).child(toggle_row(
+        "噪音抑制",
+        "使用 WebRTC 软件降噪抑制键盘、风扇与环境噪声。",
+        app.noise_suppression,
+        "settings-voice-noise",
+        Box::new(|this, _, cx| {
+            let next = !this.noise_suppression;
+            this.set_noise_suppression(next, cx);
+        }),
+        cx,
+    ));
     page = page.child(group("通知")).child(toggle_row(
         "通知音效",
         "收到消息或来电时播放提示音。",

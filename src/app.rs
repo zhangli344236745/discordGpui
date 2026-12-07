@@ -722,6 +722,7 @@ pub struct DiscordApp {
     pub(crate) mic_on: bool,
     pub(crate) push_to_talk: bool,
     pub(crate) ptt_active: bool,
+    pub(crate) noise_suppression: bool,
     pub(crate) headphones_on: bool,
     pub(crate) notifications_on: bool,
 
@@ -2944,6 +2945,7 @@ impl DiscordApp {
             mic_on: true,
             push_to_talk: false,
             ptt_active: false,
+            noise_suppression: true,
             headphones_on: true,
             notifications_on: true,
             emoji_picker_open: false,
@@ -6293,6 +6295,10 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.push_to_talk {
             self.push_to_talk = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.noise_suppression {
+            self.noise_suppression = value;
             applied += 1;
         }
         if let Some(value) = prefs.headphones_on {
@@ -14922,6 +14928,11 @@ impl DiscordApp {
                 let _ = handle
                     .commands
                     .send_blocking(crate::voice::VoiceCommand::SetMic(mic_on));
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetNoiseSuppression(
+                    self.noise_suppression,
+                ));
             }
         }
         self.sync_dm_call_state(cx);
@@ -24207,6 +24218,7 @@ impl DiscordApp {
             dnd_days: Some(self.dnd_days),
             mic_on: Some(self.mic_on),
             push_to_talk: Some(self.push_to_talk),
+            noise_suppression: Some(self.noise_suppression),
             headphones_on: Some(self.headphones_on),
             show_members: Some(self.show_members),
             input_volume: Some(self.input_volume),
@@ -24862,6 +24874,16 @@ impl DiscordApp {
         self.mic_on = !self.mic_on;
         self.sync_voice_state(cx);
         self.sync_group_call_state(cx);
+    }
+
+    pub(crate) fn set_noise_suppression(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.noise_suppression = enabled;
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetNoiseSuppression(enabled));
+        }
+        cx.notify();
     }
 
     pub(crate) fn set_push_to_talk(&mut self, enabled: bool, cx: &mut Context<Self>) {

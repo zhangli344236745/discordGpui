@@ -144,6 +144,7 @@ pub struct ScreenTarget {
 #[derive(Clone, Debug)]
 pub enum VoiceCommand {
     SetMic(bool),
+    SetNoiseSuppression(bool),
     ListDevices {
         reply: Sender<DeviceList>,
     },
@@ -559,6 +560,15 @@ async fn run(
                     Ok(VoiceCommand::SetMic(on)) => {
                         if let Some(track) = &mic {
                             if on { track.unmute() } else { track.mute() }
+                        }
+                    }
+                    Ok(VoiceCommand::SetNoiseSuppression(on)) => {
+                        let options = livekit::AudioProcessingOptions {
+                            noise_suppression: on,
+                            ..Default::default()
+                        };
+                        if let Err(error) = audio.configure_audio_processing(options) {
+                            eprintln!("[voice] noise suppression update failed: {error}");
                         }
                     }
                     Ok(VoiceCommand::ListDevices { reply }) => {
