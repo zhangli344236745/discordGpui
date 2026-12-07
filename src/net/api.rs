@@ -1116,6 +1116,21 @@ pub fn server_roles(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/roles"))
 }
 
+pub fn permission_template(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/permission-template"),
+    )
+}
+
+pub fn import_permission_template(server_id: &str, template: serde_json::Value) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/permission-template"),
+    )
+    .with_body(template)
+}
+
 pub fn permission_changes(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

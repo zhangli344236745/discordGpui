@@ -1084,6 +1084,55 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         body = body.child(card().child(hint("当前服务器没有角色，请先在「角色」分类创建")));
     }
 
+    let template_card = card()
+        .child(field_label("跨服务器权限模板"))
+        .child(hint("导出当前服务器角色、权限矩阵与频道覆盖；在另一台服务器从剪贴板导入。同名角色会合并，缺失角色自动创建。"))
+        .when(app.permission_template_notice.is_some(), |el| {
+            el.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(app.permission_template_notice.clone().unwrap_or_default()),
+            )
+        })
+        .child(
+            h_flex()
+                .gap_2()
+                .justify_end()
+                .child(
+                    div()
+                        .h(px(28.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id("permission-template-export")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_permission_template(cx);
+                        }))
+                        .child("导出到剪贴板"),
+                )
+                .child(
+                    div()
+                        .h(px(28.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::WHITE))
+                        .id("permission-template-import")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.import_permission_template(cx);
+                        }))
+                        .child("从剪贴板导入"),
+                ),
+        );
+
     shell(
         "权限",
         "按角色配置权限位：继承跟随服务器默认，允许 / 拒绝显式覆盖（演示数据，不影响真实操作）。",
@@ -1097,6 +1146,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             ))),
     )
     .child(body)
+    .child(template_card)
 }
 
 // ---------------------------------------------------------------------------

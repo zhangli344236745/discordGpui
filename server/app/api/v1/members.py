@@ -682,6 +682,241 @@ async def export_permission_changes(
     )
 
 
+@router.get("/servers/{server_id}/permission-template")
+async def export_permission_template(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_ROLES")
+    roles = list(
+        (
+            await db.scalars(
+                select(Role).where(Role.server_id == ctx.server.id).order_by(Role.position)
+            )
+        ).all()
+    )
+    role_ids = {role.id for role in roles}
+    grants = (
+        await db.scalars(
+            select(PermissionGrant).where(
+                PermissionGrant.server_id == ctx.server.id,
+                PermissionGrant.role_id.in_(role_ids or {""}),
+            )
+        )
+    ).all()
+    by_role: dict[str, dict[str, str]] = {}
+    for grant in grants:
+        by_role.setdefault(grant.role_id, {})[grant.permission] = grant.state
+    overrides = (
+        await db.scalars(
+            select(ChannelOverride).where(
+                ChannelOverride.channel_id.in_(
+                    select(Channel.id).where(Channel.server_id == ctx.server.id)
+                ),
+                ChannelOverride.role_id.in_(role_ids or {""}),
+            )
+        )
+    ).all()
+    channels = {
+        channel.id: channel.name
+        for channel in (
+            await db.scalars(select(Channel).where(Channel.server_id == ctx.server.id))
+        ).all()
+    }
+    role_names = {role.id: role.name for role in roles}
+    return {
+        "version": 1,
+        "roles": [
+            {
+                "name": role.name,
+                "is_everyone": role.is_everyone,
+                "color": role.color,
+                "icon": role.icon,
+                "position": role.position,
+                "permissions": by_role.get(role.id, {}),
+            }
+            for role in roles
+        ],
+        "channel_overrides": [
+            {
+                "channel_name": channels.get(row.channel_id, ""),
+                "role_name": role_names.get(row.role_id, ""),
+                "permission": row.permission,
+                "state": row.state,
+            }
+            for row in overrides
+            if row.channel_id in channels and row.role_id in role_names
+        ],
+    }
+
+
+@router.post("/servers/{server_id}/permission-template")
+async def import_permission_template(
+    body: dict,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_ROLES")
+    template_roles = body.get("roles")
+    template_overrides = body.get("channel_overrides") or []
+    if not isinstance(template_roles, list) or not template_roles:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "模板缺少 roles", "roles")
+    if len(template_roles) > 50 or len(template_overrides) > 500:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "模板超出数量限制", "roles")
+    roles = list(
+        (await db.scalars(select(Role).where(Role.server_id == ctx.server.id))).all()
+    )
+    by_name = {role.name: role for role in roles}
+    everyone = next((role for role in roles if role.is_everyone), None)
+    actor_top = await guild_admin.member_top_position(
+        db, ctx.server.id, ctx.user.id, ctx.server.owner_id
+    )
+    created = 0
+    updated_roles: list[Role] = []
+    assignments: list[tuple[dict, Role]] = []
+    max_position = max((role.position for role in roles), default=0)
+    for item in template_roles:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()[:32]
+        is_everyone = bool(item.get("is_everyone"))
+        if is_everyone:
+            role = everyone
+        else:
+            role = by_name.get(name)
+        if role is None:
+            if not name:
+                continue
+            max_position += 1
+            role = Role(
+                id=new_id(),
+                server_id=ctx.server.id,
+                name=name,
+                color=int(item.get("color") or 0x99AAB5),
+                icon=str(item.get("icon") or "")[:32],
+                position=min(max_position, max(1, actor_top - 1)),
+                is_everyone=False,
+            )
+            db.add(role)
+            await db.flush()
+            created += 1
+        else:
+            guild_admin.assert_role_manageable(actor_top, role)
+        updated_roles.append(role)
+        assignments.append((item, role))
+    role_ids = {role.id for role in updated_roles}
+    before = await _grant_snapshot(db, ctx.server.id, role_ids)
+    if role_ids:
+        await db.execute(
+            delete(PermissionGrant).where(
+                PermissionGrant.server_id == ctx.server.id,
+                PermissionGrant.role_id.in_(role_ids),
+            )
+        )
+    for item, role in assignments:
+        permissions = item.get("permissions") or {}
+        if not isinstance(permissions, dict):
+            continue
+        for permission, state in permissions.items():
+            if permission not in ALL_PERMISSIONS:
+                raise ApiError(
+                    400,
+                    ErrorCode.VALIDATION_ERROR,
+                    f"未知权限 {permission}",
+                    "permissions",
+                )
+            if state not in ("allow", "deny"):
+                continue
+            db.add(
+                PermissionGrant(
+                    server_id=ctx.server.id,
+                    role_id=role.id,
+                    permission=permission,
+                    state=state,
+                )
+            )
+    await db.flush()
+    _record_permission_change(
+        db,
+        ctx.server.id,
+        ctx.user.id,
+        "server",
+        None,
+        before,
+        await _grant_snapshot(db, ctx.server.id, role_ids),
+    )
+    applied_overrides = 0
+    if isinstance(template_overrides, list) and template_overrides:
+        channels = {
+            channel.name: channel
+            for channel in (
+                await db.scalars(select(Channel).where(Channel.server_id == ctx.server.id))
+            ).all()
+        }
+        roles_by_name = {role.name: role for role in roles + updated_roles}
+        grouped: dict[str, dict[str, list[tuple[str, str]]]] = {}
+        for item in template_overrides:
+            if not isinstance(item, dict):
+                continue
+            channel = channels.get(str(item.get("channel_name") or ""))
+            role = roles_by_name.get(str(item.get("role_name") or ""))
+            permission = str(item.get("permission") or "")
+            state = str(item.get("state") or "")
+            if channel is None or role is None or permission not in ALL_PERMISSIONS:
+                continue
+            if state not in ("allow", "deny"):
+                continue
+            grouped.setdefault(channel.id, {}).setdefault(role.id, []).append(
+                (permission, state)
+            )
+        for channel_id, role_map in grouped.items():
+            before_channel = await _override_snapshot(db, channel_id, set(role_map))
+            for role_id, values in role_map.items():
+                for permission, state in values:
+                    await db.execute(
+                        delete(ChannelOverride).where(
+                            ChannelOverride.channel_id == channel_id,
+                            ChannelOverride.role_id == role_id,
+                            ChannelOverride.permission == permission,
+                        )
+                    )
+                    db.add(
+                        ChannelOverride(
+                            channel_id=channel_id,
+                            role_id=role_id,
+                            permission=permission,
+                            state=state,
+                        )
+                    )
+                    applied_overrides += 1
+            await db.flush()
+            _record_permission_change(
+                db,
+                ctx.server.id,
+                ctx.user.id,
+                "channel",
+                channel_id,
+                before_channel,
+                await _override_snapshot(db, channel_id, set(role_map)),
+            )
+    audit.log(
+        db,
+        ctx.server.id,
+        ctx.user.id,
+        audit.KIND_ROLE,
+        f"导入了权限模板 / 新建 {created} 个角色",
+    )
+    outbox.queue(
+        db, "server", ctx.server.id, Event.PERMISSIONS_UPDATE, {"server_id": ctx.server.id}
+    )
+    await db.commit()
+    return {
+        "roles": len(updated_roles),
+        "created_roles": created,
+        "channel_overrides": applied_overrides,
+    }
+
+
 @router.put("/servers/{server_id}/permissions")
 async def write_permission_matrix(
     body: PermissionMatrixIn,

@@ -1193,6 +1193,7 @@ pub struct DiscordApp {
     pub(crate) audit_export_notice: Option<String>,
     pub(crate) permission_changes: Vec<crate::net::dto::PermissionChangeDto>,
     pub(crate) permission_change_notice: Option<String>,
+    pub(crate) permission_template_notice: Option<String>,
 
     // 语音房间面板：连接语音时展示参与者与本地设备状态。
     pub(crate) show_voice_room: bool,
@@ -3363,6 +3364,7 @@ impl DiscordApp {
             audit_export_notice: None,
             permission_changes: Vec::new(),
             permission_change_notice: None,
+            permission_template_notice: None,
             show_voice_room: false,
             voice_participants: Vec::new(),
             voice_room: None,
@@ -21272,6 +21274,84 @@ impl DiscordApp {
     // ---------------------------- 审核日志 ----------------------------
 
     /// 最新一条日志的序号；日志为空时是 0，新条目自然从 1 开始。
+    pub(crate) fn export_permission_template(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<serde_json::Value>(api::permission_template(&server_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(value) => match serde_json::to_string_pretty(&value) {
+                        Ok(text) => {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                            app.permission_template_notice =
+                                Some("权限模板已导出到剪贴板".into());
+                        }
+                        Err(error) => {
+                            app.permission_template_notice =
+                                Some(format!("导出失败：{error}"));
+                        }
+                    },
+                    Err(error) => {
+                        app.permission_template_notice =
+                            Some(format!("导出失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn import_permission_template(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            self.permission_template_notice = Some("剪贴板为空".into());
+            cx.notify();
+            return;
+        };
+        let Some(value) = serde_json::from_str::<serde_json::Value>(&text).ok() else {
+            self.permission_template_notice = Some("剪贴板不是有效 JSON".into());
+            cx.notify();
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::import_permission_template(&server_id, value), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.permission_template_notice = Some(match result {
+                    Ok(_) => "权限模板已导入".into(),
+                    Err(error) => format!("导入失败：{}", error.user_message()),
+                });
+                app.refresh_structure(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn refresh_permission_changes(&mut self, cx: &mut Context<Self>) {
         let Some(server_id) = self
             .remote

@@ -534,3 +534,103 @@ async def test_discover_join_respects_ban(client: AsyncClient, world: dict) -> N
     join = await client.post(f"/api/v1/discover/servers/{server_id}/join", headers=bob)
     assert join.status_code == 403
     assert "封禁" in join.json()["error"]["message"]
+
+
+async def test_permission_template_export_import(client: AsyncClient) -> None:
+    from tests.conftest import auth_headers, create_channel, create_server
+
+    owner = await auth_headers(client, "template-owner@example.com")
+    source = await create_server(client, owner, "模板源服")
+    source_channel = await create_channel(
+        client, owner, source["id"], "模板频道", "text"
+    )
+    role = await client.post(
+        f"/api/v1/servers/{source['id']}/roles",
+        headers=owner,
+        json={"name": "审核员", "color": 0x57F287},
+    )
+    assert role.status_code == 201, role.text
+    role_id = role.json()["id"]
+    await client.put(
+        f"/api/v1/servers/{source['id']}/permissions",
+        headers=owner,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "BAN_MEMBERS", "state": "allow"}
+            ]
+        },
+    )
+    await client.put(
+        f"/api/v1/channels/{source_channel['id']}/overrides",
+        headers=owner,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "VIEW_CHANNEL", "state": "deny"}
+            ]
+        },
+    )
+    exported = await client.get(
+        f"/api/v1/servers/{source['id']}/permission-template", headers=owner
+    )
+    assert exported.status_code == 200, exported.text
+    template = exported.json()
+    assert any(item["name"] == "审核员" for item in template["roles"])
+    assert any(
+        item["role_name"] == "审核员"
+        and item["permission"] == "VIEW_CHANNEL"
+        and item["state"] == "deny"
+        for item in template["channel_overrides"]
+    )
+
+    target = await create_server(client, owner, "模板目标服")
+    await create_channel(client, owner, target["id"], "模板频道", "text")
+    imported = await client.post(
+        f"/api/v1/servers/{target['id']}/permission-template",
+        headers=owner,
+        json=template,
+    )
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["created_roles"] >= 1
+
+    roles = (await client.get(f"/api/v1/servers/{target['id']}/roles", headers=owner)).json()
+    imported_role = next(item for item in roles if item["name"] == "审核员")
+    matrix = (
+        await client.get(f"/api/v1/servers/{target['id']}/permissions", headers=owner)
+    ).json()
+    assert {
+        "role_id": imported_role["id"],
+        "permission": "BAN_MEMBERS",
+        "state": "allow",
+    } in matrix["items"]
+
+    target_channel = next(
+        item
+        for item in (
+            await client.get(f"/api/v1/servers/{target['id']}/channels", headers=owner)
+        ).json()["channels"]
+        if item["name"] == "模板频道"
+    )
+    overrides = (
+        await client.get(f"/api/v1/channels/{target_channel['id']}/overrides", headers=owner)
+    ).json()
+    assert any(
+        item["role_id"] == imported_role["id"]
+        and item["permission"] == "VIEW_CHANNEL"
+        and item["state"] == "deny"
+        for item in overrides["items"]
+    )
+
+    changes = (
+        await client.get(f"/api/v1/servers/{target['id']}/permissions/changes", headers=owner)
+    ).json()
+    assert changes["items"]
+
+    again = await client.post(
+        f"/api/v1/servers/{target['id']}/permission-template",
+        headers=owner,
+        json=template,
+    )
+    assert again.status_code == 200
+    assert again.json()["created_roles"] == 0
+    roles_after = (await client.get(f"/api/v1/servers/{target['id']}/roles", headers=owner)).json()
+    assert len([item for item in roles_after if item["name"] == "审核员"]) == 1
