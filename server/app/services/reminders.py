@@ -35,8 +35,19 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat().replace("+00:00", "Z") if value else None
 
 
-def _preview(content: str, msg_type: str) -> str:
+def _preview(content: str, msg_type: str, payload: dict | None = None) -> str:
     text = content.strip()
+    if msg_type == "voice":
+        data = payload or {}
+        duration = int(data.get("duration_ms") or 0) // 1000
+        detail = f"语音 {duration // 60}:{duration % 60:02d}"
+        transcript = str(data.get("transcript") or "").strip()
+        tags = [str(tag) for tag in data.get("tags") or []]
+        if tags:
+            detail += " " + " ".join(f"#{tag}" for tag in tags)
+        if transcript:
+            detail += f" · {transcript[:120]}"
+        return detail[:160]
     if not text:
         return f"[{msg_type}]" if msg_type != "text" else "[空消息]"
     return text[:160]
@@ -61,7 +72,9 @@ async def _resolve(
         return (
             channel.id,
             f"#{channel.name}",
-            (prefix + _preview(message.content, message.msg_type))[:300],
+            (prefix + _preview(message.content, message.msg_type, message.payload))[
+                :300
+            ],
         )
     if kind == "dm":
         message = await db.get(DmMessage, message_id)
@@ -90,7 +103,9 @@ async def _resolve(
         return (
             message.group_id,
             (group.name.strip() if group and group.name.strip() else "群组私聊"),
-            (prefix + _preview(message.content, message.msg_type))[:300],
+            (prefix + _preview(message.content, message.msg_type, message.payload))[
+                :300
+            ],
         )
     raise bad_request("不支持的提醒类型", "kind")
 

@@ -705,6 +705,25 @@ fn voice_card(
                     .child(if transcribing { "转写中" } else { "转写" }),
             )
         })
+        .child(
+            div()
+                .w(px(26.))
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .text_color(rgb(palette::text_muted()))
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::text_primary()))
+                })
+                .child(ico(IconName::BellPlus, Size::XSmall))
+                .id(format!("voice-remind-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_reminder(index, cx);
+                })),
+        )
         .when(can_transcribe, |el| {
             let toggle_id = tag_id.clone();
             el.child(

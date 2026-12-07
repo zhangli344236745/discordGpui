@@ -308,3 +308,43 @@ async def test_voice_message_tags(client: AsyncClient) -> None:
         json={"tags": ["越权"]},
     )
     assert denied.status_code == 403
+
+
+async def test_voice_reminder_preview(client: AsyncClient) -> None:
+    owner = await auth_headers(client, "voice-reminder-owner@example.com")
+    owner_me = await me(client, owner)
+    server = await create_server(client, owner, "语音提醒服")
+    channel = await first_channel(client, owner, server["id"])
+    file_id = await _audio_attachment(owner_me["id"], "reminder.m4a")
+    sent = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=owner,
+        json={
+            "content": "",
+            "attachment_ids": [file_id],
+            "voice_duration_ms": 65000,
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    message_id = sent.json()["id"]
+    await client.put(
+        f"/api/v1/messages/{message_id}/transcript",
+        headers=owner,
+        json={"transcript": "十分钟后开会"},
+    )
+    await client.put(
+        f"/api/v1/messages/{message_id}/voice-tags",
+        headers=owner,
+        json={"tags": ["待办"]},
+    )
+
+    reminder = await client.post(
+        "/api/v1/reminders",
+        headers=owner,
+        json={"kind": "channel", "message_id": message_id, "minutes": 5},
+    )
+    assert reminder.status_code == 201, reminder.text
+    body = reminder.json()["body"]
+    assert "语音 1:05" in body
+    assert "十分钟后开会" in body
+    assert "#待办" in body
