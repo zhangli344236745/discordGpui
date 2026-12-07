@@ -1741,4 +1741,6 @@ pub struct OncallShiftDto {
     pub ends_at: String,
     #[serde(default)]
     pub note: String,
+    #[serde(default)]
+    pub active: bool,
 }

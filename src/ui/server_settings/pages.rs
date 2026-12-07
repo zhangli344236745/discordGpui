@@ -1942,50 +1942,97 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(member.display().to_string()),
         );
     }
+    let mut grouped: std::collections::BTreeMap<String, Vec<&crate::net::dto::OncallShiftDto>> =
+        std::collections::BTreeMap::new();
+    for shift in &app.oncall_shifts {
+        let day = shift.starts_at.get(0..10).unwrap_or("").to_string();
+        grouped.entry(day).or_default().push(shift);
+    }
     let mut shift_rows = v_flex().gap_1();
-    for (index, shift) in app.oncall_shifts.iter().enumerate() {
-        let shift_id = shift.id.clone();
+    for (day, shifts) in grouped {
         shift_rows = shift_rows.child(
-            h_flex()
-                .gap_2()
-                .items_center()
-                .px_2()
-                .py_1()
-                .rounded(px(4.))
-                .bg(rgb(palette::bg_rail()))
-                .child(
-                    div()
-                        .w(px(90.))
-                        .text_size(px(10.))
-                        .text_color(rgb(palette::text_primary()))
-                        .child(shift.user_name.clone()),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .truncate()
-                        .text_size(px(10.))
-                        .text_color(rgb(palette::text_dim()))
-                        .child(format!(
-                            "{} → {}",
-                            shift.starts_at.get(0..16).unwrap_or("").replace('T', " "),
-                            shift.ends_at.get(0..16).unwrap_or("").replace('T', " ")
-                        )),
-                )
-                .child(
-                    div()
-                        .text_size(px(10.))
-                        .text_color(rgb(palette::danger()))
-                        .id(format!("automod-shift-delete-{index}"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.delete_oncall_shift(shift_id.clone(), cx);
-                        }))
-                        .child("删除"),
-                ),
+            div()
+                .pt_1()
+                .text_size(px(10.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(palette::text_secondary()))
+                .child(day),
         );
+        for shift in shifts {
+            let shift_id = shift.id.clone();
+            let index = shift.id.clone();
+            let time_range = format!(
+                "{} - {}",
+                shift.starts_at.get(11..16).unwrap_or(""),
+                shift.ends_at.get(11..16).unwrap_or("")
+            );
+            shift_rows = shift_rows.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .bg(rgb(if shift.active {
+                        palette::bg_mention()
+                    } else {
+                        palette::bg_rail()
+                    }))
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_size(px(10.))
+                            .text_color(rgb(if shift.active {
+                                palette::success()
+                            } else {
+                                palette::text_dim()
+                            }))
+                            .child(time_range),
+                    )
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .truncate()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_primary()))
+                            .child(shift.user_name.clone()),
+                    )
+                    .when(!shift.note.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .flex_1()
+                                .truncate()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(shift.note.clone()),
+                        )
+                    })
+                    .when(shift.active, |el| {
+                        el.child(
+                            div()
+                                .text_size(px(9.))
+                                .px_1()
+                                .rounded(px(3.))
+                                .bg(rgb(palette::success()))
+                                .text_color(rgb(palette::WHITE))
+                                .child("当前"),
+                        )
+                    })
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::danger()))
+                            .id(format!("automod-shift-delete-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.delete_oncall_shift(shift_id.clone(), cx);
+                            }))
+                            .child("删除"),
+                    ),
+            );
+        }
     }
     if app.oncall_shifts.is_empty() {
-        shift_rows = shift_rows.child(hint("还没有轮班安排。"));
+        shift_rows = shift_rows.child(hint("未来 30 天还没有轮班安排。"));
     }
     let oncall_card = card()
         .child(field_label("值班联系人"))

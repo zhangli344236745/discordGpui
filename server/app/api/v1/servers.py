@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import ServerContext, current_user, server_context
 from app.errors import ApiError, ErrorCode, conflict, not_found
 from app.ids import new_id
@@ -430,20 +430,23 @@ async def set_oncall(
 
 @router.get("/{server_id}/oncall/shifts")
 async def list_oncall_shifts(
+    days: int = Query(default=0, ge=0, le=90),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     ctx.require("MANAGE_SERVER")
-    rows = list(
-        (
-            await db.scalars(
-                select(ServerOncallShift)
-                .where(ServerOncallShift.server_id == ctx.server.id)
-                .order_by(ServerOncallShift.starts_at.desc())
-                .limit(100)
-            )
-        ).all()
+    stmt = select(ServerOncallShift).where(
+        ServerOncallShift.server_id == ctx.server.id
     )
+    now = utcnow()
+    if days > 0:
+        stmt = stmt.where(
+            ServerOncallShift.ends_at > now,
+            ServerOncallShift.starts_at < now + timedelta(days=days),
+        ).order_by(ServerOncallShift.starts_at.asc())
+    else:
+        stmt = stmt.order_by(ServerOncallShift.starts_at.desc())
+    rows = list((await db.scalars(stmt.limit(100))).all())
     users = {
         user.id: user
         for user in (
@@ -462,6 +465,9 @@ async def list_oncall_shifts(
             "starts_at": guild_admin.iso(row.starts_at),
             "ends_at": guild_admin.iso(row.ends_at),
             "note": row.note,
+            "active": oncall_service.as_utc(row.starts_at)
+            <= now
+            < oncall_service.as_utc(row.ends_at),
         }
         for row in rows
     ]

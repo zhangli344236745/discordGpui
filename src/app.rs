@@ -18896,7 +18896,7 @@ impl DiscordApp {
                 .await;
             let shifts = net
                 .execute_as::<Vec<crate::net::dto::OncallShiftDto>>(
-                    api::oncall_shifts(&server_id),
+                    api::oncall_shifts(&server_id, 30),
                     true,
                 )
                 .await;

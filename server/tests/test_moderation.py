@@ -942,6 +942,26 @@ async def test_oncall_shift_rotation(client: AsyncClient, world: dict) -> None:
     )
     assert shift_id in [row["id"] for row in listed.json()]
 
+    far = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (now + timedelta(days=40)).isoformat(),
+            "ends_at": (now + timedelta(days=41)).isoformat(),
+        },
+    )
+    assert far.status_code == 201, far.text
+    windowed = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/shifts?days=30", headers=alice
+    )
+    assert windowed.status_code == 200
+    windowed_ids = [row["id"] for row in windowed.json()]
+    assert shift_id in windowed_ids
+    assert far.json()["id"] not in windowed_ids
+    current_row = next(row for row in windowed.json() if row["id"] == shift_id)
+    assert current_row["active"] is True
+
     # 设置兜底值班人后删除轮班，应回落到兜底
     fallback = await client.put(
         f"/api/v1/servers/{server_id}/oncall",
