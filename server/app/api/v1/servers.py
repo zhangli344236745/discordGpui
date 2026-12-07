@@ -2,7 +2,7 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -474,6 +474,69 @@ async def list_oncall_shifts(
         }
         for row in rows
     ]
+
+
+def _csv_cell(value: str) -> str:
+    if any(char in value for char in [",", '"', "\n", "\r"]):
+        return '"' + value.replace('"', '""') + '"'
+    return value
+
+
+@router.get("/{server_id}/oncall/export.csv")
+async def export_oncall_csv(
+    days: int = Query(default=30, ge=1, le=90),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    ctx.require("MANAGE_SERVER")
+    now = utcnow()
+    rows = list(
+        (
+            await db.scalars(
+                select(ServerOncallShift)
+                .where(
+                    ServerOncallShift.server_id == ctx.server.id,
+                    ServerOncallShift.ends_at > now,
+                    ServerOncallShift.starts_at < now + timedelta(days=days),
+                )
+                .order_by(ServerOncallShift.starts_at)
+            )
+        ).all()
+    )
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.user_id for row in rows] or [""]))
+            )
+        ).all()
+    }
+    lines = ["date,start,end,user,note"]
+    for row in rows:
+        user = users.get(row.user_id)
+        name = user.display_name if user else "已注销用户"
+        start = oncall_service.as_utc(row.starts_at)
+        end = oncall_service.as_utc(row.ends_at)
+        lines.append(
+            ",".join(
+                [
+                    _csv_cell(start.date().isoformat()),
+                    _csv_cell(start.strftime("%H:%M")),
+                    _csv_cell(end.strftime("%H:%M")),
+                    _csv_cell(name),
+                    _csv_cell(row.note),
+                ]
+            )
+        )
+    body = "\r\n".join(lines) + "\r\n"
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="oncall.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/{server_id}/oncall/export")

@@ -1140,6 +1140,15 @@ async def test_oncall_export_and_ical_feed(client: AsyncClient, world: dict) -> 
     assert data["version"] == 1
     assert shift.json()["id"] in [row["id"] for row in data["items"]]
 
+    csv_export = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/export.csv?days=30", headers=alice
+    )
+    assert csv_export.status_code == 200, csv_export.text
+    assert csv_export.headers["content-type"].startswith("text/csv")
+    assert "date,start,end,user,note" in csv_export.text
+    assert "日历导出" in csv_export.text
+    assert "attachment" in csv_export.headers["content-disposition"]
+
     token_response = await client.post(
         f"/api/v1/servers/{server_id}/oncall/feed-token", headers=alice
     )

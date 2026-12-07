@@ -2230,6 +2230,22 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .bg(rgb(palette::bg_rail()))
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_secondary()))
+                        .id("oncall-export-csv")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_oncall_csv(cx);
+                        }))
+                        .child("导出 CSV"),
+                )
+                .child(
+                    div()
+                        .h(px(24.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_secondary()))
                         .id("oncall-feed-create")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.create_oncall_feed(cx);

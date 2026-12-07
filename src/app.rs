@@ -19159,6 +19159,33 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn export_oncall_csv(&mut self, cx: &mut Context<Self>) {
+        let mut lines = vec!["date,start,end,user,note".to_string()];
+        for shift in &self.oncall_shifts {
+            let cell = |value: &str| {
+                if value.contains([',', '"', '\n', '\r']) {
+                    format!("\"{}\"", value.replace('"', "\"\""))
+                } else {
+                    value.to_string()
+                }
+            };
+            lines.push(
+                [
+                    cell(shift.starts_at.get(0..10).unwrap_or("")),
+                    cell(shift.starts_at.get(11..16).unwrap_or("")),
+                    cell(shift.ends_at.get(11..16).unwrap_or("")),
+                    cell(&shift.user_name),
+                    cell(&shift.note),
+                ]
+                .join(","),
+            );
+        }
+        let csv = lines.join("\r\n") + "\r\n";
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(csv));
+        self.automod_admin_notice = Some("值班表 CSV 已复制".into());
+        cx.notify();
+    }
+
     pub(crate) fn export_oncall(&mut self, cx: &mut Context<Self>) {
         let Some(server_id) = self
             .remote
