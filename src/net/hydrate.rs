@@ -178,11 +178,22 @@ fn apply_voice(
         .and_then(|value| value.as_str())
         .unwrap_or("")
         .to_string();
+    let tags = payload
+        .and_then(|value| value.get("tags"))
+        .and_then(|value| value.as_array())
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
     message.voice = Some(crate::data::VoiceMessage {
         url: attachment.url.clone(),
         duration_ms,
         waveform,
         transcript,
+        tags,
     });
 }
 

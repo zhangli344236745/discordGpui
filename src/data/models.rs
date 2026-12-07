@@ -191,6 +191,8 @@ pub struct VoiceMessage {
     /// STT 转录文本；空表示未转写。
     #[serde(default)]
     pub transcript: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// 消息的一次历史版本：保存编辑前的正文与编辑时间。

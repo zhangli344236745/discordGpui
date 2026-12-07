@@ -533,6 +533,7 @@ fn voice_card(
     let transcribing = app.voice_transcribing.iter().any(|id| id == message_id);
     let transcribe_id = message_id.to_string();
     let edit_transcribe_id = message_id.to_string();
+    let tag_id = message_id.to_string();
     let total = voice.duration_ms / 1000;
     let label = format!("{}:{:02}", total / 60, total % 60);
     let seek_key = key.clone();
@@ -704,6 +705,33 @@ fn voice_card(
                     .child(if transcribing { "转写中" } else { "转写" }),
             )
         })
+        .when(can_transcribe, |el| {
+            let toggle_id = tag_id.clone();
+            el.child(
+                div()
+                    .w(px(26.))
+                    .h(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .text_color(rgb(palette::text_muted()))
+                    .hover(|el| {
+                        el.bg(rgb(palette::bg_channel_hover()))
+                            .text_color(rgb(palette::text_primary()))
+                    })
+                    .child(ico(IconName::Tag, Size::XSmall))
+                    .id(format!("voice-tag-open-{index}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.voice_tag_target = if this.voice_tag_target.as_deref() == Some(&toggle_id) {
+                            None
+                        } else {
+                            Some(toggle_id.clone())
+                        };
+                        cx.notify();
+                    })),
+            )
+        })
         .child(
             div()
                 .w(px(26.))
@@ -797,9 +825,67 @@ fn voice_card(
                     this.download_voice_message(index, cx);
                 })),
         );
+    let mut tag_chips = h_flex().flex_wrap().gap_1();
+    for tag in &voice.tags {
+        tag_chips = tag_chips.child(
+            div()
+                .px_1()
+                .h(px(18.))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(rgb(palette::bg_mention()))
+                .text_size(px(9.))
+                .text_color(rgb(palette::text_primary()))
+                .child(format!("#{tag}")),
+        );
+    }
+    let picker = if app.voice_tag_target.as_deref() == Some(message_id) {
+        let mut row = h_flex().flex_wrap().gap_1();
+        for tag in ["重要", "待办", "已解决", "参考"] {
+            let selected = voice.tags.iter().any(|item| item == tag);
+            let pick_id = tag_id.clone();
+            let pick_tag = tag.to_string();
+            let current = voice.tags.clone();
+            row = row.child(
+                div()
+                    .px_2()
+                    .h(px(20.))
+                    .flex()
+                    .items_center()
+                    .rounded_full()
+                    .bg(rgb(if selected {
+                        palette::accent()
+                    } else {
+                        palette::bg_rail()
+                    }))
+                    .text_size(px(9.))
+                    .text_color(rgb(if selected {
+                        palette::WHITE
+                    } else {
+                        palette::text_secondary()
+                    }))
+                    .id(format!("voice-tag-{index}-{tag}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_voice_tag(
+                            pick_id.clone(),
+                            pick_tag.clone(),
+                            current.clone(),
+                            cx,
+                        );
+                    }))
+                    .child(tag),
+            );
+        }
+        Some(row)
+    } else {
+        None
+    };
     v_flex()
         .gap_1()
         .child(controls)
+        .when(!voice.tags.is_empty(), |el| el.child(tag_chips))
+        .when(picker.is_some(), |el| el.child(picker.unwrap()))
         .when(
             app.voice_transcript_target.as_deref() == Some(message_id),
             |el| {

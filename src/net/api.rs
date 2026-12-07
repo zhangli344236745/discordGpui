@@ -1753,6 +1753,14 @@ pub fn translate_message(message_id: &str, target: &str) -> ApiRequest {
     .with_body(json!({ "target": target }))
 }
 
+pub fn update_voice_tags(message_id: &str, tags: &[String]) -> ApiRequest {
+    ApiRequest::new(
+        Method::Put,
+        format!("/api/v1/messages/{message_id}/voice-tags"),
+    )
+    .with_body(json!({ "tags": tags }))
+}
+
 pub fn update_voice_transcript(message_id: &str, transcript: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Put,

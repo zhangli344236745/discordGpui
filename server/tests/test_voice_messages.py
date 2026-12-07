@@ -246,3 +246,65 @@ async def test_voice_transcript_edit_permissions(client: AsyncClient) -> None:
         json={"transcript": "不应成功"},
     )
     assert invalid.status_code == 400
+
+
+async def test_voice_message_tags(client: AsyncClient) -> None:
+    from app.models import ServerMember
+
+    owner = await auth_headers(client, "voice-tags-owner@example.com")
+    owner_me = await me(client, owner)
+    server = await create_server(client, owner, "语音标签服")
+    channel = await first_channel(client, owner, server["id"])
+    file_id = await _audio_attachment(owner_me["id"], "tags.m4a")
+
+    sent = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=owner,
+        json={
+            "content": "",
+            "attachment_ids": [file_id],
+            "voice_duration_ms": 1500,
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    message_id = sent.json()["id"]
+
+    tagged = await client.put(
+        f"/api/v1/messages/{message_id}/voice-tags",
+        headers=owner,
+        json={"tags": ["重要", "待办", "重要"]},
+    )
+    assert tagged.status_code == 200, tagged.text
+    assert tagged.json()["payload"]["tags"] == ["重要", "待办"]
+
+    too_long = await client.put(
+        f"/api/v1/messages/{message_id}/voice-tags",
+        headers=owner,
+        json={"tags": ["0123456789abc"]},
+    )
+    assert too_long.status_code == 400
+
+    text = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=owner,
+        json={"content": "普通文本"},
+    )
+    invalid = await client.put(
+        f"/api/v1/messages/{text.json()['id']}/voice-tags",
+        headers=owner,
+        json={"tags": ["重要"]},
+    )
+    assert invalid.status_code == 400
+
+    member_tokens = await register(client, "voice-tags-member@example.com")
+    member = {"Authorization": f"Bearer {member_tokens['access_token']}"}
+    member_me = await me(client, member)
+    async with SessionLocal() as db:
+        db.add(ServerMember(server_id=server["id"], user_id=member_me["id"], nickname=""))
+        await db.commit()
+    denied = await client.put(
+        f"/api/v1/messages/{message_id}/voice-tags",
+        headers=member,
+        json={"tags": ["越权"]},
+    )
+    assert denied.status_code == 403

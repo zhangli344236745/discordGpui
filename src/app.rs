@@ -1223,6 +1223,7 @@ pub struct DiscordApp {
     pub(crate) voice_record_seconds: u32,
     pub(crate) voice_record_levels: Vec<u8>,
     pub(crate) voice_transcript_target: Option<String>,
+    pub(crate) voice_tag_target: Option<String>,
     pub(crate) voice_transcript_input: Entity<InputState>,
     pub(crate) bot_apps: Vec<crate::net::dto::BotAppDto>,
     pub(crate) bot_app_search: Entity<InputState>,
@@ -3382,6 +3383,7 @@ impl DiscordApp {
             voice_record_seconds: 0,
             voice_record_levels: Vec::new(),
             voice_transcript_target: None,
+            voice_tag_target: None,
             voice_transcript_input,
             bot_apps: Vec::new(),
             bot_app_search,
@@ -7976,6 +7978,55 @@ impl DiscordApp {
     }
 
     /// 请求语音消息转写；成功后本地更新文本，等待实时事件同步。
+    pub(crate) fn toggle_voice_tag(
+        &mut self,
+        message_id: String,
+        tag: String,
+        current: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut tags = current;
+        if let Some(index) = tags.iter().position(|item| *item == tag) {
+            tags.remove(index);
+        } else if tags.len() < 4 {
+            tags.push(tag);
+        } else {
+            self.automod_notice = Some("最多 4 个语音标签".into());
+            cx.notify();
+            return;
+        }
+        self.voice_tag_target = Some(message_id.clone());
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::update_voice_tags(&message_id, &tags), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        for messages in app.messages.values_mut() {
+                            if let Some(message) = messages
+                                .iter_mut()
+                                .find(|message| message.id == message_id)
+                                && let Some(voice) = message.voice.as_mut()
+                            {
+                                voice.tags = tags.clone();
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("保存标签失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn begin_voice_transcript_edit(
         &mut self,
         message_id: String,

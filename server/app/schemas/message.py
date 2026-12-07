@@ -128,3 +128,7 @@ class UploadOut(BaseModel):
     file_id: str
     upload_url: str
     expires_in: int = 900
+
+
+class VoiceTagsPatch(BaseModel):
+    tags: list[str] = Field(default_factory=list, max_length=4)

@@ -41,6 +41,7 @@ from app.schemas.message import (
     MessagePatch,
     ReactionIn,
     TranscriptPatch,
+    VoiceTagsPatch,
 )
 from app.services import automod, catalog, link_preview, notifications, ratelimit, social
 from app.services import dm as dm_service
@@ -612,6 +613,42 @@ async def update_transcript(
     if payload.get("transcript", "") == transcript:
         return (await serialize(db, [ctx.message], user.id))[0]
     payload["transcript"] = transcript
+    ctx.message.payload = payload
+    ctx.message.version += 1
+    ctx.message.edited_at = utcnow()
+    await db.commit()
+    out = (await serialize(db, [ctx.message], user.id))[0]
+    await bus.to_server(
+        ctx.channel.server_id,
+        Event.MESSAGE_UPDATE,
+        {"message": out.model_dump(), "channel_id": ctx.channel.id},
+    )
+    return out
+
+
+@router.put("/messages/{message_id}/voice-tags", response_model=MessageOut)
+async def update_voice_tags(
+    message_id: str,
+    body: VoiceTagsPatch,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> MessageOut:
+    ctx = await _load_message(db, message_id, user)
+    if not ctx.is_author and "MANAGE_MESSAGES" not in ctx.perms:
+        raise forbidden("MANAGE_MESSAGES")
+    if ctx.message.msg_type != "voice":
+        raise bad_request("只有语音消息可以设置标签", "message_id")
+    cleaned: list[str] = []
+    for tag in body.tags:
+        value = tag.strip()
+        if value and value not in cleaned:
+            if len(value) > 12:
+                raise bad_request("标签不能超过 12 个字符", "tags")
+            cleaned.append(value)
+    payload = dict(ctx.message.payload or {})
+    if (payload.get("tags") or []) == cleaned:
+        return (await serialize(db, [ctx.message], user.id))[0]
+    payload["tags"] = cleaned
     ctx.message.payload = payload
     ctx.message.version += 1
     ctx.message.edited_at = utcnow()
