@@ -2172,6 +2172,9 @@ pub(crate) struct SearchFilters {
     pub has: Vec<String>,
     pub before: Option<String>,
     pub after: Option<String>,
+    pub in_channel: Option<String>,
+    pub mentions: Option<String>,
+    pub pinned: Option<bool>,
 }
 
 impl SearchFilters {
@@ -2195,6 +2198,19 @@ impl SearchFilters {
                 if !value.is_empty() {
                     filters.after = Some(value.to_lowercase());
                 }
+            } else if let Some(value) = token.strip_prefix("in:") {
+                if !value.is_empty() {
+                    filters.in_channel = Some(value.trim_start_matches('#').to_lowercase());
+                }
+            } else if let Some(value) = token.strip_prefix("mentions:") {
+                if !value.is_empty() {
+                    filters.mentions = Some(value.trim_start_matches('@').to_lowercase());
+                }
+            } else if let Some(value) = token.strip_prefix("pinned:") {
+                filters.pinned = Some(matches!(
+                    value.to_lowercase().as_str(),
+                    "1" | "true" | "yes" | "是"
+                ));
             } else {
                 words.push(token);
             }
@@ -2210,6 +2226,9 @@ impl SearchFilters {
             && self.has.is_empty()
             && self.before.is_none()
             && self.after.is_none()
+            && self.in_channel.is_none()
+            && self.mentions.is_none()
+            && self.pinned.is_none()
     }
 
     /// UI 展示用的已应用条件标签。
@@ -2227,6 +2246,15 @@ impl SearchFilters {
         if let Some(value) = &self.after {
             chips.push(format!("after:{value}"));
         }
+        if let Some(value) = &self.in_channel {
+            chips.push(format!("in:{value}"));
+        }
+        if let Some(value) = &self.mentions {
+            chips.push(format!("mentions:{value}"));
+        }
+        if let Some(value) = &self.pinned {
+            chips.push(format!("pinned:{value}"));
+        }
         chips
     }
 
@@ -2242,6 +2270,16 @@ impl SearchFilters {
                 .any(|name| message.author.to_lowercase().contains(name))
         {
             return false;
+        }
+        if let Some(value) = &self.mentions {
+            if !message.text.to_lowercase().contains(&format!("@{value}")) {
+                return false;
+            }
+        }
+        if let Some(value) = &self.pinned {
+            if message.pinned != *value {
+                return false;
+            }
         }
         // 多个 has: 是 AND 关系。
         for feature in &self.has {
@@ -2297,6 +2335,16 @@ impl SearchFilters {
             }
         }
         true
+    }
+
+    /// 在频道维度匹配；`in:` 只对服务器频道有效。
+    pub fn matches_in(&self, message: &Message, channel_name: &str) -> bool {
+        if let Some(value) = &self.in_channel {
+            if !channel_name.to_lowercase().contains(value) {
+                return false;
+            }
+        }
+        self.matches(message)
     }
 }
 
@@ -15601,7 +15649,7 @@ impl DiscordApp {
                             continue;
                         };
                         for message in messages {
-                            if !filters.matches(message) {
+                            if !filters.matches_in(message, &channel.name) {
                                 continue;
                             }
                             hits.push(SearchHit {
@@ -15626,7 +15674,7 @@ impl DiscordApp {
                     continue;
                 };
                 for message in messages {
-                    if !filters.matches(message) {
+                    if filters.in_channel.is_some() || !filters.matches(message) {
                         continue;
                     }
                     hits.push(SearchHit {

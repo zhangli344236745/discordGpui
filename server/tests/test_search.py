@@ -54,6 +54,44 @@ async def test_global_search_scope_operators_and_permission(client: AsyncClient,
     with_link = (await client.get("/api/v1/search?q=部署记录%20has:link", headers=alice)).json()
     assert [item["message_id"] for item in with_link["items"]] == [link["id"]]
 
+    mentioned = await _say(client, bob, channel_id, "@bob_u 请查看部署记录")
+    by_mention = (
+        await client.get("/api/v1/search?q=部署记录%20mentions:bob_u", headers=alice)
+    ).json()
+    assert [item["message_id"] for item in by_mention["items"]] == [mentioned["id"]]
+
+    channel_name = world["channel"]["name"]
+    in_channel = (
+        await client.get(
+            f"/api/v1/search?q=部署记录%20in:{channel_name}", headers=alice
+        )
+    ).json()
+    assert {item["message_id"] for item in in_channel["items"]} >= {
+        link["id"],
+        bob_message["id"],
+    }
+
+    from datetime import UTC, datetime
+
+    today = datetime.now(UTC).date().isoformat()
+    today_search = (
+        await client.get(f"/api/v1/search?q=部署记录%20during:{today}", headers=alice)
+    ).json()
+    assert {item["message_id"] for item in today_search["items"]} >= {
+        link["id"],
+        bob_message["id"],
+    }
+
+    await client.put(f"/api/v1/messages/{first['id']}/pin?pinned=true", headers=alice)
+    pinned_only = (
+        await client.get("/api/v1/search?q=搜索测试%20pinned:true", headers=alice)
+    ).json()
+    assert [item["message_id"] for item in pinned_only["items"]] == [first["id"]]
+    not_pinned = (
+        await client.get("/api/v1/search?q=部署记录%20pinned:false", headers=alice)
+    ).json()
+    assert all(item["message_id"] != first["id"] for item in not_pinned["items"])
+
     # 短查询走 LIKE
     short = (await client.get("/api/v1/search?q=搜索", headers=bob)).json()
     assert any(item["message_id"] == first["id"] for item in short["items"])

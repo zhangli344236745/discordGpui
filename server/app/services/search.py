@@ -12,7 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.errors import not_found
 from app.models import Channel, DmChannel, DmMessage, Message, ServerMember, User
 
-OPERATOR_RE = re.compile(r"\b(from|has|after|before):(\S+)", re.IGNORECASE)
+OPERATOR_RE = re.compile(
+    r"\b(from|has|after|before|in|mentions|pinned|during):(\S+)", re.IGNORECASE
+)
 
 
 @dataclass
@@ -22,6 +24,10 @@ class QuerySpec:
     has: set[str] = field(default_factory=set)
     after: datetime | None = None
     before: datetime | None = None
+    channel: str | None = None
+    mentions: str | None = None
+    pinned: bool | None = None
+    during: str | None = None
 
 
 def parse_query(raw: str) -> QuerySpec:
@@ -30,6 +36,14 @@ def parse_query(raw: str) -> QuerySpec:
         kind = kind.lower()
         if kind == "has":
             spec.has.add(value.lower())
+        elif kind == "in":
+            spec.channel = value.lstrip("#").lower()
+        elif kind == "mentions":
+            spec.mentions = value.lstrip("@").lower()
+        elif kind == "pinned":
+            spec.pinned = value.lower() in ("1", "true", "yes", "是")
+        elif kind == "during":
+            spec.during = value
         elif kind in ("after", "before"):
             try:
                 parsed = datetime.fromisoformat(value)
@@ -145,7 +159,9 @@ async def _hydrate_dm_messages(db: AsyncSession, ids: list[str]) -> list[DmMessa
     return [rows[msg_id] for msg_id in ids if msg_id in rows]
 
 
-def _apply_message_filters(spec: QuerySpec, messages: list, has_columns: bool = True) -> list:
+def _apply_message_filters(
+    spec: QuerySpec, messages: list, has_columns: bool = True, user: User | None = None
+) -> list:
     out = []
     for message in messages:
         if spec.author_id and message.author_id != spec.author_id:
@@ -154,6 +170,21 @@ def _apply_message_filters(spec: QuerySpec, messages: list, has_columns: bool = 
             continue
         if spec.before and message.created_at > spec.before:
             continue
+        if spec.during and message.created_at.date().isoformat() != spec.during:
+            continue
+        if spec.pinned is not None and getattr(message, "pinned", False) != spec.pinned:
+            continue
+        if spec.mentions:
+            lowered = message.content.lower()
+            handle = spec.mentions
+            if handle == "me" and user is not None:
+                if (
+                    f"@{user.username.lower()}" not in lowered
+                    and f"@{user.display_name.lower()}" not in lowered
+                ):
+                    continue
+            elif f"@{handle}" not in lowered:
+                continue
         if "poll" in spec.has and message.msg_type != "poll":
             continue
         if "attachment" in spec.has and message.msg_type != "attachment":
@@ -190,7 +221,25 @@ async def search_messages(
         before,
         limit * 3,
     )
-    messages = _apply_message_filters(spec, await _hydrate_messages(db, ids))
+    messages = _apply_message_filters(
+        spec, await _hydrate_messages(db, ids), user=user
+    )
+    if spec.channel:
+        channel_rows = {
+            c.id: c.name.lower()
+            for c in (
+                await db.scalars(
+                    select(Channel).where(
+                        Channel.id.in_({m.channel_id for m in messages} or {""})
+                    )
+                )
+            ).all()
+        }
+        messages = [
+            message
+            for message in messages
+            if spec.channel in channel_rows.get(message.channel_id, "")
+        ]
     messages = messages[:limit]
 
     authors = {
@@ -232,7 +281,9 @@ async def search_dms(
 ) -> list[dict]:
     spec = parse_query(raw_query)
     ids = await _fts_ids(db, "dm_messages_fts", "dm_messages", "dm_id", dm_ids, spec.text, before, limit * 3)
-    messages = _apply_message_filters(spec, await _hydrate_dm_messages(db, ids))
+    messages = _apply_message_filters(
+        spec, await _hydrate_dm_messages(db, ids), user=user
+    )
     messages = messages[:limit]
     authors = {
         u.id: u

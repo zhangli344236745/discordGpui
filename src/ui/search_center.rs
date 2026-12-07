@@ -174,7 +174,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child("高级过滤：from:作者  has:属性  after:today  before:today"),
+                                .child("高级过滤：from:作者  has:属性  in:#频道  mentions:成员  pinned:true  after:today  before:today  during:2026-12-01"),
                         )
                         .child(
                             div()
