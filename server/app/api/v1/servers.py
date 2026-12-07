@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import String, cast, func, or_, select
@@ -471,6 +471,73 @@ async def list_oncall_shifts(
         }
         for row in rows
     ]
+
+
+@router.get("/{server_id}/oncall/calendar")
+async def oncall_calendar(
+    days: int = Query(default=30, ge=7, le=31),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    now = utcnow()
+    start = now.date()
+    until = start + timedelta(days=days - 1)
+    rows = list(
+        (
+            await db.scalars(
+                select(ServerOncallShift)
+                .where(
+                    ServerOncallShift.server_id == ctx.server.id,
+                    ServerOncallShift.ends_at > now,
+                    ServerOncallShift.starts_at
+                    < datetime.combine(until, datetime.max.time()).replace(tzinfo=UTC),
+                )
+                .order_by(ServerOncallShift.starts_at)
+            )
+        ).all()
+    )
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.user_id for row in rows] or [""]))
+            )
+        ).all()
+    }
+
+    def shift_out(row: ServerOncallShift) -> dict:
+        return {
+            "id": row.id,
+            "user_id": row.user_id,
+            "user_name": users[row.user_id].display_name
+            if row.user_id in users
+            else "已注销用户",
+            "starts_at": guild_admin.iso(row.starts_at),
+            "ends_at": guild_admin.iso(row.ends_at),
+            "note": row.note,
+            "active": oncall_service.as_utc(row.starts_at)
+            <= now
+            < oncall_service.as_utc(row.ends_at),
+        }
+
+    items = []
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        day_shifts = [
+            shift_out(row)
+            for row in rows
+            if oncall_service.as_utc(row.starts_at).date() <= day
+            and oncall_service.as_utc(row.ends_at).date() >= day
+        ]
+        items.append(
+            {
+                "date": day.isoformat(),
+                "weekday": day.isoweekday(),
+                "shifts": day_shifts,
+            }
+        )
+    return {"days": days, "start_date": start.isoformat(), "items": items}
 
 
 @router.post("/{server_id}/oncall/shifts", status_code=201)

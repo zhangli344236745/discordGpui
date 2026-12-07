@@ -1744,3 +1744,23 @@ pub struct OncallShiftDto {
     #[serde(default)]
     pub active: bool,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallCalendarDayDto {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub weekday: u32,
+    #[serde(default)]
+    pub shifts: Vec<OncallShiftDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallCalendarDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub start_date: String,
+    #[serde(default)]
+    pub items: Vec<OncallCalendarDayDto>,
+}

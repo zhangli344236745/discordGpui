@@ -962,6 +962,26 @@ async def test_oncall_shift_rotation(client: AsyncClient, world: dict) -> None:
     current_row = next(row for row in windowed.json() if row["id"] == shift_id)
     assert current_row["active"] is True
 
+    calendar = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/calendar?days=30", headers=alice
+    )
+    assert calendar.status_code == 200, calendar.text
+    data = calendar.json()
+    assert data["days"] == 30
+    assert len(data["items"]) == 30
+    assert data["items"][0]["date"] == now.date().isoformat()
+    assert data["items"][0]["weekday"] == now.isoweekday()
+    assert shift_id in [row["id"] for row in data["items"][0]["shifts"]]
+
+    week = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/calendar?days=7", headers=alice
+    )
+    assert len(week.json()["items"]) == 7
+    bad_range = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/calendar?days=5", headers=alice
+    )
+    assert bad_range.status_code == 422
+
     # 设置兜底值班人后删除轮班，应回落到兜底
     fallback = await client.put(
         f"/api/v1/servers/{server_id}/oncall",

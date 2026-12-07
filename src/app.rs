@@ -1144,6 +1144,8 @@ pub struct DiscordApp {
     pub(crate) oncall_note: String,
     pub(crate) oncall_note_edit: Entity<InputState>,
     pub(crate) oncall_shifts: Vec<crate::net::dto::OncallShiftDto>,
+    pub(crate) oncall_calendar: Option<crate::net::dto::OncallCalendarDto>,
+    pub(crate) oncall_view: String,
     pub(crate) oncall_source: String,
     pub(crate) oncall_shift_start_edit: Entity<InputState>,
     pub(crate) oncall_shift_end_edit: Entity<InputState>,
@@ -3221,6 +3223,8 @@ impl DiscordApp {
             oncall_note: String::new(),
             oncall_note_edit,
             oncall_shifts: Vec::new(),
+            oncall_calendar: None,
+            oncall_view: "list".into(),
             oncall_source: String::new(),
             oncall_shift_start_edit,
             oncall_shift_end_edit,
@@ -18900,12 +18904,21 @@ impl DiscordApp {
                     true,
                 )
                 .await;
+            let calendar = net
+                .execute_as::<crate::net::dto::OncallCalendarDto>(
+                    api::oncall_calendar(&server_id, 30),
+                    true,
+                )
+                .await;
             let _ = this.update(cx, |app, cx| {
                 if let Ok(rows) = holidays {
                     app.automod_holidays = rows;
                 }
                 if let Ok(rows) = shifts {
                     app.oncall_shifts = rows;
+                }
+                if let Ok(data) = calendar {
+                    app.oncall_calendar = Some(data);
                 }
                 if let Ok(row) = oncall {
                     app.oncall_user_id = row.user_id.clone();
@@ -19144,6 +19157,11 @@ impl DiscordApp {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn set_oncall_view(&mut self, view: &str, cx: &mut Context<Self>) {
+        self.oncall_view = view.to_string();
+        cx.notify();
     }
 
     pub(crate) fn export_automod_rules(&mut self, cx: &mut Context<Self>) {

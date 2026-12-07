@@ -2034,6 +2034,87 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     if app.oncall_shifts.is_empty() {
         shift_rows = shift_rows.child(hint("未来 30 天还没有轮班安排。"));
     }
+    let mut calendar_grid = h_flex().flex_wrap().gap_2();
+    if let Some(calendar) = &app.oncall_calendar {
+        let take = if app.oncall_view == "week" { 7 } else { 30 };
+        for day in calendar.items.iter().take(take) {
+            let weekday = match day.weekday {
+                1 => "周一",
+                2 => "周二",
+                3 => "周三",
+                4 => "周四",
+                5 => "周五",
+                6 => "周六",
+                _ => "周日",
+            };
+            let mut cell = v_flex()
+                .w(px(102.))
+                .min_h(px(88.))
+                .p_1()
+                .gap_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(day.date.get(5..10).unwrap_or("").to_string()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(weekday),
+                        ),
+                );
+            if day.shifts.is_empty() {
+                cell = cell.child(
+                    div()
+                        .text_size(px(9.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child("—"),
+                );
+            }
+            for shift in day.shifts.iter().take(3) {
+                cell = cell.child(
+                    v_flex()
+                        .gap(px(1.))
+                        .px_1()
+                        .py_0p5()
+                        .rounded(px(3.))
+                        .bg(rgb(if shift.active {
+                            palette::bg_mention()
+                        } else {
+                            palette::bg_sidebar()
+                        }))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(9.))
+                                .text_color(rgb(if shift.active {
+                                    palette::success()
+                                } else {
+                                    palette::text_secondary()
+                                }))
+                                .child(format!(
+                                    "{} {}",
+                                    shift.starts_at.get(11..16).unwrap_or(""),
+                                    shift.user_name
+                                )),
+                        ),
+                );
+            }
+            calendar_grid = calendar_grid.child(cell);
+        }
+    } else {
+        calendar_grid = calendar_grid.child(hint("正在加载日历…"));
+    }
+
     let oncall_card = card()
         .child(field_label("值班联系人"))
         .child(
@@ -2090,9 +2171,35 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             ),
         )
         .child(
-            item_section_label("轮班安排"),
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(item_section_label("轮班安排"))
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .child(oncall_view_chip(
+                            "列表",
+                            "list",
+                            app.oncall_view == "list",
+                            cx,
+                        ))
+                        .child(oncall_view_chip(
+                            "周",
+                            "week",
+                            app.oncall_view == "week",
+                            cx,
+                        ))
+                        .child(oncall_view_chip(
+                            "月",
+                            "month",
+                            app.oncall_view == "month",
+                            cx,
+                        )),
+                ),
         )
-        .child(shift_rows)
+        .when(app.oncall_view == "list", |el| el.child(shift_rows))
+        .when(app.oncall_view != "list", |el| el.child(calendar_grid))
         .child(
             h_flex()
                 .gap_2()
@@ -5301,4 +5408,34 @@ fn item_section_label(text: &'static str) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(palette::text_secondary()))
         .child(text)
+}
+
+fn oncall_view_chip(
+    label: &'static str,
+    view: &'static str,
+    active: bool,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    div()
+        .h(px(22.))
+        .px_2()
+        .flex()
+        .items_center()
+        .rounded(px(4.))
+        .bg(rgb(if active {
+            palette::bg_channel_selected()
+        } else {
+            palette::bg_rail()
+        }))
+        .text_size(px(10.))
+        .text_color(rgb(if active {
+            palette::text_primary()
+        } else {
+            palette::text_muted()
+        }))
+        .id(format!("oncall-view-{view}"))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_oncall_view(view, cx);
+        }))
+        .child(label)
 }
