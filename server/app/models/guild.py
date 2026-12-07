@@ -45,6 +45,8 @@ class Server(Base, IdMixin, CreatedAtMixin):
         DateTime(timezone=True), nullable=True
     )
     discovery_reviewed_by: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # 发现页试读频道：非成员可只读最近消息
+    preview_channel_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # 值班联系人：举报等审核事件优先通知
     oncall_user_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     oncall_note: Mapped[str] = mapped_column(String(200), default="", nullable=False)

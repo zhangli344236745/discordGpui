@@ -3330,6 +3330,24 @@ pub struct DiscoverDetail {
     pub welcome_headline: String,
     pub welcome_description: String,
     pub rules: Vec<(String, String)>,
+    pub preview_channel: Option<(String, String)>,
+    pub preview_messages: Vec<DiscoverPreviewMessage>,
+    pub preview_members: Vec<DiscoverMember>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DiscoverPreviewMessage {
+    pub author: String,
+    pub color: u32,
+    pub content: String,
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DiscoverMember {
+    pub name: String,
+    pub color: u32,
+    pub bot: bool,
 }
 
 impl DiscoverDetail {

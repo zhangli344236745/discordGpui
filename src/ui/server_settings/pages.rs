@@ -357,6 +357,83 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
         card
     })
+    .child({
+        let server_name = app.active_server_name();
+        let selected = app
+            .preview_channel_by_server
+            .get(&server_name)
+            .cloned()
+            .flatten();
+        let mut chips = h_flex().flex_wrap().gap_2();
+        let mut count = 0;
+        if let Some(server) = app.servers.get(app.active_server) {
+            for category in &server.categories {
+                for channel in &category.channels {
+                    if channel.kind != crate::data::ChannelKind::Text {
+                        continue;
+                    }
+                    let key = format!("{server_name}/{}", channel.name);
+                    let Some(channel_id) = app.remote.channels.get(&key).cloned() else {
+                        continue;
+                    };
+                    count += 1;
+                    let active = selected.as_deref() == Some(channel_id.as_str());
+                    let pick_id = channel_id.clone();
+                    chips = chips.child(
+                        div()
+                            .h(px(26.))
+                            .px_3()
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .bg(rgb(if active {
+                                palette::accent()
+                            } else {
+                                palette::bg_rail()
+                            }))
+                            .text_size(px(11.))
+                            .text_color(rgb(if active {
+                                palette::WHITE
+                            } else {
+                                palette::text_secondary()
+                            }))
+                            .id(format!("server-preview-channel-{count}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_server_preview_channel(Some(pick_id.clone()), cx);
+                            }))
+                            .child(format!("#{}", channel.name)),
+                    );
+                }
+            }
+        }
+        if count == 0 {
+            chips = chips.child(hint("暂无文本频道"));
+        }
+        chips = chips.child(
+            div()
+                .h(px(26.))
+                .px_3()
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(rgb(if selected.is_none() {
+                    palette::bg_mention()
+                } else {
+                    palette::bg_rail()
+                }))
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_secondary()))
+                .id("server-preview-channel-off")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.set_server_preview_channel(None, cx);
+                }))
+                .child("关闭试读"),
+        );
+        card()
+            .child(field_label("试读频道"))
+            .child(chips)
+            .child(hint("非成员可在发现页只读该频道最近 10 条消息；关闭后不展示"))
+    })
 }
 
 // ---------------------------------------------------------------------------

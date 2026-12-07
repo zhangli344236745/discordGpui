@@ -15,6 +15,7 @@ from app.models import (
     Category,
     Channel,
     MemberRole,
+    Message,
     PermissionGrant,
     Role,
     Server,
@@ -28,7 +29,13 @@ from app.models import (
 )
 from app.realtime.bus import bus
 from app.realtime.events import Event
-from app.schemas.guild import DiscoverReviewIn, ServerCreate, ServerOut, ServerPatch
+from app.schemas.guild import (
+    DiscoverPreviewChannelIn,
+    DiscoverReviewIn,
+    ServerCreate,
+    ServerOut,
+    ServerPatch,
+)
 from app.schemas.guild_admin import OncallIn, OncallShiftIn
 from app.services import audit, guild_admin, notifications
 from app.services import oncall as oncall_service
@@ -333,6 +340,28 @@ async def discover(
     ]
 
 
+@router.put("/{server_id}/discover/preview-channel")
+async def set_preview_channel(
+    body: DiscoverPreviewChannelIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    if body.channel_id:
+        channel = await db.get(Channel, body.channel_id)
+        if (
+            channel is None
+            or channel.server_id != ctx.server.id
+            or channel.kind != "text"
+        ):
+            raise ApiError(
+                400, ErrorCode.VALIDATION_ERROR, "试读频道必须是本服文本频道", "channel_id"
+            )
+    ctx.server.preview_channel_id = body.channel_id or None
+    await db.commit()
+    return ServerOut.model_validate(ctx.server).model_dump()
+
+
 @discover_router.get("/servers/{server_id}")
 async def discover_server_detail(
     server_id: str,
@@ -381,10 +410,81 @@ async def discover_server_detail(
     joined = (
         await db.get(ServerMember, (server.id, user.id))
     ) is not None
+    preview_channel = (
+        await db.get(Channel, server.preview_channel_id)
+        if server.preview_channel_id
+        else None
+    )
+    preview_messages = []
+    if (
+        preview_channel is not None
+        and preview_channel.server_id == server.id
+        and preview_channel.kind == "text"
+    ):
+        message_rows = list(
+            (
+                await db.scalars(
+                    select(Message)
+                    .where(
+                        Message.channel_id == preview_channel.id,
+                        Message.deleted_at.is_(None),
+                    )
+                    .order_by(Message.id.desc())
+                    .limit(10)
+                )
+            ).all()
+        )
+        authors = {
+            author.id: author
+            for author in (
+                await db.scalars(
+                    select(User).where(
+                        User.id.in_([row.author_id for row in message_rows] or [""])
+                    )
+                )
+            ).all()
+        }
+        for row in reversed(message_rows):
+            author = authors.get(row.author_id)
+            preview_messages.append(
+                {
+                    "id": row.id,
+                    "content": row.content[:500],
+                    "created_at": guild_admin.iso(row.created_at),
+                    "author": {
+                        "id": row.author_id,
+                        "name": author.display_name if author else "已注销用户",
+                        "color": author.avatar_color if author else 0x808080,
+                        "bot": author.is_bot if author else False,
+                    },
+                }
+            )
+    member_rows = (
+        await db.execute(
+            select(ServerMember, User)
+            .join(User, User.id == ServerMember.user_id)
+            .where(ServerMember.server_id == server.id)
+            .order_by(ServerMember.joined_at)
+            .limit(8)
+        )
+    ).all()
     return {
         **ServerOut.model_validate(server).model_dump(),
         "owner_name": owner.display_name if owner else "",
         "joined": joined,
+        "preview_channel": None
+        if preview_channel is None
+        else {"id": preview_channel.id, "name": preview_channel.name},
+        "preview_messages": preview_messages,
+        "members": [
+            {
+                "id": member.user_id,
+                "name": member_user.display_name,
+                "color": member_user.avatar_color,
+                "bot": member_user.is_bot,
+            }
+            for member, member_user in member_rows
+        ],
         "categories": [
             {
                 "name": category.name,

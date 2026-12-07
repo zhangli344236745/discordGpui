@@ -440,6 +440,114 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 )
                 .child(channels),
         )
+        .when(!detail.preview_members.is_empty(), |el| {
+            let mut members = h_flex().flex_wrap().gap_2();
+            for member in &detail.preview_members {
+                members = members.child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .px_2()
+                        .h(px(22.))
+                        .rounded_full()
+                        .bg(rgb(palette::bg_rail()))
+                        .child(
+                            div()
+                                .w(px(8.))
+                                .h(px(8.))
+                                .rounded_full()
+                                .bg(rgb(member.color)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(if member.bot {
+                                    format!("{} [BOT]", member.name)
+                                } else {
+                                    member.name.clone()
+                                }),
+                        ),
+                );
+            }
+            el.child(
+                v_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(format!("成员预览（{} 人）", detail.members)),
+                    )
+                    .child(members),
+            )
+        })
+        .when(detail.preview_channel.is_some(), |el| {
+            let channel_name = detail
+                .preview_channel
+                .as_ref()
+                .map(|(_, name)| name.clone())
+                .unwrap_or_default();
+            let mut messages = v_flex().gap_1();
+            if detail.preview_messages.is_empty() {
+                messages = messages.child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child("暂时没有可试读的消息"),
+                );
+            }
+            for message in &detail.preview_messages {
+                messages = messages.child(
+                    h_flex()
+                        .gap_2()
+                        .items_start()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .child(
+                            div()
+                                .w(px(6.))
+                                .h(px(6.))
+                                .mt(px(5.))
+                                .rounded_full()
+                                .bg(rgb(message.color)),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_0()
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_primary()))
+                                        .child(message.author.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_secondary()))
+                                        .child(message.content.clone()),
+                                ),
+                        ),
+                );
+            }
+            el.child(
+                v_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(format!("#{channel_name} · 试读最近消息")),
+                    )
+                    .child(messages),
+            )
+        })
         .when(!detail.rules.is_empty(), |el| {
             el.child(
                 v_flex()

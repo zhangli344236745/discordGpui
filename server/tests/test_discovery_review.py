@@ -141,6 +141,51 @@ async def test_discovery_server_detail_preview(client: AsyncClient) -> None:
     ] + [item["name"] for item in data["uncategorized"]]
     assert channel["name"] in channel_names
 
+    message = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=owner,
+        json={"content": "欢迎来到试读频道"},
+    )
+    assert message.status_code == 201, message.text
+    preview = await client.put(
+        f"/api/v1/servers/{server['id']}/discover/preview-channel",
+        headers=owner,
+        json={"channel_id": channel["id"]},
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["preview_channel_id"] == channel["id"]
+
+    previewed = await client.get(
+        f"/api/v1/discover/servers/{server['id']}", headers=viewer
+    )
+    assert previewed.status_code == 200
+    preview_data = previewed.json()
+    assert preview_data["preview_channel"]["id"] == channel["id"]
+    assert any(
+        row["content"] == "欢迎来到试读频道"
+        for row in preview_data["preview_messages"]
+    )
+    assert any(row["name"] for row in preview_data["members"])
+
+    invalid = await client.put(
+        f"/api/v1/servers/{server['id']}/discover/preview-channel",
+        headers=owner,
+        json={"channel_id": "not-a-channel"},
+    )
+    assert invalid.status_code == 400
+
+    cleared = await client.put(
+        f"/api/v1/servers/{server['id']}/discover/preview-channel",
+        headers=owner,
+        json={"channel_id": None},
+    )
+    assert cleared.status_code == 200
+    cleared_detail = await client.get(
+        f"/api/v1/discover/servers/{server['id']}", headers=viewer
+    )
+    assert cleared_detail.json()["preview_channel"] is None
+    assert cleared_detail.json()["preview_messages"] == []
+
     joined = await client.post(
         f"/api/v1/discover/servers/{server['id']}/join", headers=viewer
     )

@@ -94,6 +94,7 @@ pub struct Hydrated {
     pub bookmarks: Vec<crate::data::Bookmark>,
     pub automod_by_server: HashMap<String, Vec<crate::data::AutoModRule>>,
     pub discovery_by_server: HashMap<String, (String, String)>,
+    pub preview_channel_by_server: HashMap<String, Option<String>>,
     pub audit_by_server: HashMap<String, Vec<crate::data::AuditEntry>>,
     pub dm_conversations: Vec<DmConversation>,
     pub messages: Vec<Message>,
@@ -580,6 +581,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
     let mut permissions_by_server = HashMap::new();
     let mut servers = Vec::new();
     let mut discovery_by_server = HashMap::new();
+    let mut preview_channel_by_server = HashMap::new();
     let mut last_read: HashMap<String, String> = HashMap::new();
 
     for (position, server_dto) in data.servers.iter().enumerate() {
@@ -592,6 +594,10 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 server_dto.discovery_status.clone(),
                 server_dto.discovery_note.clone(),
             ),
+        );
+        preview_channel_by_server.insert(
+            server_dto.name.clone(),
+            server_dto.preview_channel_id.clone(),
         );
         let tree = data.trees.get(position);
         let role_dtos = data.roles.get(position).cloned().unwrap_or_default();
@@ -1290,6 +1296,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
         bookmarks,
         automod_by_server,
         discovery_by_server,
+        preview_channel_by_server,
         audit_by_server,
         dm_conversations: dms,
         messages,

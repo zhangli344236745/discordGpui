@@ -322,6 +322,17 @@ pub fn invite_analytics(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn set_server_preview_channel(
+    server_id: &str,
+    channel_id: Option<&str>,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Put,
+        format!("/api/v1/servers/{server_id}/discover/preview-channel"),
+    )
+    .with_body(json!({ "channel_id": channel_id }))
+}
+
 pub fn discover_server_detail(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

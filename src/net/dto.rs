@@ -113,6 +113,8 @@ pub struct ServerDto {
     pub discovery_status: String,
     #[serde(default)]
     pub discovery_note: String,
+    #[serde(default)]
+    pub preview_channel_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -1890,6 +1892,8 @@ pub struct ServerReviewDto {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct DiscoverDetailChannelDto {
     #[serde(default)]
+    pub id: String,
+    #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub kind: String,
@@ -1946,5 +1950,35 @@ pub struct DiscoverServerDetailDto {
     #[serde(default)]
     pub uncategorized: Vec<DiscoverDetailChannelDto>,
     #[serde(default)]
+    pub preview_channel: Option<DiscoverDetailChannelDto>,
+    #[serde(default)]
+    pub preview_messages: Vec<DiscoverPreviewMessageDto>,
+    #[serde(default)]
+    pub members: Vec<DiscoverMemberDto>,
+    #[serde(default)]
     pub welcome: Option<DiscoverWelcomeDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DiscoverPreviewMessageDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub author: AuthorDto,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DiscoverMemberDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+    #[serde(default)]
+    pub bot: bool,
 }

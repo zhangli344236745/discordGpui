@@ -889,6 +889,7 @@ pub struct DiscordApp {
     pub(crate) notification_loading_more: bool,
     pub(crate) automod_by_server: HashMap<String, Vec<AutoModRule>>,
     pub(crate) discovery_by_server: HashMap<String, (String, String)>,
+    pub(crate) preview_channel_by_server: HashMap<String, Option<String>>,
     pub(crate) server_review_queue: Vec<crate::net::dto::ServerReviewDto>,
     pub(crate) server_review_note: Entity<InputState>,
     pub(crate) server_review_notice: Option<String>,
@@ -3025,6 +3026,7 @@ impl DiscordApp {
             notification_loading_more: false,
             automod_by_server: HashMap::new(),
             discovery_by_server: HashMap::new(),
+            preview_channel_by_server: HashMap::new(),
             server_review_queue: Vec::new(),
             server_review_note,
             server_review_notice: None,
@@ -15777,6 +15779,38 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn set_server_preview_channel(
+        &mut self,
+        channel_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let server_name = self.active_server_name();
+        let Some(server_id) = self.remote.servers.get(&server_name).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::set_server_preview_channel(&server_id, channel_id.as_deref()),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.server_review_notice = Some(match result {
+                    Ok(_) => "试读频道已更新".into(),
+                    Err(error) => format!("设置失败：{}", error.user_message()),
+                });
+                let target = channel_id.clone();
+                app.preview_channel_by_server.insert(server_name.clone(), target);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn open_discover_detail(
         &mut self,
         server_id: String,
@@ -15843,6 +15877,28 @@ impl DiscordApp {
                                         .collect()
                                 })
                                 .unwrap_or_default(),
+                            preview_channel: dto
+                                .preview_channel
+                                .map(|channel| (channel.id, channel.name)),
+                            preview_messages: dto
+                                .preview_messages
+                                .into_iter()
+                                .map(|message| crate::data::DiscoverPreviewMessage {
+                                    author: message.author.name,
+                                    color: message.author.color,
+                                    content: message.content,
+                                    created_at: message.created_at,
+                                })
+                                .collect(),
+                            preview_members: dto
+                                .members
+                                .into_iter()
+                                .map(|member| crate::data::DiscoverMember {
+                                    name: member.name,
+                                    color: member.color,
+                                    bot: member.bot,
+                                })
+                                .collect(),
                         });
                     }
                     Err(error) => {
@@ -23497,6 +23553,7 @@ impl DiscordApp {
         self.bookmarks = data.bookmarks;
         self.automod_by_server = data.automod_by_server;
         self.discovery_by_server = data.discovery_by_server;
+        self.preview_channel_by_server = data.preview_channel_by_server;
         self.audit_by_server = data.audit_by_server;
         self.automod_rules = self
             .automod_by_server

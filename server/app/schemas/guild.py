@@ -17,6 +17,7 @@ class ServerOut(BaseModel):
     notify_level: str
     discovery_status: str = "draft"
     discovery_note: str = ""
+    preview_channel_id: str | None = None
 
 
 class ServerCreate(BaseModel):
@@ -118,3 +119,7 @@ class InviteOut(BaseModel):
 class DiscoverReviewIn(BaseModel):
     decision: str = Field(pattern="^(approve|reject)$")
     note: str = Field(default="", max_length=300)
+
+
+class DiscoverPreviewChannelIn(BaseModel):
+    channel_id: str | None = Field(default=None, max_length=24)
