@@ -175,6 +175,9 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .child("挑一个感兴趣的社区加入，加入后会出现在左侧服务器栏。"),
                 ),
         )
+        .when(app.discover_detail.is_some(), |el| {
+            el.child(detail_card(app, cx))
+        })
         .when(!app.discover_recommended.is_empty(), |el| {
             el.child(
                 v_flex()
@@ -224,6 +227,243 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             "加载更多"
                         }),
                 ),
+            )
+        })
+}
+
+fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let Some(detail) = &app.discover_detail else {
+        return div();
+    };
+    let mut channels = h_flex().flex_wrap().gap_2();
+    let mut has_channels = false;
+    for (_, items) in &detail.categories {
+        for (name, kind) in items {
+            has_channels = true;
+            channels = channels.child(
+                div()
+                    .px_2()
+                    .h(px(22.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_rail()))
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(format!(
+                        "{} {}",
+                        if kind == "voice" { "🔊" } else { "#" },
+                        name
+                    )),
+            );
+        }
+    }
+    for (name, kind) in &detail.uncategorized {
+        has_channels = true;
+        channels = channels.child(
+            div()
+                .px_2()
+                .h(px(22.))
+                .flex()
+                .items_center()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(format!(
+                    "{} {}",
+                    if kind == "voice" { "🔊" } else { "#" },
+                    name
+                )),
+        );
+    }
+    if !has_channels {
+        channels = channels.child(
+            div()
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_dim()))
+                .child("暂无公开频道"),
+        );
+    }
+
+    let mut rules = v_flex().gap_1();
+    for (title, body) in &detail.rules {
+        rules = rules.child(
+            v_flex()
+                .gap_0()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(palette::text_primary()))
+                        .child(title.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_muted()))
+                        .child(body.clone()),
+                ),
+        );
+    }
+
+    let server_id = detail.id.clone();
+    let server_name = detail.name.clone();
+    let joined = detail.joined;
+    v_flex()
+        .w_full()
+        .p_4()
+        .gap_3()
+        .rounded(px(10.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .child(
+            h_flex()
+                .gap_3()
+                .items_start()
+                .child(
+                    div()
+                        .w(px(52.))
+                        .h(px(52.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(14.))
+                        .bg(rgb(detail.color))
+                        .text_size(px(20.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(palette::WHITE))
+                        .child(detail.badge()),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_1()
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .text_size(px(18.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(palette::text_primary()))
+                                        .child(detail.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .h(px(18.))
+                                        .flex()
+                                        .items_center()
+                                        .rounded_full()
+                                        .bg(rgb(palette::bg_rail()))
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_muted()))
+                                        .child(detail.category.clone()),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!(
+                                    "{} · {} 名成员 · 所有者 {}",
+                                    detail.tags.join(" · "),
+                                    detail.members,
+                                    detail.owner_name
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(detail.description.clone()),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            div()
+                                .h(px(28.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::accent()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::WHITE))
+                                .id("discover-detail-join")
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    if !joined {
+                                        this.close_discover_detail(cx);
+                                        this.join_recommended_server(
+                                            server_id.clone(),
+                                            server_name.clone(),
+                                            window,
+                                            cx,
+                                        );
+                                    }
+                                }))
+                                .child(if joined { "已加入" } else { "加入服务器" }),
+                        )
+                        .child(
+                            div()
+                                .h(px(28.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id("discover-detail-close")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_discover_detail(cx);
+                                }))
+                                .child("关闭"),
+                        ),
+                ),
+        )
+        .child(
+            v_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(palette::text_secondary()))
+                        .child("频道预览"),
+                )
+                .child(channels),
+        )
+        .when(!detail.rules.is_empty(), |el| {
+            el.child(
+                v_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(if detail.welcome_headline.is_empty() {
+                                "服务器规则".to_string()
+                            } else {
+                                detail.welcome_headline.clone()
+                            }),
+                    )
+                    .when(!detail.welcome_description.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_muted()))
+                                .child(detail.welcome_description.clone()),
+                        )
+                    })
+                    .child(rules),
             )
         })
 }
@@ -334,6 +574,7 @@ fn card(
     cx: &mut Context<DiscordApp>,
 ) -> Div {
     let joined = entry.joined || app.servers.iter().any(|server| server.name == entry.name);
+    let detail_id = entry.id.clone();
 
     h_flex()
         .w(px(252.))
@@ -422,6 +663,22 @@ fn card(
                                 .text_color(rgb(palette::text_dim()))
                                 .child(ico(IconName::Users, Size::XSmall))
                                 .child(format!("{} 人", entry.members)),
+                        )
+                        .child(
+                            h_flex()
+                                .h(px(26.))
+                                .px_2()
+                                .gap_1()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id(format!("discover-detail-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_discover_detail(detail_id.clone(), cx);
+                                }))
+                                .child("预览"),
                         )
                         .child(
                             h_flex()

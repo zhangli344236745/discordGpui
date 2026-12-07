@@ -333,6 +333,76 @@ async def discover(
     ]
 
 
+@discover_router.get("/servers/{server_id}")
+async def discover_server_detail(
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    server = await db.get(Server, server_id)
+    if (
+        server is None
+        or not server.is_public
+        or server.discovery_status != "approved"
+    ):
+        raise not_found("服务器")
+    owner = await db.get(User, server.owner_id)
+    categories = list(
+        (
+            await db.scalars(
+                select(Category)
+                .where(Category.server_id == server.id)
+                .order_by(Category.position)
+            )
+        ).all()
+    )
+    channels = list(
+        (
+            await db.scalars(
+                select(Channel)
+                .where(Channel.server_id == server.id)
+                .order_by(Channel.position)
+            )
+        ).all()
+    )
+    by_category: dict[str | None, list[dict]] = {}
+    for channel in channels:
+        by_category.setdefault(channel.category_id, []).append(
+            {"name": channel.name, "kind": channel.kind}
+        )
+    welcome = await db.get(WelcomeScreen, server.id)
+    rules = (
+        await db.scalars(
+            select(WelcomeRule)
+            .where(WelcomeRule.server_id == server.id)
+            .order_by(WelcomeRule.position)
+        )
+    ).all()
+    joined = (
+        await db.get(ServerMember, (server.id, user.id))
+    ) is not None
+    return {
+        **ServerOut.model_validate(server).model_dump(),
+        "owner_name": owner.display_name if owner else "",
+        "joined": joined,
+        "categories": [
+            {
+                "name": category.name,
+                "channels": by_category.get(category.id, []),
+            }
+            for category in categories
+        ],
+        "uncategorized": by_category.get(None, []),
+        "welcome": None
+        if welcome is None
+        else {
+            "headline": welcome.headline,
+            "description": welcome.description,
+            "rules": [{"title": rule.title, "body": rule.body} for rule in rules],
+        },
+    }
+
+
 @discover_router.get("/recommended")
 async def discover_recommended(
     limit: int = Query(default=6, ge=1, le=20),

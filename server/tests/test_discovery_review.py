@@ -107,3 +107,51 @@ async def test_server_discovery_rejection(client: AsyncClient) -> None:
         assert resubmit.json()["discovery_status"] == "pending"
     finally:
         settings.platform_admin_emails = original_admins
+
+
+async def test_discovery_server_detail_preview(client: AsyncClient) -> None:
+    owner = await auth_headers(client, "preview-owner@example.com")
+    viewer = await auth_headers(client, "preview-viewer@example.com")
+    server = await create_server(client, owner, "预览服务器")
+    from app.db import SessionLocal
+    from app.models import Server as ServerModel
+
+    async with SessionLocal() as db:
+        row = await db.get(ServerModel, server["id"])
+        row.discovery_status = "approved"
+        row.is_public = True
+        row.description = "用于加入前预览的服务器简介，包含频道与规则信息。"
+        await db.commit()
+
+    from tests.conftest import create_channel
+
+    channel = await create_channel(client, owner, server["id"], "预览频道", "text")
+    detail = await client.get(
+        f"/api/v1/discover/servers/{server['id']}", headers=viewer
+    )
+    assert detail.status_code == 200, detail.text
+    data = detail.json()
+    assert data["name"] == "预览服务器"
+    assert data["joined"] is False
+    assert data["owner_name"]
+    channel_names = [
+        item["name"]
+        for category in data["categories"]
+        for item in category["channels"]
+    ] + [item["name"] for item in data["uncategorized"]]
+    assert channel["name"] in channel_names
+
+    joined = await client.post(
+        f"/api/v1/discover/servers/{server['id']}/join", headers=viewer
+    )
+    assert joined.status_code == 200, joined.text
+    after = await client.get(
+        f"/api/v1/discover/servers/{server['id']}", headers=viewer
+    )
+    assert after.json()["joined"] is True
+
+    hidden = await create_server(client, owner, "未审核服务器")
+    denied = await client.get(
+        f"/api/v1/discover/servers/{hidden['id']}", headers=viewer
+    )
+    assert denied.status_code == 404

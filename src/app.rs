@@ -1275,6 +1275,7 @@ pub struct DiscordApp {
     // 探索页：公开服务器候选、搜索框与分类筛选。
     pub(crate) discover_servers: Vec<DiscoverServer>,
     pub(crate) discover_recommended: Vec<DiscoverServer>,
+    pub(crate) discover_detail: Option<crate::data::DiscoverDetail>,
     pub(crate) discover_search: Entity<InputState>,
     pub(crate) discover_filter: String,
     /// None 表示「全部」分类。
@@ -3328,6 +3329,7 @@ impl DiscordApp {
             dm_call: None,
             discover_servers: seed_discover_servers(),
             discover_recommended: Vec::new(),
+            discover_detail: None,
             discover_search,
             discover_filter: String::new(),
             discover_category: None,
@@ -15772,6 +15774,90 @@ impl DiscordApp {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn open_discover_detail(
+        &mut self,
+        server_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::DiscoverServerDetailDto>(
+                    api::discover_server_detail(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(dto) => {
+                        app.discover_detail = Some(crate::data::DiscoverDetail {
+                            id: dto.id,
+                            name: dto.name,
+                            color: dto.icon_color,
+                            description: dto.description,
+                            category: dto.category,
+                            tags: dto.tags,
+                            members: dto.member_count as usize,
+                            owner_name: dto.owner_name,
+                            joined: dto.joined,
+                            categories: dto
+                                .categories
+                                .into_iter()
+                                .map(|category| {
+                                    (
+                                        category.name,
+                                        category
+                                            .channels
+                                            .into_iter()
+                                            .map(|channel| (channel.name, channel.kind))
+                                            .collect(),
+                                    )
+                                })
+                                .collect(),
+                            uncategorized: dto
+                                .uncategorized
+                                .into_iter()
+                                .map(|channel| (channel.name, channel.kind))
+                                .collect(),
+                            welcome_headline: dto
+                                .welcome
+                                .as_ref()
+                                .map(|w| w.headline.clone())
+                                .unwrap_or_default(),
+                            welcome_description: dto
+                                .welcome
+                                .as_ref()
+                                .map(|w| w.description.clone())
+                                .unwrap_or_default(),
+                            rules: dto
+                                .welcome
+                                .map(|w| {
+                                    w.rules
+                                        .into_iter()
+                                        .map(|rule| (rule.title, rule.body))
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                        });
+                    }
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("加载服务器详情失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn close_discover_detail(&mut self, cx: &mut Context<Self>) {
+        self.discover_detail = None;
         cx.notify();
     }
 

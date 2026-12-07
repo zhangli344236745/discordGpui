@@ -322,6 +322,13 @@ pub fn invite_analytics(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn discover_server_detail(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/discover/servers/{server_id}"),
+    )
+}
+
 pub fn discover_recommended(limit: u32) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

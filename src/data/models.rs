@@ -3313,3 +3313,27 @@ mod role_preset_tests {
         assert!(states.contains(&("ADMINISTRATOR", PermissionState::Unset)));
     }
 }
+
+#[derive(Clone, Debug, Default)]
+pub struct DiscoverDetail {
+    pub id: String,
+    pub name: String,
+    pub color: u32,
+    pub description: String,
+    pub category: String,
+    pub tags: Vec<String>,
+    pub members: usize,
+    pub owner_name: String,
+    pub joined: bool,
+    pub categories: Vec<(String, Vec<(String, String)>)>,
+    pub uncategorized: Vec<(String, String)>,
+    pub welcome_headline: String,
+    pub welcome_description: String,
+    pub rules: Vec<(String, String)>,
+}
+
+impl DiscoverDetail {
+    pub fn badge(&self) -> String {
+        self.name.chars().next().unwrap_or('?').to_string()
+    }
+}

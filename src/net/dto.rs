@@ -1886,3 +1886,65 @@ pub struct ServerReviewDto {
     #[serde(default)]
     pub member_count: u32,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DiscoverDetailChannelDto {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub kind: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DiscoverDetailCategoryDto {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub channels: Vec<DiscoverDetailChannelDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DiscoverDetailRuleDto {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DiscoverWelcomeDto {
+    #[serde(default)]
+    pub headline: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub rules: Vec<DiscoverDetailRuleDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DiscoverServerDetailDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub icon_color: u32,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub member_count: u32,
+    #[serde(default)]
+    pub owner_name: String,
+    #[serde(default)]
+    pub joined: bool,
+    #[serde(default)]
+    pub categories: Vec<DiscoverDetailCategoryDto>,
+    #[serde(default)]
+    pub uncategorized: Vec<DiscoverDetailChannelDto>,
+    #[serde(default)]
+    pub welcome: Option<DiscoverWelcomeDto>,
+}
