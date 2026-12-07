@@ -1213,6 +1213,7 @@ pub struct DiscordApp {
     pub(crate) voice_preview: Option<VoiceDraft>,
     pub(crate) voice_upload: Option<VoiceUploadState>,
     pub(crate) voice_playback: Option<VoicePlaybackState>,
+    pub(crate) voice_playlist: Vec<VoicePlaylistItem>,
     pub(crate) voice_transcribing: Vec<String>,
     pub(crate) translating: Vec<String>,
     pub(crate) voice_keyboard_target: Option<String>,
@@ -1810,6 +1811,14 @@ pub(crate) struct UploadJob {
     pub(crate) total: u64,
     pub(crate) sent: Arc<std::sync::atomic::AtomicU64>,
     pub(crate) cancel: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[derive(Clone)]
+pub(crate) struct VoicePlaylistItem {
+    pub(crate) key: String,
+    pub(crate) url: String,
+    pub(crate) duration_ms: u32,
+    pub(crate) label: String,
 }
 
 pub(crate) struct VoicePlaybackState {
@@ -3364,6 +3373,7 @@ impl DiscordApp {
             voice_preview: None,
             voice_upload: None,
             voice_playback: None,
+            voice_playlist: Vec::new(),
             voice_transcribing: Vec::new(),
             translating: Vec::new(),
             voice_keyboard_target: None,
@@ -8223,7 +8233,7 @@ impl DiscordApp {
                             (state.position_ms as f32 + elapsed as f32 * state.rate)
                                 .min(state.duration_ms as f32) as u32;
                         if position >= state.duration_ms {
-                            app.voice_playback = None;
+                            app.advance_voice_playlist(cx);
                             cx.notify();
                             false
                         } else {
@@ -8238,6 +8248,66 @@ impl DiscordApp {
             }
         })
         .detach();
+    }
+
+    pub(crate) fn enqueue_voice_playlist(
+        &mut self,
+        key: String,
+        url: String,
+        duration_ms: u32,
+        label: String,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.voice_playlist.iter().any(|item| item.key == key) {
+            self.voice_playlist.push(VoicePlaylistItem {
+                key: key.clone(),
+                url: url.clone(),
+                duration_ms,
+                label,
+            });
+        }
+        if self.voice_playback.is_none() {
+            self.play_voice_playlist_key(&key, cx);
+        } else {
+            self.automod_notice = Some("已加入语音播放列表".into());
+        }
+        cx.notify();
+    }
+
+    fn play_voice_playlist_key(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(item) = self
+            .voice_playlist
+            .iter()
+            .find(|item| item.key == key)
+            .cloned()
+        else {
+            return;
+        };
+        self.toggle_voice_playback(item.key, item.url, item.duration_ms, cx);
+        self.automod_notice = Some(format!("正在播放：{}", item.label));
+    }
+
+    pub(crate) fn advance_voice_playlist(&mut self, cx: &mut Context<Self>) {
+        let current = self.voice_playback.as_ref().map(|state| state.key.clone());
+        self.voice_playback = None;
+        if let Some(key) = current
+            && let Some(index) = self
+                .voice_playlist
+                .iter()
+                .position(|item| item.key == key)
+        {
+            self.voice_playlist.remove(index);
+        }
+        if let Some(next) = self.voice_playlist.first().cloned() {
+            self.play_voice_playlist_key(&next.key, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn clear_voice_playlist(&mut self, cx: &mut Context<Self>) {
+        self.voice_playlist.clear();
+        self.automod_notice = Some("已清空语音播放列表".into());
+        cx.notify();
     }
 
     pub(crate) fn play_voice_preview(&mut self) {

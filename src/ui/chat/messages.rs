@@ -510,6 +510,14 @@ fn voice_card(
         .unwrap_or((false, false, 0.0));
     let url = voice.url.clone();
     let duration_ms = voice.duration_ms;
+    let playlist_key = key.clone();
+    let playlist_url = url.clone();
+    let playlist_seconds = voice.duration_ms / 1000;
+    let playlist_label = format!(
+        "语音 {}:{:02}",
+        playlist_seconds / 60,
+        playlist_seconds % 60
+    );
     let keyboard_target = app.voice_keyboard_target.as_deref() == Some(key.as_str());
     let playback_key = key.clone();
     let rate_key = key.clone();
@@ -696,6 +704,31 @@ fn voice_card(
                     .child(if transcribing { "转写中" } else { "转写" }),
             )
         })
+        .child(
+            div()
+                .w(px(26.))
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .text_color(rgb(palette::text_muted()))
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::text_primary()))
+                })
+                .child(ico(IconName::ListPlus, Size::XSmall))
+                .id(format!("voice-playlist-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.enqueue_voice_playlist(
+                        playlist_key.clone(),
+                        playlist_url.clone(),
+                        duration_ms,
+                        playlist_label.clone(),
+                        cx,
+                    );
+                })),
+        )
         .child(
             div()
                 .w(px(26.))
@@ -1887,6 +1920,68 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     }
     if let Some(notice) = app.export_notice.clone() {
         list = list.child(export_notice_bar(notice, cx));
+    }
+    if !app.voice_playlist.is_empty() {
+        list = list.child(
+            h_flex()
+                .mx_4()
+                .my_1()
+                .px_3()
+                .py_2()
+                .gap_2()
+                .items_center()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(ico(IconName::ListMusic, Size::XSmall).text_color(rgb(palette::accent())))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!(
+                            "语音播放列表 · {} 条 · {}",
+                            app.voice_playlist.len(),
+                            app.voice_playlist
+                                .first()
+                                .map(|item| item.label.clone())
+                                .unwrap_or_default()
+                        )),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id("voice-playlist-next")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.advance_voice_playlist(cx);
+                        }))
+                        .child("下一首"),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::danger()))
+                        .id("voice-playlist-clear")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.clear_voice_playlist(cx);
+                        }))
+                        .child("清空"),
+                ),
+        );
     }
 
     if !query.is_empty() {
