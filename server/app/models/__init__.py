@@ -76,6 +76,7 @@ from app.models.misc import (
 )
 from app.models.moderation import (
     AuditEntry,
+    AutoModHoliday,
     AutoModKeyword,
     AutoModRule,
     Invite,
@@ -101,6 +102,7 @@ __all__ = [
     "BotToken",
     "AuditEntry",
     "AuthToken",
+    "AutoModHoliday",
     "AutoModKeyword",
     "AutoModRule",
     "Ban",

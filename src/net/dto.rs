@@ -494,6 +494,8 @@ pub struct AutoModRuleDto {
     pub daily_until: String,
     #[serde(default)]
     pub daily_days: Vec<u32>,
+    #[serde(default)]
+    pub holiday_mode: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -1695,4 +1697,24 @@ mod tests {
             serde_json::from_str(r#"{"error":{"code":"CONFLICT","message":"重名"}}"#).unwrap();
         assert_eq!(envelope.error.code, "CONFLICT");
     }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct AutoModHolidayDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallDto {
+    #[serde(default)]
+    pub user_id: Option<String>,
+    #[serde(default)]
+    pub user_name: String,
+    #[serde(default)]
+    pub note: String,
 }

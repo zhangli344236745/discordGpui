@@ -1,14 +1,18 @@
 """自动审核规则与审核日志。"""
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.deps import ServerContext, current_user, server_context
-from app.errors import ApiError, ErrorCode, forbidden, not_found
+from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
+from app.ids import new_id
 from app.models import (
     AuditEntry,
+    AutoModHoliday,
     AutoModKeyword,
     AutoModRule,
     Category,
@@ -21,6 +25,7 @@ from app.models import (
 from app.realtime import outbox
 from app.realtime.events import Event
 from app.schemas.community import (
+    AutoModHolidayIn,
     AutoModImportIn,
     AutoModRuleIn,
     AutoModRulePatch,
@@ -59,6 +64,7 @@ def _rule_out(rule: AutoModRule, keywords: list[str]) -> dict:
         "daily_from": str(config.get("daily_from") or ""),
         "daily_until": str(config.get("daily_until") or ""),
         "daily_days": sorted(int(item) for item in config.get("daily_days") or []),
+        "holiday_mode": str(config.get("holiday_mode") or "normal"),
         "created_at": guild_admin.iso(rule.created_at),
     }
 
@@ -280,6 +286,7 @@ async def create_automod_rule(
             "daily_from": daily_from,
             "daily_until": daily_until,
             "daily_days": daily_days,
+            "holiday_mode": body.holiday_mode,
         },
     )
     db.add(rule)
@@ -365,6 +372,8 @@ async def patch_automod_rule(
         config["daily_from"] = daily_from
         config["daily_until"] = daily_until
         config["daily_days"] = daily_days
+    if body.holiday_mode is not None:
+        config["holiday_mode"] = body.holiday_mode
     rule.config = config
     keywords = await _keywords(db, rule.id)
     if body.keywords is not None:
@@ -493,6 +502,7 @@ async def import_automod_rules(
                 "daily_from": dailies[index][0],
                 "daily_until": dailies[index][1],
                 "daily_days": dailies[index][2],
+                "holiday_mode": item.holiday_mode,
             },
         )
         db.add(rule)
@@ -512,6 +522,86 @@ async def import_automod_rules(
         )
     await db.commit()
     return {"created": len(created), "skipped": skipped, "rules": created}
+
+
+@router.get("/servers/{server_id}/automod/holidays")
+async def list_automod_holidays(
+    ctx: ServerContext = Depends(server_context), db: AsyncSession = Depends(get_db)
+) -> list[dict]:
+    ctx.require("MANAGE_SERVER")
+    rows = list(
+        (
+            await db.scalars(
+                select(AutoModHoliday)
+                .where(AutoModHoliday.server_id == ctx.server.id)
+                .order_by(AutoModHoliday.date)
+            )
+        ).all()
+    )
+    return [
+        {"id": row.id, "date": row.date, "name": row.name}
+        for row in rows
+    ]
+
+
+@router.post("/servers/{server_id}/automod/holidays", status_code=201)
+async def create_automod_holiday(
+    body: AutoModHolidayIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    try:
+        datetime.strptime(body.date, "%Y-%m-%d")
+    except ValueError:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "日期格式应为 YYYY-MM-DD", "date") from None
+    count = await db.scalar(
+        select(func.count())
+        .select_from(AutoModHoliday)
+        .where(AutoModHoliday.server_id == ctx.server.id)
+    )
+    if (count or 0) >= 90:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "最多 90 个节假日", "date")
+    if await db.scalar(
+        select(AutoModHoliday.id).where(
+            AutoModHoliday.server_id == ctx.server.id,
+            AutoModHoliday.date == body.date,
+        )
+    ):
+        raise conflict("该日期已存在")
+    row = AutoModHoliday(
+        id=new_id(),
+        server_id=ctx.server.id,
+        date=body.date,
+        name=body.name.strip(),
+        created_by=ctx.user.id,
+    )
+    db.add(row)
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_SERVER, f"添加节假日 / {body.date}")
+    await db.commit()
+    return {"id": row.id, "date": row.date, "name": row.name}
+
+
+@router.delete("/automod/holidays/{holiday_id}", status_code=204)
+async def delete_automod_holiday(
+    holiday_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    row = await db.get(AutoModHoliday, holiday_id)
+    if row is None:
+        raise not_found("节假日")
+    server = await db.get(Server, row.server_id)
+    if server is None:
+        raise not_found("节假日")
+    if await db.get(ServerMember, (server.id, user.id)) is None:
+        raise not_found("节假日")
+    perms = await effective_permissions(db, server.id, user.id)
+    if "MANAGE_SERVER" not in perms:
+        raise forbidden("MANAGE_SERVER")
+    await db.delete(row)
+    audit.log(db, server.id, user.id, audit.KIND_SERVER, f"删除节假日 / {row.date}")
+    await db.commit()
 
 
 @router.get("/servers/{server_id}/audit")

@@ -23,6 +23,7 @@ from app.models import (
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.guild import ServerCreate, ServerOut, ServerPatch
+from app.schemas.guild_admin import OncallIn
 from app.services import audit, guild_admin
 from app.services.permissions import BASE_PERMISSIONS
 from app.services.templates import Template, get_template, list_templates
@@ -370,4 +371,52 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
             "recommended": list(recommended),
             "accepted": accepted is not None,
         },
+    }
+
+
+@router.get("/{server_id}/oncall")
+async def get_oncall(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    user = (
+        await db.get(User, ctx.server.oncall_user_id)
+        if ctx.server.oncall_user_id
+        else None
+    )
+    return {
+        "user_id": ctx.server.oncall_user_id,
+        "user_name": user.display_name if user else "",
+        "note": ctx.server.oncall_note,
+    }
+
+
+@router.put("/{server_id}/oncall")
+async def set_oncall(
+    body: OncallIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    if body.user_id:
+        if await db.get(ServerMember, (ctx.server.id, body.user_id)) is None:
+            raise ApiError(
+                400, ErrorCode.VALIDATION_ERROR, "值班人必须是服务器成员", "user_id"
+            )
+    ctx.server.oncall_user_id = body.user_id or None
+    ctx.server.oncall_note = body.note.strip()
+    audit.log(
+        db,
+        ctx.server.id,
+        ctx.user.id,
+        audit.KIND_SERVER,
+        f"更新值班联系人 / {body.user_id or '清空'}",
+    )
+    await db.commit()
+    user = await db.get(User, body.user_id) if body.user_id else None
+    return {
+        "user_id": ctx.server.oncall_user_id,
+        "user_name": user.display_name if user else "",
+        "note": ctx.server.oncall_note,
     }

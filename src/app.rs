@@ -1136,6 +1136,14 @@ pub struct DiscordApp {
     pub(crate) automod_schedule_until_edit: Entity<InputState>,
     pub(crate) automod_daily_from_edit: Entity<InputState>,
     pub(crate) automod_daily_until_edit: Entity<InputState>,
+    pub(crate) automod_holidays: Vec<crate::net::dto::AutoModHolidayDto>,
+    pub(crate) automod_holiday_date_edit: Entity<InputState>,
+    pub(crate) automod_holiday_name_edit: Entity<InputState>,
+    pub(crate) oncall_user_id: Option<String>,
+    pub(crate) oncall_user_name: String,
+    pub(crate) oncall_note: String,
+    pub(crate) oncall_note_edit: Entity<InputState>,
+    pub(crate) automod_admin_notice: Option<String>,
     pub(crate) automod_notice: Option<String>,
     /// 语音状态提示（连接/重连/参与者变化），显示在语音状态条。
     pub(crate) voice_notice: Option<String>,
@@ -2387,6 +2395,12 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("每日开始，如 22:00（UTC）"));
         let automod_daily_until_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("每日结束，如 06:00（UTC）"));
+        let automod_holiday_date_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("日期 YYYY-MM-DD"));
+        let automod_holiday_name_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("节日名称（可选）"));
+        let oncall_note_edit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("值班备注（可选）"));
         let member_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
         let member_nick_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器昵称"));
@@ -3190,6 +3204,14 @@ impl DiscordApp {
             automod_schedule_until_edit,
             automod_daily_from_edit,
             automod_daily_until_edit,
+            automod_holidays: Vec::new(),
+            automod_holiday_date_edit,
+            automod_holiday_name_edit,
+            oncall_user_id: None,
+            oncall_user_name: String::new(),
+            oncall_note: String::new(),
+            oncall_note_edit,
+            automod_admin_notice: None,
             automod_notice: None,
             voice_notice: None,
             invites: seed_invites(),
@@ -15946,6 +15968,9 @@ impl DiscordApp {
         self.integrations_notice = None;
         self.support_notice = None;
         self.soundboard_notice = None;
+        if section == ServerSettingsSection::AutoMod {
+            self.refresh_automod_admin(cx);
+        }
         if section == ServerSettingsSection::Soundboard {
             self.refresh_soundboard(cx);
         }
@@ -18832,6 +18857,194 @@ impl DiscordApp {
             .detach();
         }
         cx.notify();
+    }
+
+    pub(crate) fn refresh_automod_admin(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let holidays = net
+                .execute_as::<Vec<crate::net::dto::AutoModHolidayDto>>(
+                    api::automod_holidays(&server_id),
+                    true,
+                )
+                .await;
+            let oncall = net
+                .execute_as::<crate::net::dto::OncallDto>(api::server_oncall(&server_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(rows) = holidays {
+                    app.automod_holidays = rows;
+                }
+                if let Ok(row) = oncall {
+                    app.oncall_user_id = row.user_id.clone();
+                    app.oncall_user_name = row.user_name;
+                    app.oncall_note = row.note;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn add_automod_holiday(&mut self, cx: &mut Context<Self>) {
+        let date = self
+            .automod_holiday_date_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let name = self
+            .automod_holiday_name_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if date.len() != 10 {
+            self.automod_admin_notice = Some("日期格式应为 YYYY-MM-DD".into());
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::add_automod_holiday(&server_id, &date, &name), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.automod_admin_notice = Some(match result {
+                    Ok(_) => "节假日已添加".into(),
+                    Err(error) => format!("添加失败：{}", error.user_message()),
+                });
+                app.refresh_automod_admin(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn delete_automod_holiday(
+        &mut self,
+        holiday_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::delete_automod_holiday(&holiday_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.automod_admin_notice = Some(match result {
+                    Ok(_) => "节假日已删除".into(),
+                    Err(error) => format!("删除失败：{}", error.user_message()),
+                });
+                app.refresh_automod_admin(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn set_automod_holiday_mode(
+        &mut self,
+        mode: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(current) = self.automod_rule_focus() else {
+            return;
+        };
+        let mut remote = None;
+        if let Some(rule) = self.automod_rules.iter_mut().find(|rule| rule.name == current) {
+            rule.holiday_mode = mode.to_string();
+            if !rule.id.is_empty()
+                && let Some(net) = self.net.clone()
+            {
+                remote = Some((net, rule.id.clone(), mode.to_string()));
+            }
+        }
+        self.log_audit(
+            AuditKind::Server,
+            "更新了自动审核规则",
+            format!("{current} · 节假日策略已更新"),
+        );
+        if let Some((net, rule_id, mode)) = remote {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::patch_automod_holiday_mode(&rule_id, &mode), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.automod_notice =
+                            Some(format!("更新节假日策略失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn select_oncall_user(&mut self, user_id: String, cx: &mut Context<Self>) {
+        if self.oncall_user_id.as_deref() == Some(user_id.as_str()) {
+            self.oncall_user_id = None;
+        } else {
+            self.oncall_user_id = Some(user_id);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn save_oncall(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let user_id = self.oncall_user_id.clone();
+        let note = self.oncall_note_edit.read(cx).value().trim().to_string();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::set_server_oncall(&server_id, user_id.as_deref(), &note),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.automod_admin_notice = Some(match result {
+                    Ok(_) => "值班联系人已保存".into(),
+                    Err(error) => format!("保存失败：{}", error.user_message()),
+                });
+                app.refresh_automod_admin(cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn export_automod_rules(&mut self, cx: &mut Context<Self>) {

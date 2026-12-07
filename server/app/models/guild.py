@@ -33,6 +33,9 @@ class Server(Base, IdMixin, CreatedAtMixin):
     member_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notify_level: Mapped[str] = mapped_column(String(16), default="all", nullable=False)
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # 值班联系人：举报等审核事件优先通知
+    oncall_user_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    oncall_note: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

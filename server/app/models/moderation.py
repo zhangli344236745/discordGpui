@@ -59,6 +59,23 @@ class AutoModRule(Base, IdMixin, CreatedAtMixin):
     config: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
+class AutoModHoliday(Base, IdMixin, CreatedAtMixin):
+    """服务器节假日：命中日期的规则按 holiday_mode 处理。"""
+
+    __tablename__ = "automod_holidays"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    date: Mapped[str] = mapped_column(String(10), nullable=False)
+    name: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+
+    __table_args__ = (
+        Index("uq_automod_holidays_server_date", "server_id", "date", unique=True),
+    )
+
+
 class AutoModKeyword(Base):
     __tablename__ = "automod_keywords"
 

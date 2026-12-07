@@ -1394,6 +1394,12 @@ pub struct AutoModRule {
     pub daily_until: String,
     #[serde(default)]
     pub daily_days: Vec<u32>,
+    #[serde(default = "default_holiday_mode")]
+    pub holiday_mode: String,
+}
+
+fn default_holiday_mode() -> String {
+    "normal".into()
 }
 
 fn default_automod_trigger() -> String {
@@ -1445,6 +1451,7 @@ impl AutoModRule {
             daily_from: String::new(),
             daily_until: String::new(),
             daily_days: Vec::new(),
+            holiday_mode: "normal".into(),
         }
     }
 

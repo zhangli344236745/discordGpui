@@ -71,3 +71,8 @@ class BanIn(BaseModel):
     user_id: str
     reason: str = Field(default="", max_length=190)
     delete_days: int = Field(default=0, ge=0, le=7)
+
+
+class OncallIn(BaseModel):
+    user_id: str | None = Field(default=None, max_length=24)
+    note: str = Field(default="", max_length=200)

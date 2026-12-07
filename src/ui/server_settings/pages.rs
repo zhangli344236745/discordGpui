@@ -1524,6 +1524,35 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .child(weekday_chips)
                             .child(hint("不选表示每天；仅在填写每日时段后生效")),
                     )
+                    // 节假日策略。
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(chip_label("节假日策略"))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(automod_holiday_chip(
+                                        "正常",
+                                        rule.holiday_mode == "normal",
+                                        "normal",
+                                        cx,
+                                    ))
+                                    .child(automod_holiday_chip(
+                                        "节假日全天生效",
+                                        rule.holiday_mode == "active",
+                                        "active",
+                                        cx,
+                                    ))
+                                    .child(automod_holiday_chip(
+                                        "节假日停用",
+                                        rule.holiday_mode == "inactive",
+                                        "inactive",
+                                        cx,
+                                    )),
+                            )
+                            .child(hint("节假日日期在页面下方维护；绝对时间窗口仍优先")),
+                    )
                     // 关键词 chips：每个可点 X 删除。
                     .when(rule.trigger == "keyword", |el| {
                         el.child(
@@ -1791,6 +1820,179 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let notice = app.automod_notice.clone().unwrap_or_else(|| {
         "新建规则并添加关键词后即可生效；变更写入审核日志。".to_string()
     });
+
+    let mut holiday_rows = v_flex().gap_1();
+    for (index, holiday) in app.automod_holidays.iter().enumerate() {
+        let holiday_id = holiday.id.clone();
+        holiday_rows = holiday_rows.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    div()
+                        .w(px(90.))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(holiday.date.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_muted()))
+                        .child(holiday.name.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::danger()))
+                        .id(format!("automod-holiday-delete-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.delete_automod_holiday(holiday_id.clone(), cx);
+                        }))
+                        .child("删除"),
+                ),
+        );
+    }
+    if app.automod_holidays.is_empty() {
+        holiday_rows = holiday_rows.child(hint("还没有节假日。"));
+    }
+    let holiday_card = card()
+        .child(field_label("节假日例外"))
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(
+                    div().w(px(130.)).child(
+                        <Input as Sizable>::with_size(
+                            Input::new(&app.automod_holiday_date_edit),
+                            Size::Small,
+                        )
+                        .w_full(),
+                    ),
+                )
+                .child(
+                    div().flex_1().child(
+                        <Input as Sizable>::with_size(
+                            Input::new(&app.automod_holiday_name_edit),
+                            Size::Small,
+                        )
+                        .w_full(),
+                    ),
+                )
+                .child(
+                    div()
+                        .h(px(26.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::accent()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::WHITE))
+                        .id("automod-holiday-add")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.add_automod_holiday(cx);
+                        }))
+                        .child("添加"),
+                ),
+        )
+        .child(holiday_rows);
+
+    let server_name = app.active_server_name();
+    let mut oncall_chips = h_flex().flex_wrap().gap_2();
+    for (index, member) in app.members.iter().enumerate() {
+        let Some(user_id) = app
+            .remote
+            .members
+            .get(&format!("{server_name}/{}", member.name))
+            .cloned()
+        else {
+            continue;
+        };
+        let selected = app.oncall_user_id.as_deref() == Some(user_id.as_str());
+        oncall_chips = oncall_chips.child(
+            div()
+                .h(px(26.))
+                .px_3()
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(rgb(if selected {
+                    palette::accent()
+                } else {
+                    palette::bg_rail()
+                }))
+                .text_size(px(11.))
+                .text_color(rgb(if selected {
+                    palette::WHITE
+                } else {
+                    palette::text_secondary()
+                }))
+                .id(format!("automod-oncall-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.select_oncall_user(user_id.clone(), cx);
+                }))
+                .child(member.display().to_string()),
+        );
+    }
+    let oncall_card = card()
+        .child(field_label("值班联系人"))
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_muted()))
+                .child(if app.oncall_user_name.is_empty() {
+                    "未设置；新举报将只通知有处理权限的成员".to_string()
+                } else {
+                    format!(
+                        "当前：{}{}",
+                        app.oncall_user_name,
+                        if app.oncall_note.is_empty() {
+                            String::new()
+                        } else {
+                            format!("（{}）", app.oncall_note)
+                        }
+                    )
+                }),
+        )
+        .child(oncall_chips)
+        .child(
+            div()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    <Input as Sizable>::with_size(Input::new(&app.oncall_note_edit), Size::Small)
+                        .w_full(),
+                ),
+        )
+        .child(
+            h_flex().justify_between().items_center().child(
+                hint("点击成员选择/取消；备注留空会清除"),
+            ).child(
+                div()
+                    .h(px(26.))
+                    .px_3()
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::accent()))
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::WHITE))
+                    .id("automod-oncall-save")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.save_oncall(cx);
+                    }))
+                    .child("保存值班"),
+            ),
+        );
+
     shell(
         "自动审核",
         "支持关键词、链接过滤/链接刷屏与提及刷屏；命中后拦截或提醒消息。",
@@ -4920,4 +5122,34 @@ fn app_permission_label(permission: &str) -> &str {
         "USE_APPLICATION_COMMANDS" => "使用命令",
         _ => permission,
     }
+}
+
+fn automod_holiday_chip(
+    label: &'static str,
+    active: bool,
+    mode: &'static str,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    div()
+        .h(px(26.))
+        .px_3()
+        .flex()
+        .items_center()
+        .rounded_full()
+        .bg(rgb(if active {
+            palette::accent()
+        } else {
+            palette::bg_rail()
+        }))
+        .text_size(px(11.))
+        .text_color(rgb(if active {
+            palette::WHITE
+        } else {
+            palette::text_secondary()
+        }))
+        .id(format!("automod-holiday-mode-{mode}"))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_automod_holiday_mode(mode, cx);
+        }))
+        .child(label)
 }

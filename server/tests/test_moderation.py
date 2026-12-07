@@ -740,6 +740,137 @@ async def test_automod_daily_weekdays(client: AsyncClient, world: dict) -> None:
     assert exported_rule["daily_days"] == [today]
 
 
+async def test_automod_holiday_mode_and_oncall(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models import Notification
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    today = datetime.now(UTC).date().isoformat()
+    now = datetime.now(UTC)
+    outside = {
+        "daily_from": (now + timedelta(hours=2)).strftime("%H:%M"),
+        "daily_until": (now + timedelta(hours=3)).strftime("%H:%M"),
+    }
+
+    created = await client.post(
+        f"/api/v1/servers/{server_id}/automod/holidays",
+        headers=alice,
+        json={"date": today, "name": "测试节日"},
+    )
+    assert created.status_code == 201, created.text
+    holiday_id = created.json()["id"]
+    duplicate = await client.post(
+        f"/api/v1/servers/{server_id}/automod/holidays",
+        headers=alice,
+        json={"date": today},
+    )
+    assert duplicate.status_code == 409
+    listed = await client.get(
+        f"/api/v1/servers/{server_id}/automod/holidays", headers=alice
+    )
+    assert today in [row["date"] for row in listed.json()]
+
+    active = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "节假日全天",
+            "action": "block",
+            "keywords": ["假日词"],
+            "holiday_mode": "active",
+            **outside,
+        },
+    )
+    assert active.status_code == 201, active.text
+    holiday_hit = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"content": "假日词"},
+    )
+    assert holiday_hit.status_code == 422
+
+    inactive = await client.post(
+        f"/api/v1/servers/{server_id}/automod/rules",
+        headers=alice,
+        json={
+            "name": "节假日停用",
+            "action": "block",
+            "keywords": ["停用词"],
+            "holiday_mode": "inactive",
+        },
+    )
+    assert inactive.status_code == 201
+    assert (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/messages",
+            headers=alice,
+            json={"content": "停用词"},
+        )
+    ).status_code == 201
+
+    removed = await client.delete(
+        f"/api/v1/automod/holidays/{holiday_id}", headers=alice
+    )
+    assert removed.status_code == 204
+    # 节日删除后，active 规则回到每日时段，当前在时段外
+    assert (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/messages",
+            headers=alice,
+            json={"content": "假日词"},
+        )
+    ).status_code == 201
+
+    oncall = await client.put(
+        f"/api/v1/servers/{server_id}/oncall",
+        headers=alice,
+        json={"user_id": bob_id, "note": "22:00 后联系"},
+    )
+    assert oncall.status_code == 200, oncall.text
+    assert oncall.json()["user_id"] == bob_id
+    fetched = await client.get(f"/api/v1/servers/{server_id}/oncall", headers=alice)
+    assert fetched.json()["note"] == "22:00 后联系"
+
+    invalid = await client.put(
+        f"/api/v1/servers/{server_id}/oncall",
+        headers=alice,
+        json={"user_id": "not-a-member"},
+    )
+    assert invalid.status_code == 400
+
+    target = await client.post(
+        f"/api/v1/channels/{channel_id}/messages",
+        headers=alice,
+        json={"content": "被举报消息"},
+    )
+    report = await client.post(
+        "/api/v1/reports",
+        headers=alice,
+        json={
+            "target_kind": "message",
+            "target_id": target.json()["id"],
+            "reason": "spam",
+            "detail": "值班测试",
+        },
+    )
+    assert report.status_code == 201, report.text
+    async with SessionLocal() as db:
+        rows = (
+            await db.scalars(
+                select(Notification).where(
+                    Notification.user_id == bob_id,
+                    Notification.kind == "report_oncall",
+                )
+            )
+        ).all()
+        assert rows
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

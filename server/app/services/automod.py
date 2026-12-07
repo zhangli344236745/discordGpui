@@ -13,7 +13,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import utcnow
-from app.models import AutoModKeyword, AutoModRule, Channel, MemberRole, Message
+from app.models import (
+    AutoModHoliday,
+    AutoModKeyword,
+    AutoModRule,
+    Channel,
+    MemberRole,
+    Message,
+)
 
 URL_RE = re.compile(r"https?://[^\s<>\"'）】]+", re.IGNORECASE)
 MENTION_RE = re.compile(r"@([\w\-\u4e00-\u9fff]{1,32})")
@@ -53,7 +60,9 @@ def _minutes(value: str) -> int | None:
     return int(hour) * 60 + int(minute)
 
 
-def schedule_allows(config: dict, now: datetime | None = None) -> bool:
+def schedule_allows(
+    config: dict, now: datetime | None = None, is_holiday: bool = False
+) -> bool:
     now = now or utcnow()
     try:
         start = parse_schedule(str(config.get("active_from") or ""))
@@ -67,6 +76,11 @@ def schedule_allows(config: dict, now: datetime | None = None) -> bool:
         return False
     if end is not None and now > end:
         return False
+    mode = str(config.get("holiday_mode") or "normal")
+    if is_holiday and mode == "inactive":
+        return False
+    if is_holiday and mode == "active":
+        return True
     if daily_days and now.isoweekday() not in daily_days:
         return False
     if daily_start is not None and daily_end is not None:
@@ -189,10 +203,16 @@ async def scan(
             ).all()
         )
 
+    today = utcnow().date().isoformat()
+    holiday = await db.scalar(
+        select(AutoModHoliday.id).where(
+            AutoModHoliday.server_id == server_id, AutoModHoliday.date == today
+        )
+    )
     lowered = content.lower()
     for rule in rules:
         config = rule.config or {}
-        if not schedule_allows(config):
+        if not schedule_allows(config, is_holiday=holiday is not None):
             continue
         exempt = {str(item) for item in config.get("exempt_role_ids") or []}
         if exempt & member_roles:

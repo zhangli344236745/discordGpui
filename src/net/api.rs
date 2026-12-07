@@ -793,6 +793,46 @@ pub fn patch_automod_schedule(
     }))
 }
 
+pub fn patch_automod_holiday_mode(rule_id: &str, mode: &str) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/automod/rules/{rule_id}"))
+        .with_body(json!({ "holiday_mode": mode }))
+}
+
+pub fn automod_holidays(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/automod/holidays"),
+    )
+}
+
+pub fn add_automod_holiday(server_id: &str, date: &str, name: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/automod/holidays"),
+    )
+    .with_body(json!({ "date": date, "name": name }))
+}
+
+pub fn delete_automod_holiday(holiday_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/automod/holidays/{holiday_id}"),
+    )
+}
+
+pub fn server_oncall(server_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/oncall"))
+}
+
+pub fn set_server_oncall(
+    server_id: &str,
+    user_id: Option<&str>,
+    note: &str,
+) -> ApiRequest {
+    ApiRequest::new(Method::Put, format!("/api/v1/servers/{server_id}/oncall"))
+        .with_body(json!({ "user_id": user_id, "note": note }))
+}
+
 pub fn export_automod_rules(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

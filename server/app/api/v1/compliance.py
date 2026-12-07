@@ -132,7 +132,25 @@ async def create_report(
     await db.flush()
 
     # 通知该服务器有处理权限的成员（最多提醒 20 人，避免大群风暴）
+    oncall_id = None
     if server_id:
+        server = await db.get(Server, server_id)
+        if server is not None:
+            oncall_id = server.oncall_user_id
+        if oncall_id:
+            detail = f"{body.reason}（{body.target_kind}）"
+            if server is not None and server.oncall_note:
+                detail = f"{detail}：{server.oncall_note}"
+            notifications.create(
+                db,
+                oncall_id,
+                kind="report_oncall",
+                target_kind="report",
+                target_id=report.id,
+                title="值班举报",
+                body=detail,
+                actor_id=user.id,
+            )
         members = (
             await db.scalars(
                 select(ServerMember.user_id).where(ServerMember.server_id == server_id).limit(500)
@@ -142,6 +160,8 @@ async def create_report(
         for member_id in members:
             if notified >= 20:
                 break
+            if member_id == oncall_id:
+                continue
             if await _moderates(db, server_id, member_id):
                 notifications.create(
                     db,
