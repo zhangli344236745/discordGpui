@@ -36,6 +36,10 @@ class Server(Base, IdMixin, CreatedAtMixin):
     # 值班联系人：举报等审核事件优先通知
     oncall_user_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     oncall_note: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    # 只读 iCal 订阅令牌哈希；明文只在生成时返回一次
+    oncall_feed_token_hash: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

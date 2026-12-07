@@ -19159,6 +19159,106 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn export_oncall(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<serde_json::Value>(api::export_oncall(&server_id, 30), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(value) => match serde_json::to_string_pretty(&value) {
+                        Ok(text) => {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                            app.automod_admin_notice =
+                                Some("值班表已导出到剪贴板".into());
+                        }
+                        Err(error) => {
+                            app.automod_admin_notice = Some(format!("导出失败：{error}"));
+                        }
+                    },
+                    Err(error) => {
+                        app.automod_admin_notice =
+                            Some(format!("导出失败：{}", error.user_message()))
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn create_oncall_feed(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::OncallFeedDto>(
+                    api::create_oncall_feed(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(feed) => {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(feed.url.clone()));
+                    app.automod_admin_notice =
+                        Some(format!("订阅链接已复制：{}", feed.url));
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.automod_admin_notice =
+                        Some(format!("生成订阅失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn revoke_oncall_feed(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::revoke_oncall_feed(&server_id), true).await;
+            let _ = this.update(cx, |app, cx| {
+                app.automod_admin_notice = Some(match result {
+                    Ok(_) => "值班订阅已撤销".into(),
+                    Err(error) => format!("撤销失败：{}", error.user_message()),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn set_oncall_view(&mut self, view: &str, cx: &mut Context<Self>) {
         self.oncall_view = view.to_string();
         cx.notify();

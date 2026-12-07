@@ -1764,3 +1764,11 @@ pub struct OncallCalendarDto {
     #[serde(default)]
     pub items: Vec<OncallCalendarDayDto>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallFeedDto {
+    #[serde(default)]
+    pub token: String,
+    #[serde(default)]
+    pub url: String,
+}

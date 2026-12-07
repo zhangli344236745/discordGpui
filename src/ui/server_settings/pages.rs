@@ -2203,6 +2203,59 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(
             h_flex()
                 .gap_2()
+                .justify_end()
+                .child(
+                    div()
+                        .h(px(24.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id("oncall-export")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_oncall(cx);
+                        }))
+                        .child("导出 JSON"),
+                )
+                .child(
+                    div()
+                        .h(px(24.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .id("oncall-feed-create")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.create_oncall_feed(cx);
+                        }))
+                        .child("生成订阅链接"),
+                )
+                .child(
+                    div()
+                        .h(px(24.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::danger()))
+                        .id("oncall-feed-revoke")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.revoke_oncall_feed(cx);
+                        }))
+                        .child("撤销订阅"),
+                ),
+        )
+        .child(
+            h_flex()
+                .gap_2()
                 .items_center()
                 .child(
                     div().flex_1().child(

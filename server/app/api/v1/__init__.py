@@ -21,6 +21,7 @@ from app.api.v1 import (
     messages,
     moderation,
     notifications,
+    oncall_feed,
     reminders,
     scheduled,
     search,
@@ -73,6 +74,7 @@ api_router.include_router(search.router)
 api_router.include_router(scheduled.router)
 api_router.include_router(me.router)
 api_router.include_router(notifications.router)
+api_router.include_router(oncall_feed.router)
 api_router.include_router(moderation.router)
 api_router.include_router(compliance.router)
 

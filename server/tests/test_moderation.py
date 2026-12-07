@@ -1112,6 +1112,67 @@ async def test_oncall_handoff_notifications(client: AsyncClient, world: dict) ->
     assert await oncall_handoff.run_once() == 0
 
 
+async def test_oncall_export_and_ical_feed(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await _add_member(world, bob_id)
+    now = datetime.now(UTC)
+    shift = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (now - timedelta(minutes=10)).isoformat(),
+            "ends_at": (now + timedelta(minutes=50)).isoformat(),
+            "note": "日历导出",
+        },
+    )
+    assert shift.status_code == 201, shift.text
+
+    exported = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/export?days=30", headers=alice
+    )
+    assert exported.status_code == 200, exported.text
+    data = exported.json()
+    assert data["version"] == 1
+    assert shift.json()["id"] in [row["id"] for row in data["items"]]
+
+    token_response = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/feed-token", headers=alice
+    )
+    assert token_response.status_code == 200, token_response.text
+    token = token_response.json()["token"]
+    assert token_response.json()["url"].endswith(".ics")
+
+    feed = await client.get(f"/api/v1/oncall/{token}.ics")
+    assert feed.status_code == 200, feed.text
+    assert "BEGIN:VCALENDAR" in feed.text
+    assert "SUMMARY:值班" in feed.text
+    assert "DESCRIPTION:日历导出" in feed.text
+    assert "BEGIN:VEVENT" in feed.text
+
+    rotated = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/feed-token", headers=alice
+    )
+    assert rotated.status_code == 200
+    old_feed = await client.get(f"/api/v1/oncall/{token}.ics")
+    assert old_feed.status_code == 404
+    new_token = rotated.json()["token"]
+    assert (await client.get(f"/api/v1/oncall/{new_token}.ics")).status_code == 200
+
+    revoked = await client.delete(
+        f"/api/v1/servers/{server_id}/oncall/feed-token", headers=alice
+    )
+    assert revoked.status_code == 204
+    assert (await client.get(f"/api/v1/oncall/{new_token}.ics")).status_code == 404
+    assert (
+        await client.get("/api/v1/oncall/not-a-token.ics")
+    ).status_code == 404
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]

@@ -820,6 +820,27 @@ pub fn delete_automod_holiday(holiday_id: &str) -> ApiRequest {
     )
 }
 
+pub fn export_oncall(server_id: &str, days: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/oncall/export?days={days}"),
+    )
+}
+
+pub fn create_oncall_feed(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/oncall/feed-token"),
+    )
+}
+
+pub fn revoke_oncall_feed(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/oncall/feed-token"),
+    )
+}
+
 pub fn oncall_calendar(server_id: &str, days: u32) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

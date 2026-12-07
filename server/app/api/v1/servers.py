@@ -1,9 +1,12 @@
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import get_db, utcnow
 from app.deps import ServerContext, current_user, server_context
 from app.errors import ApiError, ErrorCode, conflict, not_found
@@ -471,6 +474,78 @@ async def list_oncall_shifts(
         }
         for row in rows
     ]
+
+
+@router.get("/{server_id}/oncall/export")
+async def export_oncall_shifts(
+    days: int = Query(default=30, ge=1, le=90),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    now = utcnow()
+    rows = list(
+        (
+            await db.scalars(
+                select(ServerOncallShift)
+                .where(
+                    ServerOncallShift.server_id == ctx.server.id,
+                    ServerOncallShift.ends_at > now,
+                    ServerOncallShift.starts_at < now + timedelta(days=days),
+                )
+                .order_by(ServerOncallShift.starts_at)
+            )
+        ).all()
+    )
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.user_id for row in rows] or [""]))
+            )
+        ).all()
+    }
+    return {
+        "version": 1,
+        "server_id": ctx.server.id,
+        "server_name": ctx.server.name,
+        "items": [
+            {
+                "id": row.id,
+                "user_id": row.user_id,
+                "user_name": users[row.user_id].display_name
+                if row.user_id in users
+                else "已注销用户",
+                "starts_at": guild_admin.iso(row.starts_at),
+                "ends_at": guild_admin.iso(row.ends_at),
+                "note": row.note,
+            }
+            for row in rows
+        ],
+    }
+
+
+@router.post("/{server_id}/oncall/feed-token")
+async def create_oncall_feed_token(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    raw = secrets.token_urlsafe(24)
+    ctx.server.oncall_feed_token_hash = hashlib.sha256(raw.encode()).hexdigest()
+    await db.commit()
+    url = f"{settings.app_base_url.rstrip('/')}/api/v1/oncall/{raw}.ics"
+    return {"token": raw, "url": url}
+
+
+@router.delete("/{server_id}/oncall/feed-token", status_code=204)
+async def revoke_oncall_feed_token(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    ctx.require("MANAGE_SERVER")
+    ctx.server.oncall_feed_token_hash = None
+    await db.commit()
 
 
 @router.get("/{server_id}/oncall/calendar")
