@@ -524,6 +524,7 @@ fn voice_card(
     let can_transcribe = !message_id.is_empty();
     let transcribing = app.voice_transcribing.iter().any(|id| id == message_id);
     let transcribe_id = message_id.to_string();
+    let edit_transcribe_id = message_id.to_string();
     let total = voice.duration_ms / 1000;
     let label = format!("{}:{:02}", total / 60, total % 60);
     let seek_key = key.clone();
@@ -708,6 +709,55 @@ fn voice_card(
                     el.bg(rgb(palette::bg_channel_hover()))
                         .text_color(rgb(palette::text_primary()))
                 })
+                .child(ico(IconName::Bookmark, Size::XSmall))
+                .id(format!("voice-bookmark-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.toggle_bookmark(index, cx);
+                })),
+        )
+        .when(!transcript.is_empty() && can_transcribe, |el| {
+            let edit_id = edit_transcribe_id.clone();
+            let edit_text = transcript.clone();
+            el.child(
+                div()
+                    .px_1()
+                    .h(px(22.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(palette::border_default()))
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_muted()))
+                    .hover(|el| {
+                        el.bg(rgb(palette::bg_channel_hover()))
+                            .text_color(rgb(palette::text_primary()))
+                    })
+                    .id(format!("voice-transcript-edit-{index}"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.begin_voice_transcript_edit(
+                            edit_id.clone(),
+                            edit_text.clone(),
+                            window,
+                            cx,
+                        );
+                    }))
+                    .child("编辑"),
+            )
+        })
+        .child(
+            div()
+                .w(px(26.))
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .text_color(rgb(palette::text_muted()))
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::text_primary()))
+                })
                 .child(ico(IconName::Download, Size::XSmall))
                 .id(format!("voice-download-{index}"))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -717,16 +767,69 @@ fn voice_card(
     v_flex()
         .gap_1()
         .child(controls)
-        .when(!transcript.is_empty(), |el| {
-            el.child(
-                div()
-                    .max_w(px(300.))
-                    .text_size(px(12.))
-                    .line_height(px(18.))
-                    .text_color(rgb(palette::text_secondary()))
-                    .child(transcript.clone()),
-            )
-        })
+        .when(
+            app.voice_transcript_target.as_deref() == Some(message_id),
+            |el| {
+                el.child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(
+                            <gpui_kit::component::input::Input as gpui_kit::component::Sizable>::with_size(
+                                gpui_kit::component::input::Input::new(&app.voice_transcript_input),
+                                Size::Small,
+                            )
+                            .w(px(300.)),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(24.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::accent()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::WHITE))
+                                .id(format!("voice-transcript-save-{index}"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.save_voice_transcript(cx);
+                                }))
+                                .child("保存"),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(24.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id(format!("voice-transcript-cancel-{index}"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.cancel_voice_transcript_edit(cx);
+                                }))
+                                .child("取消"),
+                        ),
+                )
+            },
+        )
+        .when(
+            !transcript.is_empty()
+                && app.voice_transcript_target.as_deref() != Some(message_id),
+            |el| {
+                el.child(
+                    div()
+                        .max_w(px(300.))
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(transcript.clone()),
+                )
+            },
+        )
         .into_any_element()
 }
 

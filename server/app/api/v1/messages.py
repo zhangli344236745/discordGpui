@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import SessionLocal, get_db, utcnow
 from app.deps import bot_install, current_user, principal
-from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
+from app.errors import ApiError, ErrorCode, bad_request, conflict, forbidden, not_found
 from app.ids import new_id
 from app.models import (
     Attachment,
@@ -35,7 +35,13 @@ from app.ops import MESSAGES_TOTAL
 from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
-from app.schemas.message import MessageCreate, MessageOut, MessagePatch, ReactionIn
+from app.schemas.message import (
+    MessageCreate,
+    MessageOut,
+    MessagePatch,
+    ReactionIn,
+    TranscriptPatch,
+)
 from app.services import automod, catalog, link_preview, notifications, ratelimit, social
 from app.services import dm as dm_service
 from app.services.permissions import effective_permissions
@@ -586,6 +592,36 @@ async def edit_message(
     )
     if changed and settings.link_preview_enabled and _can_embed(ctx.perms):
         asyncio.create_task(_apply_link_preview(ctx.message.id))
+    return out
+
+
+@router.put("/messages/{message_id}/transcript", response_model=MessageOut)
+async def update_transcript(
+    message_id: str,
+    body: TranscriptPatch,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> MessageOut:
+    ctx = await _load_message(db, message_id, user)
+    if not ctx.is_author and "MANAGE_MESSAGES" not in ctx.perms:
+        raise forbidden("MANAGE_MESSAGES")
+    if ctx.message.msg_type != "voice":
+        raise bad_request("只有语音消息可以编辑转写", "message_id")
+    payload = dict(ctx.message.payload or {})
+    transcript = body.transcript.strip()
+    if payload.get("transcript", "") == transcript:
+        return (await serialize(db, [ctx.message], user.id))[0]
+    payload["transcript"] = transcript
+    ctx.message.payload = payload
+    ctx.message.version += 1
+    ctx.message.edited_at = utcnow()
+    await db.commit()
+    out = (await serialize(db, [ctx.message], user.id))[0]
+    await bus.to_server(
+        ctx.channel.server_id,
+        Event.MESSAGE_UPDATE,
+        {"message": out.model_dump(), "channel_id": ctx.channel.id},
+    )
     return out
 
 

@@ -1221,6 +1221,8 @@ pub struct DiscordApp {
     pub(crate) voice_record_started: Option<std::time::Instant>,
     pub(crate) voice_record_seconds: u32,
     pub(crate) voice_record_levels: Vec<u8>,
+    pub(crate) voice_transcript_target: Option<String>,
+    pub(crate) voice_transcript_input: Entity<InputState>,
     pub(crate) bot_apps: Vec<crate::net::dto::BotAppDto>,
     pub(crate) bot_app_search: Entity<InputState>,
     pub(crate) bot_app_category: String,
@@ -2357,6 +2359,9 @@ impl DiscordApp {
         let composer = cx.new(|cx| {
             InputState::new(window, cx).placeholder("发送消息到 #闲聊  (Enter 发送)")
         });
+        let voice_transcript_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("编辑语音转写文本")
+        });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索"));
         let inbox_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索通知"));
         let dm_search = cx.new(|cx| InputState::new(window, cx).placeholder("查找或开始对话"));
@@ -2859,6 +2864,17 @@ impl DiscordApp {
         )
         .detach();
 
+        cx.subscribe_in(
+            &voice_transcript_input,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                    this.save_voice_transcript(cx);
+                }
+            },
+        )
+        .detach();
+
         // 投票：选项框回车添加选项，问题框回车发起投票。
         cx.subscribe_in(
             &poll_option_edit,
@@ -3355,6 +3371,8 @@ impl DiscordApp {
             voice_record_started: None,
             voice_record_seconds: 0,
             voice_record_levels: Vec::new(),
+            voice_transcript_target: None,
+            voice_transcript_input,
             bot_apps: Vec::new(),
             bot_app_search,
             bot_app_category: "all".into(),
@@ -7948,6 +7966,69 @@ impl DiscordApp {
     }
 
     /// 请求语音消息转写；成功后本地更新文本，等待实时事件同步。
+    pub(crate) fn begin_voice_transcript_edit(
+        &mut self,
+        message_id: String,
+        transcript: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.voice_transcript_target = Some(message_id);
+        self.voice_transcript_input
+            .update(cx, |input, cx| input.set_value(&transcript, window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_voice_transcript_edit(&mut self, cx: &mut Context<Self>) {
+        self.voice_transcript_target = None;
+        cx.notify();
+    }
+
+    pub(crate) fn save_voice_transcript(&mut self, cx: &mut Context<Self>) {
+        let Some(message_id) = self.voice_transcript_target.clone() else {
+            return;
+        };
+        let transcript = self
+            .voice_transcript_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::update_voice_transcript(&message_id, &transcript),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        for messages in app.messages.values_mut() {
+                            if let Some(message) = messages
+                                .iter_mut()
+                                .find(|message| message.id == message_id)
+                                && let Some(voice) = message.voice.as_mut()
+                            {
+                                voice.transcript = transcript.clone();
+                            }
+                        }
+                        app.voice_transcript_target = None;
+                    }
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("保存转写失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn request_voice_transcript(
         &mut self,
         message_id: String,

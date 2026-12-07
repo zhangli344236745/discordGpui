@@ -189,3 +189,60 @@ async def test_voice_transcription_mock(client: AsyncClient) -> None:
         assert second.json()["transcript"] == "这是一条测试转录"
     finally:
         transcription.transcribe_audio = original
+
+
+async def test_voice_transcript_edit_permissions(client: AsyncClient) -> None:
+    from app.models import ServerMember
+
+    owner = await auth_headers(client, "voice-transcript-owner@example.com")
+    owner_me = await me(client, owner)
+    server = await create_server(client, owner, "语音转写服")
+    channel = await first_channel(client, owner, server["id"])
+    file_id = await _audio_attachment(owner_me["id"], "transcript.m4a")
+
+    sent = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=owner,
+        json={
+            "content": "",
+            "attachment_ids": [file_id],
+            "voice_duration_ms": 2000,
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    message_id = sent.json()["id"]
+
+    edited = await client.put(
+        f"/api/v1/messages/{message_id}/transcript",
+        headers=owner,
+        json={"transcript": "修正后的转写文本"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["payload"]["transcript"] == "修正后的转写文本"
+    fetched = await client.get(f"/api/v1/messages/{message_id}", headers=owner)
+    assert fetched.json()["payload"]["transcript"] == "修正后的转写文本"
+
+    member_tokens = await register(client, "voice-transcript-member@example.com")
+    member = {"Authorization": f"Bearer {member_tokens['access_token']}"}
+    member_me = await me(client, member)
+    async with SessionLocal() as db:
+        db.add(ServerMember(server_id=server["id"], user_id=member_me["id"], nickname=""))
+        await db.commit()
+    denied = await client.put(
+        f"/api/v1/messages/{message_id}/transcript",
+        headers=member,
+        json={"transcript": "越权修改"},
+    )
+    assert denied.status_code == 403
+
+    text = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=owner,
+        json={"content": "普通文本"},
+    )
+    invalid = await client.put(
+        f"/api/v1/messages/{text.json()['id']}/transcript",
+        headers=owner,
+        json={"transcript": "不应成功"},
+    )
+    assert invalid.status_code == 400

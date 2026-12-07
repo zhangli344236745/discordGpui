@@ -105,6 +105,10 @@ class MessagePatch(BaseModel):
     version: int | None = None
 
 
+class TranscriptPatch(BaseModel):
+    transcript: str = Field(default="", max_length=4000)
+
+
 class ReactionIn(BaseModel):
     emoji: str = Field(min_length=1, max_length=32)
 
