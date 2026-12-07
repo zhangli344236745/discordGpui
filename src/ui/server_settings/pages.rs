@@ -2161,6 +2161,68 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         history_rows = history_rows.child(hint("还没有已结束的轮班。"));
     }
 
+    let mut history_filters = h_flex().flex_wrap().gap_2();
+    history_filters = history_filters.child(
+        div()
+            .h(px(22.))
+            .px_2()
+            .flex()
+            .items_center()
+            .rounded_full()
+            .bg(rgb(if app.oncall_history_user.is_none() {
+                palette::accent()
+            } else {
+                palette::bg_rail()
+            }))
+            .text_size(px(10.))
+            .text_color(rgb(if app.oncall_history_user.is_none() {
+                palette::WHITE
+            } else {
+                palette::text_secondary()
+            }))
+            .id("oncall-history-all")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.select_oncall_history_user(None, cx);
+            }))
+            .child("全部"),
+    );
+    for (index, member) in app.members.iter().enumerate() {
+        let Some(user_id) = app
+            .remote
+            .members
+            .get(&format!("{server_name}/{}", member.name))
+            .cloned()
+        else {
+            continue;
+        };
+        let selected = app.oncall_history_user.as_deref() == Some(user_id.as_str());
+        let select_id = user_id.clone();
+        history_filters = history_filters.child(
+            div()
+                .h(px(22.))
+                .px_2()
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(rgb(if selected {
+                    palette::accent()
+                } else {
+                    palette::bg_rail()
+                }))
+                .text_size(px(10.))
+                .text_color(rgb(if selected {
+                    palette::WHITE
+                } else {
+                    palette::text_secondary()
+                }))
+                .id(format!("oncall-history-user-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.select_oncall_history_user(Some(select_id.clone()), cx);
+                }))
+                .child(member.display().to_string()),
+        );
+    }
+
     let oncall_card = card()
         .child(field_label("值班联系人"))
         .child(
@@ -2256,7 +2318,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             |el| el.child(calendar_grid),
         )
         .when(app.oncall_view == "history", |el| {
-            el.child(history_rows).when(
+            el.child(history_filters).child(history_rows).when(
                 app.oncall_history_has_more,
                 |el| {
                     el.child(

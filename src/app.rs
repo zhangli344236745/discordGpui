@@ -1148,6 +1148,7 @@ pub struct DiscordApp {
     pub(crate) oncall_history: Vec<crate::net::dto::OncallShiftDto>,
     pub(crate) oncall_history_has_more: bool,
     pub(crate) oncall_history_offset: u32,
+    pub(crate) oncall_history_user: Option<String>,
     pub(crate) oncall_view: String,
     pub(crate) oncall_source: String,
     pub(crate) oncall_shift_start_edit: Entity<InputState>,
@@ -3230,6 +3231,7 @@ impl DiscordApp {
             oncall_history: Vec::new(),
             oncall_history_has_more: false,
             oncall_history_offset: 0,
+            oncall_history_user: None,
             oncall_view: "list".into(),
             oncall_source: String::new(),
             oncall_shift_start_edit,
@@ -19292,6 +19294,16 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn select_oncall_history_user(
+        &mut self,
+        user_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.oncall_history_user = user_id;
+        self.refresh_oncall_history(true, cx);
+        cx.notify();
+    }
+
     pub(crate) fn set_oncall_view(&mut self, view: &str, cx: &mut Context<Self>) {
         self.oncall_view = view.to_string();
         if view == "history" {
@@ -19317,10 +19329,11 @@ impl DiscordApp {
             return;
         };
         let offset = if reset { 0 } else { self.oncall_history_offset };
+        let user_id = self.oncall_history_user.clone().unwrap_or_default();
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<crate::net::dto::OncallHistoryDto>(
-                    api::oncall_history(&server_id, 20, offset),
+                    api::oncall_history(&server_id, 20, offset, &user_id),
                     true,
                 )
                 .await;

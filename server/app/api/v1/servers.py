@@ -615,20 +615,22 @@ async def revoke_oncall_feed_token(
 async def oncall_history(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=5000),
+    user_id: str = Query(default=""),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     ctx.require("MANAGE_SERVER")
     now = utcnow()
+    stmt = select(ServerOncallShift).where(
+        ServerOncallShift.server_id == ctx.server.id,
+        ServerOncallShift.ends_at <= now,
+    )
+    if user_id:
+        stmt = stmt.where(ServerOncallShift.user_id == user_id)
     rows = list(
         (
             await db.scalars(
-                select(ServerOncallShift)
-                .where(
-                    ServerOncallShift.server_id == ctx.server.id,
-                    ServerOncallShift.ends_at <= now,
-                )
-                .order_by(ServerOncallShift.ends_at.desc())
+                stmt.order_by(ServerOncallShift.ends_at.desc())
                 .offset(offset)
                 .limit(limit + 1)
             )

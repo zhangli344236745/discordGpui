@@ -1204,6 +1204,18 @@ async def test_oncall_history_pagination(client: AsyncClient, world: dict) -> No
         )
         assert created.status_code == 201, created.text
 
+    alice_shift = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": world["alice_user"]["id"],
+            "starts_at": (now - timedelta(hours=10)).isoformat(),
+            "ends_at": (now - timedelta(hours=9)).isoformat(),
+            "note": "Alice 历史",
+        },
+    )
+    assert alice_shift.status_code == 201, alice_shift.text
+
     current = await client.post(
         f"/api/v1/servers/{server_id}/oncall/shifts",
         headers=alice,
@@ -1232,12 +1244,27 @@ async def test_oncall_history_pagination(client: AsyncClient, world: dict) -> No
     )
     assert second.status_code == 200
     assert second.json()["items"][0]["note"] == "历史 0"
-    assert second.json()["has_more"] is False
+    assert second.json()["has_more"] is True
 
     all_rows = await client.get(
         f"/api/v1/servers/{server_id}/oncall/history?limit=20", headers=alice
     )
-    assert all(row["note"].startswith("历史") for row in all_rows.json()["items"])
+    assert any(row["note"] == "Alice 历史" for row in all_rows.json()["items"])
+
+    filtered = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/history?limit=20&user_id={bob_id}",
+        headers=alice,
+    )
+    assert filtered.status_code == 200
+    assert all(row["user_id"] == bob_id for row in filtered.json()["items"])
+    assert any(row["note"] == "历史 0" for row in filtered.json()["items"])
+
+    empty = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/history?user_id=not-a-member",
+        headers=alice,
+    )
+    assert empty.status_code == 200
+    assert empty.json()["items"] == []
 
 
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
