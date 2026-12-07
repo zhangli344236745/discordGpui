@@ -2004,6 +2004,215 @@ fn message_row(
     wrap.child(row).into_any_element()
 }
 
+fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let voices: Vec<(String, String, u32, bool, Vec<String>)> = app
+        .current_messages()
+        .iter()
+        .filter_map(|message| {
+            message.voice.as_ref().map(|voice| {
+                (
+                    message.id.clone(),
+                    message.author.to_string(),
+                    voice.duration_ms,
+                    voice.transcript.is_empty(),
+                    voice.tags.clone(),
+                )
+            })
+        })
+        .collect();
+    let selected = app.voice_manager_selected.len();
+    let mut rows = v_flex().gap_1();
+    for (id, author, duration_ms, no_transcript, tags) in voices {
+        let checked = app.voice_manager_selected.contains(&id);
+        let toggle_id = id.clone();
+        let seconds = duration_ms / 1000;
+        rows = rows.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .child(
+                    div()
+                        .w(px(20.))
+                        .h(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(3.))
+                        .bg(rgb(if checked {
+                            palette::accent()
+                        } else {
+                            palette::bg_sidebar()
+                        }))
+                        .text_size(px(10.))
+                        .text_color(rgb(if checked {
+                            palette::WHITE
+                        } else {
+                            palette::text_muted()
+                        }))
+                        .id(format!("voice-manager-select-{id}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_voice_manager_select(toggle_id.clone(), cx);
+                        }))
+                        .child(if checked { "✓" } else { "" }),
+                )
+                .child(
+                    div()
+                        .w(px(60.))
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!("{}:{:02}", seconds / 60, seconds % 60)),
+                )
+                .child(
+                    div()
+                        .w(px(80.))
+                        .truncate()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(author),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(10.))
+                        .text_color(rgb(if no_transcript {
+                            palette::text_dim()
+                        } else {
+                            palette::success()
+                        }))
+                        .child(if no_transcript {
+                            "未转写".to_string()
+                        } else {
+                            "已转写".to_string()
+                        }),
+                )
+                .when(!tags.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .text_size(px(9.))
+                            .text_color(rgb(palette::text_muted()))
+                            .child(
+                                tags.iter()
+                                    .map(|tag| format!("#{tag}"))
+                                    .collect::<Vec<_>>()
+                                    .join(" "),
+                            ),
+                    )
+                }),
+        );
+    }
+    v_flex()
+        .mx_4()
+        .my_1()
+        .p_3()
+        .gap_2()
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(palette::text_primary()))
+                        .child(format!("语音管理 · 已选 {selected}")),
+                )
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id("voice-manager-all")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.voice_manager_select_all(cx);
+                                }))
+                                .child("全选/清空"),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::accent()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::WHITE))
+                                .id("voice-manager-transcribe")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.voice_manager_transcribe(cx);
+                                }))
+                                .child("批量转写"),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id("voice-manager-copy")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.voice_manager_copy(cx);
+                                }))
+                                .child("复制转写"),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .id("voice-manager-tag")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.voice_manager_tag_important(cx);
+                                }))
+                                .child("标记重要"),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .id("voice-manager-close")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_voice_manager(cx);
+                                }))
+                                .child("关闭"),
+                        ),
+                ),
+        )
+        .child(rows)
+}
+
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let messages = app.current_messages_slice();
     let unread = app.current_unread_count();
@@ -2025,6 +2234,45 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     }
     if let Some(notice) = app.export_notice.clone() {
         list = list.child(export_notice_bar(notice, cx));
+    }
+    let voice_count = messages
+        .iter()
+        .filter(|message| message.voice.is_some())
+        .count();
+    if voice_count > 0 {
+        list = list.child(
+            h_flex()
+                .mx_4()
+                .mt_1()
+                .items_center()
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(if app.voice_manager_open {
+                            palette::accent()
+                        } else {
+                            palette::bg_rail()
+                        }))
+                        .text_size(px(10.))
+                        .text_color(rgb(if app.voice_manager_open {
+                            palette::WHITE
+                        } else {
+                            palette::text_secondary()
+                        }))
+                        .id("voice-manager-toggle")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_voice_manager(cx);
+                        }))
+                        .child(format!("语音管理（{}）", voice_count)),
+                ),
+        );
+        if app.voice_manager_open {
+            list = list.child(voice_manager_panel(app, cx));
+        }
     }
     if !app.voice_playlist.is_empty() {
         list = list.child(

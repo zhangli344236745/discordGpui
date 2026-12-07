@@ -1214,6 +1214,8 @@ pub struct DiscordApp {
     pub(crate) voice_upload: Option<VoiceUploadState>,
     pub(crate) voice_playback: Option<VoicePlaybackState>,
     pub(crate) voice_playlist: Vec<VoicePlaylistItem>,
+    pub(crate) voice_manager_open: bool,
+    pub(crate) voice_manager_selected: std::collections::HashSet<String>,
     pub(crate) voice_transcribing: Vec<String>,
     pub(crate) translating: Vec<String>,
     pub(crate) voice_keyboard_target: Option<String>,
@@ -3375,6 +3377,8 @@ impl DiscordApp {
             voice_upload: None,
             voice_playback: None,
             voice_playlist: Vec::new(),
+            voice_manager_open: false,
+            voice_manager_selected: std::collections::HashSet::new(),
             voice_transcribing: Vec::new(),
             translating: Vec::new(),
             voice_keyboard_target: None,
@@ -8296,6 +8300,121 @@ impl DiscordApp {
                 if !keep {
                     return;
                 }
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn toggle_voice_manager(&mut self, cx: &mut Context<Self>) {
+        self.voice_manager_open = !self.voice_manager_open;
+        if !self.voice_manager_open {
+            self.voice_manager_selected.clear();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_voice_manager_select(&mut self, id: String, cx: &mut Context<Self>) {
+        if !self.voice_manager_selected.insert(id.clone()) {
+            self.voice_manager_selected.remove(&id);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn voice_manager_select_all(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<String> = self
+            .current_messages()
+            .iter()
+            .filter(|message| message.voice.is_some() && !message.id.is_empty())
+            .map(|message| message.id.clone())
+            .collect();
+        if ids.iter().all(|id| self.voice_manager_selected.contains(id)) {
+            self.voice_manager_selected.clear();
+        } else {
+            self.voice_manager_selected.extend(ids);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn voice_manager_transcribe(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<String> = self.voice_manager_selected.iter().cloned().collect();
+        for id in ids {
+            self.request_voice_transcript(id, cx);
+        }
+        self.automod_notice = Some("已提交批量转写".into());
+        cx.notify();
+    }
+
+    pub(crate) fn voice_manager_copy(&mut self, cx: &mut Context<Self>) {
+        let mut lines = Vec::new();
+        for message in self.current_messages() {
+            if let Some(voice) = &message.voice
+                && self.voice_manager_selected.contains(&message.id)
+            {
+                let seconds = voice.duration_ms / 1000;
+                lines.push(format!(
+                    "{} [{}:{:02}] {}",
+                    message.author,
+                    seconds / 60,
+                    seconds % 60,
+                    if voice.transcript.is_empty() {
+                        "(未转写)"
+                    } else {
+                        voice.transcript.as_str()
+                    }
+                ));
+            }
+        }
+        if lines.is_empty() {
+            self.automod_notice = Some("请先选择语音消息".into());
+        } else {
+            cx.write_to_clipboard(ClipboardItem::new_string(lines.join("\n")));
+            self.automod_notice = Some(format!("已复制 {} 条语音转写", lines.len()));
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn voice_manager_tag_important(&mut self, cx: &mut Context<Self>) {
+        let targets: Vec<(String, Vec<String>)> = self
+            .current_messages()
+            .iter()
+            .filter(|message| self.voice_manager_selected.contains(&message.id))
+            .filter_map(|message| {
+                message.voice.as_ref().map(|voice| {
+                    let mut tags = voice.tags.clone();
+                    if !tags.iter().any(|tag| tag == "重要") {
+                        if tags.len() < 4 {
+                            tags.push("重要".into());
+                        }
+                    }
+                    (message.id.clone(), tags)
+                })
+            })
+            .collect();
+        if targets.is_empty() {
+            self.automod_notice = Some("请先选择语音消息".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            for (message_id, tags) in targets {
+                let _ = net
+                    .execute(api::update_voice_tags(&message_id, &tags), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    for messages in app.messages.values_mut() {
+                        if let Some(message) = messages
+                            .iter_mut()
+                            .find(|message| message.id == message_id)
+                            && let Some(voice) = message.voice.as_mut()
+                        {
+                            voice.tags = tags.clone();
+                        }
+                    }
+                    cx.notify();
+                });
             }
         })
         .detach();
