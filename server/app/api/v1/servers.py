@@ -611,6 +611,67 @@ async def revoke_oncall_feed_token(
     await db.commit()
 
 
+@router.get("/{server_id}/oncall/stats")
+async def oncall_stats(
+    days: int = Query(default=30, ge=1, le=365),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    now = utcnow()
+    window_start = now - timedelta(days=days)
+    rows = list(
+        (
+            await db.scalars(
+                select(ServerOncallShift).where(
+                    ServerOncallShift.server_id == ctx.server.id,
+                    ServerOncallShift.ends_at > window_start,
+                    ServerOncallShift.starts_at <= now,
+                )
+            )
+        ).all()
+    )
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([row.user_id for row in rows] or [""]))
+            )
+        ).all()
+    }
+    totals: dict[str, dict] = {}
+    current_id = None
+    for row in rows:
+        start = max(oncall_service.as_utc(row.starts_at), window_start)
+        end = min(oncall_service.as_utc(row.ends_at), now)
+        minutes = max(0, int((end - start).total_seconds() // 60))
+        item = totals.setdefault(
+            row.user_id,
+            {"user_id": row.user_id, "minutes": 0, "shift_count": 0, "current": False},
+        )
+        item["minutes"] += minutes
+        item["shift_count"] += 1
+        if oncall_service.as_utc(row.starts_at) <= now < oncall_service.as_utc(row.ends_at):
+            item["current"] = True
+            current_id = row.user_id
+    items = []
+    for user_id, item in totals.items():
+        user = users.get(user_id)
+        items.append(
+            {
+                **item,
+                "user_name": user.display_name if user else "已注销用户",
+            }
+        )
+    items.sort(key=lambda item: (-item["minutes"], item["user_name"].lower()))
+    return {
+        "days": days,
+        "total_minutes": sum(item["minutes"] for item in items),
+        "current_user_id": current_id,
+        "items": items,
+    }
+
+
 @router.get("/{server_id}/oncall/history")
 async def oncall_history(
     limit: int = Query(default=20, ge=1, le=100),

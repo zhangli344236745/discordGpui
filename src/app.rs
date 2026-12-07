@@ -1149,6 +1149,8 @@ pub struct DiscordApp {
     pub(crate) oncall_history_has_more: bool,
     pub(crate) oncall_history_offset: u32,
     pub(crate) oncall_history_user: Option<String>,
+    pub(crate) oncall_stats: Option<crate::net::dto::OncallStatsDto>,
+    pub(crate) oncall_stats_days: u32,
     pub(crate) oncall_view: String,
     pub(crate) oncall_source: String,
     pub(crate) oncall_shift_start_edit: Entity<InputState>,
@@ -3232,6 +3234,8 @@ impl DiscordApp {
             oncall_history_has_more: false,
             oncall_history_offset: 0,
             oncall_history_user: None,
+            oncall_stats: None,
+            oncall_stats_days: 30,
             oncall_view: "list".into(),
             oncall_source: String::new(),
             oncall_shift_start_edit,
@@ -18896,6 +18900,7 @@ impl DiscordApp {
         let Some(net) = self.net.clone() else {
             return;
         };
+        let stats_days = self.oncall_stats_days;
         cx.spawn(async move |this, cx| {
             let holidays = net
                 .execute_as::<Vec<crate::net::dto::AutoModHolidayDto>>(
@@ -18918,6 +18923,12 @@ impl DiscordApp {
                     true,
                 )
                 .await;
+            let stats = net
+                .execute_as::<crate::net::dto::OncallStatsDto>(
+                    api::oncall_stats(&server_id, stats_days),
+                    true,
+                )
+                .await;
             let _ = this.update(cx, |app, cx| {
                 if let Ok(rows) = holidays {
                     app.automod_holidays = rows;
@@ -18927,6 +18938,9 @@ impl DiscordApp {
                 }
                 if let Ok(data) = calendar {
                     app.oncall_calendar = Some(data);
+                }
+                if let Ok(data) = stats {
+                    app.oncall_stats = Some(data);
                 }
                 if let Ok(row) = oncall {
                     app.oncall_user_id = row.user_id.clone();
@@ -19302,6 +19316,36 @@ impl DiscordApp {
         self.oncall_history_user = user_id;
         self.refresh_oncall_history(true, cx);
         cx.notify();
+    }
+
+    pub(crate) fn set_oncall_stats_days(&mut self, days: u32, cx: &mut Context<Self>) {
+        self.oncall_stats_days = days;
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::OncallStatsDto>(
+                    api::oncall_stats(&server_id, days),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(data) = result {
+                    app.oncall_stats = Some(data);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn set_oncall_view(&mut self, view: &str, cx: &mut Context<Self>) {

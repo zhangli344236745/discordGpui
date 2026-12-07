@@ -2451,6 +2451,100 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 ),
         );
 
+    let mut stats_card = card().child(
+        h_flex()
+            .justify_between()
+            .items_center()
+            .child(field_label("值班时长"))
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(oncall_stats_chip("7 天", 7, app.oncall_stats_days, cx))
+                    .child(oncall_stats_chip("30 天", 30, app.oncall_stats_days, cx))
+                    .child(oncall_stats_chip("90 天", 90, app.oncall_stats_days, cx)),
+            ),
+    );
+    if let Some(stats) = &app.oncall_stats {
+        stats_card = stats_card.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_muted()))
+                .child(format!(
+                    "窗口内总值班 {}，共 {} 个班次",
+                    duration_label(stats.total_minutes),
+                    stats.items.iter().map(|item| item.shift_count).sum::<u32>()
+                )),
+        );
+        let max_minutes = stats
+            .items
+            .iter()
+            .map(|item| item.minutes)
+            .max()
+            .unwrap_or(0)
+            .max(1);
+        let mut rows = v_flex().gap_1();
+        for item in &stats.items {
+            let ratio = item.minutes as f32 / max_minutes as f32;
+            rows = rows.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .truncate()
+                            .text_size(px(10.))
+                            .text_color(rgb(if item.current {
+                                palette::success()
+                            } else {
+                                palette::text_primary()
+                            }))
+                            .child(if item.current {
+                                format!("{}（当前）", item.user_name)
+                            } else {
+                                item.user_name.clone()
+                            }),
+                    )
+                    .child(
+                        div()
+                            .w(px(200.))
+                            .h(px(8.))
+                            .rounded_full()
+                            .bg(rgb(palette::bg_rail()))
+                            .child(
+                                div()
+                                    .w(px(2.0 + 198.0 * ratio))
+                                    .h(px(8.))
+                                    .rounded_full()
+                                    .bg(rgb(if item.current {
+                                        palette::success()
+                                    } else {
+                                        palette::accent()
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(duration_label(item.minutes)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(format!("{} 个班次", item.shift_count)),
+                    ),
+            );
+        }
+        if stats.items.is_empty() {
+            rows = rows.child(hint("窗口内没有值班记录。"));
+        }
+        stats_card = stats_card.child(rows);
+    } else {
+        stats_card = stats_card.child(hint("正在加载统计数据…"));
+    }
+
     shell(
         "自动审核",
         "支持关键词、链接过滤/链接刷屏与提及刷屏；命中后拦截或提醒消息。",
@@ -2505,6 +2599,23 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(left)
             .child(div().flex_1().min_w_0().child(detail)),
     )
+    .child(
+        h_flex()
+            .w_full()
+            .gap_3()
+            .items_start()
+            .child(holiday_card)
+            .child(oncall_card),
+    )
+    .child(stats_card)
+    .when(app.automod_admin_notice.is_some(), |el| {
+        el.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(app.automod_admin_notice.clone().unwrap_or_default()),
+        )
+    })
 }
 
 /// 动作二选一按钮。
@@ -5649,4 +5760,46 @@ fn oncall_view_chip(
             this.set_oncall_view(view, cx);
         }))
         .child(label)
+}
+
+fn oncall_stats_chip(
+    label: &'static str,
+    days: u32,
+    active_days: u32,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    div()
+        .h(px(22.))
+        .px_2()
+        .flex()
+        .items_center()
+        .rounded(px(4.))
+        .bg(rgb(if days == active_days {
+            palette::bg_channel_selected()
+        } else {
+            palette::bg_rail()
+        }))
+        .text_size(px(10.))
+        .text_color(rgb(if days == active_days {
+            palette::text_primary()
+        } else {
+            palette::text_muted()
+        }))
+        .id(format!("oncall-stats-{days}"))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.set_oncall_stats_days(days, cx);
+        }))
+        .child(label)
+}
+
+fn duration_label(minutes: u32) -> String {
+    let hours = minutes / 60;
+    let rest = minutes % 60;
+    if hours == 0 {
+        format!("{rest} 分钟")
+    } else if rest == 0 {
+        format!("{hours} 小时")
+    } else {
+        format!("{hours} 小时 {rest} 分")
+    }
 }

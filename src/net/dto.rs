@@ -1782,3 +1782,29 @@ pub struct OncallHistoryDto {
     #[serde(default)]
     pub next_offset: Option<u32>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallStatDto {
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub user_name: String,
+    #[serde(default)]
+    pub minutes: u32,
+    #[serde(default)]
+    pub shift_count: u32,
+    #[serde(default)]
+    pub current: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct OncallStatsDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub total_minutes: u32,
+    #[serde(default)]
+    pub current_user_id: Option<String>,
+    #[serde(default)]
+    pub items: Vec<OncallStatDto>,
+}

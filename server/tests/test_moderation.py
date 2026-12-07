@@ -1267,6 +1267,63 @@ async def test_oncall_history_pagination(client: AsyncClient, world: dict) -> No
     assert empty.json()["items"] == []
 
 
+async def test_oncall_hours_stats(client: AsyncClient, world: dict) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    alice_id = world["alice_user"]["id"]
+    await _add_member(world, bob_id)
+    now = datetime.now(UTC)
+
+    past = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": alice_id,
+            "starts_at": (now - timedelta(hours=3)).isoformat(),
+            "ends_at": (now - timedelta(hours=2)).isoformat(),
+        },
+    )
+    assert past.status_code == 201, past.text
+    current = await client.post(
+        f"/api/v1/servers/{server_id}/oncall/shifts",
+        headers=alice,
+        json={
+            "user_id": bob_id,
+            "starts_at": (now - timedelta(minutes=30)).isoformat(),
+            "ends_at": (now + timedelta(minutes=30)).isoformat(),
+        },
+    )
+    assert current.status_code == 201, current.text
+
+    stats = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/stats?days=30", headers=alice
+    )
+    assert stats.status_code == 200, stats.text
+    data = stats.json()
+    assert data["days"] == 30
+    assert data["current_user_id"] == bob_id
+    by_user = {item["user_id"]: item for item in data["items"]}
+    assert 59 <= by_user[alice_id]["minutes"] <= 61
+    assert 29 <= by_user[bob_id]["minutes"] <= 31
+    assert by_user[bob_id]["current"] is True
+    assert by_user[bob_id]["shift_count"] == 1
+    assert data["items"][0]["user_id"] == alice_id
+    assert data["total_minutes"] >= 89
+
+    week = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/stats?days=7", headers=alice
+    )
+    assert week.status_code == 200
+    assert week.json()["days"] == 7
+    bad = await client.get(
+        f"/api/v1/servers/{server_id}/oncall/stats?days=0", headers=alice
+    )
+    assert bad.status_code == 422
+
+
 async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]
     server_id = world["server"]["id"]
