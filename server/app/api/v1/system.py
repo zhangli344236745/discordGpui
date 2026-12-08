@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_db
 from app.errors import not_found
-from app.models import ErrorEvent, ServiceCheck
+from app.models import ErrorEvent, ServiceCheck, ServiceIncident
 from app.realtime.bus import bus
 from app.services import catalog
 from app.services import health as health_service
@@ -117,11 +117,42 @@ async def service_sla(
                 "uptime": round(up * 100 / len(checks), 2) if checks else 100.0,
             }
         )
+    incidents = list(
+        (
+            await db.scalars(
+                select(ServiceIncident)
+                .order_by(ServiceIncident.started_at.desc())
+                .limit(20)
+            )
+        ).all()
+    )
     return {
         "days": days,
         "generated_at": now.isoformat().replace("+00:00", "Z"),
         "components": components,
         "daily": daily,
+        "incidents": [
+            {
+                "id": row.id,
+                "started_at": row.started_at.isoformat().replace("+00:00", "Z"),
+                "ended_at": row.ended_at.isoformat().replace("+00:00", "Z")
+                if row.ended_at
+                else None,
+                "detail": row.detail,
+                "duration_minutes": (
+                    int(
+                        (
+                            (row.ended_at or now.replace(tzinfo=None))
+                            - row.started_at.replace(tzinfo=None)
+                        ).total_seconds()
+                        // 60
+                    )
+                    if row.started_at
+                    else 0
+                ),
+            }
+            for row in incidents
+        ],
     }
 
 

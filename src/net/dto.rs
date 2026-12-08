@@ -2155,4 +2155,20 @@ pub struct SlaDto {
     pub components: Vec<SlaComponentDto>,
     #[serde(default)]
     pub daily: Vec<SlaDayDto>,
+    #[serde(default)]
+    pub incidents: Vec<SlaIncidentDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct SlaIncidentDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub started_at: String,
+    #[serde(default)]
+    pub ended_at: Option<String>,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub duration_minutes: u64,
 }

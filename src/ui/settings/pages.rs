@@ -1788,6 +1788,72 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 )
                 .child(daily_bars),
         );
+        if !sla.incidents.is_empty() {
+            let mut incident_rows = v_flex().gap_1();
+            for incident in sla.incidents.iter().take(5) {
+                let duration = if incident.ended_at.is_some() {
+                    format!("{} 分钟", incident.duration_minutes)
+                } else {
+                    "进行中".to_string()
+                };
+                incident_rows = incident_rows.child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(if incident.ended_at.is_some() {
+                            palette::bg_rail()
+                        } else {
+                            palette::bg_mention()
+                        }))
+                        .child(
+                            div()
+                                .w(px(110.))
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(
+                                    incident
+                                        .started_at
+                                        .get(0..16)
+                                        .unwrap_or("")
+                                        .replace('T', " "),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .truncate()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .child(incident.detail.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(if incident.ended_at.is_some() {
+                                    palette::success()
+                                } else {
+                                    palette::danger()
+                                }))
+                                .child(duration),
+                        ),
+                );
+            }
+            sla_rows = sla_rows.child(
+                v_flex()
+                    .gap_1()
+                    .pt_1()
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_muted()))
+                            .child("最近降级"),
+                    )
+                    .child(incident_rows),
+            );
+        }
     } else if let Some(note) = &app.sla_notice {
         sla_rows = sla_rows.child(
             div()

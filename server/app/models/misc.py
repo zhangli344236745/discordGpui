@@ -258,3 +258,15 @@ class ServiceCheck(Base, IdMixin, CreatedAtMixin):
     checked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
+
+
+class ServiceIncident(Base, IdMixin, CreatedAtMixin):
+    """SLA 降级事件：从降级开始到恢复。"""
+
+    __tablename__ = "service_incidents"
+
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    detail: Mapped[str] = mapped_column(Text, default="", nullable=False)
