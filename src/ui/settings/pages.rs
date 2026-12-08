@@ -893,6 +893,34 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             ),
     );
 
+    page = page.child(group("屏幕共享")).child(
+        v_flex()
+            .gap(px(2.))
+            .child(device_row(
+                "帧率",
+                Some(app.screen_fps.label().to_string()),
+                "settings-screen-fps".into(),
+                Box::new(|this, _, cx| this.cycle_screen_fps(cx)),
+                cx,
+            ))
+            .child(toggle_row(
+                "共享系统音频",
+                "共享屏幕时同时发送系统声音；需要 macOS 13 及以上。",
+                app.screen_share_audio,
+                "settings-screen-audio",
+                Box::new(|this, _, cx| this.toggle_screen_share_audio(cx)),
+                cx,
+            ))
+            .child(
+                div()
+                    .px(px(16.))
+                    .pb(px(8.))
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child("系统音频在部分应用或受版权保护的内容上可能不可用。"),
+            ),
+    );
+
     page = page.child(group("音量")).child(volume_row(
         "输入音量",
         app.input_volume,

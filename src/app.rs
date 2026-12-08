@@ -1260,6 +1260,9 @@ pub struct DiscordApp {
     /// 摄像头实际采集分辨率（预设不受支持时可能小于请求值）。
     pub(crate) voice_camera_actual: Option<(u32, u32)>,
     pub(crate) voice_camera_note: Option<String>,
+    /// 屏幕共享帧率与系统音频。
+    pub(crate) screen_fps: crate::voice::ScreenFps,
+    pub(crate) screen_share_audio: bool,
     /// 频道语音内的摄像头/屏幕共享开关。
     pub(crate) voice_camera_on: bool,
     pub(crate) voice_screen_on: bool,
@@ -3468,6 +3471,8 @@ impl DiscordApp {
             voice_camera_quality: crate::voice::CameraQuality::Standard,
             voice_camera_actual: None,
             voice_camera_note: None,
+            screen_fps: crate::voice::ScreenFps::Standard,
+            screen_share_audio: false,
             video_frames: HashMap::new(),
             remote_video_status: None,
             video_focus: None,
@@ -6443,6 +6448,16 @@ impl DiscordApp {
             && let Some(quality) = crate::voice::CameraQuality::from_key(value)
         {
             self.voice_camera_quality = quality;
+            applied += 1;
+        }
+        if let Some(value) = prefs.screen_fps.as_deref()
+            && let Some(fps) = crate::voice::ScreenFps::from_key(value)
+        {
+            self.screen_fps = fps;
+            applied += 1;
+        }
+        if let Some(value) = prefs.screen_share_audio {
+            self.screen_share_audio = value;
             applied += 1;
         }
         if let Some(value) = prefs.voice_playback_rate {
@@ -14710,6 +14725,18 @@ impl DiscordApp {
         {
             self.voice_camera_quality = quality;
         }
+        if let Ok(value) = std::env::var("DISCORD_VOICE_SCREEN_FPS")
+            && let Some(fps) = crate::voice::ScreenFps::from_key(&value)
+        {
+            self.screen_fps = fps;
+        }
+        if std::env::var("DISCORD_VOICE_SCREEN_AUDIO")
+            .ok()
+            .as_deref()
+            == Some("1")
+        {
+            self.screen_share_audio = true;
+        }
         let scope = format!("channel:{channel_id}");
         let Some(key) = self.session_key_for_scope(&scope) else {
             return;
@@ -14769,6 +14796,12 @@ impl DiscordApp {
                 .send_blocking(crate::voice::VoiceCommand::SetCameraQuality(
                     self.voice_camera_quality,
                 ));
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetScreenSettings {
+                    fps: self.screen_fps,
+                    share_audio: self.screen_share_audio,
+                });
             if self.voice_camera_on {
                 let _ = handle
                     .commands
@@ -25327,6 +25360,8 @@ impl DiscordApp {
             output_volume: Some(self.output_volume),
             camera_device_id: self.voice_camera_device.clone(),
             camera_quality: Some(self.voice_camera_quality.key().to_string()),
+            screen_fps: Some(self.screen_fps.key().to_string()),
+            screen_share_audio: Some(self.screen_share_audio),
             voice_playback_rate: Some((self.voice_playback_rate * 100.0).round() as u16),
         }
     }
@@ -26304,6 +26339,30 @@ impl DiscordApp {
                 ));
         }
         cx.notify();
+    }
+
+    pub(crate) fn cycle_screen_fps(&mut self, cx: &mut Context<Self>) {
+        self.screen_fps = self.screen_fps.next();
+        self.push_screen_settings();
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_screen_share_audio(&mut self, cx: &mut Context<Self>) {
+        self.screen_share_audio = !self.screen_share_audio;
+        self.push_screen_settings();
+        cx.notify();
+    }
+
+    /// 把帧率与系统音频开关下发给语音引擎（下次开始共享时生效）。
+    fn push_screen_settings(&self) {
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetScreenSettings {
+                    fps: self.screen_fps,
+                    share_audio: self.screen_share_audio,
+                });
+        }
     }
 
     /// 在可用设备间循环切换（设置页与语音面板共用）。

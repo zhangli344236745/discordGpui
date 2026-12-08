@@ -265,6 +265,8 @@ pub enum VoiceCommand {
     },
     SetCameraDevice(String),
     SetCameraQuality(CameraQuality),
+    /// 屏幕共享帧率与系统音频开关（下次开始共享时生效）。
+    SetScreenSettings { fps: ScreenFps, share_audio: bool },
     /// true = 整屏共享（旧入口/回退），false = 停止。
     SetScreen(bool),
     /// 共享指定显示器或窗口。
@@ -426,6 +428,63 @@ pub fn mirror_bgra(buffer: &mut [u8], width: u32, height: u32) {
     }
 }
 
+/// 屏幕共享帧率档位。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScreenFps {
+    Low,
+    Standard,
+    High,
+}
+
+impl Default for ScreenFps {
+    fn default() -> Self {
+        Self::Standard
+    }
+}
+
+impl ScreenFps {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Low => "10",
+            Self::Standard => "15",
+            Self::High => "30",
+        }
+    }
+
+    pub fn from_key(value: &str) -> Option<Self> {
+        match value {
+            "10" => Some(Self::Low),
+            "15" => Some(Self::Standard),
+            "30" => Some(Self::High),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "10 fps",
+            Self::Standard => "15 fps",
+            Self::High => "30 fps",
+        }
+    }
+
+    pub fn value(self) -> u32 {
+        match self {
+            Self::Low => 10,
+            Self::Standard => 15,
+            Self::High => 30,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Low => Self::Standard,
+            Self::Standard => Self::High,
+            Self::High => Self::Low,
+        }
+    }
+}
+
 /// 当前构建是否包含真实音视频能力。
 pub const fn supported() -> bool {
     cfg!(feature = "voice-livekit")
@@ -472,12 +531,20 @@ fn video_encoding(
     kind: &str,
     quality: VideoQuality,
     dims: Option<(u32, u32)>,
+    screen_fps: u32,
 ) -> livekit::options::VideoEncoding {
     if kind == "screen" {
         let (width, height) = dims.unwrap_or((1280, 720));
+        let fps = if screen_fps > 0 {
+            screen_fps as f64
+        } else if quality == VideoQuality::High {
+            15.0
+        } else {
+            10.0
+        };
         return livekit::options::VideoEncoding {
             max_bitrate: screen_bitrate(width, height, quality),
-            max_framerate: if quality == VideoQuality::High { 10.0 } else { 8.0 },
+            max_framerate: fps.min(30.0),
         };
     }
     let (width, height) = dims.unwrap_or((1280, 720));
@@ -498,6 +565,7 @@ async fn publish_video(
     source: &livekit::webrtc::video_source::native::NativeVideoSource,
     quality: VideoQuality,
     dims: Option<(u32, u32)>,
+    screen_fps: u32,
 ) -> Result<(livekit::prelude::LocalVideoTrack, livekit::prelude::TrackSid), String> {
     use livekit::prelude::*;
     use livekit::webrtc::prelude::RtcVideoSource;
@@ -509,7 +577,7 @@ async fn publish_video(
         } else {
             TrackSource::Camera
         },
-        video_encoding: Some(video_encoding(kind, quality, dims)),
+        video_encoding: Some(video_encoding(kind, quality, dims, screen_fps)),
         // 屏幕共享单层直出高码率，避免订阅端先拿到模糊低层；摄像头保留 simulcast
         simulcast: kind != "screen",
         ..Default::default()
@@ -606,7 +674,7 @@ async fn republish_videos(
             continue;
         }
         let _ = room.local_participant().unpublish_track(&video.sid).await;
-        match publish_video(room, video.kind, &video.source, quality, video.dims).await {
+        match publish_video(room, video.kind, &video.source, quality, video.dims, video.fps).await {
             Ok((track, sid)) => {
                 spawn_video_pump(
                     track.rtc_track(),
@@ -636,10 +704,45 @@ fn fit_screen(width: u32, height: u32) -> (u32, u32) {
     (out_w, out_h)
 }
 
+/// 已发布的屏幕共享系统音频轨道。
+#[cfg(all(feature = "voice-livekit", target_os = "macos"))]
+struct ScreenAudio {
+    _track: livekit::prelude::LocalAudioTrack,
+    sid: livekit::prelude::TrackSid,
+}
+
+#[cfg(all(feature = "voice-livekit", target_os = "macos"))]
+async fn publish_screen_audio(
+    room: &livekit::prelude::Room,
+    source: livekit::webrtc::audio_source::native::NativeAudioSource,
+) -> Result<ScreenAudio, String> {
+    use livekit::prelude::*;
+    use livekit::webrtc::audio_source::RtcAudioSource;
+
+    let track = LocalAudioTrack::create_audio_track("screen-audio", RtcAudioSource::Native(source));
+    let options = TrackPublishOptions {
+        source: TrackSource::ScreenshareAudio,
+        ..Default::default()
+    };
+    let publication = room
+        .local_participant()
+        .publish_track(LocalTrack::Audio(track.clone()), options)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(ScreenAudio {
+        _track: track,
+        sid: publication.sid(),
+    })
+}
+
 #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
 async fn stop_screen(room: &livekit::prelude::Room, slot: &mut Option<LocalVideo>) {
-    if let Some(video) = slot.take() {
+    if let Some(mut video) = slot.take() {
         let _ = room.local_participant().unpublish_track(&video.sid).await;
+        if let Some(audio) = video.audio.take() {
+            let _ = room.local_participant().unpublish_track(&audio.sid).await;
+            drop(audio);
+        }
         drop(video);
         eprintln!("[voice] screen unpublished");
     }
@@ -651,23 +754,35 @@ async fn begin_screen(
     slot: &mut Option<LocalVideo>,
     target: Option<ScreenTarget>,
     quality: VideoQuality,
+    fps: u32,
+    share_audio: bool,
     frames: &Sender<VideoFrameData>,
 ) -> Result<(), String> {
-    let (session, source) = match &target {
-        Some(target) => screen::start_target(target)?,
-        None => screen::start()?,
-    };
     let dims = match &target {
         Some(target) => fit_screen(target.width, target.height),
         None => (1280, 720),
     };
+    let capture = match &target {
+        Some(target) => screen::start_target(target, dims.0, dims.1, fps, share_audio)?,
+        None => screen::start()?,
+    };
+    let screen::ScreenCapture {
+        session,
+        video: source,
+        width,
+        height,
+        audio,
+    } = capture;
+    let dims = (width, height);
     eprintln!(
-        "[voice] screen bitrate={}kbps dims={}x{}",
+        "[voice] screen bitrate={}kbps dims={}x{} fps={}",
         screen_bitrate(dims.0, dims.1, quality) / 1000,
         dims.0,
-        dims.1
+        dims.1,
+        fps
     );
-    let (track, sid) = publish_video(room, "screen", &source, quality, Some(dims)).await?;
+    let (track, sid) =
+        publish_video(room, "screen", &source, quality, Some(dims), fps).await?;
     eprintln!("[voice] screen published sid={sid}");
     spawn_video_pump(
         track.rtc_track(),
@@ -677,6 +792,17 @@ async fn begin_screen(
         false,
         frames.clone(),
     );
+    let mut screen_audio = None;
+    if let Some((audio_source, receiver)) = audio {
+        screen::spawn_audio_pump(audio_source.clone(), receiver);
+        match publish_screen_audio(room, audio_source).await {
+            Ok(audio) => {
+                eprintln!("[voice] screen audio published sid={:?}", audio.sid);
+                screen_audio = Some(audio);
+            }
+            Err(error) => eprintln!("[voice] screen audio publish failed: {error}"),
+        }
+    }
     *slot = Some(LocalVideo {
         kind: "screen",
         source,
@@ -684,6 +810,8 @@ async fn begin_screen(
         sid,
         quality,
         dims: Some(dims),
+        fps,
+        audio: screen_audio,
         _capture: CaptureSession::Screen(session),
     });
     Ok(())
@@ -700,7 +828,7 @@ async fn begin_camera(
     events: &Sender<VoiceEvent>,
 ) -> Result<(), String> {
     let (session, source, dims) = camera::start(device, camera_quality.preset())?;
-    let (track, sid) = publish_video(room, "camera", &source, quality, Some(dims)).await?;
+    let (track, sid) = publish_video(room, "camera", &source, quality, Some(dims), 0).await?;
     eprintln!(
         "[voice] camera published sid={sid} dims={}x{} preset={}",
         dims.0,
@@ -736,6 +864,8 @@ async fn begin_camera(
         sid,
         quality,
         dims: Some(dims),
+        fps: 0,
+        audio: None,
         _capture: CaptureSession::Camera(session),
     });
     Ok(())
@@ -759,6 +889,10 @@ struct LocalVideo {
     quality: VideoQuality,
     /// 目标尺寸（用于码率计算）。
     dims: Option<(u32, u32)>,
+    /// 屏幕共享帧率上限；摄像头为 0。
+    fps: u32,
+    /// 屏幕共享系统音频轨道。
+    audio: Option<ScreenAudio>,
     _capture: CaptureSession,
 }
 
@@ -894,6 +1028,10 @@ async fn run(
     let mut camera_quality = CameraQuality::Standard;
     #[cfg(target_os = "macos")]
     let mut screen: Option<LocalVideo> = None;
+    #[cfg(target_os = "macos")]
+    let mut screen_fps = ScreenFps::Standard;
+    #[cfg(target_os = "macos")]
+    let mut screen_audio_on = false;
     let mut quality = VideoQuality::High;
     let mut poor_streak = 0u32;
     let mut good_streak = 0u32;
@@ -1065,11 +1203,28 @@ async fn run(
                         #[cfg(not(target_os = "macos"))]
                         let _ = next_quality;
                     }
+                    Ok(VoiceCommand::SetScreenSettings { fps, share_audio }) => {
+                        #[cfg(target_os = "macos")]
+                        {
+                            screen_fps = fps;
+                            screen_audio_on = share_audio;
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = (fps, share_audio);
+                    }
                     Ok(VoiceCommand::SetScreen(on)) => {
                         #[cfg(target_os = "macos")]
                         if on && screen.is_none() {
-                            if let Err(reason) =
-                                begin_screen(&room, &mut screen, None, quality, &frames).await
+                            if let Err(reason) = begin_screen(
+                                &room,
+                                &mut screen,
+                                None,
+                                quality,
+                                screen_fps.value(),
+                                screen_audio_on,
+                                &frames,
+                            )
+                            .await
                             {
                                 eprintln!("[voice] screen start failed: {reason}");
                                 let _ = events.send(VoiceEvent::ScreenUnavailable(reason)).await;
@@ -1077,6 +1232,8 @@ async fn run(
                         } else if !on && screen.is_some() {
                             stop_screen(&room, &mut screen).await;
                         }
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = on;
                     }
                     Ok(VoiceCommand::SetScreenTarget(target)) => {
                         #[cfg(target_os = "macos")]
@@ -1084,14 +1241,23 @@ async fn run(
                             if screen.is_some() {
                                 stop_screen(&room, &mut screen).await;
                             }
-                            if let Err(reason) =
-                                begin_screen(&room, &mut screen, Some(target), quality, &frames)
-                                    .await
+                            if let Err(reason) = begin_screen(
+                                &room,
+                                &mut screen,
+                                Some(target),
+                                quality,
+                                screen_fps.value(),
+                                screen_audio_on,
+                                &frames,
+                            )
+                            .await
                             {
                                 eprintln!("[voice] screen target failed: {reason}");
                                 let _ = events.send(VoiceEvent::ScreenUnavailable(reason)).await;
                             }
                         }
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = target;
                     }
                     Ok(VoiceCommand::ListScreenTargets { reply }) => {
                         #[cfg(target_os = "macos")]
@@ -1306,10 +1472,20 @@ fn display_name(participant: &livekit::prelude::RemoteParticipant) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CameraQuality, RateMeter, VideoQuality, camera_bitrate, loss_percent, mirror_bgra,
-        quality_transition,
+        CameraQuality, RateMeter, ScreenFps, VideoQuality, camera_bitrate, loss_percent,
+        mirror_bgra, quality_transition,
     };
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn screen_fps_roundtrips_and_cycles() {
+        assert_eq!(ScreenFps::from_key("10"), Some(ScreenFps::Low));
+        assert_eq!(ScreenFps::from_key("30"), Some(ScreenFps::High));
+        assert_eq!(ScreenFps::from_key("24"), None);
+        assert_eq!(ScreenFps::default(), ScreenFps::Standard);
+        assert_eq!(ScreenFps::Standard.value(), 15);
+        assert_eq!(ScreenFps::High.next(), ScreenFps::Low);
+    }
 
     #[test]
     fn camera_quality_roundtrips_and_cycles() {

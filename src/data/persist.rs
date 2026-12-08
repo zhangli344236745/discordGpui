@@ -174,6 +174,10 @@ pub struct Preferences {
     #[serde(default)]
     pub camera_quality: Option<String>,
     #[serde(default)]
+    pub screen_fps: Option<String>,
+    #[serde(default)]
+    pub screen_share_audio: Option<bool>,
+    #[serde(default)]
     pub voice_playback_rate: Option<u16>,
 }
 

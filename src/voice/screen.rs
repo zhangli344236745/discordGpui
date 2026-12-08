@@ -1,8 +1,13 @@
 //! macOS 屏幕采集：CGDisplayStream（native/screen_capture.mm）→ I420 → LiveKit 视频源。
 
+use std::borrow::Cow;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::{Mutex, OnceLock};
 
+use async_channel::{Receiver, Sender};
+use livekit::webrtc::audio_frame::AudioFrame;
+use livekit::webrtc::audio_source::AudioSourceOptions;
+use livekit::webrtc::audio_source::native::NativeAudioSource;
 use livekit::webrtc::prelude::*;
 use livekit::webrtc::video_source::native::NativeVideoSource;
 
@@ -14,14 +19,19 @@ struct NativeScreenHandle {
 }
 
 type FrameCallback = extern "C" fn(*const u8, *const u8, c_int, c_int, c_int, c_int);
+type AudioCallback = extern "C" fn(*const i16, c_int, c_int, c_int);
 
 unsafe extern "C" {
     fn dgpu_screen_list_json(err: *mut c_char, err_len: usize) -> *mut c_char;
+    #[allow(clippy::too_many_arguments)]
     fn dgpu_screen_start_target(
         target_id: u32,
         is_window: c_int,
         max_width: c_int,
         max_height: c_int,
+        fps: c_int,
+        audio_callback: Option<AudioCallback>,
+        out_audio: *mut c_int,
         callback: FrameCallback,
         err: *mut c_char,
         err_len: usize,
@@ -45,14 +55,88 @@ unsafe impl Send for ScreenSession {}
 
 impl Drop for ScreenSession {
     fn drop(&mut self) {
+        clear_audio_sender();
         unsafe { dgpu_screen_stop(self.handle) };
     }
+}
+
+/// 一次屏幕共享的采集结果：视频源 + 可选系统音频。
+pub struct ScreenCapture {
+    pub session: ScreenSession,
+    pub video: NativeVideoSource,
+    pub width: u32,
+    pub height: u32,
+    /// `(音频源, PCM 接收端)`；仅系统音频采集成功时存在。
+    pub audio: Option<(NativeAudioSource, Receiver<Vec<i16>>)>,
 }
 
 static SINK: OnceLock<Mutex<Option<NativeVideoSource>>> = OnceLock::new();
 
 fn sink() -> &'static Mutex<Option<NativeVideoSource>> {
     SINK.get_or_init(|| Mutex::new(None))
+}
+
+/// 系统音频回调 → 异步通道；屏幕会话结束时清空发送端。
+static AUDIO_TX: OnceLock<Mutex<Option<Sender<Vec<i16>>>>> = OnceLock::new();
+
+fn audio_sender() -> &'static Mutex<Option<Sender<Vec<i16>>>> {
+    AUDIO_TX.get_or_init(|| Mutex::new(None))
+}
+
+fn clear_audio_sender() {
+    if let Ok(mut guard) = audio_sender().lock() {
+        *guard = None;
+    }
+}
+
+extern "C" fn on_audio(
+    samples: *const i16,
+    frames: c_int,
+    channels: c_int,
+    sample_rate: c_int,
+) {
+    if samples.is_null()
+        || frames <= 0
+        || channels != 2
+        || sample_rate != 48_000
+    {
+        return;
+    }
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static LOGGED: AtomicBool = AtomicBool::new(false);
+    if !LOGGED.swap(true, Ordering::Relaxed) {
+        eprintln!(
+            "[voice] screen audio first frame {frames}x{channels}@{sample_rate}Hz"
+        );
+    }
+    let count = frames as usize * channels as usize;
+    let data = unsafe { std::slice::from_raw_parts(samples, count) }.to_vec();
+    if let Some(sender) = audio_sender().lock().ok().and_then(|guard| guard.clone()) {
+        let _ = sender.try_send(data);
+    }
+}
+
+/// 把 PCM 切成 10ms 帧，写入 LiveKit 原生音频源。
+pub fn spawn_audio_pump(source: NativeAudioSource, receiver: Receiver<Vec<i16>>) {
+    const SAMPLE_RATE: u32 = 48_000;
+    const CHANNELS: usize = 2;
+    const FRAME_SAMPLES: usize = 480 * CHANNELS;
+    tokio::spawn(async move {
+        let mut carry: Vec<i16> = Vec::new();
+        while let Ok(mut samples) = receiver.recv().await {
+            carry.append(&mut samples);
+            while carry.len() >= FRAME_SAMPLES {
+                let chunk: Vec<i16> = carry.drain(..FRAME_SAMPLES).collect();
+                let frame = AudioFrame {
+                    data: Cow::Owned(chunk),
+                    sample_rate: SAMPLE_RATE,
+                    num_channels: CHANNELS as u32,
+                    samples_per_channel: 480,
+                };
+                let _ = source.capture_frame(&frame).await;
+            }
+        }
+    });
 }
 
 extern "C" fn on_frame(
@@ -85,8 +169,9 @@ extern "C" fn on_frame(
     source.capture_frame(&frame);
 }
 
-/// 启动主屏采集（最大 1280x720）。
-pub fn start() -> Result<(ScreenSession, NativeVideoSource), String> {
+/// 启动主屏采集（最大 1280x720，无系统音频）。
+pub fn start() -> Result<ScreenCapture, String> {
+    clear_audio_sender();
     let source = NativeVideoSource::new(
         VideoResolution {
             width: 1280,
@@ -113,7 +198,13 @@ pub fn start() -> Result<(ScreenSession, NativeVideoSource), String> {
             message
         });
     }
-    Ok((ScreenSession { handle }, source))
+    Ok(ScreenCapture {
+        session: ScreenSession { handle },
+        video: source,
+        width: 1280,
+        height: 720,
+        audio: None,
+    })
 }
 
 
@@ -174,33 +265,52 @@ pub fn list_targets() -> Result<Vec<super::ScreenTarget>, String> {
 }
 
 /// 按指定显示器/窗口启动共享。
+///
+/// `max_width`/`max_height` 为缩放后的目标尺寸；`fps` 为采集帧率；
+/// `share_audio` 为 true 时尝试采集系统音频，失败会回退为纯视频。
 pub fn start_target(
     target: &super::ScreenTarget,
-) -> Result<(ScreenSession, NativeVideoSource), String> {
-    let source = NativeVideoSource::new(
-        VideoResolution {
-            width: 1280,
-            height: 720,
-        },
-        false,
+    max_width: u32,
+    max_height: u32,
+    fps: u32,
+    share_audio: bool,
+) -> Result<ScreenCapture, String> {
+    let (width, height) = (
+        max_width.clamp(2, 4096),
+        max_height.clamp(2, 4096),
     );
+    let source = NativeVideoSource::new(VideoResolution { width, height }, false);
     if let Ok(mut guard) = sink().lock() {
         *guard = Some(source.clone());
     }
 
+    let (audio_tx, audio_rx) = async_channel::bounded(32);
+    if share_audio {
+        if let Ok(mut guard) = audio_sender().lock() {
+            *guard = Some(audio_tx);
+        }
+    } else {
+        clear_audio_sender();
+    }
+
     let mut err = [0i8; 256];
+    let mut out_audio = 0;
     let handle = unsafe {
         dgpu_screen_start_target(
             target.id,
             i32::from(target.kind == "window"),
-            1280,
-            720,
+            width as c_int,
+            height as c_int,
+            fps as c_int,
+            share_audio.then_some(on_audio),
+            &mut out_audio,
             on_frame,
             err.as_mut_ptr(),
             err.len(),
         )
     };
     if handle.is_null() {
+        clear_audio_sender();
         if let Ok(mut guard) = sink().lock() {
             *guard = None;
         }
@@ -213,5 +323,19 @@ pub fn start_target(
             message
         });
     }
-    Ok((ScreenSession { handle }, source))
+
+    let audio = if share_audio && out_audio != 0 {
+        let audio_source = NativeAudioSource::new(AudioSourceOptions::default(), 48_000, 2, 0);
+        Some((audio_source, audio_rx))
+    } else {
+        clear_audio_sender();
+        None
+    };
+    Ok(ScreenCapture {
+        session: ScreenSession { handle },
+        video: source,
+        width,
+        height,
+        audio,
+    })
 }

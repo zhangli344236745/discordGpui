@@ -2,7 +2,9 @@
 //!
 //! 输出 420f（NV12 视频范围）帧，经 C 回调交给 Rust；未授权时直接报错。
 
+#import <CoreAudio/CoreAudio.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
 #import <Foundation/Foundation.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
@@ -131,13 +133,110 @@ void dgpu_screen_stop(dgpu_screen_t *handle) {
 
 @interface DGPUSCKOutput : NSObject <SCStreamOutput>
 @property(nonatomic, assign) dgpu_screen_frame_cb callback;
+@property(nonatomic, assign) dgpu_screen_audio_cb audio_callback;
 @end
+
+/// 把 SCK 的 PCM 采样转成交错 int16，支持 float32/int16 与平面/交错布局。
+static void dgpu_emit_screen_audio(dgpu_screen_audio_cb callback,
+                                   CMSampleBufferRef sampleBuffer) {
+  if (callback == NULL) {
+    return;
+  }
+  CMFormatDescriptionRef format = CMSampleBufferGetFormatDescription(sampleBuffer);
+  if (format == NULL) {
+    return;
+  }
+  const AudioStreamBasicDescription *asbd =
+      CMAudioFormatDescriptionGetStreamBasicDescription((CMAudioFormatDescriptionRef)format);
+  if (asbd == NULL || asbd->mChannelsPerFrame == 0) {
+    return;
+  }
+  int channels = (int)asbd->mChannelsPerFrame;
+  int sample_rate = (int)asbd->mSampleRate;
+  BOOL is_float = (asbd->mFormatFlags & kAudioFormatFlagIsFloat) != 0;
+  size_t sample_bytes = is_float ? sizeof(float) : sizeof(int16_t);
+  size_t list_size = sizeof(AudioBufferList) + (size_t)(channels - 1) * sizeof(AudioBuffer);
+  AudioBufferList *buffers = (AudioBufferList *)malloc(list_size);
+  if (buffers == NULL) {
+    return;
+  }
+  CMBlockBufferRef block = NULL;
+  OSStatus status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+      sampleBuffer, NULL, buffers, list_size, NULL, NULL,
+      kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, &block);
+  if (status != noErr || buffers->mNumberBuffers == 0) {
+    free(buffers);
+    return;
+  }
+
+  BOOL planar = buffers->mNumberBuffers > 1;
+  int frames = 0;
+  if (planar) {
+    frames = (int)(buffers->mBuffers[0].mDataByteSize / sample_bytes);
+  } else {
+    frames = (int)(buffers->mBuffers[0].mDataByteSize / (sample_bytes * (size_t)channels));
+  }
+  if (frames <= 0) {
+    if (block != NULL) {
+      CFRelease(block);
+    }
+    free(buffers);
+    return;
+  }
+
+  int16_t *out = (int16_t *)malloc((size_t)frames * (size_t)channels * sizeof(int16_t));
+  if (out == NULL) {
+    if (block != NULL) {
+      CFRelease(block);
+    }
+    free(buffers);
+    return;
+  }
+  for (int frame = 0; frame < frames; frame++) {
+    for (int channel = 0; channel < channels; channel++) {
+      float value = 0.0f;
+      if (planar) {
+        if (channel >= (int)buffers->mNumberBuffers || buffers->mBuffers[channel].mData == NULL) {
+          continue;
+        }
+        if (is_float) {
+          value = ((const float *)buffers->mBuffers[channel].mData)[frame];
+        } else {
+          value = (float)((const int16_t *)buffers->mBuffers[channel].mData)[frame] / 32768.0f;
+        }
+      } else {
+        size_t index = (size_t)frame * (size_t)channels + (size_t)channel;
+        if (is_float) {
+          value = ((const float *)buffers->mBuffers[0].mData)[index];
+        } else {
+          value = (float)((const int16_t *)buffers->mBuffers[0].mData)[index] / 32768.0f;
+        }
+      }
+      value = fmaxf(-1.0f, fminf(1.0f, value));
+      out[(size_t)frame * (size_t)channels + (size_t)channel] =
+          (int16_t)lrintf(value * 32767.0f);
+    }
+  }
+  callback(out, frames, channels, sample_rate);
+
+  free(out);
+  if (block != NULL) {
+    CFRelease(block);
+  }
+  free(buffers);
+}
 
 @implementation DGPUSCKOutput
 - (void)stream:(SCStream *)stream
     didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
                    ofType:(SCStreamOutputType)type {
   (void)stream;
+  if (@available(macOS 13.0, *)) {
+    if (type == SCStreamOutputTypeAudio) {
+      dgpu_emit_screen_audio(self.audio_callback, sampleBuffer);
+      return;
+    }
+  }
   if (type != SCStreamOutputTypeScreen || self.callback == NULL) {
     return;
   }
@@ -242,9 +341,15 @@ dgpu_screen_t *dgpu_screen_start_target(uint32_t target_id,
                                         int is_window,
                                         int max_width,
                                         int max_height,
+                                        int fps,
+                                        dgpu_screen_audio_cb audio_cb,
+                                        int *out_audio,
                                         dgpu_screen_frame_cb callback,
                                         char *err,
                                         size_t err_len) {
+  if (out_audio != NULL) {
+    *out_audio = 0;
+  }
   if (callback == NULL) {
     dgpu_screen_set_error(err, err_len, @"回调为空");
     return NULL;
@@ -305,13 +410,24 @@ dgpu_screen_t *dgpu_screen_start_target(uint32_t target_id,
     return NULL;
   }
 
+  int fps_clamped = fps > 0 ? fps : 15;
   SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
   config.width = out_w;
   config.height = out_h;
-  config.minimumFrameInterval = CMTimeMake(1, 15);
+  config.minimumFrameInterval = CMTimeMake(1, fps_clamped);
   config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange;
   config.showsCursor = YES;
   config.queueDepth = 3;
+
+  BOOL wants_audio = audio_cb != NULL;
+  if (wants_audio && @available(macOS 13.0, *)) {
+    config.capturesAudio = YES;
+    config.excludesCurrentProcessAudio = YES;
+    config.sampleRate = 48000;
+    config.channelCount = 2;
+  } else {
+    wants_audio = NO;
+  }
 
   DGPUSCKOutput *output = [[DGPUSCKOutput alloc] init];
   output.callback = callback;
@@ -325,6 +441,22 @@ dgpu_screen_t *dgpu_screen_start_target(uint32_t target_id,
                          error:&add_error]) {
     dgpu_screen_set_error(err, err_len, add_error.localizedDescription ?: @"无法挂载屏幕输出");
     return NULL;
+  }
+
+  BOOL audio_attached = NO;
+  if (wants_audio && @available(macOS 13.0, *)) {
+    NSError *audio_error = nil;
+    audio_attached = [stream addStreamOutput:output
+                                        type:SCStreamOutputTypeAudio
+                          sampleHandlerQueue:queue
+                                       error:&audio_error];
+    if (!audio_attached) {
+      NSLog(@"[dgpui] screen audio unavailable: %@", audio_error.localizedDescription);
+    }
+  }
+  output.audio_callback = audio_attached ? audio_cb : NULL;
+  if (out_audio != NULL) {
+    *out_audio = audio_attached ? 1 : 0;
   }
 
   dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
