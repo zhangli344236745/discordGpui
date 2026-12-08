@@ -56,6 +56,7 @@ unsafe impl Send for ScreenSession {}
 impl Drop for ScreenSession {
     fn drop(&mut self) {
         clear_audio_sender();
+        set_region(None);
         unsafe { dgpu_screen_stop(self.handle) };
     }
 }
@@ -87,6 +88,23 @@ fn clear_audio_sender() {
     if let Ok(mut guard) = audio_sender().lock() {
         *guard = None;
     }
+}
+
+/// 当前会话的裁剪区域（归一化）。
+static REGION: OnceLock<Mutex<Option<super::ScreenRegion>>> = OnceLock::new();
+
+fn region_slot() -> &'static Mutex<Option<super::ScreenRegion>> {
+    REGION.get_or_init(|| Mutex::new(None))
+}
+
+fn set_region(region: Option<super::ScreenRegion>) {
+    if let Ok(mut guard) = region_slot().lock() {
+        *guard = region;
+    }
+}
+
+fn current_region() -> Option<super::ScreenRegion> {
+    region_slot().lock().ok().and_then(|guard| *guard)
 }
 
 extern "C" fn on_audio(
@@ -164,14 +182,60 @@ extern "C" fn on_frame(
     let (sy, suv) = (stride_y.max(0) as usize, stride_uv.max(0) as usize);
     let y_slice = unsafe { std::slice::from_raw_parts(y, sy * h) };
     let uv_slice = unsafe { std::slice::from_raw_parts(uv, suv * h.div_ceil(2)) };
-    let buffer = nv12_to_i420(y_slice, uv_slice, w, h, sy, suv);
+    let full = nv12_to_i420(y_slice, uv_slice, w, h, sy, suv);
+    let (rx, ry, rw, rh) = super::crop_rect(w as u32, h as u32, current_region());
+    let buffer = if (rx, ry, rw, rh) == (0, 0, w as u32, h as u32) {
+        full
+    } else {
+        crop_i420(&full, rx as usize, ry as usize, rw as usize, rh as usize)
+    };
     let frame = VideoFrame::new(VideoRotation::VideoRotation0, buffer);
     source.capture_frame(&frame);
+}
+
+/// 从 I420 画面裁剪出指定矩形（坐标与尺寸均为偶数）。
+fn crop_i420(source: &I420Buffer, x: usize, y: usize, width: usize, height: usize) -> I420Buffer {
+    let output = I420Buffer::new(width as u32, height as u32);
+    let (src_y, src_u, src_v) = source.data();
+    let (dst_y, dst_u, dst_v) = output.data();
+    let (stride_y, stride_u, stride_v) = source.strides();
+    let (stride_y, stride_u, stride_v) =
+        (stride_y as usize, stride_u as usize, stride_v as usize);
+    let (dst_stride_y, dst_stride_u, dst_stride_v) = (width, width / 2, width / 2);
+    // I420Buffer 没有可变访问器；输出缓冲由本函数独占，写入期间无其他引用。
+    unsafe {
+        let out_y = dst_y.as_ptr() as *mut u8;
+        let out_u = dst_u.as_ptr() as *mut u8;
+        let out_v = dst_v.as_ptr() as *mut u8;
+        for row in 0..height {
+            std::ptr::copy_nonoverlapping(
+                src_y.as_ptr().add((y + row) * stride_y + x),
+                out_y.add(row * dst_stride_y),
+                width,
+            );
+        }
+        let chroma_height = height / 2;
+        let chroma_x = x / 2;
+        for row in 0..chroma_height {
+            std::ptr::copy_nonoverlapping(
+                src_u.as_ptr().add((y / 2 + row) * stride_u + chroma_x),
+                out_u.add(row * dst_stride_u),
+                width / 2,
+            );
+            std::ptr::copy_nonoverlapping(
+                src_v.as_ptr().add((y / 2 + row) * stride_v + chroma_x),
+                out_v.add(row * dst_stride_v),
+                width / 2,
+            );
+        }
+    }
+    output
 }
 
 /// 启动主屏采集（最大 1280x720，无系统音频）。
 pub fn start() -> Result<ScreenCapture, String> {
     clear_audio_sender();
+    set_region(None);
     let source = NativeVideoSource::new(
         VideoResolution {
             width: 1280,
@@ -274,12 +338,18 @@ pub fn start_target(
     max_height: u32,
     fps: u32,
     share_audio: bool,
+    region: Option<super::ScreenRegion>,
 ) -> Result<ScreenCapture, String> {
-    let (width, height) = (
-        max_width.clamp(2, 4096),
-        max_height.clamp(2, 4096),
+    let (width, height) = (max_width.clamp(2, 4096), max_height.clamp(2, 4096));
+    let (_, _, crop_w, crop_h) = super::crop_rect(width, height, region);
+    set_region(region);
+    let source = NativeVideoSource::new(
+        VideoResolution {
+            width: crop_w,
+            height: crop_h,
+        },
+        false,
     );
-    let source = NativeVideoSource::new(VideoResolution { width, height }, false);
     if let Ok(mut guard) = sink().lock() {
         *guard = Some(source.clone());
     }
@@ -311,6 +381,7 @@ pub fn start_target(
     };
     if handle.is_null() {
         clear_audio_sender();
+        set_region(None);
         if let Ok(mut guard) = sink().lock() {
             *guard = None;
         }
@@ -334,8 +405,8 @@ pub fn start_target(
     Ok(ScreenCapture {
         session: ScreenSession { handle },
         video: source,
-        width,
-        height,
+        width: crop_w,
+        height: crop_h,
         audio,
     })
 }

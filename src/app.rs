@@ -1272,6 +1272,11 @@ pub struct DiscordApp {
     pub(crate) screen_targets: Vec<crate::voice::ScreenTarget>,
     pub(crate) screen_picker_open: bool,
     pub(crate) screen_picker_note: Option<String>,
+    /// 屏幕共享区域：已应用的区域、选择器状态与草稿。
+    pub(crate) screen_region: Option<crate::voice::ScreenRegion>,
+    pub(crate) screen_region_picker_open: bool,
+    pub(crate) screen_region_draft: Option<crate::voice::ScreenRegion>,
+    pub(crate) screen_region_note: Option<String>,
     /// 正在发言的参与者显示名（SDK ActiveSpeakers）。
     pub(crate) active_speakers: Vec<String>,
     /// 语音连接诊断：延迟/丢包/抖动/码率与音频处理状态。
@@ -1450,6 +1455,27 @@ pub(crate) fn video_tile_height(columns: usize) -> f32 {
         3 => 64.0,
         _ => 52.0,
     }
+}
+
+/// 解析 `x,y,w,h` 形式的归一化共享区域（用于调试与环境变量）。
+pub(crate) fn parse_screen_region(value: &str) -> Option<crate::voice::ScreenRegion> {
+    let parts: Vec<f32> = value
+        .split(',')
+        .map(|part| part.trim().parse::<f32>())
+        .collect::<Result<_, _>>()
+        .ok()?;
+    if parts.len() != 4 {
+        return None;
+    }
+    Some(
+        crate::voice::ScreenRegion {
+            x: parts[0],
+            y: parts[1],
+            width: parts[2],
+            height: parts[3],
+        }
+        .clamped(),
+    )
 }
 
 /// 预览小窗归一化位置：限制在可见区域内。
@@ -3491,6 +3517,10 @@ impl DiscordApp {
             screen_targets: Vec::new(),
             screen_picker_open: false,
             screen_picker_note: None,
+            screen_region: None,
+            screen_region_picker_open: false,
+            screen_region_draft: None,
+            screen_region_note: None,
             active_speakers: Vec::new(),
             voice_stats: None,
             voice_audio_processing: None,
@@ -15681,7 +15711,10 @@ impl DiscordApp {
         if self.screen_paused {
             if let Some(handle) = &self.voice_handle {
                 let command = match &self.screen_target_last {
-                    Some(target) => crate::voice::VoiceCommand::SetScreenTarget(target.clone()),
+                    Some(target) => crate::voice::VoiceCommand::SetScreenTarget(
+                        target.clone(),
+                        self.screen_region,
+                    ),
                     None => crate::voice::VoiceCommand::SetScreen(true),
                 };
                 let _ = handle.commands.send_blocking(command);
@@ -26493,10 +26526,23 @@ impl DiscordApp {
         target: crate::voice::ScreenTarget,
         cx: &mut Context<Self>,
     ) {
+        let region = std::env::var("DISCORD_VOICE_SCREEN_REGION")
+            .ok()
+            .and_then(|value| parse_screen_region(&value));
+        self.screen_region = region;
+        self.screen_region_draft = region;
+        self.screen_region_picker_open = std::env::var("DISCORD_VOICE_SCREEN_REGION_PICKER")
+            .ok()
+            .as_deref()
+            == Some("1");
+        self.screen_region_note = None;
         if let Some(handle) = &self.voice_handle {
             let _ = handle
                 .commands
-                .send_blocking(crate::voice::VoiceCommand::SetScreenTarget(target.clone()));
+                .send_blocking(crate::voice::VoiceCommand::SetScreenTarget(
+                    target.clone(),
+                    region,
+                ));
         }
         self.screen_target_last = Some(target);
         self.screen_paused = false;
@@ -26517,6 +26563,76 @@ impl DiscordApp {
 
     pub(crate) fn cancel_screen_picker(&mut self, cx: &mut Context<Self>) {
         self.screen_picker_open = false;
+        cx.notify();
+    }
+
+    /// 打开共享区域选择器（仅在正在共享时可用）。
+    pub(crate) fn open_screen_region_picker(&mut self, cx: &mut Context<Self>) {
+        if !self.screen_sharing() {
+            self.screen_region_note = Some("请先开始屏幕共享".into());
+            cx.notify();
+            return;
+        }
+        self.screen_region_draft = self.screen_region;
+        self.screen_region_picker_open = true;
+        self.screen_region_note = None;
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_screen_region_picker(&mut self, cx: &mut Context<Self>) {
+        self.screen_region_picker_open = false;
+        self.screen_region_note = None;
+        cx.notify();
+    }
+
+    /// 拖动时更新草稿区域（归一化坐标）。
+    pub(crate) fn set_screen_region_draft(
+        &mut self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) {
+        self.screen_region_draft = Some(
+            crate::voice::ScreenRegion {
+                x,
+                y,
+                width,
+                height,
+            }
+            .clamped(),
+        );
+        cx.notify();
+    }
+
+    /// 应用草稿区域并重启共享采集；`use_selection=false` 表示恢复整屏。
+    pub(crate) fn apply_screen_region(&mut self, use_selection: bool, cx: &mut Context<Self>) {
+        let Some(target) = self.screen_target_last.clone() else {
+            self.screen_region_note = Some("请先从共享目标中重新选择屏幕".into());
+            cx.notify();
+            return;
+        };
+        let region = if use_selection {
+            let Some(draft) = self.screen_region_draft else {
+                self.screen_region_note = Some("请先在预览上拖动选择区域".into());
+                cx.notify();
+                return;
+            };
+            Some(draft.clamped())
+        } else {
+            None
+        };
+        self.screen_region = region;
+        self.screen_region_draft = region;
+        self.screen_region_picker_open = false;
+        self.screen_region_note = None;
+        self.screen_paused = false;
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetScreenTarget(target, region));
+        }
         cx.notify();
     }
 
@@ -26555,6 +26671,10 @@ impl DiscordApp {
                 .send_blocking(crate::voice::VoiceCommand::SetScreen(true));
         }
         self.screen_target_last = None;
+        self.screen_region = None;
+        self.screen_region_draft = None;
+        self.screen_region_picker_open = false;
+        self.screen_region_note = None;
         self.screen_paused = false;
         self.set_screen_shared(true, cx);
     }
@@ -26575,6 +26695,10 @@ impl DiscordApp {
         if !shared {
             self.screen_paused = false;
             self.screen_target_last = None;
+            self.screen_region = None;
+            self.screen_region_draft = None;
+            self.screen_region_picker_open = false;
+            self.screen_region_note = None;
             self.video_frames
                 .remove(&("你".to_string(), "screen".to_string()));
             if self.video_focus.as_ref() == Some(&("你".to_string(), "screen".to_string())) {
@@ -26812,6 +26936,9 @@ impl DiscordApp {
             })
             .when(self.screen_picker_open, |el| {
                 el.child(screen_picker::render(self, cx))
+            })
+            .when(self.screen_region_picker_open, |el| {
+                el.child(crate::ui::screen_region_picker::render(self, cx))
             })
             .when(self.show_call_history, |el| {
                 el.child(call_history_panel::render(self, cx))
@@ -27342,6 +27469,17 @@ mod tests {
     fn pip_position_is_clamped() {
         assert_eq!(super::clamp_pip_position(-1.0, 2.0), (0.08, 0.90));
         assert_eq!(super::clamp_pip_position(0.5, 0.5), (0.5, 0.5));
+    }
+
+    #[test]
+    fn parses_screen_region_from_env_format() {
+        let region = super::parse_screen_region("0.25,0.25,0.5,0.5").unwrap();
+        assert!((region.x - 0.25).abs() < 0.001);
+        assert!((region.width - 0.5).abs() < 0.001);
+        assert!(super::parse_screen_region("0.5,0.5").is_none());
+        assert!(super::parse_screen_region("a,b,c,d").is_none());
+        let clamped = super::parse_screen_region("0.9,0.9,0.9,0.9").unwrap();
+        assert!(clamped.x + clamped.width <= 1.001);
     }
 
     #[test]

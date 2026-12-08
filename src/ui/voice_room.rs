@@ -715,6 +715,32 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 this.toggle_screen_pause(cx)
                             })),
                     )
+                    .child(
+                        div()
+                            .w(px(38.))
+                            .h(px(28.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .bg(if app.screen_region.is_some() {
+                                rgb(palette::accent())
+                            } else {
+                                rgb(palette::bg_rail())
+                            })
+                            .text_size(px(10.))
+                            .text_color(if app.screen_region.is_some() {
+                                rgb(palette::WHITE)
+                            } else {
+                                rgb(palette::text_secondary())
+                            })
+                            .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                            .child("区域")
+                            .id("voice-room-screen-region")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_screen_region_picker(cx)
+                            })),
+                    )
                 })
                 .child(
                     h_flex()

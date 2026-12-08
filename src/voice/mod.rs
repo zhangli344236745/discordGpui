@@ -248,6 +248,68 @@ pub struct ScreenTarget {
     pub height: u32,
 }
 
+/// 屏幕共享区域（归一化坐标，0–1）。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScreenRegion {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl ScreenRegion {
+    pub const MIN_SIZE: f32 = 0.02;
+
+    /// 限制在画面内，并保证最小尺寸。
+    pub fn clamped(self) -> Self {
+        let x = self.x.clamp(0.0, 1.0 - Self::MIN_SIZE);
+        let y = self.y.clamp(0.0, 1.0 - Self::MIN_SIZE);
+        let width = self.width.clamp(Self::MIN_SIZE, 1.0 - x);
+        let height = self.height.clamp(Self::MIN_SIZE, 1.0 - y);
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    /// 归一化面积，用于界面提示。
+    pub fn fraction(self) -> f32 {
+        let region = self.clamped();
+        region.width * region.height
+    }
+}
+
+/// 计算偶数对齐的像素裁剪矩形 `(x, y, width, height)`。
+pub fn crop_rect(
+    width: u32,
+    height: u32,
+    region: Option<ScreenRegion>,
+) -> (u32, u32, u32, u32) {
+    let width = width.max(2) & !1;
+    let height = height.max(2) & !1;
+    let Some(region) = region else {
+        return (0, 0, width, height);
+    };
+    let region = region.clamped();
+    let mut x = ((region.x * width as f32) as u32) & !1;
+    let mut y = ((region.y * height as f32) as u32) & !1;
+    let mut w = ((region.width * width as f32) as u32) & !1;
+    let mut h = ((region.height * height as f32) as u32) & !1;
+    w = w.max(2);
+    h = h.max(2);
+    if x + w > width {
+        x = width.saturating_sub(w) & !1;
+    }
+    if y + h > height {
+        y = height.saturating_sub(h) & !1;
+    }
+    w = w.min(width - x).max(2);
+    h = h.min(height - y).max(2);
+    (x, y, w & !1, h & !1)
+}
+
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub enum VoiceCommand {
@@ -269,8 +331,8 @@ pub enum VoiceCommand {
     SetScreenSettings { fps: ScreenFps, share_audio: bool },
     /// true = 整屏共享（旧入口/回退），false = 停止。
     SetScreen(bool),
-    /// 共享指定显示器或窗口。
-    SetScreenTarget(ScreenTarget),
+    /// 共享指定显示器或窗口，可附带裁剪区域。
+    SetScreenTarget(ScreenTarget, Option<ScreenRegion>),
     /// 向房间广播并播放音板音效。
     PlaySoundboard { name: String, url: String },
     ListScreenTargets {
@@ -753,6 +815,7 @@ async fn begin_screen(
     room: &livekit::prelude::Room,
     slot: &mut Option<LocalVideo>,
     target: Option<ScreenTarget>,
+    region: Option<ScreenRegion>,
     quality: VideoQuality,
     fps: u32,
     share_audio: bool,
@@ -763,7 +826,9 @@ async fn begin_screen(
         None => (1280, 720),
     };
     let capture = match &target {
-        Some(target) => screen::start_target(target, dims.0, dims.1, fps, share_audio)?,
+        Some(target) => {
+            screen::start_target(target, dims.0, dims.1, fps, share_audio, region)?
+        }
         None => screen::start()?,
     };
     let screen::ScreenCapture {
@@ -1219,6 +1284,7 @@ async fn run(
                                 &room,
                                 &mut screen,
                                 None,
+                                None,
                                 quality,
                                 screen_fps.value(),
                                 screen_audio_on,
@@ -1235,7 +1301,7 @@ async fn run(
                         #[cfg(not(target_os = "macos"))]
                         let _ = on;
                     }
-                    Ok(VoiceCommand::SetScreenTarget(target)) => {
+                    Ok(VoiceCommand::SetScreenTarget(target, region)) => {
                         #[cfg(target_os = "macos")]
                         {
                             if screen.is_some() {
@@ -1245,6 +1311,7 @@ async fn run(
                                 &room,
                                 &mut screen,
                                 Some(target),
+                                region,
                                 quality,
                                 screen_fps.value(),
                                 screen_audio_on,
@@ -1257,7 +1324,7 @@ async fn run(
                             }
                         }
                         #[cfg(not(target_os = "macos"))]
-                        let _ = target;
+                        let _ = (target, region);
                     }
                     Ok(VoiceCommand::ListScreenTargets { reply }) => {
                         #[cfg(target_os = "macos")]
@@ -1472,9 +1539,57 @@ fn display_name(participant: &livekit::prelude::RemoteParticipant) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CameraQuality, RateMeter, ScreenFps, VideoQuality, camera_bitrate, loss_percent,
-        mirror_bgra, quality_transition,
+        CameraQuality, RateMeter, ScreenFps, ScreenRegion, VideoQuality, camera_bitrate, crop_rect,
+        loss_percent, mirror_bgra, quality_transition,
     };
+
+    #[test]
+    fn screen_region_clamps_to_frame() {
+        let region = ScreenRegion {
+            x: 0.9,
+            y: 0.9,
+            width: 0.5,
+            height: 0.5,
+        }
+        .clamped();
+        assert!(region.x + region.width <= 1.001);
+        assert!(region.y + region.height <= 1.001);
+        assert!(region.width >= ScreenRegion::MIN_SIZE);
+    }
+
+    #[test]
+    fn crop_rect_is_even_and_inside_frame() {
+        assert_eq!(crop_rect(1280, 720, None), (0, 0, 1280, 720));
+        assert_eq!(
+            crop_rect(
+                1280,
+                720,
+                Some(ScreenRegion {
+                    x: 0.25,
+                    y: 0.25,
+                    width: 0.5,
+                    height: 0.5,
+                })
+            ),
+            (320, 180, 640, 360)
+        );
+        let (x, y, w, h) = crop_rect(
+            1281,
+            721,
+            Some(ScreenRegion {
+                x: 0.9,
+                y: 0.9,
+                width: 0.9,
+                height: 0.9,
+            }),
+        );
+        assert_eq!(x % 2, 0);
+        assert_eq!(y % 2, 0);
+        assert_eq!(w % 2, 0);
+        assert_eq!(h % 2, 0);
+        assert!(x + w <= 1280);
+        assert!(y + h <= 720);
+    }
     use std::time::{Duration, Instant};
 
     #[test]
