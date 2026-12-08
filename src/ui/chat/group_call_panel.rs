@@ -270,14 +270,31 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .child(group.name.clone()),
                 )
                 .child(
-                    div()
-                        .text_size(px(10.5))
-                        .text_color(rgb(palette::text_dim()))
-                        .child(format!(
-                            "{} · {} 人",
-                            if call.kind == "video" { "视频" } else { "语音" },
-                            call.participants.len()
-                        )),
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .id("group-call-history")
+                                .px_1()
+                                .text_size(px(10.5))
+                                .text_color(rgb(palette::accent()))
+                                .hover(|el| el.text_color(rgb(palette::text_primary())))
+                                .child("记录")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_call_history(cx)
+                                })),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.5))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!(
+                                    "{} · {} 人",
+                                    if call.kind == "video" { "视频" } else { "语音" },
+                                    call.participants.len()
+                                )),
+                        ),
                 ),
         )
         .child(body);

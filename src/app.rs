@@ -792,6 +792,9 @@ pub struct DiscordApp {
     pub(crate) group_info_notice: Option<String>,
     pub(crate) group_call: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_call_connected: bool,
+    /// 当前群组通话的（群组 ID、名称、语音/视频）与开始时间。
+    pub(crate) group_call_label: Option<(String, String, String)>,
+    pub(crate) group_call_started_at: Option<std::time::Instant>,
     /// 其他群发起的来电邀请（浮层 + 铃声）。
     pub(crate) group_call_page: usize,
     pub(crate) slowmode_until: HashMap<String, std::time::Instant>,
@@ -3157,6 +3160,8 @@ impl DiscordApp {
             group_info_notice: None,
             group_call: None,
             group_call_connected: false,
+            group_call_label: None,
+            group_call_started_at: None,
             group_call_page: 0,
             slowmode_until: HashMap::new(),
             reminder_target: None,
@@ -5450,6 +5455,7 @@ impl DiscordApp {
     }
 
     fn stop_group_voice(&mut self) {
+        self.record_group_call();
         if let Some(handle) = self.voice_handle.take() {
             let _ = handle
                 .commands
@@ -5495,6 +5501,7 @@ impl DiscordApp {
                     if !url.is_empty() && !token.is_empty() {
                         app.start_voice_engine(url, token, cx);
                         app.group_call_connected = true;
+                        app.begin_group_call_record();
                         if app.group_call.as_ref().is_some_and(|call| call.kind == "video") {
                             app.voice_camera_on = true;
                             if let Some(handle) = &app.voice_handle {
@@ -5540,6 +5547,7 @@ impl DiscordApp {
                     if !url.is_empty() && !token.is_empty() {
                         app.start_voice_engine(url, token, cx);
                         app.group_call_connected = true;
+                        app.begin_group_call_record();
                         if app.group_call.as_ref().is_some_and(|call| call.kind == "video") {
                             app.voice_camera_on = true;
                             if let Some(handle) = &app.voice_handle {
@@ -15868,6 +15876,63 @@ impl DiscordApp {
                 incoming: call.incoming,
                 outcome: outcome.to_string(),
                 at,
+                kind: "dm".into(),
+                duration_secs: 0,
+                group_id: None,
+            },
+        );
+        self.call_history.truncate(30);
+    }
+
+    /// 群组通话接通时记录会话起点。
+    fn begin_group_call_record(&mut self) {
+        if self.group_call_started_at.is_some() {
+            return;
+        }
+        let Some(group_id) = self.active_group.clone() else {
+            return;
+        };
+        let name = self
+            .group_dms
+            .iter()
+            .find(|group| group.id == group_id)
+            .map(|group| group.name.clone())
+            .unwrap_or_else(|| "群组通话".into());
+        let kind = self
+            .group_call
+            .as_ref()
+            .map(|call| call.kind.clone())
+            .unwrap_or_else(|| "voice".into());
+        self.group_call_label = Some((group_id, name, kind));
+        self.group_call_started_at = Some(std::time::Instant::now());
+    }
+
+    /// 结束群组通话记录（离开、结束或被远端结束）。
+    fn record_group_call(&mut self) {
+        let Some((group_id, name, kind)) = self.group_call_label.take() else {
+            return;
+        };
+        let duration_secs = self
+            .group_call_started_at
+            .take()
+            .map(|started| started.elapsed().as_secs())
+            .unwrap_or(0);
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or_default();
+        self.call_history.insert(
+            0,
+            crate::data::CallRecord {
+                friend: name,
+                color: palette::accent(),
+                video: kind == "video",
+                incoming: false,
+                outcome: "connected".into(),
+                at,
+                kind: "group".into(),
+                duration_secs,
+                group_id: Some(group_id),
             },
         );
         self.call_history.truncate(30);
@@ -28008,6 +28073,16 @@ mod tests {
     fn pip_position_is_clamped() {
         assert_eq!(super::clamp_pip_position(-1.0, 2.0), (0.08, 0.90));
         assert_eq!(super::clamp_pip_position(0.5, 0.5), (0.5, 0.5));
+    }
+
+    #[test]
+    fn legacy_call_record_defaults_group_fields() {
+        let json = r#"{"friend":"alice","color":1,"video":false,"incoming":false,"outcome":"connected","at":1}"#;
+        let record: crate::data::CallRecord = serde_json::from_str(json).unwrap();
+        assert_eq!(record.kind, "");
+        assert_eq!(record.duration_secs, 0);
+        assert_eq!(record.group_id, None);
+        assert_eq!(record.outcome_label(), "已接通");
     }
 
     #[test]

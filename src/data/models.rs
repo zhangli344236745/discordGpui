@@ -311,6 +311,15 @@ pub struct CallRecord {
     pub outcome: String,
     /// 发起时间（Unix 秒），用于展示相对时间。
     pub at: u64,
+    /// `dm` 或 `group`；旧记录缺省按私信处理。
+    #[serde(default)]
+    pub kind: String,
+    /// 通话/参与时长（秒）。
+    #[serde(default)]
+    pub duration_secs: u64,
+    /// 群组通话的群组 ID（用于点击记录跳转）。
+    #[serde(default)]
+    pub group_id: Option<String>,
 }
 
 /// 语音频道会话记录：随账号快照持久化。

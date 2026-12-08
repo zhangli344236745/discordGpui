@@ -57,8 +57,9 @@
 | V25b | `voice-native-mic-test` | 原生麦克风采集 | ✅ 已完成 |
 | V26 | `voice-history-persistence` | 语音记录持久化 | ✅ 已完成 |
 | V27 | `voice-native-recording` | 语音消息原生录制 | ✅ 已完成 |
-| V28 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
-| V29 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
+| V28 | `group-call-history` | 群组通话记录与跳转 | ✅ 已完成 |
+| V29 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
+| V30 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
 | V6 | Windows/Linux 实机验收 | 目标平台验证 | 待平台 |
 | V15 | 采样级 seek | 精确音频定位 | 可选优化 |
 

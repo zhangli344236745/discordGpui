@@ -36,6 +36,16 @@ fn outcome_color(outcome: &str) -> u32 {
     }
 }
 
+fn duration_label(seconds: u64) -> String {
+    if seconds < 60 {
+        format!("{seconds} 秒")
+    } else if seconds < 3600 {
+        format!("{} 分 {} 秒", seconds / 60, seconds % 60)
+    } else {
+        format!("{} 小时 {} 分", seconds / 3600, seconds % 3600 / 60)
+    }
+}
+
 fn row(record: &CallRecord, index: usize, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     let friend = record.friend.clone();
     let mode = if record.video {
@@ -43,14 +53,22 @@ fn row(record: &CallRecord, index: usize, cx: &mut Context<DiscordApp>) -> impl 
     } else {
         CallMode::Voice
     };
-    let label = format!(
+    let is_group = record.kind == "group";
+    let mut label = format!(
         "{} · {}",
         if record.video { "视频" } else { "语音" },
         record.outcome_label()
     );
+    if is_group {
+        label = format!("群组 · {label}");
+    }
+    if record.duration_secs > 0 {
+        label = format!("{label} · {}", duration_label(record.duration_secs));
+    }
     let color = outcome_color(&record.outcome);
     let time = relative_time(record.at);
     let incoming = record.incoming;
+    let group_id = record.group_id.clone();
 
     h_flex()
         .gap_2()
@@ -82,7 +100,9 @@ fn row(record: &CallRecord, index: usize, cx: &mut Context<DiscordApp>) -> impl 
                         .gap_1()
                         .items_center()
                         .child(ico(
-                            if incoming {
+                            if is_group {
+                                IconName::Users
+                            } else if incoming {
                                 IconName::PhoneIncoming
                             } else {
                                 IconName::PhoneOutgoing
@@ -104,8 +124,12 @@ fn row(record: &CallRecord, index: usize, cx: &mut Context<DiscordApp>) -> impl 
                 ),
         )
         .id(format!("call-history-{index}"))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.start_dm_call(friend.clone(), mode, cx);
+        .on_click(cx.listener(move |this, _, window, cx| {
+            if let Some(group_id) = group_id.clone() {
+                this.open_group(group_id, window, cx);
+            } else {
+                this.start_dm_call(friend.clone(), mode, cx);
+            }
             this.show_call_history = false;
             cx.notify();
         }))
@@ -196,13 +220,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::relative_time;
+    use super::{duration_label, relative_time};
 
     fn now() -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.as_secs())
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn formats_call_duration() {
+        assert_eq!(duration_label(9), "9 秒");
+        assert_eq!(duration_label(65), "1 分 5 秒");
+        assert_eq!(duration_label(7_200), "2 小时 0 分");
     }
 
     #[test]
