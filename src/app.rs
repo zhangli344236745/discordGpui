@@ -1224,7 +1224,7 @@ pub struct DiscordApp {
     pub(crate) soundboard_notice: Option<String>,
     pub(crate) voice_recorder: Option<crate::voice::record::Recorder>,
     /// 设置页麦克风测试：独立录音、电平与回放。
-    pub(crate) mic_test_recorder: Option<crate::voice::record::Recorder>,
+    pub(crate) mic_test_session: Option<crate::voice::MicTestSession>,
     pub(crate) mic_test_started: Option<std::time::Instant>,
     pub(crate) mic_test_seconds: u32,
     pub(crate) mic_test_levels: Vec<u8>,
@@ -1476,6 +1476,21 @@ pub(crate) fn video_tile_height(columns: usize) -> f32 {
         2 => 84.0,
         3 => 64.0,
         _ => 52.0,
+    }
+}
+
+/// 调试：麦克风测试状态写入 `DISCORD_MIC_LOG` 指定文件（打包 App 无 stderr 时使用）。
+fn mic_test_log(line: &str) {
+    let Ok(path) = std::env::var("DISCORD_MIC_LOG") else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        use std::io::Write as _;
+        let _ = writeln!(file, "{line}");
     }
 }
 
@@ -3499,7 +3514,7 @@ impl DiscordApp {
             soundboard_open: false,
             soundboard_notice: None,
             voice_recorder: None,
-            mic_test_recorder: None,
+            mic_test_session: None,
             mic_test_started: None,
             mic_test_seconds: 0,
             mic_test_levels: Vec::new(),
@@ -8002,7 +8017,7 @@ impl DiscordApp {
 
     /// 发送当前草稿到当前会话。
     pub(crate) fn toggle_voice_message(&mut self, cx: &mut Context<Self>) {
-        if self.mic_test_recorder.is_some() {
+        if self.mic_test_session.is_some() {
             self.automod_notice = Some("请先结束设置页的麦克风测试".into());
             cx.notify();
             return;
@@ -8104,7 +8119,7 @@ impl DiscordApp {
 
     /// 设置页麦克风测试：开始/停止 10 秒录音并显示电平。
     pub(crate) fn toggle_mic_test(&mut self, cx: &mut Context<Self>) {
-        if self.mic_test_recorder.is_some() {
+        if self.mic_test_session.is_some() {
             self.stop_mic_test(cx);
             return;
         }
@@ -8116,21 +8131,21 @@ impl DiscordApp {
         if let Some((path, _)) = self.mic_test_result.take() {
             let _ = std::fs::remove_file(path);
         }
-        match crate::voice::record::Recorder::start() {
-            Ok(recorder) => {
-                let levels = recorder.levels();
-                self.mic_test_recorder = Some(recorder);
+        match crate::voice::MicTestSession::start() {
+            Ok((session, levels)) => {
+                self.mic_test_session = Some(session);
                 self.mic_test_started = Some(std::time::Instant::now());
                 self.mic_test_seconds = 0;
                 self.mic_test_levels.clear();
                 self.mic_test_peak = 0;
                 self.mic_test_note = None;
                 eprintln!("[voice] mic test started");
+                mic_test_log("started");
                 cx.spawn(async move |this, cx| {
                     while let Ok(level) = levels.recv().await {
                         let keep = this
                             .update(cx, |app, cx| {
-                                if app.mic_test_recorder.is_none() {
+                                if app.mic_test_session.is_none() {
                                     return false;
                                 }
                                 app.mic_test_levels.push(level);
@@ -8156,7 +8171,7 @@ impl DiscordApp {
                             .await;
                         let keep = this
                             .update(cx, |app, cx| {
-                                if app.mic_test_recorder.is_none() {
+                                if app.mic_test_session.is_none() {
                                     return false;
                                 }
                                 if let Some(started) = app.mic_test_started {
@@ -8181,23 +8196,31 @@ impl DiscordApp {
                 })
                 .detach();
             }
-            Err(reason) => self.mic_test_note = Some(reason),
+            Err(reason) => {
+                eprintln!("[voice] mic test failed: {reason}");
+                mic_test_log(&format!("failed {reason}"));
+                self.mic_test_note = Some(reason);
+            }
         }
         cx.notify();
     }
 
     pub(crate) fn stop_mic_test(&mut self, cx: &mut Context<Self>) {
-        let Some(recorder) = self.mic_test_recorder.take() else {
+        let Some(session) = self.mic_test_session.take() else {
             return;
         };
         self.mic_test_started = None;
-        match recorder.stop() {
+        match session.stop() {
             Ok((path, duration)) => {
                 eprintln!(
                     "[voice] mic test completed duration={duration} peak={}",
                     self.mic_test_peak
                 );
                 self.mic_test_result = Some((path, duration));
+                mic_test_log(&format!(
+                    "completed duration={duration} peak={}",
+                    self.mic_test_peak
+                ));
                 self.mic_test_note = Some(format!(
                     "测试完成：{:.1} 秒 · 峰值 {}%",
                     duration as f64 / 1000.0,
@@ -8206,6 +8229,7 @@ impl DiscordApp {
             }
             Err(reason) => {
                 eprintln!("[voice] mic test failed: {reason}");
+                mic_test_log(&format!("failed {reason}"));
                 self.mic_test_note = Some(reason);
             }
         }
@@ -14992,7 +15016,7 @@ impl DiscordApp {
         {
             self.mic_test_limit = seconds.clamp(1, 10);
         }
-        if self.mic_test_recorder.is_none() {
+        if self.mic_test_session.is_none() {
             self.toggle_mic_test(cx);
         }
     }
@@ -22308,7 +22332,7 @@ impl DiscordApp {
     /// 关闭设置页返回主界面。
     pub(crate) fn close_settings(&mut self) {
         // Recorder 的 Drop 会结束 ffmpeg，避免离开设置页后继续录音。
-        self.mic_test_recorder = None;
+        self.mic_test_session = None;
         self.mic_test_started = None;
         self.mic_test_seconds = 0;
         self.mic_test_levels.clear();

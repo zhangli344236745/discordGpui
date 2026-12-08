@@ -1047,7 +1047,7 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .child(processing_note),
             ),
     );
-    let recording = app.mic_test_recorder.is_some();
+    let recording = app.mic_test_session.is_some();
     let status = if recording {
         format!("录音中 · {} / {} 秒", app.mic_test_seconds, app.mic_test_limit)
     } else if let Some((_, duration)) = &app.mic_test_result {

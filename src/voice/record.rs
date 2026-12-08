@@ -168,6 +168,10 @@ impl Recorder {
         self.levels.clone()
     }
 
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
     pub fn stop(mut self) -> Result<(PathBuf, u32), String> {
         let duration = self.started.elapsed().as_millis().min(600_000) as u32;
         let _ = self.child.kill();
@@ -270,6 +274,16 @@ mod tests {
         assert_eq!(super::level_from_pcm(&[]), 0);
         assert_eq!(super::level_from_pcm(&[0, 0, 0, 0]), 0);
         assert!(super::level_from_pcm(&[0x00, 0x40, 0x00, 0x40]) > 50);
+    }
+
+    #[test]
+    #[ignore = "需要麦克风与 ffmpeg"]
+    fn recorder_smoke() {
+        let recorder = super::Recorder::start().expect("start recorder");
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let (path, duration) = recorder.stop().expect("stop recorder");
+        assert!(duration >= 400);
+        assert!(std::fs::metadata(&path).unwrap().len() > 0);
     }
 
     #[test]

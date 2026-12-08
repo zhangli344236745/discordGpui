@@ -11,6 +11,8 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=native/camera_capture.mm");
     println!("cargo:rerun-if-changed=native/camera_capture.h");
+    println!("cargo:rerun-if-changed=native/mic_test.mm");
+    println!("cargo:rerun-if-changed=native/mic_test.h");
     println!("cargo:rerun-if-changed=native/screen_capture.mm");
     println!("cargo:rerun-if-changed=native/screen_capture.h");
 
@@ -29,6 +31,7 @@ fn main() {
 
     cc::Build::new()
         .file("native/camera_capture.mm")
+        .file("native/mic_test.mm")
         .file("native/screen_capture.mm")
         .include("native")
         .flag("-fobjc-arc")
@@ -37,6 +40,7 @@ fn main() {
 
     for framework in [
         "AVFoundation",
+        "AVFAudio",
         "CoreMedia",
         "CoreVideo",
         "Foundation",

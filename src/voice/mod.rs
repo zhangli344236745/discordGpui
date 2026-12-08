@@ -7,7 +7,13 @@
 
 use async_channel::{Receiver, Sender};
 
+pub mod mic_test;
 pub mod record;
+
+pub use mic_test::MicTestSession;
+
+#[cfg(all(feature = "voice-livekit", target_os = "macos"))]
+pub mod mic;
 
 /// 语音下载默认文件名：`voice-<消息ID前8位>.<扩展名>`。
 ///
