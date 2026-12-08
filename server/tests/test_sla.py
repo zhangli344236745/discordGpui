@@ -49,7 +49,7 @@ async def test_health_sampling_and_sla(client: AsyncClient) -> None:
 async def test_sla_incident_notifications(client: AsyncClient, monkeypatch) -> None:
     from app.config import settings
     from app.models import Notification, ServiceIncident, User
-    from app.services import health
+    from app.services import health, mailer
     from tests.conftest import auth_headers
 
     await auth_headers(client, "sla-admin@example.com")
@@ -67,7 +67,17 @@ async def test_sla_incident_notifications(client: AsyncClient, monkeypatch) -> N
     async def fake_healthy(_db):
         return healthy
 
+    webhook_events = []
+
+    async def fake_webhook(payload):
+        webhook_events.append(payload)
+
+    async def fake_webhook_recover(payload):
+        webhook_events.append(payload)
+
     try:
+        monkeypatch.setattr(health_monitor, "_post_webhook", fake_webhook)
+        mailer.outbox.clear()
         monkeypatch.setattr(health, "components", fake_components)
         assert await health_monitor.sample_once() == 2
         async with SessionLocal() as db:
@@ -89,12 +99,15 @@ async def test_sla_incident_notifications(client: AsyncClient, monkeypatch) -> N
             ).all()
             assert len(notes) == 1
             assert notes[0].title == "服务降级"
+        assert any(mail["subject"] == "服务降级" for mail in mailer.outbox)
+        assert webhook_events[-1]["event"] == "sla.degraded"
 
         # 同一降级状态不重复通知
         await health_monitor.sample_once()
         async with SessionLocal() as db:
             assert len((await db.scalars(select(ServiceIncident))).all()) == 1
 
+        monkeypatch.setattr(health_monitor, "_post_webhook", fake_webhook_recover)
         monkeypatch.setattr(health, "components", fake_healthy)
         await health_monitor.sample_once()
         async with SessionLocal() as db:
@@ -106,6 +119,8 @@ async def test_sla_incident_notifications(client: AsyncClient, monkeypatch) -> N
                 )
             ).all()
             assert any(item.title == "服务恢复" for item in recovery)
+        assert webhook_events[-1]["event"] == "sla.recovered"
+        assert webhook_events[-1]["minutes"] >= 0
 
         sla = await client.get("/api/v1/status/sla?days=7")
         assert sla.status_code == 200

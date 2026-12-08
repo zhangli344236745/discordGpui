@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     # 健康检查采样：SLA 报表
     health_sample_seconds: int = 300
     health_retention_days: int = 90
+    # SLA 外部告警：Webhook 与邮件
+    sla_alert_webhook_url: str = ""
+    sla_alert_webhook_secret: str = ""
+    sla_alert_email_enabled: bool = True
 
     # LiveKit
     # 本地开发默认连本机 LiveKit（ws）；生产用 LIVEKIT_URL=wss://... 覆盖
