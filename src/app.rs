@@ -1253,6 +1253,13 @@ pub struct DiscordApp {
     pub(crate) voice_input_device: Option<(String, String)>,
     pub(crate) voice_output_device: Option<(String, String)>,
     pub(crate) voice_device_note: Option<String>,
+    /// 摄像头列表、选择与画质。
+    pub(crate) voice_cameras: Option<Vec<(String, String)>>,
+    pub(crate) voice_camera_device: Option<String>,
+    pub(crate) voice_camera_quality: crate::voice::CameraQuality,
+    /// 摄像头实际采集分辨率（预设不受支持时可能小于请求值）。
+    pub(crate) voice_camera_actual: Option<(u32, u32)>,
+    pub(crate) voice_camera_note: Option<String>,
     /// 频道语音内的摄像头/屏幕共享开关。
     pub(crate) voice_camera_on: bool,
     pub(crate) voice_screen_on: bool,
@@ -3434,6 +3441,11 @@ impl DiscordApp {
             voice_input_device: None,
             voice_output_device: None,
             voice_device_note: None,
+            voice_cameras: None,
+            voice_camera_device: None,
+            voice_camera_quality: crate::voice::CameraQuality::Standard,
+            voice_camera_actual: None,
+            voice_camera_note: None,
             video_frames: HashMap::new(),
             remote_video_status: None,
             video_focus: None,
@@ -6395,6 +6407,18 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.output_volume {
             self.output_volume = Self::clamp_volume(value as i16);
+            applied += 1;
+        }
+        if let Some(value) = prefs.camera_device_id.as_deref() {
+            if !value.is_empty() {
+                self.voice_camera_device = Some(value.to_string());
+                applied += 1;
+            }
+        }
+        if let Some(value) = prefs.camera_quality.as_deref()
+            && let Some(quality) = crate::voice::CameraQuality::from_key(value)
+        {
+            self.voice_camera_quality = quality;
             applied += 1;
         }
         if let Some(value) = prefs.voice_playback_rate {
@@ -14596,6 +14620,9 @@ impl DiscordApp {
         self.voice_participants.clear();
         self.voice_stats = None;
         self.voice_audio_processing = None;
+        self.voice_cameras = None;
+        self.voice_camera_actual = None;
+        self.voice_camera_note = None;
         self.show_voice_room = false;
     }
 
@@ -14634,6 +14661,11 @@ impl DiscordApp {
             return;
         }
         self.voice_autojoin_done = true;
+        if let Ok(value) = std::env::var("DISCORD_VOICE_CAMERA_QUALITY")
+            && let Some(quality) = crate::voice::CameraQuality::from_key(&value)
+        {
+            self.voice_camera_quality = quality;
+        }
         let scope = format!("channel:{channel_id}");
         let Some(key) = self.session_key_for_scope(&scope) else {
             return;
@@ -14683,6 +14715,16 @@ impl DiscordApp {
                         auto_gain_control: self.auto_gain_control,
                     },
                 ));
+            if let Some(device) = self.voice_camera_device.clone() {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetCameraDevice(device));
+            }
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetCameraQuality(
+                    self.voice_camera_quality,
+                ));
             if self.voice_camera_on {
                 let _ = handle
                     .commands
@@ -14717,6 +14759,7 @@ impl DiscordApp {
                         crate::voice::VoiceEvent::Connected => {
                             app.voice_notice = Some("已连接语音".to_string());
                             app.refresh_voice_devices(cx);
+                            app.refresh_voice_cameras(cx);
                             // e2e/调试：通话接通后自动开摄像头（DISCORD_DM_CALL_CAMERA=1）
                             if std::env::var("DISCORD_DM_CALL_CAMERA").ok().as_deref() == Some("1")
                                 && app.dm_call.as_ref().is_some_and(|call| !call.camera_on)
@@ -14774,6 +14817,9 @@ impl DiscordApp {
                         crate::voice::VoiceEvent::CameraUnavailable(reason) => {
                             app.voice_notice = Some(reason.clone());
                         }
+                        crate::voice::VoiceEvent::CameraStarted { width, height } => {
+                            app.voice_camera_actual = Some((*width, *height));
+                        }
                         crate::voice::VoiceEvent::ScreenUnavailable(reason) => {
                             app.voice_notice = Some(reason.clone());
                         }
@@ -14813,6 +14859,9 @@ impl DiscordApp {
                         app.voice_input_device = None;
                         app.voice_output_device = None;
                         app.voice_device_note = None;
+                        app.voice_cameras = None;
+                        app.voice_camera_actual = None;
+                        app.voice_camera_note = None;
                         app.voice_stats = None;
                         app.voice_audio_processing = None;
                     }
@@ -15499,6 +15548,7 @@ impl DiscordApp {
             }
             self.video_frames
                 .remove(&("你".to_string(), "camera".to_string()));
+            self.voice_camera_actual = None;
             if self.video_focus.as_ref() == Some(&("你".to_string(), "camera".to_string())) {
                 self.video_focus = None;
             }
@@ -15526,6 +15576,7 @@ impl DiscordApp {
             }
             self.video_frames
                 .remove(&("你".to_string(), "camera".to_string()));
+            self.voice_camera_actual = None;
         }
         if let Some(handle) = &self.voice_handle {
             let _ = handle
@@ -23476,6 +23527,7 @@ impl DiscordApp {
                                     }
                                     self.video_frames
                                         .remove(&("你".to_string(), "camera".to_string()));
+                                    self.voice_camera_actual = None;
                                     if self.video_focus.as_ref()
                                         == Some(&("你".to_string(), "camera".to_string()))
                                     {
@@ -25216,6 +25268,8 @@ impl DiscordApp {
             show_members: Some(self.show_members),
             input_volume: Some(self.input_volume),
             output_volume: Some(self.output_volume),
+            camera_device_id: self.voice_camera_device.clone(),
+            camera_quality: Some(self.voice_camera_quality.key().to_string()),
             voice_playback_rate: Some((self.voice_playback_rate * 100.0).round() as u16),
         }
     }
@@ -26073,6 +26127,101 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 拉取摄像头列表（仅连接语音后可用，macOS 原生采集）。
+    pub(crate) fn refresh_voice_cameras(&mut self, cx: &mut Context<Self>) {
+        let Some(handle) = &self.voice_handle else {
+            self.voice_cameras = None;
+            return;
+        };
+        let (tx, rx) = async_channel::bounded(1);
+        if handle
+            .commands
+            .send_blocking(crate::voice::VoiceCommand::ListCameras { reply: tx })
+            .is_err()
+        {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            if let Ok(result) = rx.recv().await {
+                let _ = this.update(cx, |app, cx| {
+                    match result {
+                        Ok(list) => {
+                            if list.is_empty() {
+                                app.voice_cameras = Some(Vec::new());
+                                app.voice_camera_note =
+                                    Some("未检测到摄像头，请检查系统权限与设备连接".into());
+                            } else {
+                                if app.voice_camera_device.as_ref().map_or(true, |id| {
+                                    !list.iter().any(|(device, _)| device == id)
+                                }) {
+                                    app.voice_camera_device = Some(list[0].0.clone());
+                                }
+                                app.voice_cameras = Some(list);
+                                app.voice_camera_note = None;
+                            }
+                        }
+                        Err(reason) => {
+                            app.voice_cameras = None;
+                            app.voice_camera_note = Some(reason);
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// 当前摄像头显示名：优先已选设备，其次第一台，最后回退系统默认。
+    pub(crate) fn camera_device_label(&self) -> String {
+        if let (Some(list), Some(id)) = (self.voice_cameras.as_ref(), self.voice_camera_device.as_deref())
+            && let Some((_, name)) = list.iter().find(|(device, _)| device == id)
+        {
+            return name.clone();
+        }
+        self.voice_cameras
+            .as_ref()
+            .and_then(|list| list.first())
+            .map(|(_, name)| name.clone())
+            .unwrap_or_else(|| "系统默认摄像头".into())
+    }
+
+    pub(crate) fn cycle_camera_device(&mut self, cx: &mut Context<Self>) {
+        let Some(list) = self.voice_cameras.clone() else {
+            self.refresh_voice_cameras(cx);
+            return;
+        };
+        if list.is_empty() {
+            return;
+        }
+        let current = self
+            .voice_camera_device
+            .as_ref()
+            .and_then(|id| list.iter().find(|(device, _)| device == id))
+            .cloned();
+        let next = next_device(&list, current.as_ref());
+        self.voice_camera_device = Some(next.0.clone());
+        self.voice_camera_note = None;
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetCameraDevice(next.0));
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn cycle_camera_quality(&mut self, cx: &mut Context<Self>) {
+        self.voice_camera_quality = self.voice_camera_quality.next();
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetCameraQuality(
+                    self.voice_camera_quality,
+                ));
+        }
+        cx.notify();
+    }
+
     /// 在可用设备间循环切换（设置页与语音面板共用）。
     pub(crate) fn cycle_input_device(&mut self, cx: &mut Context<Self>) {
         let Some(list) = self.voice_devices.clone() else {
@@ -26121,6 +26270,7 @@ impl DiscordApp {
         if !self.voice_camera_on {
             self.video_frames
                 .remove(&("你".to_string(), "camera".to_string()));
+            self.voice_camera_actual = None;
             if self.video_focus.as_ref() == Some(&("你".to_string(), "camera".to_string())) {
                 self.video_focus = None;
             }

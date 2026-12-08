@@ -169,11 +169,13 @@ pub struct VoiceStats {
 /// 依据累计字节数与采样间隔计算码率（kbps）。
 ///
 /// 首次采样、时间间隔过短或计数回退时返回 0，避免抖动。
+#[allow(dead_code)]
 #[derive(Debug, Default)]
 pub struct RateMeter {
     last: Option<(std::time::Instant, u64)>,
 }
 
+#[allow(dead_code)]
 impl RateMeter {
     pub fn sample(&mut self, now: std::time::Instant, total_bytes: u64) -> u32 {
         let Some((previous_at, previous_bytes)) = self.last.replace((now, total_bytes)) else {
@@ -189,6 +191,7 @@ impl RateMeter {
 }
 
 /// 音频丢包率百分比；负值（统计未就绪）视为 0。
+#[allow(dead_code)]
 pub fn loss_percent(received: u64, lost: i64) -> f32 {
     let lost = lost.max(0) as u64;
     let total = received.saturating_add(lost);
@@ -210,6 +213,8 @@ pub enum VoiceEvent {
     ParticipantLeft(String),
     MicUnavailable(String),
     CameraUnavailable(String),
+    /// 摄像头已按实际分辨率开始发布。
+    CameraStarted { width: u32, height: u32 },
     ScreenUnavailable(String),
     /// 码率档位因网络质量变化：low=true 表示已降档。
     QualityChanged { low: bool },
@@ -254,6 +259,12 @@ pub enum VoiceCommand {
     SetRecordingDevice(String),
     SetPlayoutDevice(String),
     SetCamera(bool),
+    /// 列出摄像头：`(uniqueID, 本地化名称)`。
+    ListCameras {
+        reply: Sender<Result<Vec<(String, String)>, String>>,
+    },
+    SetCameraDevice(String),
+    SetCameraQuality(CameraQuality),
     /// true = 整屏共享（旧入口/回退），false = 停止。
     SetScreen(bool),
     /// 共享指定显示器或窗口。
@@ -280,6 +291,74 @@ pub struct VoiceHandle {
 pub enum VideoQuality {
     High,
     Low,
+}
+
+/// 摄像头采集画质：480p / 720p / 1080p。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CameraQuality {
+    Low,
+    Standard,
+    High,
+}
+
+impl Default for CameraQuality {
+    fn default() -> Self {
+        Self::Standard
+    }
+}
+
+impl CameraQuality {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Low => "480p",
+            Self::Standard => "720p",
+            Self::High => "1080p",
+        }
+    }
+
+    pub fn from_key(value: &str) -> Option<Self> {
+        match value {
+            "480p" => Some(Self::Low),
+            "720p" => Some(Self::Standard),
+            "1080p" => Some(Self::High),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "480p · 30fps",
+            Self::Standard => "720p · 30fps",
+            Self::High => "1080p · 30fps",
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn dims(self) -> (u32, u32) {
+        match self {
+            Self::Low => (640, 480),
+            Self::Standard => (1280, 720),
+            Self::High => (1920, 1080),
+        }
+    }
+
+    /// 传给原生采集层的预设编号。
+    #[allow(dead_code)]
+    pub fn preset(self) -> i32 {
+        match self {
+            Self::Low => 0,
+            Self::Standard => 1,
+            Self::High => 2,
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Low => Self::Standard,
+            Self::Standard => Self::High,
+            Self::High => Self::Low,
+        }
+    }
 }
 
 /// 依据连续质量采样决定是否切换档位（纯函数，便于测试）。
@@ -316,6 +395,35 @@ pub fn screen_bitrate(width: u32, height: u32, quality: VideoQuality) -> u64 {
         VideoQuality::Low => (8.0, 0.07, 300_000u64, 2_000_000u64),
     };
     ((scaled_w * scaled_h * fps * bpp) as u64).clamp(floor, ceiling)
+}
+
+/// 摄像头码率：按分辨率与码率档位计算，夹在合理区间。
+#[allow(dead_code)]
+pub fn camera_bitrate(width: u32, height: u32, quality: VideoQuality) -> u64 {
+    let (fps, bpp, floor, ceiling) = match quality {
+        VideoQuality::High => (30.0, 0.07, 400_000u64, 6_000_000u64),
+        VideoQuality::Low => (20.0, 0.045, 250_000u64, 2_500_000u64),
+    };
+    ((width.max(2) as f64 * height.max(2) as f64 * fps * bpp) as u64).clamp(floor, ceiling)
+}
+
+/// 水平镜像 BGRA 画面（仅用于本端摄像头预览）。
+#[allow(dead_code)]
+pub fn mirror_bgra(buffer: &mut [u8], width: u32, height: u32) {
+    let stride = width as usize * 4;
+    if width == 0 || height == 0 || buffer.len() < stride * height as usize {
+        return;
+    }
+    for row in 0..height as usize {
+        let start = row * stride;
+        for x in 0..width as usize / 2 {
+            let left = start + x * 4;
+            let right = start + (width as usize - 1 - x) * 4;
+            for offset in 0..4 {
+                buffer.swap(left + offset, right + offset);
+            }
+        }
+    }
 }
 
 /// 当前构建是否包含真实音视频能力。
@@ -372,12 +480,13 @@ fn video_encoding(
             max_framerate: if quality == VideoQuality::High { 10.0 } else { 8.0 },
         };
     }
-    let (bitrate, fps) = match quality {
-        VideoQuality::High => (900_000, 24.0),
-        VideoQuality::Low => (400_000, 15.0),
+    let (width, height) = dims.unwrap_or((1280, 720));
+    let fps = match quality {
+        VideoQuality::High => 30.0,
+        VideoQuality::Low => 20.0,
     };
     livekit::options::VideoEncoding {
-        max_bitrate: bitrate,
+        max_bitrate: camera_bitrate(width, height, quality),
         max_framerate: fps,
     }
 }
@@ -419,6 +528,7 @@ fn spawn_video_pump(
     identity: String,
     kind: String,
     local: bool,
+    mirror: bool,
     frames: Sender<VideoFrameData>,
 ) {
     use futures_util::StreamExt;
@@ -456,6 +566,9 @@ fn spawn_video_pump(
                 width as i32,
                 height as i32,
             );
+            if mirror {
+                mirror_bgra(&mut bgra, width, height);
+            }
             let payload = VideoFrameData {
                 identity: identity.clone(),
                 kind: kind.clone(),
@@ -500,6 +613,7 @@ async fn republish_videos(
                     "你".into(),
                     video.kind.into(),
                     true,
+                    video.kind == "camera",
                     frames.clone(),
                 );
                 video.track = track;
@@ -560,6 +674,7 @@ async fn begin_screen(
         "你".into(),
         "screen".into(),
         true,
+        false,
         frames.clone(),
     );
     *slot = Some(LocalVideo {
@@ -575,13 +690,74 @@ async fn begin_screen(
 }
 
 #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
+async fn begin_camera(
+    room: &livekit::prelude::Room,
+    slot: &mut Option<LocalVideo>,
+    device: Option<&str>,
+    camera_quality: CameraQuality,
+    quality: VideoQuality,
+    frames: &Sender<VideoFrameData>,
+    events: &Sender<VoiceEvent>,
+) -> Result<(), String> {
+    let (session, source, dims) = camera::start(device, camera_quality.preset())?;
+    let (track, sid) = publish_video(room, "camera", &source, quality, Some(dims)).await?;
+    eprintln!(
+        "[voice] camera published sid={sid} dims={}x{} preset={}",
+        dims.0,
+        dims.1,
+        camera_quality.key()
+    );
+    if dims != camera_quality.dims() {
+        eprintln!(
+            "[voice] camera preset {} unavailable, using {}x{}",
+            camera_quality.key(),
+            dims.0,
+            dims.1
+        );
+    }
+    let _ = events
+        .send(VoiceEvent::CameraStarted {
+            width: dims.0,
+            height: dims.1,
+        })
+        .await;
+    spawn_video_pump(
+        track.rtc_track(),
+        "你".into(),
+        "camera".into(),
+        true,
+        true,
+        frames.clone(),
+    );
+    *slot = Some(LocalVideo {
+        kind: "camera",
+        source,
+        track,
+        sid,
+        quality,
+        dims: Some(dims),
+        _capture: CaptureSession::Camera(session),
+    });
+    Ok(())
+}
+
+#[cfg(all(feature = "voice-livekit", target_os = "macos"))]
+async fn stop_camera(room: &livekit::prelude::Room, slot: &mut Option<LocalVideo>) {
+    if let Some(video) = slot.take() {
+        let _ = room.local_participant().unpublish_track(&video.sid).await;
+        drop(video);
+        eprintln!("[voice] camera unpublished");
+    }
+}
+
+#[cfg(all(feature = "voice-livekit", target_os = "macos"))]
 struct LocalVideo {
     kind: &'static str,
     source: livekit::webrtc::video_source::native::NativeVideoSource,
     track: livekit::prelude::LocalVideoTrack,
     sid: livekit::prelude::TrackSid,
     quality: VideoQuality,
-    /// 屏幕共享目标尺寸（用于码率计算）；摄像头为 None。
+    /// 目标尺寸（用于码率计算）。
     dims: Option<(u32, u32)>,
     _capture: CaptureSession,
 }
@@ -713,6 +889,10 @@ async fn run(
     #[cfg(target_os = "macos")]
     let mut camera: Option<LocalVideo> = None;
     #[cfg(target_os = "macos")]
+    let mut camera_device: Option<String> = None;
+    #[cfg(target_os = "macos")]
+    let mut camera_quality = CameraQuality::Standard;
+    #[cfg(target_os = "macos")]
     let mut screen: Option<LocalVideo> = None;
     let mut quality = VideoQuality::High;
     let mut poor_streak = 0u32;
@@ -796,49 +976,94 @@ async fn run(
                     Ok(VoiceCommand::SetCamera(on)) => {
                         #[cfg(target_os = "macos")]
                         if on && camera.is_none() {
-                            match camera::start() {
-                                Ok((session, source)) => {
-                                    match publish_video(&room, "camera", &source, quality, None).await {
-                                        Ok((track, sid)) => {
-                                            eprintln!("[voice] camera published sid={sid}");
-                                            spawn_video_pump(
-                                                track.rtc_track(),
-                                                "你".into(),
-                                                "camera".into(),
-                                                true,
-                                                frames.clone(),
-                                            );
-                                            camera = Some(LocalVideo {
-                                                kind: "camera",
-                                                source,
-                                                track,
-                                                sid,
-                                                quality,
-                                                dims: None,
-                                                _capture: CaptureSession::Camera(session),
-                                            });
-                                        }
-                                        Err(error) => {
-                                            eprintln!("[voice] publish camera failed: {error}");
-                                            let _ = events
-                                                .send(VoiceEvent::CameraUnavailable(format!(
-                                                    "摄像头发布失败：{error}"
-                                                )))
-                                                .await;
-                                        }
-                                    }
-                                }
-                                Err(reason) => {
-                                    eprintln!("[voice] camera start failed: {reason}");
-                                    let _ = events.send(VoiceEvent::CameraUnavailable(reason)).await;
-                                }
+                            if let Err(reason) = begin_camera(
+                                &room,
+                                &mut camera,
+                                camera_device.as_deref(),
+                                camera_quality,
+                                quality,
+                                &frames,
+                                &events,
+                            )
+                            .await
+                            {
+                                eprintln!("[voice] camera start failed: {reason}");
+                                let _ = events.send(VoiceEvent::CameraUnavailable(reason)).await;
                             }
                         } else if !on && camera.is_some() {
-                            let video = camera.take().unwrap();
-                            let _ = room.local_participant().unpublish_track(&video.sid).await;
-                            drop(video);
-                            eprintln!("[voice] camera unpublished");
+                            stop_camera(&room, &mut camera).await;
                         }
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = on;
+                    }
+                    Ok(VoiceCommand::ListCameras { reply }) => {
+                        #[cfg(target_os = "macos")]
+                        {
+                            let list = tokio::task::spawn_blocking(camera::list)
+                                .await
+                                .unwrap_or_default();
+                            let _ = reply.send(Ok(list)).await;
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        {
+                            let _ = reply
+                                .send(Err("当前平台暂不支持摄像头枚举".into()))
+                                .await;
+                        }
+                    }
+                    Ok(VoiceCommand::SetCameraDevice(id)) => {
+                        #[cfg(target_os = "macos")]
+                        {
+                            camera_device = Some(id);
+                            if camera.is_some() {
+                                stop_camera(&room, &mut camera).await;
+                                if let Err(reason) = begin_camera(
+                                    &room,
+                                    &mut camera,
+                                    camera_device.as_deref(),
+                                    camera_quality,
+                                    quality,
+                                    &frames,
+                                    &events,
+                                )
+                                .await
+                                {
+                                    eprintln!("[voice] camera switch failed: {reason}");
+                                    let _ = events
+                                        .send(VoiceEvent::CameraUnavailable(reason))
+                                        .await;
+                                }
+                            }
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = id;
+                    }
+                    Ok(VoiceCommand::SetCameraQuality(next_quality)) => {
+                        #[cfg(target_os = "macos")]
+                        {
+                            camera_quality = next_quality;
+                            if camera.is_some() {
+                                stop_camera(&room, &mut camera).await;
+                                if let Err(reason) = begin_camera(
+                                    &room,
+                                    &mut camera,
+                                    camera_device.as_deref(),
+                                    camera_quality,
+                                    quality,
+                                    &frames,
+                                    &events,
+                                )
+                                .await
+                                {
+                                    eprintln!("[voice] camera quality failed: {reason}");
+                                    let _ = events
+                                        .send(VoiceEvent::CameraUnavailable(reason))
+                                        .await;
+                                }
+                            }
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        let _ = next_quality;
                     }
                     Ok(VoiceCommand::SetScreen(on)) => {
                         #[cfg(target_os = "macos")]
@@ -957,6 +1182,7 @@ async fn run(
                                 video.rtc_track(),
                                 identity,
                                 kind,
+                                false,
                                 false,
                                 frames.clone(),
                             );
@@ -1079,8 +1305,50 @@ fn display_name(participant: &livekit::prelude::RemoteParticipant) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{RateMeter, VideoQuality, loss_percent, quality_transition};
+    use super::{
+        CameraQuality, RateMeter, VideoQuality, camera_bitrate, loss_percent, mirror_bgra,
+        quality_transition,
+    };
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn camera_quality_roundtrips_and_cycles() {
+        assert_eq!(
+            CameraQuality::from_key("1080p"),
+            Some(CameraQuality::High)
+        );
+        assert_eq!(CameraQuality::from_key("4k"), None);
+        assert_eq!(CameraQuality::default(), CameraQuality::Standard);
+        assert_eq!(CameraQuality::Standard.dims(), (1280, 720));
+        assert_eq!(CameraQuality::High.dims(), (1920, 1080));
+        assert_eq!(CameraQuality::High.preset(), 2);
+        assert_eq!(CameraQuality::High.next(), CameraQuality::Low);
+    }
+
+    #[test]
+    fn camera_bitrate_scales_with_resolution() {
+        let sd = camera_bitrate(640, 480, VideoQuality::High);
+        let hd = camera_bitrate(1280, 720, VideoQuality::High);
+        let fhd = camera_bitrate(1920, 1080, VideoQuality::High);
+        assert!(sd < hd && hd < fhd);
+        assert_eq!(camera_bitrate(16, 16, VideoQuality::High), 400_000);
+        assert!(camera_bitrate(1920, 1080, VideoQuality::Low) < fhd);
+    }
+
+    #[test]
+    fn mirror_bgra_flips_pixels_and_handles_odd_width() {
+        let mut buffer = vec![1, 2, 3, 4, 5, 6, 7, 8];
+        mirror_bgra(&mut buffer, 2, 1);
+        assert_eq!(buffer, vec![5, 6, 7, 8, 1, 2, 3, 4]);
+
+        let mut odd = vec![1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
+        mirror_bgra(&mut odd, 3, 1);
+        assert_eq!(odd, vec![3, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0]);
+
+        let mut short = vec![1, 2, 3];
+        mirror_bgra(&mut short, 2, 2);
+        assert_eq!(short, vec![1, 2, 3]);
+    }
 
     #[test]
     fn loss_percent_handles_empty_and_negative_counts() {

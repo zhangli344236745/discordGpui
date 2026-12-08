@@ -170,6 +170,10 @@ pub struct Preferences {
     #[serde(default)]
     pub output_volume: Option<u8>,
     #[serde(default)]
+    pub camera_device_id: Option<String>,
+    #[serde(default)]
+    pub camera_quality: Option<String>,
+    #[serde(default)]
     pub voice_playback_rate: Option<u16>,
 }
 

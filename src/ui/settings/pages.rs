@@ -845,6 +845,54 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             ),
     );
 
+    let camera_value = if app.voice_handle.is_some() {
+        app.camera_device_label()
+    } else {
+        "加入语音后可选择".to_string()
+    };
+    let camera_note = app.voice_camera_note.clone().unwrap_or_else(|| {
+        if cfg!(target_os = "macos") {
+            "加入语音后可切换摄像头与画质；本端预览默认水平镜像。".into()
+        } else {
+            "当前平台暂不支持摄像头发布，仅 macOS 提供原生采集。".into()
+        }
+    });
+    page = page.child(group("摄像头")).child(
+        v_flex()
+            .gap(px(8.))
+            .child(device_row(
+                "摄像头",
+                Some(camera_value),
+                "settings-camera-device".into(),
+                Box::new(|this, _, cx| this.cycle_camera_device(cx)),
+                cx,
+            ))
+            .child(device_row(
+                "画质",
+                Some(match app.voice_camera_actual {
+                    Some((width, height))
+                        if (width, height) != app.voice_camera_quality.dims() =>
+                    {
+                        format!(
+                            "{} · 实际 {width}×{height}",
+                            app.voice_camera_quality.label()
+                        )
+                    }
+                    _ => app.voice_camera_quality.label().to_string(),
+                }),
+                "settings-camera-quality".into(),
+                Box::new(|this, _, cx| this.cycle_camera_quality(cx)),
+                cx,
+            ))
+            .child(
+                div()
+                    .px(px(16.))
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(camera_note),
+            ),
+    );
+
     page = page.child(group("音量")).child(volume_row(
         "输入音量",
         app.input_volume,

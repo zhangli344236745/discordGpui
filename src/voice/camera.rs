@@ -1,6 +1,6 @@
 //! macOS 摄像头采集：AVFoundation（native/camera_capture.mm）→ I420 → LiveKit 视频源。
 
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::{Mutex, OnceLock};
 
 use livekit::webrtc::prelude::*;
@@ -14,13 +14,35 @@ struct NativeCameraHandle {
 
 type FrameCallback = extern "C" fn(*const u8, *const u8, c_int, c_int, c_int, c_int);
 
+const CAMERA_NAME_MAX: usize = 256;
+
+#[repr(C)]
+struct NativeCameraInfo {
+    id: [c_char; CAMERA_NAME_MAX],
+    name: [c_char; CAMERA_NAME_MAX],
+}
+
 unsafe extern "C" {
-    fn dgpu_camera_start(
+    fn dgpu_camera_list(out: *mut NativeCameraInfo, max: c_int) -> c_int;
+    fn dgpu_camera_start_device(
+        device_id: *const c_char,
+        preset: c_int,
         callback: FrameCallback,
+        out_width: *mut c_int,
+        out_height: *mut c_int,
         err: *mut c_char,
         err_len: usize,
     ) -> *mut NativeCameraHandle;
     fn dgpu_camera_stop(handle: *mut NativeCameraHandle);
+}
+
+fn c_buffer_to_string(buffer: &[c_char]) -> String {
+    let bytes: Vec<u8> = buffer
+        .iter()
+        .take_while(|value| **value != 0)
+        .map(|value| *value as u8)
+        .collect();
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// 采集句柄：Drop 时停止会话。
@@ -105,21 +127,55 @@ fn log_first_frame(kind: &str, width: usize, height: usize) {
     }
 }
 
-/// 启动摄像头；返回可发布的视频源与会话句柄。
-pub fn start() -> Result<(CameraSession, NativeVideoSource), String> {
-    let source = NativeVideoSource::new(
-        VideoResolution {
-            width: 1280,
-            height: 720,
-        },
-        false,
-    );
-    if let Ok(mut guard) = sink().lock() {
-        *guard = Some(source.clone());
-    }
+/// 枚举可用摄像头：`(uniqueID, 本地化名称)`。
+pub fn list() -> Vec<(String, String)> {
+    let mut items: Vec<NativeCameraInfo> = (0..16)
+        .map(|_| NativeCameraInfo {
+            id: [0; CAMERA_NAME_MAX],
+            name: [0; CAMERA_NAME_MAX],
+        })
+        .collect();
+    let count = unsafe { dgpu_camera_list(items.as_mut_ptr(), items.len() as c_int) };
+    items
+        .into_iter()
+        .take(count.max(0) as usize)
+        .map(|item| {
+            (
+                c_buffer_to_string(&item.id),
+                c_buffer_to_string(&item.name),
+            )
+        })
+        .filter(|(id, _)| !id.is_empty())
+        .collect()
+}
 
+/// 启动指定摄像头；`preset` 0=480p、1=720p、2=1080p。
+pub fn start(
+    device_id: Option<&str>,
+    preset: i32,
+) -> Result<(CameraSession, NativeVideoSource, (u32, u32)), String> {
+    let device = device_id
+        .filter(|value| !value.is_empty())
+        .and_then(|value| CString::new(value).ok());
+    let device_ptr = device
+        .as_ref()
+        .map(|value| value.as_ptr())
+        .unwrap_or(std::ptr::null());
+
+    let mut width = 0i32;
+    let mut height = 0i32;
     let mut err = [0i8; 256];
-    let handle = unsafe { dgpu_camera_start(on_frame, err.as_mut_ptr(), err.len()) };
+    let handle = unsafe {
+        dgpu_camera_start_device(
+            device_ptr,
+            preset,
+            on_frame,
+            &mut width,
+            &mut height,
+            err.as_mut_ptr(),
+            err.len(),
+        )
+    };
     if handle.is_null() {
         if let Ok(mut guard) = sink().lock() {
             *guard = None;
@@ -133,5 +189,14 @@ pub fn start() -> Result<(CameraSession, NativeVideoSource), String> {
             message
         });
     }
-    Ok((CameraSession { handle }, source))
+
+    let (width, height) = (
+        width.max(2) as u32,
+        height.max(2) as u32,
+    );
+    let source = NativeVideoSource::new(VideoResolution { width, height }, false);
+    if let Ok(mut guard) = sink().lock() {
+        *guard = Some(source.clone());
+    }
+    Ok((CameraSession { handle }, source, (width, height)))
 }

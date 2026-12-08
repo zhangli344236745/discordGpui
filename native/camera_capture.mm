@@ -54,7 +54,49 @@ static void dgpu_set_error(char *err, size_t err_len, NSString *message) {
   err[err_len - 1] = '\0';
 }
 
-dgpu_camera_t *dgpu_camera_start(dgpu_frame_cb callback, char *err, size_t err_len) {
+int dgpu_camera_list(dgpu_camera_info *out, int max) {
+  if (out == NULL || max <= 0) {
+    return 0;
+  }
+  NSArray<AVCaptureDevice *> *devices =
+      [AVCaptureDevice devicesWithMediaType:AVMediaTypeVideo];
+  int count = 0;
+  for (AVCaptureDevice *device in devices) {
+    if (count >= max) {
+      break;
+    }
+    const char *uid = device.uniqueID.UTF8String;
+    const char *name = device.localizedName.UTF8String;
+    if (uid == NULL) {
+      continue;
+    }
+    strncpy(out[count].id, uid, DGPUI_CAMERA_ID_MAX - 1);
+    out[count].id[DGPUI_CAMERA_ID_MAX - 1] = '\0';
+    strncpy(out[count].name, name != NULL ? name : uid, DGPUI_CAMERA_ID_MAX - 1);
+    out[count].name[DGPUI_CAMERA_ID_MAX - 1] = '\0';
+    count += 1;
+  }
+  return count;
+}
+
+static AVCaptureSessionPreset dgpu_preset(int preset_index) {
+  switch (preset_index) {
+    case 0:
+      return AVCaptureSessionPreset640x480;
+    case 2:
+      return AVCaptureSessionPreset1920x1080;
+    default:
+      return AVCaptureSessionPreset1280x720;
+  }
+}
+
+dgpu_camera_t *dgpu_camera_start_device(const char *device_id,
+                                        int preset_index,
+                                        dgpu_frame_cb callback,
+                                        int *out_width,
+                                        int *out_height,
+                                        char *err,
+                                        size_t err_len) {
   if (callback == NULL) {
     dgpu_set_error(err, err_len, @"回调为空");
     return NULL;
@@ -77,7 +119,16 @@ dgpu_camera_t *dgpu_camera_start(dgpu_frame_cb callback, char *err, size_t err_l
     return NULL;
   }
 
-  AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+  AVCaptureDevice *device = nil;
+  if (device_id != NULL && device_id[0] != '\0') {
+    NSString *uid = [NSString stringWithUTF8String:device_id];
+    if (uid != nil) {
+      device = [AVCaptureDevice deviceWithUniqueID:uid];
+    }
+  }
+  if (device == nil) {
+    device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+  }
   if (device == nil) {
     dgpu_set_error(err, err_len, @"未找到摄像头设备");
     return NULL;
@@ -95,13 +146,19 @@ dgpu_camera_t *dgpu_camera_start(dgpu_frame_cb callback, char *err, size_t err_l
 
   AVCaptureSession *session = [[AVCaptureSession alloc] init];
   [session beginConfiguration];
-  session.sessionPreset = AVCaptureSessionPreset1280x720;
   if (![session canAddInput:input]) {
     dgpu_set_error(err, err_len, @"摄像头输入不可用");
     [session commitConfiguration];
     return NULL;
   }
   [session addInput:input];
+
+  AVCaptureSessionPreset preset = dgpu_preset(preset_index);
+  if ([session canSetSessionPreset:preset]) {
+    session.sessionPreset = preset;
+  } else if ([session canSetSessionPreset:AVCaptureSessionPreset1280x720]) {
+    session.sessionPreset = AVCaptureSessionPreset1280x720;
+  }
 
   AVCaptureVideoDataOutput *output = [[AVCaptureVideoDataOutput alloc] init];
   output.videoSettings = @{
@@ -117,6 +174,15 @@ dgpu_camera_t *dgpu_camera_start(dgpu_frame_cb callback, char *err, size_t err_l
   }
   [session addOutput:output];
   [session commitConfiguration];
+
+  CMVideoDimensions dims =
+      CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription);
+  if (out_width != NULL) {
+    *out_width = dims.width > 0 ? dims.width : 1280;
+  }
+  if (out_height != NULL) {
+    *out_height = dims.height > 0 ? dims.height : 720;
+  }
 
   [session startRunning];
 
