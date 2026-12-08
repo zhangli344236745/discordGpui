@@ -1265,7 +1265,7 @@ pub struct DiscordApp {
     pub(crate) voice_device_note: Option<String>,
     /// 摄像头列表、选择与画质。
     /// 本地语音频道会话记录与当前加入时刻。
-    pub(crate) voice_history: Vec<VoiceSessionRecord>,
+    pub(crate) voice_history: Vec<crate::data::VoiceHistoryRecord>,
     pub(crate) show_voice_history: bool,
     pub(crate) voice_joined_at: Option<std::time::Instant>,
     /// 本地静音的远端参与者显示名。
@@ -1899,16 +1899,6 @@ pub(crate) struct VideoTile {
     pub speaking: bool,
     pub frame: std::sync::Arc<gpui_kit::RenderImage>,
     pub seq: u64,
-}
-
-/// 本地语音频道会话记录（加入时间与停留时长）。
-#[derive(Clone, Debug)]
-pub(crate) struct VoiceSessionRecord {
-    pub server: String,
-    pub channel: String,
-    /// 加入时间（Unix 秒）。
-    pub joined_at: u64,
-    pub duration_secs: u64,
 }
 
 /// 待上传的本地文件：真正发送时才读取字节并上传。
@@ -15803,7 +15793,7 @@ impl DiscordApp {
             .unwrap_or_default();
         self.voice_history.insert(
             0,
-            VoiceSessionRecord {
+            crate::data::VoiceHistoryRecord {
                 server,
                 channel,
                 joined_at,
@@ -15814,7 +15804,7 @@ impl DiscordApp {
     }
 
     /// 当前频道下的语音记录（最新在前）。
-    pub(crate) fn active_voice_history(&self) -> Vec<VoiceSessionRecord> {
+    pub(crate) fn active_voice_history(&self) -> Vec<crate::data::VoiceHistoryRecord> {
         if self.view_mode != ViewMode::Server {
             return Vec::new();
         }
@@ -25405,6 +25395,7 @@ impl DiscordApp {
             friend_requests: self.friend_requests.clone(),
             blocked_users: self.blocked_users.clone(),
             call_history: self.call_history.clone(),
+            voice_history: self.voice_history.clone(),
             me: self.me.clone(),
             active_server: self.active_server,
             active_channel: self.active_channel.clone(),
@@ -25468,6 +25459,10 @@ impl DiscordApp {
         self.blocked_users = saved.blocked_users;
         if !saved.call_history.is_empty() {
             self.call_history = saved.call_history;
+        }
+        if !saved.voice_history.is_empty() {
+            self.voice_history = saved.voice_history;
+            self.voice_history.truncate(30);
         }
         // 旧快照没有 invites 字段时保留种子邀请，而不是清空。
         if let Some(invites) = saved.invites {
@@ -27913,6 +27908,19 @@ mod tests {
     fn pip_position_is_clamped() {
         assert_eq!(super::clamp_pip_position(-1.0, 2.0), (0.08, 0.90));
         assert_eq!(super::clamp_pip_position(0.5, 0.5), (0.5, 0.5));
+    }
+
+    #[test]
+    fn voice_history_record_survives_json_roundtrip() {
+        let record = crate::data::VoiceHistoryRecord {
+            server: "测试服务器".into(),
+            channel: "闲聊".into(),
+            joined_at: 1_700_000_000,
+            duration_secs: 125,
+        };
+        let json = serde_json::to_string(&record).unwrap();
+        let parsed: crate::data::VoiceHistoryRecord = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, record);
     }
 
     #[test]

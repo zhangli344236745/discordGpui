@@ -4,7 +4,8 @@
 
 use gpui_kit::*;
 
-use crate::app::{DiscordApp, VoiceSessionRecord};
+use crate::app::DiscordApp;
+use crate::data::VoiceHistoryRecord;
 use crate::ui::theme::palette;
 use crate::ui::ico;
 
@@ -50,7 +51,7 @@ mod tests {
     }
 }
 
-fn row(record: &VoiceSessionRecord) -> impl IntoElement {
+fn row(record: &VoiceHistoryRecord) -> impl IntoElement {
     h_flex()
         .gap_2()
         .px_2()
@@ -226,7 +227,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                             div()
                                                 .text_size(px(11.))
                                                 .text_color(rgb(palette::text_dim()))
-                                                .child("仅保存在本机，最多 30 条"),
+                                                .child("保存在本机账号快照中，最多 30 条"),
                                         ),
                                 )
                                 .child(

@@ -313,6 +313,16 @@ pub struct CallRecord {
     pub at: u64,
 }
 
+/// 语音频道会话记录：随账号快照持久化。
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VoiceHistoryRecord {
+    pub server: String,
+    pub channel: String,
+    /// 加入时间（Unix 秒）。
+    pub joined_at: u64,
+    pub duration_secs: u64,
+}
+
 impl CallRecord {
     pub fn outcome_label(&self) -> &'static str {
         match self.outcome.as_str() {

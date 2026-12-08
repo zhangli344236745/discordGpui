@@ -33,6 +33,7 @@
 | V23 | 逐用户本地静音 | 本地静音单人 | 耳机按钮、持久化、晚订阅立即禁用 | ✅ 已对齐（音量档位待 SDK） |
 | V24 | 加入前预览 | 不加入语音先看画面 | 独立采集、设备/画质切换、镜像与权限提示 | ✅ 已对齐 |
 | V25 | 麦克风测试 | 进房前检查输入 | 10 秒录音、实时电平、峰值与回放 | ✅ 代码完成（需打包权限实测） |
+| V26 | 记录持久化 | 重启后保留 | 语音会话记录随账号快照保存与恢复 | ✅ 已对齐 |
 
 ## 推进计划
 
@@ -52,8 +53,9 @@
 | V23 | `voice-local-mute` | 逐用户本地静音 | ✅ 已完成 |
 | V24 | `voice-camera-preview` | 加入前摄像头预览 | ✅ 已完成 |
 | V25 | `voice-mic-test` | 麦克风测试与回放 | ✅ 代码完成（需打包权限实测） |
-| V26 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
-| V27 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
+| V26 | `voice-history-persistence` | 语音记录持久化 | ✅ 已完成 |
+| V27 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
+| V28 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
 | V6 | Windows/Linux 实机验收 | 目标平台验证 | 待平台 |
 | V15 | 采样级 seek | 精确音频定位 | 可选优化 |
 

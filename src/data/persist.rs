@@ -93,6 +93,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub call_history: Vec<super::models::CallRecord>,
     #[serde(default)]
+    pub voice_history: Vec<super::models::VoiceHistoryRecord>,
+    #[serde(default)]
     pub me: MyProfile,
     #[serde(default)]
     pub active_server: usize,
