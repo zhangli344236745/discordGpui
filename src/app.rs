@@ -1281,6 +1281,8 @@ pub struct DiscordApp {
     pub(crate) remote_video_status: Option<String>,
     /// 当前聚焦放大的画面键：(参与者标识, 来源)。
     pub(crate) video_focus: Option<(String, String)>,
+    /// 聚焦画面是否覆盖整个应用窗口。
+    pub(crate) video_fullscreen: bool,
     /// 账号安全：会话、2FA、审计与输入。
     pub(crate) security_sessions: Vec<crate::net::dto::SessionInfoDto>,
     pub(crate) security_audit: Vec<crate::net::dto::SecurityAuditDto>,
@@ -1424,6 +1426,26 @@ pub(crate) fn tile_rank(speaking: bool, kind: &str) -> u8 {
         1
     } else {
         2
+    }
+}
+
+/// 语音房间小窗网格列数：按画面数量自适应。
+pub(crate) fn video_grid_columns(count: usize) -> usize {
+    match count {
+        0 | 1 => 1,
+        2..=4 => 2,
+        5..=9 => 3,
+        _ => 4,
+    }
+}
+
+/// 对应列数的单格高度，列越多格越小。
+pub(crate) fn video_tile_height(columns: usize) -> f32 {
+    match columns {
+        1 => 120.0,
+        2 => 84.0,
+        3 => 64.0,
+        _ => 52.0,
     }
 }
 
@@ -3449,6 +3471,7 @@ impl DiscordApp {
             video_frames: HashMap::new(),
             remote_video_status: None,
             video_focus: None,
+            video_fullscreen: false,
             pending_jump: None,
             call_history: Vec::new(),
             show_call_history: false,
@@ -5333,6 +5356,7 @@ impl DiscordApp {
             && self.video_frames.keys().all(|(who, _)| who != identity)
         {
             self.video_focus = None;
+            self.video_fullscreen = false;
         }
     }
 
@@ -10011,6 +10035,26 @@ impl DiscordApp {
                     .send_blocking(crate::voice::VoiceCommand::SetMic(true));
             }
             cx.notify();
+            return;
+        }
+
+        if self.video_fullscreen && key == "escape" {
+            self.video_fullscreen = false;
+            cx.notify();
+            return;
+        }
+
+        if self.root_focus.is_focused(window)
+            && !self.show_settings
+            && !self.show_server_settings
+            && !self.show_search_center
+            && !modifiers.control
+            && !modifiers.platform
+            && !modifiers.alt
+            && key == "f"
+            && self.video_focus.is_some()
+        {
+            self.toggle_video_fullscreen(cx);
             return;
         }
 
@@ -14819,6 +14863,15 @@ impl DiscordApp {
                         }
                         crate::voice::VoiceEvent::CameraStarted { width, height } => {
                             app.voice_camera_actual = Some((*width, *height));
+                            // e2e/调试：DISCORD_VOICE_FULLSCREEN=1 时自动全屏本端画面。
+                            if std::env::var("DISCORD_VOICE_FULLSCREEN")
+                                .ok()
+                                .as_deref()
+                                == Some("1")
+                            {
+                                app.video_focus = Some(("你".to_string(), "camera".to_string()));
+                                app.video_fullscreen = true;
+                            }
                         }
                         crate::voice::VoiceEvent::ScreenUnavailable(reason) => {
                             app.voice_notice = Some(reason.clone());
@@ -14853,6 +14906,7 @@ impl DiscordApp {
                         app.voice_handle = None;
                         app.video_frames.clear();
                         app.video_focus = None;
+                        app.video_fullscreen = false;
                         app.active_speakers.clear();
                         app.remote_video_status = None;
                         app.voice_devices = None;
@@ -15551,6 +15605,7 @@ impl DiscordApp {
             self.voice_camera_actual = None;
             if self.video_focus.as_ref() == Some(&("你".to_string(), "camera".to_string())) {
                 self.video_focus = None;
+                self.video_fullscreen = false;
             }
         }
         if let Some(handle) = &self.voice_handle {
@@ -15641,6 +15696,7 @@ impl DiscordApp {
             .remove(&("你".to_string(), "screen".to_string()));
         if self.video_focus.as_ref() == Some(&("你".to_string(), "screen".to_string())) {
             self.video_focus = None;
+            self.video_fullscreen = false;
         }
         cx.notify();
     }
@@ -23532,6 +23588,7 @@ impl DiscordApp {
                                         == Some(&("你".to_string(), "camera".to_string()))
                                     {
                                         self.video_focus = None;
+                                        self.video_fullscreen = false;
                                     }
                                 }
                                 "screen_off" => {
@@ -26041,6 +26098,21 @@ impl DiscordApp {
         (items, remaining)
     }
 
+    /// 本端摄像头画面（用于画中画，不参与远端平铺裁剪）。
+    pub(crate) fn local_camera_tile(&self) -> Option<VideoTile> {
+        let (frame, seq) = self
+            .video_frames
+            .get(&("你".to_string(), "camera".to_string()))?;
+        Some(VideoTile {
+            identity: "你".to_string(),
+            kind: "camera".to_string(),
+            local: true,
+            speaking: self.active_speakers.iter().any(|name| name == "你"),
+            frame: frame.clone(),
+            seq: *seq,
+        })
+    }
+
     /// 清掉某参与者的所有视频帧（离开/关闭摄像头）。
     pub(crate) fn drop_video_frames(&mut self, identity: &str) {
         self.video_frames.retain(|(who, _), _| who != identity);
@@ -26048,6 +26120,7 @@ impl DiscordApp {
             && focused == identity
         {
             self.video_focus = None;
+            self.video_fullscreen = false;
         }
     }
 
@@ -26062,8 +26135,19 @@ impl DiscordApp {
         let key = (identity.to_string(), kind.to_string());
         if self.video_focus.as_ref() == Some(&key) {
             self.video_focus = None;
+            self.video_fullscreen = false;
         } else {
             self.video_focus = Some(key);
+        }
+        cx.notify();
+    }
+
+    /// 聚焦画面全屏/还原。
+    pub(crate) fn toggle_video_fullscreen(&mut self, cx: &mut Context<Self>) {
+        if self.focused_video_tile().is_none() {
+            self.video_fullscreen = false;
+        } else {
+            self.video_fullscreen = !self.video_fullscreen;
         }
         cx.notify();
     }
@@ -26273,6 +26357,7 @@ impl DiscordApp {
             self.voice_camera_actual = None;
             if self.video_focus.as_ref() == Some(&("你".to_string(), "camera".to_string())) {
                 self.video_focus = None;
+                self.video_fullscreen = false;
             }
         }
         self.sync_voice_state(cx);
@@ -26435,6 +26520,7 @@ impl DiscordApp {
                 .remove(&("你".to_string(), "screen".to_string()));
             if self.video_focus.as_ref() == Some(&("你".to_string(), "screen".to_string())) {
                 self.video_focus = None;
+                self.video_fullscreen = false;
             }
         }
         cx.notify();
@@ -26742,6 +26828,10 @@ impl Render for DiscordApp {
             .when(self.group_call_invite.is_some(), |el| {
                 el.child(crate::ui::group_call_invite::render(self, cx))
             })
+            .when(
+                self.video_fullscreen && self.focused_video_tile().is_some(),
+                |el| el.child(crate::ui::video_fullscreen::render(self, cx)),
+            )
             .when(self.auth_status == AuthStatus::Demo, |el| {
                 el.child(
                     div()
@@ -27193,6 +27283,19 @@ mod tests {
     fn pip_position_is_clamped() {
         assert_eq!(super::clamp_pip_position(-1.0, 2.0), (0.08, 0.90));
         assert_eq!(super::clamp_pip_position(0.5, 0.5), (0.5, 0.5));
+    }
+
+    #[test]
+    fn video_grid_adapts_to_tile_count() {
+        assert_eq!(super::video_grid_columns(0), 1);
+        assert_eq!(super::video_grid_columns(1), 1);
+        assert_eq!(super::video_grid_columns(2), 2);
+        assert_eq!(super::video_grid_columns(4), 2);
+        assert_eq!(super::video_grid_columns(5), 3);
+        assert_eq!(super::video_grid_columns(9), 3);
+        assert_eq!(super::video_grid_columns(10), 4);
+        assert!(super::video_tile_height(1) > super::video_tile_height(2));
+        assert!(super::video_tile_height(2) > super::video_tile_height(3));
     }
 
     #[test]

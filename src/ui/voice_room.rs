@@ -29,10 +29,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .count()
         + usize::from(app.voice_camera_on);
 
-    // 视频平铺：屏幕共享优先、最近更新在前，最多 6 路；支持点击聚焦
+    // 视频平铺：屏幕共享优先、最近更新在前，最多 9 路；列数按数量自适应。
     let mut panel = v_flex().gap_1();
-    let (tiles, remaining) = app.video_tiles(6);
+    let (tiles, remaining) = app.video_tiles(9);
+    let columns = crate::app::video_grid_columns(tiles.len());
+    let tile_height = crate::app::video_tile_height(columns);
     let focused_tile = app.focused_video_tile();
+    let local_camera = app.local_camera_tile();
 
     if let Some(focused) = focused_tile.clone() {
         let tile_label = format!(
@@ -42,53 +45,113 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         );
         let identity = focused.identity.clone();
         let kind = focused.kind.clone();
-        panel = panel.child(
-            div()
-                .relative()
-                .h(px(220.))
-                .rounded(px(6.))
-                .overflow_hidden()
-                .child(
-                    img(ImageSource::Render(focused.frame.clone()))
-                        .w_full()
-                        .h_full()
-                        .object_fit(ObjectFit::Cover),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(6.))
-                        .bottom(px(6.))
-                        .px(px(5.))
-                        .py(px(1.))
-                        .rounded(px(2.))
-                        .bg(rgb(palette::bg_rail()))
-                        .text_size(px(10.))
-                        .text_color(rgb(palette::text_primary()))
-                        .child(tile_label),
-                )
-                .child(
-                    div()
-                        .id("voice-tile-unfocus")
-                        .absolute()
-                        .right(px(6.))
-                        .top(px(6.))
-                        .px(px(6.))
-                        .py(px(2.))
-                        .rounded(px(3.))
-                        .bg(rgb(palette::bg_rail()))
-                        .text_size(px(10.))
-                        .text_color(rgb(palette::text_primary()))
-                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                        .child("还原")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_video_focus(&identity, &kind, cx)
-                        })),
-                ),
-        );
+        let unfocus_identity = identity.clone();
+        let unfocus_kind = kind.clone();
+        let pip = local_camera
+            .clone()
+            .filter(|local| local.identity != identity || local.kind != kind);
+        let mut stage = div()
+            .relative()
+            .h(px(220.))
+            .rounded(px(6.))
+            .overflow_hidden()
+            .child(
+                img(ImageSource::Render(focused.frame.clone()))
+                    .w_full()
+                    .h_full()
+                    .object_fit(ObjectFit::Cover),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(6.))
+                    .bottom(px(6.))
+                    .px(px(5.))
+                    .py(px(1.))
+                    .rounded(px(2.))
+                    .bg(rgb(palette::bg_rail()))
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_primary()))
+                    .child(tile_label),
+            )
+            .child(
+                h_flex()
+                    .absolute()
+                    .right(px(6.))
+                    .top(px(6.))
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("voice-tile-fullscreen")
+                            .px(px(6.))
+                            .py(px(2.))
+                            .rounded(px(3.))
+                            .bg(rgb(palette::bg_rail()))
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_primary()))
+                            .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                            .child("全屏")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_video_fullscreen(cx);
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id("voice-tile-unfocus")
+                            .px(px(6.))
+                            .py(px(2.))
+                            .rounded(px(3.))
+                            .bg(rgb(palette::bg_rail()))
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_primary()))
+                            .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                            .child("还原")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_video_focus(&unfocus_identity, &unfocus_kind, cx)
+                            })),
+                    ),
+            );
+        if let Some(local) = pip {
+            let pip_key = (local.identity.clone(), local.kind.clone());
+            stage = stage.child(
+                div()
+                    .id("voice-tile-pip")
+                    .absolute()
+                    .right(px(6.))
+                    .bottom(px(6.))
+                    .w(px(92.))
+                    .h(px(52.))
+                    .rounded(px(4.))
+                    .overflow_hidden()
+                    .border_1()
+                    .border_color(rgb(palette::text_primary()))
+                    .child(
+                        img(ImageSource::Render(local.frame.clone()))
+                            .w_full()
+                            .h_full()
+                            .object_fit(ObjectFit::Cover),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(4.))
+                            .bottom(px(4.))
+                            .px(px(3.))
+                            .rounded(px(2.))
+                            .bg(rgb(palette::bg_rail()))
+                            .text_size(px(8.))
+                            .text_color(rgb(palette::text_primary()))
+                            .child("你"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_video_focus(&pip_key.0, &pip_key.1, cx);
+                    })),
+            );
+        }
+        panel = panel.child(stage);
     }
 
-    for (index, chunk) in tiles.chunks(2).enumerate() {
+    for (index, chunk) in tiles.chunks(columns).enumerate() {
         // 聚焦时下方平铺隐藏，避免重复画面
         if focused_tile.is_some() {
             break;
@@ -101,7 +164,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 div()
                     .flex_1()
                     .relative()
-                    .h(px(84.))
+                    .h(px(tile_height))
                     .rounded(px(4.))
                     .overflow_hidden()
                     .when(tile.speaking, |el| {
@@ -136,7 +199,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     ),
             );
         }
-        if chunk.len() == 1 {
+        for _ in chunk.len()..columns {
             row = row.child(div().flex_1());
         }
         panel = panel.child(row);

@@ -34,6 +34,7 @@ pub mod status_menu;
 pub mod theme;
 pub mod topic_dialog;
 pub mod user_footer;
+pub mod video_fullscreen;
 pub mod voice_room;
 pub mod voice_status;
 pub mod welcome;
