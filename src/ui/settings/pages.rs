@@ -1810,7 +1810,44 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .justify_between()
                     .items_center()
                     .child(group("可用率 / SLA"))
-                    .child(sla_chips),
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(sla_chips)
+                            .child(
+                                div()
+                                    .h(px(24.))
+                                    .px_2()
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .id("sla-export")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.export_sla_csv(cx);
+                                    }))
+                                    .child("导出 CSV"),
+                            )
+                            .child(
+                                div()
+                                    .h(px(24.))
+                                    .px_2()
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .id("sla-weekly")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.copy_sla_weekly(cx);
+                                    }))
+                                    .child("复制周报"),
+                            ),
+                    ),
             )
             .child(sla_rows),
     );
@@ -2839,7 +2876,28 @@ fn ops_dashboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(format!("近 {days} 天")),
         );
     }
-    page = page.child(chips);
+    page = page.child(
+        h_flex()
+            .gap_2()
+            .items_center()
+            .child(chips)
+            .child(
+                div()
+                    .h(px(26.))
+                    .px_3()
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_rail()))
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .id("ops-export")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.export_ops_csv(cx);
+                    }))
+                    .child("导出 CSV"),
+            ),
+    );
     if let Some(note) = &app.ops_notice {
         page = page.child(
             div()

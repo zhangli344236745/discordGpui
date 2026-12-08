@@ -21859,6 +21859,103 @@ impl DiscordApp {
     }
 
     /// 切换设置页左侧分类。
+    pub(crate) fn export_sla_csv(&mut self, cx: &mut Context<Self>) {
+        let Some(sla) = &self.service_sla else {
+            self.sla_notice = Some("暂无可导出的 SLA 数据".into());
+            cx.notify();
+            return;
+        };
+        let mut lines = vec![
+            "type,component,date,checks,uptime_percent,incidents,status".to_string(),
+        ];
+        for component in &sla.components {
+            lines.push(format!(
+                "component,{},{},{},{:.2},{},{}",
+                component.name,
+                "",
+                component.checks,
+                component.uptime,
+                component.incidents,
+                component.status
+            ));
+        }
+        for day in &sla.daily {
+            lines.push(format!(
+                "daily,{},{},{},{:.2},,",
+                "", day.date, day.checks, day.uptime
+            ));
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(lines.join("\r\n") + "\r\n"));
+        self.sla_notice = Some("SLA CSV 已复制".into());
+        cx.notify();
+    }
+
+    pub(crate) fn copy_sla_weekly(&mut self, cx: &mut Context<Self>) {
+        let Some(sla) = &self.service_sla else {
+            self.sla_notice = Some("暂无可生成的周报".into());
+            cx.notify();
+            return;
+        };
+        let mut text = format!("# 服务周报（近 {} 天）\n\n", sla.days);
+        text.push_str(&format!("生成时间：{}\n\n## 组件可用率\n\n", sla.generated_at));
+        for component in &sla.components {
+            if component.checks == 0 {
+                text.push_str(&format!("- {}：暂无采样\n", component.name));
+            } else {
+                text.push_str(&format!(
+                    "- {}：{:.2}%（{} 次检查，{} 次降级）\n",
+                    component.name, component.uptime, component.checks, component.incidents
+                ));
+            }
+        }
+        text.push_str("\n## 每日可用率\n\n");
+        for day in sla.daily.iter().filter(|day| day.checks > 0) {
+            text.push_str(&format!(
+                "- {}：{:.2}%（{} 次检查）\n",
+                day.date, day.uptime, day.checks
+            ));
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.sla_notice = Some("服务周报已复制".into());
+        cx.notify();
+    }
+
+    pub(crate) fn export_ops_csv(&mut self, cx: &mut Context<Self>) {
+        let Some(data) = &self.ops_overview else {
+            self.ops_notice = Some("暂无可导出的运营数据".into());
+            cx.notify();
+            return;
+        };
+        let mut lines = vec!["section,name,metric,value".to_string()];
+        for (name, value) in [
+            ("total_users", data.total_users.to_string()),
+            ("new_users", data.new_users.to_string()),
+            ("active_users", data.active_users.to_string()),
+            ("messages", data.messages.to_string()),
+            ("total_servers", data.total_servers.to_string()),
+            ("public_servers", data.public_servers.to_string()),
+            ("pending_reports", data.pending_reports.to_string()),
+            ("storage_bytes", data.storage_bytes.to_string()),
+        ] {
+            lines.push(format!("metric,{name},,{},", value));
+        }
+        for day in &data.daily {
+            lines.push(format!(
+                "daily,{},{},{}",
+                day.date, day.active_users, day.messages
+            ));
+        }
+        for server in &data.top_servers {
+            lines.push(format!(
+                "top_server,{},{},{}",
+                server.name, server.server_id, server.messages
+            ));
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(lines.join("\r\n") + "\r\n"));
+        self.ops_notice = Some("运营数据 CSV 已复制".into());
+        cx.notify();
+    }
+
     pub(crate) fn refresh_service_sla(&mut self, cx: &mut Context<Self>) {
         let Some(net) = self.net.clone() else {
             return;
