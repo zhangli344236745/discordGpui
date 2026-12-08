@@ -551,6 +551,46 @@ impl ScreenFps {
     }
 }
 
+/// 加入语音前的本端摄像头预览帧（BGRA）。
+#[derive(Clone, Debug)]
+pub struct CameraPreviewFrame {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: std::sync::Arc<Vec<u8>>,
+}
+
+/// 仅预览的摄像头会话；Drop 时停止采集。
+pub struct CameraPreview {
+    #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
+    _session: camera::CameraSession,
+    pub frames: Receiver<CameraPreviewFrame>,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// 启动摄像头预览；不连接语音、不发布轨道。
+pub fn start_camera_preview(
+    device: Option<&str>,
+    quality: CameraQuality,
+) -> Result<CameraPreview, String> {
+    #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
+    {
+        let (session, frames, (width, height)) =
+            camera::start_preview(device, quality.preset())?;
+        return Ok(CameraPreview {
+            _session: session,
+            frames,
+            width,
+            height,
+        });
+    }
+    #[cfg(not(all(feature = "voice-livekit", target_os = "macos")))]
+    {
+        let _ = (device, quality);
+        Err("当前平台暂不支持摄像头预览".into())
+    }
+}
+
 /// 当前构建是否包含真实音视频能力。
 pub const fn supported() -> bool {
     cfg!(feature = "voice-livekit")

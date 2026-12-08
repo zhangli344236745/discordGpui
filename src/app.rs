@@ -38,8 +38,8 @@ use crate::net::ws::{NetEvent, WsClient};
 use crate::net::{api, NetClient, NetConfig, NetError, NetErrorKind};
 use crate::ui::theme::palette;
 use crate::ui::{
-    call_history_panel, category_dialog, category_menu, channel_menu, channel_sidebar, chat,
-    create_dialog, dm_call_panel,
+    call_history_panel, camera_preview, category_dialog, category_menu, channel_menu,
+    channel_sidebar, chat, create_dialog, dm_call_panel,
     dm_sidebar, discover, events_panel, friend_group_dialog, friend_group_menu, forum, friends,
     help_center, invite_dialog, member_list, member_nick_dialog, message_requests_panel, profile_card,
     server_menu, server_rail,
@@ -1266,6 +1266,12 @@ pub struct DiscordApp {
     /// 摄像头实际采集分辨率（预设不受支持时可能小于请求值）。
     pub(crate) voice_camera_actual: Option<(u32, u32)>,
     pub(crate) voice_camera_note: Option<String>,
+    /// 加入语音前的独立摄像头预览。
+    pub(crate) camera_preview: Option<crate::voice::CameraPreview>,
+    pub(crate) camera_preview_open: bool,
+    pub(crate) camera_preview_image: Option<std::sync::Arc<gpui_kit::RenderImage>>,
+    pub(crate) camera_preview_size: Option<(u32, u32)>,
+    pub(crate) camera_preview_note: Option<String>,
     /// 屏幕共享帧率与系统音频。
     pub(crate) screen_fps: crate::voice::ScreenFps,
     pub(crate) screen_share_audio: bool,
@@ -1461,6 +1467,19 @@ pub(crate) fn video_tile_height(columns: usize) -> f32 {
         3 => 64.0,
         _ => 52.0,
     }
+}
+
+/// BGRA 字节 → GPUI 渲染图。
+pub(crate) fn render_bgra_image(
+    width: u32,
+    height: u32,
+    bgra: &[u8],
+) -> Option<std::sync::Arc<gpui_kit::RenderImage>> {
+    use image::{ImageBuffer, Rgba};
+    let buffer = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(width, height, bgra.to_vec())?;
+    Some(std::sync::Arc::new(gpui_kit::RenderImage::new([
+        image::Frame::new(buffer),
+    ])))
 }
 
 /// 解析 `x,y,w,h` 形式的归一化共享区域（用于调试与环境变量）。
@@ -3517,6 +3536,11 @@ impl DiscordApp {
             voice_camera_quality: crate::voice::CameraQuality::Standard,
             voice_camera_actual: None,
             voice_camera_note: None,
+            camera_preview: None,
+            camera_preview_open: false,
+            camera_preview_image: None,
+            camera_preview_size: None,
+            camera_preview_note: None,
             screen_fps: crate::voice::ScreenFps::Standard,
             screen_share_audio: false,
             video_frames: HashMap::new(),
@@ -14824,10 +14848,25 @@ impl DiscordApp {
         }
     }
 
+    /// e2e/调试入口：不加入语音，直接打开摄像头预览。
+    fn maybe_auto_camera_preview(&mut self, cx: &mut Context<Self>) {
+        if std::env::var("DISCORD_CAMERA_PREVIEW").ok().as_deref() != Some("1") {
+            return;
+        }
+        if self.camera_preview_open || self.voice_channel.is_some() {
+            return;
+        }
+        self.toggle_camera_preview(cx);
+    }
+
     /// 启动真实语音引擎（feature 未启用时返回，仅保留信令层）。
     fn start_voice_engine(&mut self, url: &str, token: &str, cx: &mut Context<Self>) {
         if !crate::voice::supported() {
             return;
+        }
+        // 同一时间只允许一个摄像头会话：加入语音前关闭独立预览。
+        if self.camera_preview_open || self.camera_preview.is_some() {
+            self.stop_camera_preview(cx);
         }
         let Some(handle) = crate::voice::start(url.to_string(), token.to_string()) else {
             return;
@@ -25068,6 +25107,7 @@ impl DiscordApp {
         self.sync_invite_channel();
         self.sync_drafts_from_server(cx);
         self.maybe_autojoin_voice(cx);
+        self.maybe_auto_camera_preview(cx);
         self.maybe_auto_dm_call(cx);
         if restart_gateway {
             self.start_gateway(cx);
@@ -26507,6 +26547,10 @@ impl DiscordApp {
                 .commands
                 .send_blocking(crate::voice::VoiceCommand::SetCameraDevice(next.0));
         }
+        if self.camera_preview.is_some() {
+            self.stop_camera_preview(cx);
+            self.toggle_camera_preview(cx);
+        }
         cx.notify();
     }
 
@@ -26519,6 +26563,87 @@ impl DiscordApp {
                     self.voice_camera_quality,
                 ));
         }
+        if self.camera_preview.is_some() {
+            self.stop_camera_preview(cx);
+            self.toggle_camera_preview(cx);
+        }
+        cx.notify();
+    }
+
+    /// 语音/未语音状态切换加入前的摄像头预览。
+    pub(crate) fn toggle_camera_preview(&mut self, cx: &mut Context<Self>) {
+        if self.camera_preview_open {
+            self.stop_camera_preview(cx);
+            return;
+        }
+        if self.voice_handle.is_some() || self.voice_channel.is_some() {
+            self.camera_preview_open = true;
+            self.camera_preview_note =
+                Some("语音进行中，请直接在语音房间查看摄像头".into());
+            cx.notify();
+            return;
+        }
+        self.camera_preview_open = true;
+        self.camera_preview_image = None;
+        self.camera_preview_size = None;
+        self.camera_preview_note = Some("正在打开摄像头…".into());
+        let device = self.voice_camera_device.clone();
+        let quality = self.voice_camera_quality;
+        let (result_tx, result_rx) = async_channel::bounded(1);
+        std::thread::spawn(move || {
+            let result = crate::voice::start_camera_preview(device.as_deref(), quality);
+            let _ = result_tx.send_blocking(result);
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(result) = result_rx.recv().await {
+                let _ = this.update(cx, |app, cx| {
+                    if !app.camera_preview_open {
+                        return;
+                    }
+                    match result {
+                        Ok(preview) => {
+                            app.camera_preview_size = Some((preview.width, preview.height));
+                            let frames = preview.frames.clone();
+                            app.camera_preview = Some(preview);
+                            app.camera_preview_note = None;
+                            cx.spawn(async move |this, cx| {
+                                while let Ok(frame) = frames.recv().await {
+                                    let _ = this.update(cx, |app, cx| {
+                                        if app.camera_preview.is_none() {
+                                            return;
+                                        }
+                                        app.camera_preview_image = render_bgra_image(
+                                            frame.width,
+                                            frame.height,
+                                            &frame.bgra,
+                                        );
+                                        app.camera_preview_size =
+                                            Some((frame.width, frame.height));
+                                        cx.notify();
+                                    });
+                                }
+                            })
+                            .detach();
+                        }
+                        Err(reason) => {
+                            app.camera_preview_note = Some(reason);
+                            app.camera_preview_open = false;
+                        }
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn stop_camera_preview(&mut self, cx: &mut Context<Self>) {
+        self.camera_preview = None;
+        self.camera_preview_open = false;
+        self.camera_preview_image = None;
+        self.camera_preview_size = None;
+        self.camera_preview_note = None;
         cx.notify();
     }
 
@@ -27088,6 +27213,9 @@ impl DiscordApp {
             .when(self.screen_region_picker_open, |el| {
                 el.child(crate::ui::screen_region_picker::render(self, cx))
             })
+            .when(self.camera_preview_open, |el| {
+                el.child(camera_preview::render(self, cx))
+            })
             .when(self.show_call_history, |el| {
                 el.child(call_history_panel::render(self, cx))
             })
@@ -27620,6 +27748,12 @@ mod tests {
     fn pip_position_is_clamped() {
         assert_eq!(super::clamp_pip_position(-1.0, 2.0), (0.08, 0.90));
         assert_eq!(super::clamp_pip_position(0.5, 0.5), (0.5, 0.5));
+    }
+
+    #[test]
+    fn builds_preview_image_from_bgra_bytes() {
+        assert!(super::render_bgra_image(1, 1, &[0, 0, 0, 255]).is_some());
+        assert!(super::render_bgra_image(1, 1, &[0, 0, 0]).is_none());
     }
 
     #[test]

@@ -262,6 +262,23 @@ wait "$MULTI_A" "$MULTI_B" 2>/dev/null || true
 CLIENT_PID=""
 sleep 0.3
 
+# 6. 摄像头预览：不加入语音也能打开采集并收到帧
+mint_session alice-e2e@example.com "$TMP/camera-preview-session.json"
+start_client camera-preview DISCORD_API_BASE="$BASE" \
+  DISCORD_SESSION_FILE="$TMP/camera-preview-session.json" DISCORD_CAMERA_PREVIEW=1
+preview_ok=0
+for _ in $(seq 1 80); do
+  if grep -q "camera preview first frame" "$TMP/camera-preview.log"; then preview_ok=1; break; fi
+  sleep 0.25
+done
+check_alive camera-preview
+[ "$preview_ok" = "1" ] && echo "PASS camera-preview: frame received" ||
+  { echo "FAIL camera-preview: no frame"; tail -20 "$TMP/camera-preview.log"; exit 1; }
+kill "$CLIENT_PID" 2>/dev/null || true
+wait "$CLIENT_PID" 2>/dev/null || true
+CLIENT_PID=""
+sleep 0.3
+
 # 7. 后端不可达：回 Demo
 kill "$SERVER_PID" 2>/dev/null || true
 wait "$SERVER_PID" 2>/dev/null || true

@@ -885,6 +885,49 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 cx,
             ))
             .child(
+                h_flex()
+                    .px(px(16.))
+                    .py(px(12.))
+                    .justify_between()
+                    .rounded(px(8.))
+                    .bg(rgb(palette::bg_sidebar()))
+                    .child(
+                        v_flex()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .text_color(rgb(palette::text_primary()))
+                                    .child("摄像头预览"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .child("加入语音前检查画面、设备与权限"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("settings-camera-preview")
+                            .px_3()
+                            .py_1()
+                            .rounded(px(4.))
+                            .bg(if app.camera_preview_open {
+                                rgb(palette::danger())
+                            } else {
+                                rgb(palette::accent())
+                            })
+                            .text_size(px(12.))
+                            .text_color(rgb(palette::WHITE))
+                            .hover(|el| el.opacity(0.9))
+                            .child(if app.camera_preview_open { "关闭" } else { "预览" })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_camera_preview(cx)
+                            })),
+                    ),
+            )
+            .child(
                 div()
                     .px(px(16.))
                     .text_size(px(12.))

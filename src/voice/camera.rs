@@ -3,8 +3,11 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::{Mutex, OnceLock};
 
+use async_channel::{Receiver, Sender};
 use livekit::webrtc::prelude::*;
 use livekit::webrtc::video_source::native::NativeVideoSource;
+
+use super::CameraPreviewFrame;
 
 #[repr(C)]
 struct NativeCameraHandle {
@@ -55,6 +58,7 @@ unsafe impl Send for CameraSession {}
 
 impl Drop for CameraSession {
     fn drop(&mut self) {
+        clear_preview();
         unsafe { dgpu_camera_stop(self.handle) };
     }
 }
@@ -64,6 +68,74 @@ static SINK: OnceLock<Mutex<Option<NativeVideoSource>>> = OnceLock::new();
 
 fn sink() -> &'static Mutex<Option<NativeVideoSource>> {
     SINK.get_or_init(|| Mutex::new(None))
+}
+
+/// 预览输出：不影响发布链路；同一时间只支持一个摄像头会话。
+static PREVIEW: OnceLock<Mutex<Option<Sender<CameraPreviewFrame>>>> = OnceLock::new();
+static PREVIEW_LAST: OnceLock<Mutex<Option<std::time::Instant>>> = OnceLock::new();
+
+fn preview_sender() -> &'static Mutex<Option<Sender<CameraPreviewFrame>>> {
+    PREVIEW.get_or_init(|| Mutex::new(None))
+}
+
+fn preview_last() -> &'static Mutex<Option<std::time::Instant>> {
+    PREVIEW_LAST.get_or_init(|| Mutex::new(None))
+}
+
+fn clear_preview() {
+    if let Ok(mut guard) = preview_sender().lock() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = preview_last().lock() {
+        *guard = None;
+    }
+}
+
+fn emit_preview(y: &[u8], uv: &[u8], width: usize, height: usize, stride_y: usize, stride_uv: usize) {
+    let sender = preview_sender()
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone());
+    let Some(sender) = sender else {
+        return;
+    };
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static LOGGED: AtomicBool = AtomicBool::new(false);
+    if !LOGGED.swap(true, Ordering::Relaxed) {
+        eprintln!("[voice] camera preview first frame {width}x{height}");
+    }
+    if let Ok(mut last) = preview_last().lock() {
+        if let Some(previous) = *last
+            && previous.elapsed() < std::time::Duration::from_millis(66)
+        {
+            return;
+        }
+        *last = Some(std::time::Instant::now());
+    }
+
+    let buffer = super::yuv::nv12_to_i420(y, uv, width, height, stride_y, stride_uv);
+    let (y_plane, u_plane, v_plane) = buffer.data();
+    let (sy, su, sv) = buffer.strides();
+    let mut bgra = vec![0u8; width * height * 4];
+    livekit::webrtc::native::yuv_helper::i420_to_bgra(
+        y_plane,
+        sy,
+        u_plane,
+        su,
+        v_plane,
+        sv,
+        &mut bgra,
+        (width * 4) as u32,
+        width as i32,
+        height as i32,
+    );
+    // 本端预览水平镜像，和正式语音预览保持一致。
+    super::mirror_bgra(&mut bgra, width as u32, height as u32);
+    let _ = sender.try_send(CameraPreviewFrame {
+        width: width as u32,
+        height: height as u32,
+        bgra: std::sync::Arc::new(bgra),
+    });
 }
 
 extern "C" fn on_frame(
@@ -79,6 +151,11 @@ extern "C" fn on_frame(
     }
     let (w, h) = (width as usize, height as usize);
     log_first_frame("camera", w, h);
+    let sy = stride_y.max(0) as usize;
+    let suv = stride_uv.max(0) as usize;
+    let y_slice = unsafe { std::slice::from_raw_parts(y, sy * h) };
+    let uv_slice = unsafe { std::slice::from_raw_parts(uv, suv * h.div_ceil(2)) };
+    emit_preview(y_slice, uv_slice, w, h, sy, suv);
     let Some(source) = sink().lock().ok().and_then(|guard| guard.clone()) else {
         return;
     };
@@ -88,9 +165,8 @@ extern "C" fn on_frame(
     unsafe {
         // I420Buffer 没有可变访问器；底层内存由本进程独占，且写入期间无其他引用。
         let (dst_y, dst_u, dst_v) = buffer.data();
-        let y_src = std::slice::from_raw_parts(y, stride_y.max(0) as usize * h);
-        let uv_src =
-            std::slice::from_raw_parts(uv, stride_uv.max(0) as usize * h.div_ceil(2));
+        let y_src = y_slice;
+        let uv_src = uv_slice;
 
         let dst_y_ptr = dst_y.as_ptr() as *mut u8;
         let dst_u_ptr = dst_u.as_ptr() as *mut u8;
@@ -149,11 +225,10 @@ pub fn list() -> Vec<(String, String)> {
         .collect()
 }
 
-/// 启动指定摄像头；`preset` 0=480p、1=720p、2=1080p。
-pub fn start(
+fn start_native(
     device_id: Option<&str>,
     preset: i32,
-) -> Result<(CameraSession, NativeVideoSource, (u32, u32)), String> {
+) -> Result<(*mut NativeCameraHandle, (u32, u32)), String> {
     let device = device_id
         .filter(|value| !value.is_empty())
         .and_then(|value| CString::new(value).ok());
@@ -177,9 +252,6 @@ pub fn start(
         )
     };
     if handle.is_null() {
-        if let Ok(mut guard) = sink().lock() {
-            *guard = None;
-        }
         let message = unsafe { CStr::from_ptr(err.as_ptr()) }
             .to_string_lossy()
             .to_string();
@@ -189,14 +261,39 @@ pub fn start(
             message
         });
     }
+    let dims = (width.max(2) as u32, height.max(2) as u32);
+    Ok((handle, dims))
+}
 
-    let (width, height) = (
-        width.max(2) as u32,
-        height.max(2) as u32,
-    );
+/// 启动指定摄像头；`preset` 0=480p、1=720p、2=1080p。
+pub fn start(
+    device_id: Option<&str>,
+    preset: i32,
+) -> Result<(CameraSession, NativeVideoSource, (u32, u32)), String> {
+    let (handle, dims) = start_native(device_id, preset)?;
+    let (width, height) = dims;
     let source = NativeVideoSource::new(VideoResolution { width, height }, false);
     if let Ok(mut guard) = sink().lock() {
         *guard = Some(source.clone());
     }
-    Ok((CameraSession { handle }, source, (width, height)))
+    Ok((CameraSession { handle }, source, dims))
+}
+
+/// 启动仅预览会话：不建立 LiveKit 视频源，帧通过通道交给 UI。
+pub fn start_preview(
+    device_id: Option<&str>,
+    preset: i32,
+) -> Result<(CameraSession, Receiver<CameraPreviewFrame>, (u32, u32)), String> {
+    clear_preview();
+    let (sender, receiver) = async_channel::bounded(2);
+    if let Ok(mut guard) = preview_sender().lock() {
+        *guard = Some(sender);
+    }
+    match start_native(device_id, preset) {
+        Ok((handle, dims)) => Ok((CameraSession { handle }, receiver, dims)),
+        Err(error) => {
+            clear_preview();
+            Err(error)
+        }
+    }
 }
