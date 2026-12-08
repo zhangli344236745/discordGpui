@@ -222,6 +222,8 @@ pub enum VoiceEvent {
     ActiveSpeakers(Vec<String>),
     /// 收到远端音板播放指令。
     Soundboard { name: String, url: String },
+    /// 订阅到远端音频；`muted` 为当前本地静音状态。
+    RemoteAudio { identity: String, muted: bool },
     /// 当前生效的音频处理方式（硬件优先）。
     AudioProcessing(AudioProcessingInfo),
     /// 连接质量诊断快照。
@@ -329,6 +331,8 @@ pub enum VoiceCommand {
     SetCameraQuality(CameraQuality),
     /// 屏幕共享帧率与系统音频开关（下次开始共享时生效）。
     SetScreenSettings { fps: ScreenFps, share_audio: bool },
+    /// 本地静音某个远端参与者的音频（不影响其他人）。
+    SetRemoteMuted { identity: String, muted: bool },
     /// true = 整屏共享（旧入口/回退），false = 停止。
     SetScreen(bool),
     /// 共享指定显示器或窗口，可附带裁剪区域。
@@ -1107,6 +1111,9 @@ async fn run(
     stats_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut up_meter = RateMeter::default();
     let mut down_meter = RateMeter::default();
+    let mut remote_audio: std::collections::HashMap<String, RemoteAudioTrack> =
+        std::collections::HashMap::new();
+    let mut remote_mutes: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     let mic = match room
         .local_participant()
@@ -1277,6 +1284,21 @@ async fn run(
                         #[cfg(not(target_os = "macos"))]
                         let _ = (fps, share_audio);
                     }
+                    Ok(VoiceCommand::SetRemoteMuted { identity, muted }) => {
+                        eprintln!("[voice] remote mute name={identity} muted={muted}");
+                        if muted {
+                            remote_mutes.insert(identity.clone());
+                        } else {
+                            remote_mutes.remove(&identity);
+                        }
+                        if let Some(track) = remote_audio.get(&identity) {
+                            if muted {
+                                track.disable();
+                            } else {
+                                track.enable();
+                            }
+                        }
+                    }
                     Ok(VoiceCommand::SetScreen(on)) => {
                         #[cfg(target_os = "macos")]
                         if on && screen.is_none() {
@@ -1398,27 +1420,48 @@ async fn run(
                 };
                 match event {
                     RoomEvent::TrackSubscribed { track, publication, participant } => {
-                        if let RemoteTrack::Video(video) = track {
-                            let kind = match publication.source() {
-                                TrackSource::Camera => "camera",
-                                TrackSource::Screenshare => "screen",
-                                _ => "video",
+                        match track {
+                            RemoteTrack::Video(video) => {
+                                let kind = match publication.source() {
+                                    TrackSource::Camera => "camera",
+                                    TrackSource::Screenshare => "screen",
+                                    _ => "video",
+                                }
+                                .to_string();
+                                let identity = display_name(&participant);
+                                eprintln!(
+                                    "[voice] remote video subscribed kind={kind} name={} sid={}",
+                                    publication.name(),
+                                    publication.sid()
+                                );
+                                spawn_video_pump(
+                                    video.rtc_track(),
+                                    identity,
+                                    kind,
+                                    false,
+                                    false,
+                                    frames.clone(),
+                                );
                             }
-                            .to_string();
-                            let identity = display_name(&participant);
-                            eprintln!(
-                                "[voice] remote video subscribed kind={kind} name={} sid={}",
-                                publication.name(),
-                                publication.sid()
-                            );
-                            spawn_video_pump(
-                                video.rtc_track(),
-                                identity,
-                                kind,
-                                false,
-                                false,
-                                frames.clone(),
-                            );
+                            RemoteTrack::Audio(audio) => {
+                                let identity = display_name(&participant);
+                                let muted = remote_mutes.contains(&identity);
+                                if muted {
+                                    audio.disable();
+                                } else {
+                                    audio.enable();
+                                }
+                                eprintln!(
+                                    "[voice] remote audio subscribed name={identity} muted={muted}"
+                                );
+                                let _ = events
+                                    .send(VoiceEvent::RemoteAudio {
+                                        identity: identity.clone(),
+                                        muted,
+                                    })
+                                    .await;
+                                remote_audio.insert(identity, audio);
+                            }
                         }
                     }
                     RoomEvent::DataReceived {
@@ -1460,6 +1503,7 @@ async fn run(
                     }
                     RoomEvent::ParticipantDisconnected(participant) => {
                         let name = display_name(&participant);
+                        remote_audio.remove(&name);
                         let _ = events.send(VoiceEvent::ParticipantLeft(name)).await;
                     }
                     RoomEvent::ConnectionQualityChanged { quality: sample, participant } => {

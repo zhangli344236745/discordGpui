@@ -1258,6 +1258,8 @@ pub struct DiscordApp {
     pub(crate) voice_history: Vec<VoiceSessionRecord>,
     pub(crate) show_voice_history: bool,
     pub(crate) voice_joined_at: Option<std::time::Instant>,
+    /// 本地静音的远端参与者显示名。
+    pub(crate) voice_local_muted: std::collections::HashSet<String>,
     pub(crate) voice_cameras: Option<Vec<(String, String)>>,
     pub(crate) voice_camera_device: Option<String>,
     pub(crate) voice_camera_quality: crate::voice::CameraQuality,
@@ -3509,6 +3511,7 @@ impl DiscordApp {
             voice_history: Vec::new(),
             show_voice_history: false,
             voice_joined_at: None,
+            voice_local_muted: std::collections::HashSet::new(),
             voice_cameras: None,
             voice_camera_device: None,
             voice_camera_quality: crate::voice::CameraQuality::Standard,
@@ -6506,6 +6509,10 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.screen_share_audio {
             self.screen_share_audio = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.voice_local_muted.as_ref() {
+            self.voice_local_muted = value.iter().cloned().collect();
             applied += 1;
         }
         if let Some(value) = prefs.voice_playback_rate {
@@ -14859,6 +14866,14 @@ impl DiscordApp {
                     fps: self.screen_fps,
                     share_audio: self.screen_share_audio,
                 });
+            for identity in &self.voice_local_muted {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetRemoteMuted {
+                        identity: identity.clone(),
+                        muted: true,
+                    });
+            }
             if self.voice_camera_on {
                 let _ = handle
                     .commands
@@ -14935,6 +14950,16 @@ impl DiscordApp {
                         crate::voice::VoiceEvent::Soundboard { name, url } => {
                             app.voice_notice = Some(format!("{name} 播放了音效"));
                             crate::ui::sound::play_remote(url.clone());
+                        }
+                        crate::voice::VoiceEvent::RemoteAudio { identity, muted } => {
+                            // e2e/调试：DISCORD_VOICE_AUTO_MUTE_REMOTE=<显示名> 自动本地静音。
+                            if !*muted
+                                && let Ok(target) = std::env::var("DISCORD_VOICE_AUTO_MUTE_REMOTE")
+                                && (target == "1" || target.as_str() == identity.as_str())
+                                && !app.voice_local_muted.contains(identity)
+                            {
+                                app.toggle_voice_local_mute(identity, cx);
+                            }
                         }
                         crate::voice::VoiceEvent::ParticipantJoined(name) => {
                             app.voice_notice = Some(format!("{name} 加入了语音"));
@@ -15620,6 +15645,26 @@ impl DiscordApp {
         let channel = self.active_channel.clone();
         self.voice_history
             .retain(|record| record.server != server || record.channel != channel);
+        cx.notify();
+    }
+
+    /// 本地静音/取消静音某个远端参与者：只影响本机播放。
+    pub(crate) fn toggle_voice_local_mute(&mut self, identity: &str, cx: &mut Context<Self>) {
+        let muted = if self.voice_local_muted.contains(identity) {
+            self.voice_local_muted.remove(identity);
+            false
+        } else {
+            self.voice_local_muted.insert(identity.to_string());
+            true
+        };
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetRemoteMuted {
+                    identity: identity.to_string(),
+                    muted,
+                });
+        }
         cx.notify();
     }
 
@@ -25492,6 +25537,12 @@ impl DiscordApp {
             camera_quality: Some(self.voice_camera_quality.key().to_string()),
             screen_fps: Some(self.screen_fps.key().to_string()),
             screen_share_audio: Some(self.screen_share_audio),
+            voice_local_muted: Some({
+                let mut muted: Vec<String> =
+                    self.voice_local_muted.iter().cloned().collect();
+                muted.sort();
+                muted
+            }),
             voice_playback_rate: Some((self.voice_playback_rate * 100.0).round() as u16),
         }
     }

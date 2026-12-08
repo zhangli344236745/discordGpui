@@ -178,6 +178,8 @@ pub struct Preferences {
     #[serde(default)]
     pub screen_share_audio: Option<bool>,
     #[serde(default)]
+    pub voice_local_muted: Option<Vec<String>>,
+    #[serde(default)]
     pub voice_playback_rate: Option<u16>,
 }
 

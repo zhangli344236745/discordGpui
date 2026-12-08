@@ -268,6 +268,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             .iter()
             .any(|name| name == participant.name);
         let manageable = !participant.user_id.is_empty() && app.voice_can_moderate;
+        let local_muted = app.voice_local_muted.contains(participant.name);
+        let mute_name = participant.name.to_string();
         rows = rows.child(
             h_flex()
                 .gap_2()
@@ -294,6 +296,26 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             palette::text_secondary()
                         }))
                         .child(participant.name),
+                )
+                .child(
+                    div()
+                        .w(px(20.))
+                        .h(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(3.))
+                        .text_color(rgb(if local_muted {
+                            palette::danger()
+                        } else {
+                            palette::text_dim()
+                        }))
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .child(ico(IconName::Headphones, Size::XSmall))
+                        .id(format!("voice-local-mute-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_voice_local_mute(&mute_name, cx);
+                        })),
                 )
                 .when(camera, |el| {
                     let icon = div()
@@ -395,6 +417,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_dim()))
                             .child("已静音"),
+                    )
+                })
+                .when(local_muted, |el| {
+                    el.child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::danger()))
+                            .child("本地静音"),
                     )
                 }),
         );

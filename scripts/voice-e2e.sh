@@ -16,6 +16,7 @@ LK_NAME="dgpui-livekit-voice-e2e"
 
 cleanup() {
   [ -n "${CLIENT_PID:-}" ] && kill "$CLIENT_PID" 2>/dev/null || true
+  [ -n "${CLIENT2_PID:-}" ] && kill "$CLIENT2_PID" 2>/dev/null || true
   [ -n "${SERVER_PID:-}" ] && kill "$SERVER_PID" 2>/dev/null || true
   docker rm -f "$LK_NAME" >/dev/null 2>&1 || true
   [ "${KEEP_TMP:-0}" = "1" ] || rm -rf "$TMP"
@@ -93,12 +94,19 @@ channel = next(c for c in tree["channels"] if c["kind"] == "voice")
 call("POST", f"/channels/{channel['id']}/messages", {
     "content": "语音频道文字聊天",
 }, tokens["access_token"])
+tokens2 = call("POST", "/auth/register", {
+    "email": "voice-e2e-2@example.com", "password": "password123", "username": "voicee2e2",
+})
+invite = call("POST", f"/channels/{channel['id']}/invites", {"expiry": "1h"}, tokens["access_token"])
+call("POST", f"/invites/{invite['code']}/accept", {}, tokens2["access_token"])
 json.dump({"base": f"http://127.0.0.1:{port}", "refresh_token": tokens["refresh_token"]},
           open(f"{tmp}/session.json", "w"))
+json.dump({"base": f"http://127.0.0.1:{port}", "refresh_token": tokens2["refresh_token"]},
+          open(f"{tmp}/session2.json", "w"))
 json.dump({"channel": channel["id"], "token": tokens["access_token"]}, open(f"{tmp}/ctx.json", "w"))
 print(channel["id"])
 PY
-chmod 600 "$TMP/session.json"
+chmod 600 "$TMP/session.json" "$TMP/session2.json"
 CHANNEL="$(python3 -c "import json;print(json.load(open('$TMP/ctx.json'))['channel'])")"
 TOKEN="$(python3 -c "import json;print(json.load(open('$TMP/ctx.json'))['token'])")"
 
@@ -106,8 +114,15 @@ DISCORD_API_BASE="http://127.0.0.1:$PORT" \
 DISCORD_SESSION_FILE="$TMP/session.json" \
 DISCORD_VOICE_AUTOJOIN="$CHANNEL" \
 DISCORD_VOICE_CAMERA="1" DISCORD_VOICE_SCREEN_FIRST="1" \
+DISCORD_VOICE_AUTO_MUTE_REMOTE="1" \
   "$ROOT/target/debug/discord-gpui" >"$TMP/client.log" 2>&1 &
 CLIENT_PID=$!
+
+DISCORD_API_BASE="http://127.0.0.1:$PORT" \
+DISCORD_SESSION_FILE="$TMP/session2.json" \
+DISCORD_VOICE_AUTOJOIN="$CHANNEL" \
+  "$ROOT/target/debug/discord-gpui" >"$TMP/client2.log" 2>&1 &
+CLIENT2_PID=$!
 
 wait_until() {
   local seconds=$1
@@ -128,6 +143,12 @@ echo "PASS voice: room + microphone"
 wait_until 20 grep -q "voice channel messages loaded count=1" "$TMP/client.log" ||
   { echo "FAIL voice: 语音频道文字聊天未加载"; tail -20 "$TMP/client.log"; exit 1; }
 echo "PASS voice: 语音频道文字聊天已加载"
+
+wait_until 25 grep -q "remote audio subscribed name=" "$TMP/client.log" ||
+  { echo "FAIL voice: 未订阅到第二客户端音频"; tail -20 "$TMP/client.log"; exit 1; }
+wait_until 15 grep -q "remote mute name=.* muted=true" "$TMP/client.log" ||
+  { echo "FAIL voice: 本地静音未生效"; tail -20 "$TMP/client.log"; exit 1; }
+echo "PASS voice: 逐用户本地静音已生效"
 
 wait_until 20 grep -q "\[screen\] targets=" "$TMP/client.log" || { echo "FAIL voice: 未枚举到共享目标"; exit 1; }
 echo "PASS voice: 共享目标枚举（ScreenCaptureKit）"
