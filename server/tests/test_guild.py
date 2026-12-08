@@ -30,6 +30,37 @@ async def test_server_provisioning_default(client: AsyncClient) -> None:
     assert kinds["大厅"] == "voice"
 
 
+async def test_voice_and_stage_channels_accept_text_messages(client: AsyncClient) -> None:
+    headers = await auth_headers(client)
+    server = await _create_server(client, headers)
+    tree = (await client.get(f"/api/v1/servers/{server['id']}/channels", headers=headers)).json()
+    voice = next(c for c in tree["channels"] if c["kind"] == "voice")
+    stage_resp = await client.post(
+        f"/api/v1/servers/{server['id']}/channels",
+        headers=headers,
+        json={"name": "舞台", "kind": "stage"},
+    )
+    assert stage_resp.status_code == 201, stage_resp.text
+    stage = stage_resp.json()
+
+    sent = await client.post(
+        f"/api/v1/channels/{voice['id']}/messages",
+        headers=headers,
+        json={"content": "语音频道也能聊天"},
+    )
+    assert sent.status_code == 201, sent.text
+    listed = await client.get(f"/api/v1/channels/{voice['id']}/messages", headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["items"][-1]["content"] == "语音频道也能聊天"
+
+    stage_sent = await client.post(
+        f"/api/v1/channels/{stage['id']}/messages",
+        headers=headers,
+        json={"content": "Stage 文字互动"},
+    )
+    assert stage_sent.status_code == 201, stage_sent.text
+
+
 async def test_server_provisioning_with_template(client: AsyncClient) -> None:
     headers = await auth_headers(client)
     server = await _create_server(client, headers, template="design")

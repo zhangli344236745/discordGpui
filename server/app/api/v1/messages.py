@@ -309,7 +309,8 @@ async def send_message(
         raise not_found("频道")
     if "SEND_MESSAGES" not in perms:
         raise forbidden("SEND_MESSAGES")
-    if channel.kind != "text":
+    # 文本、语音与 Stage 频道都承载文字聊天；论坛频道使用帖子而非消息。
+    if channel.kind not in {"text", "voice", "stage"}:
         raise conflict("该频道不接受消息", "kind")
 
     server = await db.get(Server, channel.server_id)

@@ -44,7 +44,7 @@ use crate::ui::{
     help_center, invite_dialog, member_list, member_nick_dialog, message_requests_panel, profile_card,
     server_menu, server_rail,
     login, member_menu, screen_picker, search_center, server_settings, settings, status_menu,
-    stage, topic_dialog, voice_room, voice_status, welcome,
+    stage, topic_dialog, voice_history_panel, voice_room, voice_status, welcome,
 };
 
 /// 启动 / 登录阶段：检查后端 → 登录页 → 首屏同步 → 主界面。
@@ -1254,6 +1254,10 @@ pub struct DiscordApp {
     pub(crate) voice_output_device: Option<(String, String)>,
     pub(crate) voice_device_note: Option<String>,
     /// 摄像头列表、选择与画质。
+    /// 本地语音频道会话记录与当前加入时刻。
+    pub(crate) voice_history: Vec<VoiceSessionRecord>,
+    pub(crate) show_voice_history: bool,
+    pub(crate) voice_joined_at: Option<std::time::Instant>,
     pub(crate) voice_cameras: Option<Vec<(String, String)>>,
     pub(crate) voice_camera_device: Option<String>,
     pub(crate) voice_camera_quality: crate::voice::CameraQuality,
@@ -1864,6 +1868,16 @@ pub(crate) struct VideoTile {
     pub speaking: bool,
     pub frame: std::sync::Arc<gpui_kit::RenderImage>,
     pub seq: u64,
+}
+
+/// 本地语音频道会话记录（加入时间与停留时长）。
+#[derive(Clone, Debug)]
+pub(crate) struct VoiceSessionRecord {
+    pub server: String,
+    pub channel: String,
+    /// 加入时间（Unix 秒）。
+    pub joined_at: u64,
+    pub duration_secs: u64,
 }
 
 /// 待上传的本地文件：真正发送时才读取字节并上传。
@@ -3492,6 +3506,9 @@ impl DiscordApp {
             voice_input_device: None,
             voice_output_device: None,
             voice_device_note: None,
+            voice_history: Vec::new(),
+            show_voice_history: false,
+            voice_joined_at: None,
             voice_cameras: None,
             voice_camera_device: None,
             voice_camera_quality: crate::voice::CameraQuality::Standard,
@@ -5840,6 +5857,7 @@ impl DiscordApp {
         self.reminder_items.clear();
         self.show_pins = false;
         self.show_bookmarks = false;
+        self.show_voice_history = false;
         self.clear_bookmark_search(window, cx);
         self.bookmark_notice = None;
         self.show_inbox = false;
@@ -14638,6 +14656,8 @@ impl DiscordApp {
             return;
         }
 
+        // 切换到另一个语音频道前，先结束并记录上一段会话。
+        self.record_voice_session();
         self.dm_call = None;
         self.voice_participants = self.seed_voice_participants();
         let channel_id = self
@@ -14648,6 +14668,7 @@ impl DiscordApp {
         self.voice_channel = Some((server_index, channel));
         self.voice_channel_id = channel_id.clone();
         self.voice_room = None;
+        self.voice_joined_at = Some(std::time::Instant::now());
 
         // 在线时加入真实语音房间：拿 token/room 并同步参与者投影。
         if let (true, Some(channel_id), Some(net)) = (self.is_online(), channel_id, self.net.clone()) {
@@ -14687,6 +14708,7 @@ impl DiscordApp {
     }
 
     pub(crate) fn leave_voice(&mut self, cx: &mut Context<Self>) {
+        self.record_voice_session();
         if self.is_online()
             && let (Some(channel_id), Some(net)) = (self.voice_channel_id.clone(), self.net.clone())
         {
@@ -14781,6 +14803,11 @@ impl DiscordApp {
         else {
             return;
         };
+        // 语音频道同时承载文字聊天：自动加入时也切到该频道的聊天。
+        if self.active_channel != channel_name {
+            self.active_channel = channel_name.to_string();
+            self.ensure_channel_loaded(cx);
+        }
         self.toggle_voice(server_index, channel_name.to_string(), cx);
         if std::env::var("DISCORD_VOICE_CAMERA").ok().as_deref() == Some("1") {
             self.toggle_voice_camera(cx);
@@ -15532,6 +15559,68 @@ impl DiscordApp {
             },
         );
         self.call_history.truncate(30);
+    }
+
+    /// 结束当前语音会话并写入本地记录。
+    fn record_voice_session(&mut self) {
+        let Some(started) = self.voice_joined_at.take() else {
+            return;
+        };
+        let Some((server_index, channel)) = self.voice_channel.clone() else {
+            return;
+        };
+        let server = self
+            .servers
+            .get(server_index)
+            .map(|item| item.name.clone())
+            .unwrap_or_default();
+        let joined_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or_default();
+        self.voice_history.insert(
+            0,
+            VoiceSessionRecord {
+                server,
+                channel,
+                joined_at,
+                duration_secs: started.elapsed().as_secs(),
+            },
+        );
+        self.voice_history.truncate(30);
+    }
+
+    /// 当前频道下的语音记录（最新在前）。
+    pub(crate) fn active_voice_history(&self) -> Vec<VoiceSessionRecord> {
+        if self.view_mode != ViewMode::Server {
+            return Vec::new();
+        }
+        let server = self.active_server_name();
+        self.voice_history
+            .iter()
+            .filter(|record| record.server == server && record.channel == self.active_channel)
+            .cloned()
+            .collect()
+    }
+
+    pub(crate) fn toggle_voice_history(&mut self, cx: &mut Context<Self>) {
+        self.show_voice_history = !self.show_voice_history;
+        if self.show_voice_history {
+            self.show_inbox = false;
+            self.show_pins = false;
+            self.show_bookmarks = false;
+            self.show_call_history = false;
+            self.show_search_center = false;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn clear_voice_history(&mut self, cx: &mut Context<Self>) {
+        let server = self.active_server_name();
+        let channel = self.active_channel.clone();
+        self.voice_history
+            .retain(|record| record.server != server || record.channel != channel);
+        cx.notify();
     }
 
     pub(crate) fn toggle_call_history(&mut self, cx: &mut Context<Self>) {
@@ -22997,7 +23086,15 @@ impl DiscordApp {
                         }
                         existing.sort_by(|a, b| a.id.cmp(&b.id));
                         app.has_more_messages.insert(key.clone(), page.has_more);
-                        app.messages.insert(key, existing);
+                        let count = existing.len();
+                        app.messages.insert(key.clone(), existing);
+                        if matches!(
+                            app.channel_kind(&app.active_channel),
+                            Some(crate::data::ChannelKind::Voice)
+                                | Some(crate::data::ChannelKind::Stage)
+                        ) {
+                            eprintln!("[chat] voice channel messages loaded count={count}");
+                        }
                         app.position_after_open(cx);
                         app.refresh_channel_read_states(cx);
                     }
@@ -26942,6 +27039,9 @@ impl DiscordApp {
             })
             .when(self.show_call_history, |el| {
                 el.child(call_history_panel::render(self, cx))
+            })
+            .when(self.show_voice_history, |el| {
+                el.child(voice_history_panel::render(self, cx))
             })
             .when(self.show_help_center, |el| {
                 el.child(help_center::render(self, cx))

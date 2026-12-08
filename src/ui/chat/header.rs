@@ -30,10 +30,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let can_end_call = group_call
         .as_ref()
         .is_some_and(|call| call.started_by == app.remote.me_id || group_owner == app.remote.me_id);
+    let channel_kind = app.channel_kind(&app.active_channel);
+    let is_voice_like = matches!(
+        channel_kind,
+        Some(crate::data::ChannelKind::Voice) | Some(crate::data::ChannelKind::Stage)
+    );
     let title_icon = if is_dm {
         IconName::AtSign
     } else {
-        IconName::Hash
+        match channel_kind {
+            Some(crate::data::ChannelKind::Voice) => IconName::Volume2,
+            Some(crate::data::ChannelKind::Stage) => IconName::Radio,
+            Some(crate::data::ChannelKind::Forum) => IconName::MessageSquare,
+            _ => IconName::Hash,
+        }
     };
 
     h_flex()
@@ -126,6 +136,17 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         ))
                     },
                 )
+                .when(is_voice_like, |el| {
+                    el.child(crate::ui::icon_button(
+                        IconName::Clock,
+                        Size::Small,
+                        px(24.),
+                        "chat-voice-history",
+                        app.show_voice_history,
+                        Box::new(|this, _, cx| this.toggle_voice_history(cx)),
+                        cx,
+                    ))
+                })
                 .child(
                     crate::ui::icon_button(
                         IconName::Pin, Size::Small, px(24.), "chat-toggle-pins",

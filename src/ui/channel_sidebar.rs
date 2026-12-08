@@ -273,6 +273,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 this.toggle_voice(server_index, click_name.clone(), cx);
                                 cx.notify();
                             } else if is_voice {
+                                this.select_channel(click_name.clone(), window, cx);
                                 this.toggle_voice(server_index, click_name.clone(), cx);
                                 cx.notify();
                             } else {

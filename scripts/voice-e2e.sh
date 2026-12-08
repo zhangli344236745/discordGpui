@@ -90,6 +90,9 @@ tokens = call("POST", "/auth/register", {
 server = call("POST", "/servers", {"name": "VoiceLab", "is_public": True}, tokens["access_token"])
 tree = call("GET", f"/servers/{server['id']}/channels", token=tokens["access_token"])
 channel = next(c for c in tree["channels"] if c["kind"] == "voice")
+call("POST", f"/channels/{channel['id']}/messages", {
+    "content": "语音频道文字聊天",
+}, tokens["access_token"])
 json.dump({"base": f"http://127.0.0.1:{port}", "refresh_token": tokens["refresh_token"]},
           open(f"{tmp}/session.json", "w"))
 json.dump({"channel": channel["id"], "token": tokens["access_token"]}, open(f"{tmp}/ctx.json", "w"))
@@ -121,6 +124,10 @@ wait_until 15 grep -q "microphone published" "$TMP/client.log" || { echo "FAIL v
 kill -0 "$CLIENT_PID" 2>/dev/null || { echo "FAIL voice: 客户端退出"; tail -20 "$TMP/client.log"; exit 1; }
 grep -qiE "panic|Terminating app" "$TMP/client.log" "$TMP/server.log" && { echo "FAIL voice: 崩溃"; tail -20 "$TMP/client.log"; exit 1; }
 echo "PASS voice: room + microphone"
+
+wait_until 20 grep -q "voice channel messages loaded count=1" "$TMP/client.log" ||
+  { echo "FAIL voice: 语音频道文字聊天未加载"; tail -20 "$TMP/client.log"; exit 1; }
+echo "PASS voice: 语音频道文字聊天已加载"
 
 wait_until 20 grep -q "\[screen\] targets=" "$TMP/client.log" || { echo "FAIL voice: 未枚举到共享目标"; exit 1; }
 echo "PASS voice: 共享目标枚举（ScreenCaptureKit）"
