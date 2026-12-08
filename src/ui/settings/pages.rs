@@ -1047,6 +1047,113 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .child(processing_note),
             ),
     );
+    let recording = app.mic_test_recorder.is_some();
+    let status = if recording {
+        format!("录音中 · {} / {} 秒", app.mic_test_seconds, app.mic_test_limit)
+    } else if let Some((_, duration)) = &app.mic_test_result {
+        format!(
+            "已录制 {:.1} 秒 · 峰值 {}%",
+            *duration as f64 / 1000.0,
+            app.mic_test_peak
+        )
+    } else {
+        "使用系统默认麦克风；测试会自动结束并保存回放。".to_string()
+    };
+    let level = app.mic_test_levels.last().copied().unwrap_or(0);
+    let mut meter = h_flex().gap(px(2.));
+    for index in 0..20 {
+        let active = (index + 1) * 5 <= usize::from(level);
+        meter = meter.child(
+            div()
+                .w(px(8.))
+                .h(px(6.))
+                .rounded(px(1.))
+                .bg(rgb(if active {
+                    palette::accent()
+                } else {
+                    palette::bg_rail()
+                })),
+        );
+    }
+    let mut mic_row = h_flex()
+        .px(px(16.))
+        .py(px(12.))
+        .justify_between()
+        .items_center()
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .child(
+            v_flex()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child("麦克风测试"),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(status),
+                ),
+        )
+        .child(
+            div()
+                .id("settings-mic-test")
+                .px_3()
+                .py_1()
+                .rounded(px(4.))
+                .bg(if recording {
+                    rgb(palette::danger())
+                } else {
+                    rgb(palette::accent())
+                })
+                .text_size(px(12.))
+                .text_color(rgb(palette::WHITE))
+                .hover(|el| el.opacity(0.9))
+                .child(if recording { "停止" } else { "开始测试" })
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_mic_test(cx))),
+        );
+    page = page.child(group("麦克风测试")).child(
+        v_flex()
+            .gap(px(2.))
+            .child(mic_row)
+            .child(
+                h_flex()
+                    .px(px(16.))
+                    .pb(px(8.))
+                    .gap_2()
+                    .items_center()
+                    .child(meter)
+                    .when(app.mic_test_result.is_some() && !recording, |el| {
+                        el.child(
+                            div()
+                                .id("settings-mic-playback")
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .child("回放")
+                                .on_click(cx.listener(|this, _, _, _| this.play_mic_test())),
+                        )
+                    }),
+            )
+            .when(app.mic_test_note.is_some(), |el| {
+                el.child(
+                    div()
+                        .px(px(16.))
+                        .pb(px(8.))
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(app.mic_test_note.clone().unwrap_or_default()),
+                )
+            }),
+    );
+
     page = page.child(group("通知")).child(toggle_row(
         "通知音效",
         "收到消息或来电时播放提示音。",

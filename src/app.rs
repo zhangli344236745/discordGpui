@@ -1223,6 +1223,16 @@ pub struct DiscordApp {
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
     pub(crate) voice_recorder: Option<crate::voice::record::Recorder>,
+    /// 设置页麦克风测试：独立录音、电平与回放。
+    pub(crate) mic_test_recorder: Option<crate::voice::record::Recorder>,
+    pub(crate) mic_test_started: Option<std::time::Instant>,
+    pub(crate) mic_test_seconds: u32,
+    pub(crate) mic_test_levels: Vec<u8>,
+    pub(crate) mic_test_peak: u8,
+    pub(crate) mic_test_result: Option<(std::path::PathBuf, u32)>,
+    pub(crate) mic_test_note: Option<String>,
+    pub(crate) mic_test_limit: u32,
+    pub(crate) mic_test_auto_done: bool,
     pub(crate) stage_data: Option<crate::net::dto::StageDto>,
     pub(crate) stage_notice: Option<String>,
     pub(crate) stage_my_role: Option<String>,
@@ -3499,6 +3509,15 @@ impl DiscordApp {
             soundboard_open: false,
             soundboard_notice: None,
             voice_recorder: None,
+            mic_test_recorder: None,
+            mic_test_started: None,
+            mic_test_seconds: 0,
+            mic_test_levels: Vec::new(),
+            mic_test_peak: 0,
+            mic_test_result: None,
+            mic_test_note: None,
+            mic_test_limit: 10,
+            mic_test_auto_done: false,
             stage_data: None,
             stage_notice: None,
             stage_my_role: None,
@@ -7993,6 +8012,11 @@ impl DiscordApp {
 
     /// 发送当前草稿到当前会话。
     pub(crate) fn toggle_voice_message(&mut self, cx: &mut Context<Self>) {
+        if self.mic_test_recorder.is_some() {
+            self.automod_notice = Some("请先结束设置页的麦克风测试".into());
+            cx.notify();
+            return;
+        }
         if let Some(recorder) = self.voice_recorder.take() {
             match recorder.stop() {
                 Ok((path, duration_ms)) => {
@@ -8086,6 +8110,122 @@ impl DiscordApp {
             }
         }
         cx.notify();
+    }
+
+    /// 设置页麦克风测试：开始/停止 10 秒录音并显示电平。
+    pub(crate) fn toggle_mic_test(&mut self, cx: &mut Context<Self>) {
+        if self.mic_test_recorder.is_some() {
+            self.stop_mic_test(cx);
+            return;
+        }
+        if self.voice_recorder.is_some() {
+            self.mic_test_note = Some("请先结束语音消息录制".into());
+            cx.notify();
+            return;
+        }
+        if let Some((path, _)) = self.mic_test_result.take() {
+            let _ = std::fs::remove_file(path);
+        }
+        match crate::voice::record::Recorder::start() {
+            Ok(recorder) => {
+                let levels = recorder.levels();
+                self.mic_test_recorder = Some(recorder);
+                self.mic_test_started = Some(std::time::Instant::now());
+                self.mic_test_seconds = 0;
+                self.mic_test_levels.clear();
+                self.mic_test_peak = 0;
+                self.mic_test_note = None;
+                eprintln!("[voice] mic test started");
+                cx.spawn(async move |this, cx| {
+                    while let Ok(level) = levels.recv().await {
+                        let keep = this
+                            .update(cx, |app, cx| {
+                                if app.mic_test_recorder.is_none() {
+                                    return false;
+                                }
+                                app.mic_test_levels.push(level);
+                                if app.mic_test_levels.len() > 24 {
+                                    app.mic_test_levels.remove(0);
+                                }
+                                app.mic_test_peak = app.mic_test_peak.max(level);
+                                cx.notify();
+                                true
+                            })
+                            .unwrap_or(false);
+                        if !keep {
+                            return;
+                        }
+                    }
+                })
+                .detach();
+                let limit = self.mic_test_limit.max(1);
+                cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(500))
+                            .await;
+                        let keep = this
+                            .update(cx, |app, cx| {
+                                if app.mic_test_recorder.is_none() {
+                                    return false;
+                                }
+                                if let Some(started) = app.mic_test_started {
+                                    app.mic_test_seconds = started
+                                        .elapsed()
+                                        .as_secs()
+                                        .min(u64::from(limit))
+                                        as u32;
+                                }
+                                if app.mic_test_seconds >= limit {
+                                    app.stop_mic_test(cx);
+                                    return false;
+                                }
+                                cx.notify();
+                                true
+                            })
+                            .unwrap_or(false);
+                        if !keep {
+                            return;
+                        }
+                    }
+                })
+                .detach();
+            }
+            Err(reason) => self.mic_test_note = Some(reason),
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn stop_mic_test(&mut self, cx: &mut Context<Self>) {
+        let Some(recorder) = self.mic_test_recorder.take() else {
+            return;
+        };
+        self.mic_test_started = None;
+        match recorder.stop() {
+            Ok((path, duration)) => {
+                eprintln!(
+                    "[voice] mic test completed duration={duration} peak={}",
+                    self.mic_test_peak
+                );
+                self.mic_test_result = Some((path, duration));
+                self.mic_test_note = Some(format!(
+                    "测试完成：{:.1} 秒 · 峰值 {}%",
+                    duration as f64 / 1000.0,
+                    self.mic_test_peak
+                ));
+            }
+            Err(reason) => {
+                eprintln!("[voice] mic test failed: {reason}");
+                self.mic_test_note = Some(reason);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn play_mic_test(&mut self) {
+        if let Some((path, _)) = &self.mic_test_result {
+            crate::ui::sound::play_local(path.clone());
+        }
     }
 
     pub(crate) fn cancel_voice_recording(&mut self, cx: &mut Context<Self>) {
@@ -14845,6 +14985,25 @@ impl DiscordApp {
         }
         if std::env::var("DISCORD_VOICE_SCREEN").ok().as_deref() == Some("1") {
             self.force_full_screen_share(cx);
+        }
+    }
+
+    /// e2e/调试入口：启动后自动跑一次麦克风测试。
+    fn maybe_auto_mic_test(&mut self, cx: &mut Context<Self>) {
+        if self.mic_test_auto_done {
+            return;
+        }
+        if std::env::var("DISCORD_MIC_TEST").ok().as_deref() != Some("1") {
+            return;
+        }
+        self.mic_test_auto_done = true;
+        if let Ok(value) = std::env::var("DISCORD_MIC_TEST_SECONDS")
+            && let Ok(seconds) = value.parse::<u32>()
+        {
+            self.mic_test_limit = seconds.clamp(1, 10);
+        }
+        if self.mic_test_recorder.is_none() {
+            self.toggle_mic_test(cx);
         }
     }
 
@@ -22158,6 +22317,11 @@ impl DiscordApp {
 
     /// 关闭设置页返回主界面。
     pub(crate) fn close_settings(&mut self) {
+        // Recorder 的 Drop 会结束 ffmpeg，避免离开设置页后继续录音。
+        self.mic_test_recorder = None;
+        self.mic_test_started = None;
+        self.mic_test_seconds = 0;
+        self.mic_test_levels.clear();
         self.show_settings = false;
     }
 
@@ -25108,6 +25272,7 @@ impl DiscordApp {
         self.sync_drafts_from_server(cx);
         self.maybe_autojoin_voice(cx);
         self.maybe_auto_camera_preview(cx);
+        self.maybe_auto_mic_test(cx);
         self.maybe_auto_dm_call(cx);
         if restart_gateway {
             self.start_gateway(cx);

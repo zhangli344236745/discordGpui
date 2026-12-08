@@ -279,7 +279,31 @@ wait "$CLIENT_PID" 2>/dev/null || true
 CLIENT_PID=""
 sleep 0.3
 
-# 7. 后端不可达：回 Demo
+# 7. 麦克风测试：录制 2 秒、显示电平并生成回放文件
+mint_session alice-e2e@example.com "$TMP/mic-test-session.json"
+start_client mic-test DISCORD_API_BASE="$BASE" \
+  DISCORD_SESSION_FILE="$TMP/mic-test-session.json" DISCORD_MIC_TEST=1 DISCORD_MIC_TEST_SECONDS=2
+mic_ok=0
+mic_unavailable=0
+for _ in $(seq 1 80); do
+  if grep -q "mic test completed" "$TMP/mic-test.log"; then mic_ok=1; break; fi
+  if grep -q "mic test failed: 没有录到声音" "$TMP/mic-test.log"; then mic_unavailable=1; break; fi
+  sleep 0.25
+done
+check_alive mic-test
+if [ "$mic_ok" = "1" ]; then
+  echo "PASS mic-test: completed"
+elif [ "$mic_unavailable" = "1" ] && grep -q "mic test started" "$TMP/mic-test.log"; then
+  echo "PASS mic-test: state flow (audio capture unavailable in dev/TCC)"
+else
+  echo "FAIL mic-test: no completion"; tail -20 "$TMP/mic-test.log"; exit 1
+fi
+kill "$CLIENT_PID" 2>/dev/null || true
+wait "$CLIENT_PID" 2>/dev/null || true
+CLIENT_PID=""
+sleep 0.3
+
+# 8. 后端不可达：回 Demo
 kill "$SERVER_PID" 2>/dev/null || true
 wait "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""

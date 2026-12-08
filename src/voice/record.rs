@@ -42,6 +42,15 @@ pub struct Recorder {
     path: PathBuf,
     started: Instant,
     levels: Receiver<u8>,
+    stderr: std::sync::Arc<std::sync::Mutex<String>>,
+}
+
+impl Drop for Recorder {
+    /// 异常路径（关设置、切换页面）也要结束 ffmpeg，避免后台持续录音。
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 /// 一段 16-bit PCM 的 0–100 音量。
@@ -109,10 +118,26 @@ impl Recorder {
         command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         let mut child = command
             .spawn()
             .map_err(|error| format!("无法启动录音：{error}"))?;
+        let stderr_text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        if let Some(mut stderr) = child.stderr.take() {
+            let sink = stderr_text.clone();
+            std::thread::Builder::new()
+                .name("dgpui-voice-stderr".into())
+                .spawn(move || {
+                    use std::io::BufRead;
+                    let reader = std::io::BufReader::new(&mut stderr);
+                    for line in reader.lines().map_while(Result::ok) {
+                        if let Ok(mut guard) = sink.lock() {
+                            *guard = line;
+                        }
+                    }
+                })
+                .ok();
+        }
         let (tx, rx) = async_channel::bounded(64);
         if let Some(mut stdout) = child.stdout.take() {
             std::thread::Builder::new()
@@ -135,6 +160,7 @@ impl Recorder {
             path,
             started: Instant::now(),
             levels: rx,
+            stderr: stderr_text,
         })
     }
 
@@ -149,16 +175,27 @@ impl Recorder {
         let failed = self.child.try_wait().ok().flatten().is_none();
         let size = std::fs::metadata(&self.path).map(|meta| meta.len()).unwrap_or(0);
         if size == 0 {
-            return Err(if failed {
-                "录音失败，请检查麦克风权限".into()
+            let detail = self
+                .stderr
+                .lock()
+                .ok()
+                .map(|guard| guard.trim().to_string())
+                .unwrap_or_default();
+            let base = if failed {
+                "录音失败，请检查麦克风权限"
             } else {
-                "没有录到声音".into()
+                "没有录到声音；请检查麦克风权限与输入设备"
+            };
+            return Err(if detail.is_empty() {
+                base.into()
+            } else {
+                format!("{base}：{detail}")
             });
         }
         if duration < 400 {
             return Err("录音太短".into());
         }
-        Ok((self.path, duration))
+        Ok((self.path.clone(), duration))
     }
 }
 
