@@ -97,6 +97,8 @@ scripts/release-macos.sh
 - Linux：`scripts/release-linux.sh`；Windows：`scripts/release-windows.ps1`。
 - 清单平台键：`macos-arm64`、`macos-x86_64`、`linux-x86_64`、`windows-x86_64`。
 - Linux/Windows 的 voice-livekit 需在对应平台验证后以 `VOICE=1`/`-Voice 1` 构建。
+- `.github/workflows/release.yml`：推送 `v*` tag 或手动触发时，并行构建 macOS/Linux/Windows 产物并上传 Release；
+  默认 `VOICE=0`，需要真实音视频的 runner 可手动勾选 voice 并使用预缓存 libwebrtc。
 
 ### 本地语音联调
 

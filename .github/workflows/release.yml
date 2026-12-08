@@ -1,0 +1,90 @@
+# 跨平台发布流水线：tag 推送或手动触发，构建 macOS / Linux / Windows 产物。
+# 默认关闭 voice-livekit：目标平台需要预编译 libwebrtc；需要的平台用自托管 runner 并设置 VOICE=1。
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      voice:
+        description: "是否构建 voice-livekit（需 runner 已缓存 libwebrtc）"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install GUI dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config clang cmake \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcb1-dev \
+            libfontconfig1-dev libfreetype6-dev \
+            libasound2-dev libssl-dev
+      - name: Build Linux artifacts
+        run: |
+          VOICE=${{ inputs.voice && '1' || '0' }} scripts/release-linux.sh dist-linux
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist-linux/**
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Windows artifacts
+        shell: pwsh
+        run: |
+          $voice = if ("${{ inputs.voice }}" -eq "true") { "1" } else { "0" }
+          ./scripts/release-windows.ps1 -OutDir dist-windows -Voice $voice
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist-windows/**
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build macOS artifacts
+        run: |
+          VOICE=${{ inputs.voice && '1' || '0' }} scripts/release-macos.sh dist-macos
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist-macos/**
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: false
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/**/*
+          generate_release_notes: true
