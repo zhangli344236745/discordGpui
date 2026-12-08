@@ -10,7 +10,7 @@ use async_channel::{Receiver, Sender};
 pub mod mic_test;
 pub mod record;
 
-pub use mic_test::MicTestSession;
+pub use mic_test::MicCaptureSession;
 
 #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
 pub mod mic;

@@ -8,7 +8,7 @@ use async_channel::Receiver;
 #[cfg(not(all(feature = "voice-livekit", target_os = "macos")))]
 use crate::voice::record::Recorder;
 
-pub struct MicTestSession {
+pub struct MicCaptureSession {
     #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
     native: crate::voice::mic::MicSession,
     #[cfg(not(all(feature = "voice-livekit", target_os = "macos")))]
@@ -17,7 +17,7 @@ pub struct MicTestSession {
     started: Instant,
 }
 
-impl MicTestSession {
+impl MicCaptureSession {
     /// 开始麦克风测试；返回会话与实时电平通道。
     pub fn start() -> Result<(Self, Receiver<u8>), String> {
         #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
@@ -51,6 +51,10 @@ impl MicTestSession {
                 levels,
             ))
         }
+    }
+
+    pub fn path(&self) -> &std::path::PathBuf {
+        &self.path
     }
 
     pub fn stop(self) -> Result<(PathBuf, u32), String> {

@@ -303,7 +303,25 @@ wait "$CLIENT_PID" 2>/dev/null || true
 CLIENT_PID=""
 sleep 0.3
 
-# 8. 后端不可达：回 Demo
+# 8. 语音消息：原生 WAV 采集 → 文件转换 Ogg
+mint_session alice-e2e@example.com "$TMP/voice-message-session.json"
+start_client voice-message DISCORD_API_BASE="$BASE" \
+  DISCORD_SESSION_FILE="$TMP/voice-message-session.json" \
+  DISCORD_VOICE_MESSAGE_TEST=1 DISCORD_VOICE_MESSAGE_SECONDS=2
+voice_msg_ok=0
+for _ in $(seq 1 100); do
+  if grep -qE "voice message ready duration=.* ext=ogg size=[1-9][0-9]*" "$TMP/voice-message.log"; then voice_msg_ok=1; break; fi
+  sleep 0.25
+done
+check_alive voice-message
+[ "$voice_msg_ok" = "1" ] && echo "PASS voice-message: ready" ||
+  { echo "FAIL voice-message: no ready"; tail -20 "$TMP/voice-message.log"; exit 1; }
+kill "$CLIENT_PID" 2>/dev/null || true
+wait "$CLIENT_PID" 2>/dev/null || true
+CLIENT_PID=""
+sleep 0.3
+
+# 9. 后端不可达：回 Demo
 kill "$SERVER_PID" 2>/dev/null || true
 wait "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""

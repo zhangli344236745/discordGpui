@@ -204,6 +204,35 @@ impl Recorder {
 }
 
 
+/// 把原生采集的 WAV 转成上传用 Ogg Opus。
+///
+/// ffmpeg 只读文件，不访问麦克风，因此不受子进程 TCC 限制。
+pub fn wav_to_ogg(wav: &std::path::Path) -> Result<PathBuf, String> {
+    let ogg = wav.with_extension("ogg");
+    let _ = std::fs::remove_file(&ogg);
+    let status = Command::new("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-i"])
+        .arg(wav)
+        .args(["-c:a", "libopus", "-b:a", "64k", "-vbr", "on"])
+        .arg(&ogg)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|error| format!("无法启动音频转换：{error}"))?;
+    if !status.success() {
+        let _ = std::fs::remove_file(&ogg);
+        return Err("音频转换失败".into());
+    }
+    let size = std::fs::metadata(&ogg).map(|meta| meta.len()).unwrap_or(0);
+    if size == 0 {
+        let _ = std::fs::remove_file(&ogg);
+        return Err("音频转换结果为空".into());
+    }
+    let _ = std::fs::remove_file(wav);
+    Ok(ogg)
+}
+
 /// 从音频文件计算 32 段 0-100 波形（RMS，按最大值归一化）。
 pub fn waveform(path: &std::path::Path, buckets: usize) -> Vec<u8> {
     let buckets = buckets.clamp(8, 64);
@@ -284,6 +313,30 @@ mod tests {
         let (path, duration) = recorder.stop().expect("stop recorder");
         assert!(duration >= 400);
         assert!(std::fs::metadata(&path).unwrap().len() > 0);
+    }
+
+    #[test]
+    #[ignore = "需要 ffmpeg"]
+    fn wav_to_ogg_smoke() {
+        let wav = std::env::temp_dir().join(format!(
+            "dgpui-wav-{}.wav",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|value| value.as_millis())
+                .unwrap_or_default()
+        ));
+        let generated = std::process::Command::new("ffmpeg")
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg("sine=frequency=440:duration=1")
+            .args(["-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le"])
+            .arg(&wav)
+            .status()
+            .expect("generate wav");
+        assert!(generated.success());
+        let ogg = super::wav_to_ogg(&wav).expect("convert");
+        assert!(std::fs::metadata(&ogg).unwrap().len() > 0);
+        assert!(!wav.exists());
+        let _ = std::fs::remove_file(ogg);
     }
 
     #[test]

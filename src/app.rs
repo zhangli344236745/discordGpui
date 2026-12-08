@@ -1222,9 +1222,9 @@ pub struct DiscordApp {
     pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
-    pub(crate) voice_recorder: Option<crate::voice::record::Recorder>,
+    pub(crate) voice_recorder: Option<crate::voice::MicCaptureSession>,
     /// 设置页麦克风测试：独立录音、电平与回放。
-    pub(crate) mic_test_session: Option<crate::voice::MicTestSession>,
+    pub(crate) mic_test_session: Option<crate::voice::MicCaptureSession>,
     pub(crate) mic_test_started: Option<std::time::Instant>,
     pub(crate) mic_test_seconds: u32,
     pub(crate) mic_test_levels: Vec<u8>,
@@ -1233,6 +1233,7 @@ pub struct DiscordApp {
     pub(crate) mic_test_note: Option<String>,
     pub(crate) mic_test_limit: u32,
     pub(crate) mic_test_auto_done: bool,
+    pub(crate) voice_message_auto_done: bool,
     pub(crate) stage_data: Option<crate::net::dto::StageDto>,
     pub(crate) stage_notice: Option<String>,
     pub(crate) stage_my_role: Option<String>,
@@ -3523,6 +3524,7 @@ impl DiscordApp {
             mic_test_note: None,
             mic_test_limit: 10,
             mic_test_auto_done: false,
+            voice_message_auto_done: false,
             stage_data: None,
             stage_notice: None,
             stage_my_role: None,
@@ -8022,18 +8024,37 @@ impl DiscordApp {
             cx.notify();
             return;
         }
-        if let Some(recorder) = self.voice_recorder.take() {
-            match recorder.stop() {
+        if let Some(session) = self.voice_recorder.take() {
+            match session.stop() {
                 Ok((path, duration_ms)) => {
-                    let waveform = crate::voice::record::waveform(&path, 32);
-                    self.voice_preview = Some(VoiceDraft {
-                        path,
-                        duration_ms,
-                        waveform,
-                    });
                     self.voice_record_started = None;
                     self.voice_record_seconds = 0;
-                    self.automod_notice = Some("录音完成，可试听、删除或发送".into());
+                    if path.extension().and_then(|ext| ext.to_str()) == Some("wav") {
+                        self.automod_notice = Some("正在转换音频…".into());
+                        eprintln!("[voice] voice message captured duration={duration_ms}");
+                        let wav = path.clone();
+                        let (tx, rx) = async_channel::bounded(1);
+                        std::thread::spawn(move || {
+                            let result = crate::voice::record::wav_to_ogg(&wav);
+                            let _ = tx.send_blocking(result);
+                        });
+                        cx.spawn(async move |this, cx| {
+                            if let Ok(result) = rx.recv().await {
+                                let _ = this.update(cx, |app, cx| match result {
+                                    Ok(ogg) => {
+                                        app.finish_voice_recording(ogg, duration_ms, cx);
+                                    }
+                                    Err(reason) => {
+                                        app.automod_notice = Some(reason);
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        })
+                        .detach();
+                    } else {
+                        self.finish_voice_recording(path, duration_ms, cx);
+                    }
                 }
                 Err(reason) => {
                     self.voice_record_started = None;
@@ -8055,10 +8076,9 @@ impl DiscordApp {
             cx.notify();
             return;
         }
-        match crate::voice::record::Recorder::start() {
-            Ok(recorder) => {
-                let levels = recorder.levels();
-                self.voice_recorder = Some(recorder);
+        match crate::voice::MicCaptureSession::start() {
+            Ok((session, levels)) => {
+                self.voice_recorder = Some(session);
                 self.voice_record_started = Some(std::time::Instant::now());
                 self.voice_record_seconds = 0;
                 self.voice_record_levels.clear();
@@ -8131,7 +8151,7 @@ impl DiscordApp {
         if let Some((path, _)) = self.mic_test_result.take() {
             let _ = std::fs::remove_file(path);
         }
-        match crate::voice::MicTestSession::start() {
+        match crate::voice::MicCaptureSession::start() {
             Ok((session, levels)) => {
                 self.mic_test_session = Some(session);
                 self.mic_test_started = Some(std::time::Instant::now());
@@ -8242,10 +8262,37 @@ impl DiscordApp {
         }
     }
 
+    fn finish_voice_recording(
+        &mut self,
+        path: std::path::PathBuf,
+        duration_ms: u32,
+        cx: &mut Context<Self>,
+    ) {
+        let waveform = crate::voice::record::waveform(&path, 32);
+        let extension = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("")
+            .to_string();
+        let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+        self.voice_preview = Some(VoiceDraft {
+            path,
+            duration_ms,
+            waveform,
+        });
+        self.voice_record_started = None;
+        self.voice_record_seconds = 0;
+        self.automod_notice = Some("录音完成，可试听、删除或发送".into());
+        eprintln!(
+            "[voice] voice message ready duration={duration_ms} ext={extension} size={size}"
+        );
+        cx.notify();
+    }
+
     pub(crate) fn cancel_voice_recording(&mut self, cx: &mut Context<Self>) {
-        if let Some(recorder) = self.voice_recorder.take()
-            && let Ok((path, _)) = recorder.stop()
-        {
+        if let Some(session) = self.voice_recorder.take() {
+            let path = session.path().clone();
+            let _ = session.stop();
             let _ = std::fs::remove_file(path);
         }
         self.voice_record_started = None;
@@ -15019,6 +15066,34 @@ impl DiscordApp {
         if self.mic_test_session.is_none() {
             self.toggle_mic_test(cx);
         }
+    }
+
+    /// e2e/调试入口：启动后自动录制一段语音消息（不发送）。
+    fn maybe_auto_voice_message(&mut self, cx: &mut Context<Self>) {
+        if self.voice_message_auto_done {
+            return;
+        }
+        if std::env::var("DISCORD_VOICE_MESSAGE_TEST").ok().as_deref() != Some("1") {
+            return;
+        }
+        self.voice_message_auto_done = true;
+        let seconds = std::env::var("DISCORD_VOICE_MESSAGE_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(2)
+            .clamp(1, 30);
+        self.toggle_voice_message(cx);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(seconds))
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if app.voice_recorder.is_some() {
+                    app.toggle_voice_message(cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// e2e/调试入口：不加入语音，直接打开摄像头预览。
@@ -25287,6 +25362,7 @@ impl DiscordApp {
         self.maybe_autojoin_voice(cx);
         self.maybe_auto_camera_preview(cx);
         self.maybe_auto_mic_test(cx);
+        self.maybe_auto_voice_message(cx);
         self.maybe_auto_dm_call(cx);
         if restart_gateway {
             self.start_gateway(cx);

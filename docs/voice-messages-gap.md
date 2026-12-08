@@ -34,6 +34,7 @@
 | V24 | 加入前预览 | 不加入语音先看画面 | 独立采集、设备/画质切换、镜像与权限提示 | ✅ 已对齐 |
 | V25 | 麦克风测试 | 进房前检查输入 | 原生进程内采集、10 秒录音、实时电平、峰值与回放 | ✅ 已对齐 |
 | V26 | 记录持久化 | 重启后保留 | 语音会话记录随账号快照保存与恢复 | ✅ 已对齐 |
+| V27 | 语音消息原生录制 | 打包 App 可靠录音 | 原生 WAV 采集、文件转换 Ogg、实时电平与波形 | ✅ 已对齐 |
 
 ## 推进计划
 
@@ -55,8 +56,9 @@
 | V25 | `voice-mic-test` | 麦克风测试与回放 | ✅ 已对齐 |
 | V25b | `voice-native-mic-test` | 原生麦克风采集 | ✅ 已完成 |
 | V26 | `voice-history-persistence` | 语音记录持久化 | ✅ 已完成 |
-| V27 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
-| V28 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
+| V27 | `voice-native-recording` | 语音消息原生录制 | ✅ 已完成 |
+| V28 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
+| V29 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
 | V6 | Windows/Linux 实机验收 | 目标平台验证 | 待平台 |
 | V15 | 采样级 seek | 精确音频定位 | 可选优化 |
 
