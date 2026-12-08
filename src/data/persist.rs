@@ -158,6 +158,10 @@ pub struct Preferences {
     #[serde(default)]
     pub noise_suppression: Option<bool>,
     #[serde(default)]
+    pub echo_cancellation: Option<bool>,
+    #[serde(default)]
+    pub auto_gain_control: Option<bool>,
+    #[serde(default)]
     pub headphones_on: Option<bool>,
     #[serde(default)]
     pub show_members: Option<bool>,

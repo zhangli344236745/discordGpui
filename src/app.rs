@@ -724,6 +724,9 @@ pub struct DiscordApp {
     pub(crate) push_to_talk: bool,
     pub(crate) ptt_active: bool,
     pub(crate) noise_suppression: bool,
+    /// 回声消除与自动增益；与噪音抑制一起下发给语音引擎。
+    pub(crate) echo_cancellation: bool,
+    pub(crate) auto_gain_control: bool,
     pub(crate) headphones_on: bool,
     pub(crate) notifications_on: bool,
 
@@ -1261,6 +1264,9 @@ pub struct DiscordApp {
     pub(crate) screen_picker_note: Option<String>,
     /// 正在发言的参与者显示名（SDK ActiveSpeakers）。
     pub(crate) active_speakers: Vec<String>,
+    /// 语音连接诊断：延迟/丢包/抖动/码率与音频处理状态。
+    pub(crate) voice_stats: Option<crate::voice::VoiceStats>,
+    pub(crate) voice_audio_processing: Option<crate::voice::AudioProcessingInfo>,
     /// 本地预览小窗中心点在舞台内的归一化位置。
     pub(crate) pip_position: (f32, f32),
     /// 视频帧：key = (参与者标识, "camera"|"screen")，值 = 最近一帧 + 接收序号。
@@ -2990,6 +2996,8 @@ impl DiscordApp {
             push_to_talk: false,
             ptt_active: false,
             noise_suppression: true,
+            echo_cancellation: true,
+            auto_gain_control: true,
             headphones_on: true,
             notifications_on: true,
             emoji_picker_open: false,
@@ -3444,6 +3452,8 @@ impl DiscordApp {
             screen_picker_open: false,
             screen_picker_note: None,
             active_speakers: Vec::new(),
+            voice_stats: None,
+            voice_audio_processing: None,
             pip_position: (0.82, 0.76),
             voice_handle: None,
             dm_call: None,
@@ -6361,6 +6371,14 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.noise_suppression {
             self.noise_suppression = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.echo_cancellation {
+            self.echo_cancellation = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.auto_gain_control {
+            self.auto_gain_control = value;
             applied += 1;
         }
         if let Some(value) = prefs.headphones_on {
@@ -14576,6 +14594,8 @@ impl DiscordApp {
         self.screen_paused = false;
         self.screen_target_last = None;
         self.voice_participants.clear();
+        self.voice_stats = None;
+        self.voice_audio_processing = None;
         self.show_voice_room = false;
     }
 
@@ -14649,9 +14669,20 @@ impl DiscordApp {
         #[cfg(feature = "voice-livekit")]
         let frames = handle.frames.clone();
         self.voice_handle = Some(handle);
+        self.voice_stats = None;
+        self.voice_audio_processing = None;
 
-        // 引擎可能晚于开关创建：把已选中的摄像头/屏幕状态补发一次
+        // 引擎可能晚于开关创建：把已选中的音频处理/摄像头/屏幕状态补发一次
         if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetAudioProcessing(
+                    crate::voice::AudioProcessing {
+                        echo_cancellation: self.echo_cancellation,
+                        noise_suppression: self.noise_suppression,
+                        auto_gain_control: self.auto_gain_control,
+                    },
+                ));
             if self.voice_camera_on {
                 let _ = handle
                     .commands
@@ -14759,6 +14790,12 @@ impl DiscordApp {
                                 "网络已恢复，画面质量已提升".to_string()
                             });
                         }
+                        crate::voice::VoiceEvent::AudioProcessing(info) => {
+                            app.voice_audio_processing = Some(*info);
+                        }
+                        crate::voice::VoiceEvent::Stats(stats) => {
+                            app.voice_stats = Some(*stats);
+                        }
                         crate::voice::VoiceEvent::Failed(reason) => {
                             app.voice_notice = Some(reason.clone());
                         }
@@ -14776,6 +14813,8 @@ impl DiscordApp {
                         app.voice_input_device = None;
                         app.voice_output_device = None;
                         app.voice_device_note = None;
+                        app.voice_stats = None;
+                        app.voice_audio_processing = None;
                     }
                     cx.notify();
                 });
@@ -15402,11 +15441,15 @@ impl DiscordApp {
                 let _ = handle
                     .commands
                     .send_blocking(crate::voice::VoiceCommand::SetMic(mic_on));
-            let _ = handle
-                .commands
-                .send_blocking(crate::voice::VoiceCommand::SetNoiseSuppression(
-                    self.noise_suppression,
-                ));
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetAudioProcessing(
+                        crate::voice::AudioProcessing {
+                            echo_cancellation: self.echo_cancellation,
+                            noise_suppression: self.noise_suppression,
+                            auto_gain_control: self.auto_gain_control,
+                        },
+                    ));
             }
         }
         self.sync_dm_call_state(cx);
@@ -25167,6 +25210,8 @@ impl DiscordApp {
             mic_on: Some(self.mic_on),
             push_to_talk: Some(self.push_to_talk),
             noise_suppression: Some(self.noise_suppression),
+            echo_cancellation: Some(self.echo_cancellation),
+            auto_gain_control: Some(self.auto_gain_control),
             headphones_on: Some(self.headphones_on),
             show_members: Some(self.show_members),
             input_volume: Some(self.input_volume),
@@ -25826,12 +25871,35 @@ impl DiscordApp {
 
     pub(crate) fn set_noise_suppression(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.noise_suppression = enabled;
+        self.push_audio_processing();
+        cx.notify();
+    }
+
+    pub(crate) fn set_echo_cancellation(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.echo_cancellation = enabled;
+        self.push_audio_processing();
+        cx.notify();
+    }
+
+    pub(crate) fn set_auto_gain_control(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.auto_gain_control = enabled;
+        self.push_audio_processing();
+        cx.notify();
+    }
+
+    /// 把三项音频处理开关一起下发给语音引擎。
+    fn push_audio_processing(&self) {
         if let Some(handle) = &self.voice_handle {
             let _ = handle
                 .commands
-                .send_blocking(crate::voice::VoiceCommand::SetNoiseSuppression(enabled));
+                .send_blocking(crate::voice::VoiceCommand::SetAudioProcessing(
+                    crate::voice::AudioProcessing {
+                        echo_cancellation: self.echo_cancellation,
+                        noise_suppression: self.noise_suppression,
+                        auto_gain_control: self.auto_gain_control,
+                    },
+                ));
         }
-        cx.notify();
     }
 
     pub(crate) fn set_push_to_talk(&mut self, enabled: bool, cx: &mut Context<Self>) {

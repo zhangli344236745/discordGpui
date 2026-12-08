@@ -396,6 +396,22 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         })),
                 ),
         )
+        .when(app.voice_stats.is_some(), |el| {
+            let stats = app.voice_stats.unwrap_or_default();
+            el.child(
+                h_flex()
+                    .px_2()
+                    .gap_2()
+                    .items_center()
+                    .text_size(px(10.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(ico(IconName::Signal, Size::XSmall))
+                    .child(format!("{} ms", stats.rtt_ms))
+                    .child(format!("丢包 {:.1}%", stats.loss_pct))
+                    .child(format!("抖动 {} ms", stats.jitter_ms))
+                    .child(format!("↑{}k ↓{}k", stats.up_kbps, stats.down_kbps)),
+            )
+        })
         .child(
             div()
                 .px_2()

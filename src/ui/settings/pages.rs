@@ -874,17 +874,60 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         }),
         cx,
     ));
-    page = page.child(group("降噪")).child(toggle_row(
-        "噪音抑制",
-        "使用 WebRTC 软件降噪抑制键盘、风扇与环境噪声。",
-        app.noise_suppression,
-        "settings-voice-noise",
-        Box::new(|this, _, cx| {
-            let next = !this.noise_suppression;
-            this.set_noise_suppression(next, cx);
-        }),
-        cx,
-    ));
+    let processing_note = match app.voice_audio_processing {
+        Some(info) => format!(
+            "当前：回声消除 {} · 降噪 {} · 自动增益 {}（优先硬件）",
+            info.echo_label(),
+            info.noise_label(),
+            info.gain_label()
+        ),
+        None => "加入语音后显示当前生效的处理方式；优先使用系统硬件处理。".to_string(),
+    };
+    page = page.child(group("音频处理")).child(
+        v_flex()
+            .gap(px(2.))
+            .child(toggle_row(
+                "回声消除",
+                "抑制扬声器外放被麦克风重新采集的回声。",
+                app.echo_cancellation,
+                "settings-voice-echo",
+                Box::new(|this, _, cx| {
+                    let next = !this.echo_cancellation;
+                    this.set_echo_cancellation(next, cx);
+                }),
+                cx,
+            ))
+            .child(toggle_row(
+                "噪音抑制",
+                "抑制键盘、风扇与环境噪声。",
+                app.noise_suppression,
+                "settings-voice-noise",
+                Box::new(|this, _, cx| {
+                    let next = !this.noise_suppression;
+                    this.set_noise_suppression(next, cx);
+                }),
+                cx,
+            ))
+            .child(toggle_row(
+                "自动增益",
+                "自动调整麦克风音量，让说话音量保持稳定。",
+                app.auto_gain_control,
+                "settings-voice-gain",
+                Box::new(|this, _, cx| {
+                    let next = !this.auto_gain_control;
+                    this.set_auto_gain_control(next, cx);
+                }),
+                cx,
+            ))
+            .child(
+                div()
+                    .px(px(16.))
+                    .pb(px(8.))
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(processing_note),
+            ),
+    );
     page = page.child(group("通知")).child(toggle_row(
         "通知音效",
         "收到消息或来电时播放提示音。",

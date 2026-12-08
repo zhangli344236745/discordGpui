@@ -100,6 +100,105 @@ pub struct VideoFrameData {
     pub bgra: std::sync::Arc<Vec<u8>>,
 }
 
+/// 音频处理开关：回声消除、噪音抑制、自动增益。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AudioProcessing {
+    pub echo_cancellation: bool,
+    pub noise_suppression: bool,
+    pub auto_gain_control: bool,
+}
+
+impl Default for AudioProcessing {
+    fn default() -> Self {
+        Self {
+            echo_cancellation: true,
+            noise_suppression: true,
+            auto_gain_control: true,
+        }
+    }
+}
+
+/// 当前生效的音频处理方式；`hardware=true` 表示使用系统硬件处理。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AudioProcessingInfo {
+    pub echo_cancellation: bool,
+    pub noise_suppression: bool,
+    pub auto_gain_control: bool,
+    pub echo_hardware: bool,
+    pub noise_hardware: bool,
+    pub gain_hardware: bool,
+}
+
+impl AudioProcessingInfo {
+    pub fn echo_label(&self) -> &'static str {
+        processing_label(self.echo_cancellation, self.echo_hardware)
+    }
+
+    pub fn noise_label(&self) -> &'static str {
+        processing_label(self.noise_suppression, self.noise_hardware)
+    }
+
+    pub fn gain_label(&self) -> &'static str {
+        processing_label(self.auto_gain_control, self.gain_hardware)
+    }
+}
+
+fn processing_label(enabled: bool, hardware: bool) -> &'static str {
+    match (enabled, hardware) {
+        (false, _) => "关闭",
+        (true, true) => "硬件",
+        (true, false) => "软件",
+    }
+}
+
+/// 语音连接诊断快照，每 5 秒刷新一次。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VoiceStats {
+    /// 往返延迟（毫秒）。
+    pub rtt_ms: u32,
+    /// 接收端抖动（毫秒）。
+    pub jitter_ms: u32,
+    /// 音频丢包率（百分比，0–100）。
+    pub loss_pct: f32,
+    /// 上行码率（kbps）。
+    pub up_kbps: u32,
+    /// 下行码率（kbps）。
+    pub down_kbps: u32,
+}
+
+/// 依据累计字节数与采样间隔计算码率（kbps）。
+///
+/// 首次采样、时间间隔过短或计数回退时返回 0，避免抖动。
+#[derive(Debug, Default)]
+pub struct RateMeter {
+    last: Option<(std::time::Instant, u64)>,
+}
+
+impl RateMeter {
+    pub fn sample(&mut self, now: std::time::Instant, total_bytes: u64) -> u32 {
+        let Some((previous_at, previous_bytes)) = self.last.replace((now, total_bytes)) else {
+            return 0;
+        };
+        let elapsed = now.saturating_duration_since(previous_at).as_secs_f64();
+        if elapsed < 0.5 || total_bytes < previous_bytes {
+            return 0;
+        }
+        let kbps = (total_bytes - previous_bytes) as f64 * 8.0 / elapsed / 1000.0;
+        kbps.clamp(0.0, 100_000.0).round() as u32
+    }
+}
+
+/// 音频丢包率百分比；负值（统计未就绪）视为 0。
+pub fn loss_percent(received: u64, lost: i64) -> f32 {
+    let lost = lost.max(0) as u64;
+    let total = received.saturating_add(lost);
+    if total == 0 {
+        0.0
+    } else {
+        (lost as f64 * 100.0 / total as f64) as f32
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub enum VoiceEvent {
@@ -118,6 +217,10 @@ pub enum VoiceEvent {
     ActiveSpeakers(Vec<String>),
     /// 收到远端音板播放指令。
     Soundboard { name: String, url: String },
+    /// 当前生效的音频处理方式（硬件优先）。
+    AudioProcessing(AudioProcessingInfo),
+    /// 连接质量诊断快照。
+    Stats(VoiceStats),
     Failed(String),
 }
 
@@ -144,7 +247,7 @@ pub struct ScreenTarget {
 #[derive(Clone, Debug)]
 pub enum VoiceCommand {
     SetMic(bool),
-    SetNoiseSuppression(bool),
+    SetAudioProcessing(AudioProcessing),
     ListDevices {
         reply: Sender<DeviceList>,
     },
@@ -484,6 +587,91 @@ struct LocalVideo {
 }
 
 #[cfg(feature = "voice-livekit")]
+fn transport_totals(stats: &[livekit::webrtc::stats::RtcStats]) -> (u64, u64) {
+    let (mut sent, mut received) = (0u64, 0u64);
+    for item in stats {
+        if let livekit::webrtc::stats::RtcStats::Transport(transport) = item {
+            sent = sent.saturating_add(transport.transport.bytes_sent);
+            received = received.saturating_add(transport.transport.bytes_received);
+        }
+    }
+    (sent, received)
+}
+
+#[cfg(feature = "voice-livekit")]
+fn summarize_stats(
+    publisher: &[livekit::webrtc::stats::RtcStats],
+    subscriber: &[livekit::webrtc::stats::RtcStats],
+    up: &mut RateMeter,
+    down: &mut RateMeter,
+    now: std::time::Instant,
+) -> VoiceStats {
+    use livekit::webrtc::stats::RtcStats;
+
+    let mut rtt_ms = 0f64;
+    let mut jitter_ms = 0f64;
+    let (mut received_packets, mut lost_packets) = (0u64, 0i64);
+    for item in subscriber {
+        match item {
+            RtcStats::CandidatePair(pair) => {
+                let value = pair.candidate_pair.current_round_trip_time;
+                if value.is_finite() && value > 0.0 {
+                    rtt_ms = rtt_ms.max(value * 1000.0);
+                }
+            }
+            RtcStats::InboundRtp(inbound) if inbound.stream.kind == "audio" => {
+                received_packets =
+                    received_packets.saturating_add(inbound.received.packets_received);
+                lost_packets = lost_packets.saturating_add(inbound.received.packets_lost.max(0));
+                let value = inbound.received.jitter;
+                if value.is_finite() {
+                    jitter_ms = jitter_ms.max(value * 1000.0);
+                }
+            }
+            _ => {}
+        }
+    }
+    // 只在发布侧有流量时（例如房间里只有自己）也能显示延迟。
+    if rtt_ms == 0.0 {
+        for item in publisher {
+            if let RtcStats::CandidatePair(pair) = item {
+                let value = pair.candidate_pair.current_round_trip_time;
+                if value.is_finite() && value > 0.0 {
+                    rtt_ms = rtt_ms.max(value * 1000.0);
+                }
+            }
+        }
+    }
+
+    let (sent_bytes, _) = transport_totals(publisher);
+    let (_, received_bytes) = transport_totals(subscriber);
+    VoiceStats {
+        rtt_ms: rtt_ms.round().clamp(0.0, 60_000.0) as u32,
+        jitter_ms: jitter_ms.round().clamp(0.0, 10_000.0) as u32,
+        loss_pct: loss_percent(received_packets, lost_packets),
+        up_kbps: up.sample(now, sent_bytes),
+        down_kbps: down.sample(now, received_bytes),
+    }
+}
+
+#[cfg(feature = "voice-livekit")]
+async fn emit_audio_processing(events: &Sender<VoiceEvent>, audio: &livekit::PlatformAudio) {
+    let aec = audio.active_aec_type();
+    let ns = audio.active_ns_type();
+    let agc = audio.active_agc_type();
+    let _ = events
+        .send(VoiceEvent::AudioProcessing(AudioProcessingInfo {
+            echo_cancellation: aec != livekit::AudioProcessingType::None,
+            noise_suppression: ns != livekit::AudioProcessingType::None,
+            auto_gain_control: agc != livekit::AudioProcessingType::None,
+            echo_hardware: aec == livekit::AudioProcessingType::Hardware,
+            noise_hardware: ns == livekit::AudioProcessingType::Hardware,
+            gain_hardware: agc == livekit::AudioProcessingType::Hardware,
+        }))
+        .await;
+}
+
+#[cfg(feature = "voice-livekit")]
 async fn run(
     url: String,
     token: String,
@@ -532,6 +720,10 @@ async fn run(
     let mut last_adjust = std::time::Instant::now();
     let mut force_low_at = (std::env::var("DISCORD_VOICE_FORCE_LOW").ok().as_deref() == Some("1"))
         .then(|| tokio::time::Instant::now() + std::time::Duration::from_secs(6));
+    let mut stats_tick = tokio::time::interval(std::time::Duration::from_secs(5));
+    stats_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut up_meter = RateMeter::default();
+    let mut down_meter = RateMeter::default();
 
     let mic = match room
         .local_participant()
@@ -552,6 +744,7 @@ async fn run(
             None
         }
     };
+    emit_audio_processing(&events, &audio).await;
 
     loop {
         tokio::select! {
@@ -562,14 +755,18 @@ async fn run(
                             if on { track.unmute() } else { track.mute() }
                         }
                     }
-                    Ok(VoiceCommand::SetNoiseSuppression(on)) => {
+                    Ok(VoiceCommand::SetAudioProcessing(settings)) => {
                         let options = livekit::AudioProcessingOptions {
-                            noise_suppression: on,
+                            echo_cancellation: settings.echo_cancellation,
+                            noise_suppression: settings.noise_suppression,
+                            auto_gain_control: settings.auto_gain_control,
+                            prefer_hardware_processing: true,
                             ..Default::default()
                         };
                         if let Err(error) = audio.configure_audio_processing(options) {
-                            eprintln!("[voice] noise suppression update failed: {error}");
+                            eprintln!("[voice] audio processing update failed: {error}");
                         }
+                        emit_audio_processing(&events, &audio).await;
                     }
                     Ok(VoiceCommand::ListDevices { reply }) => {
                         let list = DeviceList {
@@ -721,6 +918,21 @@ async fn run(
                         .await;
                 }
             }
+            _ = stats_tick.tick() => {
+                match room.get_stats().await {
+                    Ok(stats) => {
+                        let snapshot = summarize_stats(
+                            &stats.publisher_stats,
+                            &stats.subscriber_stats,
+                            &mut up_meter,
+                            &mut down_meter,
+                            std::time::Instant::now(),
+                        );
+                        let _ = events.send(VoiceEvent::Stats(snapshot)).await;
+                    }
+                    Err(error) => eprintln!("[voice] stats unavailable: {error}"),
+                }
+            }
             event = room_events.recv() => {
                 let Some(event) = event else {
                     let _ = events.send(VoiceEvent::Disconnected("连接已关闭".into())).await;
@@ -867,8 +1079,33 @@ fn display_name(participant: &livekit::prelude::RemoteParticipant) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{VideoQuality, quality_transition};
-    use std::time::Duration;
+    use super::{RateMeter, VideoQuality, loss_percent, quality_transition};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn loss_percent_handles_empty_and_negative_counts() {
+        assert_eq!(loss_percent(0, 0), 0.0);
+        assert_eq!(loss_percent(100, 0), 0.0);
+        assert_eq!(loss_percent(100, -8), 0.0);
+        assert!((loss_percent(99, 1) - 1.0).abs() < 0.001);
+        assert!((loss_percent(0, 3) - 100.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn rate_meter_reports_kbps_between_samples() {
+        let base = Instant::now();
+        let mut meter = RateMeter::default();
+        assert_eq!(meter.sample(base, 0), 0);
+        // 1 秒内 100000 字节 = 800 kbps
+        assert_eq!(meter.sample(base + Duration::from_secs(1), 100_000), 800);
+        // 计数回退时不输出异常峰值
+        assert_eq!(meter.sample(base + Duration::from_secs(2), 50_000), 0);
+        // 间隔过短时返回 0
+        assert_eq!(
+            meter.sample(base + Duration::from_millis(2200), 90_000),
+            0
+        );
+    }
 
     #[test]
     fn degrades_after_two_poor_samples() {
