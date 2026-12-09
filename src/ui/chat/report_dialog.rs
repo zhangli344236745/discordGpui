@@ -53,7 +53,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         .text_size(px(14.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(palette::text_primary()))
-                                        .child("举报消息"),
+                                        .child(crate::i18n::t("举报消息")),
                                 ),
                         )
                         .child(
@@ -81,7 +81,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(palette::text_secondary()))
-                                .child("举报会进入服务器审核队列，请如实填写原因。"),
+                                .child(crate::i18n::t("举报会进入服务器审核队列，请如实填写原因。")),
                         )
                         .child(
                             <Input as Sizable>::with_size(
@@ -131,7 +131,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_report_message(cx);
                                 }))
-                                .child("取消"),
+                                .child(crate::i18n::t("取消")),
                         )
                         .child(
                             div()
@@ -150,7 +150,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.submit_report(cx);
                                 }))
-                                .child("提交举报"),
+                                .child(crate::i18n::t("提交举报")),
                         ),
                 ),
         )

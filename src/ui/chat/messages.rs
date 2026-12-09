@@ -407,7 +407,11 @@ fn poll_card(
                                 .flex_shrink_0()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_secondary()))
-                                .child(format!("{percent}% · {votes} 票")),
+                                .child(if crate::i18n::is_en() {
+                                    format!("{percent}% · {votes} votes")
+                                } else {
+                                    format!("{percent}% · {votes} 票")
+                                }),
                         ),
                 )
                 .id(format!("poll-vote-{index}-{option_index}"))
@@ -421,11 +425,19 @@ fn poll_card(
         div()
             .text_size(px(10.5))
             .text_color(rgb(palette::text_dim()))
-            .child(format!(
-                "{total} 人投票 · {}{}",
-                if poll.multiple { "多选" } else { "单选" },
-                if poll.closed { " · 已结束" } else { "" },
-            )),
+            .child(if crate::i18n::is_en() {
+                format!(
+                    "{total} votes · {}{}",
+                    crate::i18n::t(if poll.multiple { "多选" } else { "单选" }),
+                    if poll.closed { " · Ended" } else { "" },
+                )
+            } else {
+                format!(
+                    "{total} 人投票 · {}{}",
+                    if poll.multiple { "多选" } else { "单选" },
+                    if poll.closed { " · 已结束" } else { "" },
+                )
+            }),
     );
 
     if !poll.closed && author == "你" {
@@ -434,7 +446,7 @@ fn poll_card(
                 .text_size(px(10.5))
                 .text_color(rgb(palette::text_link()))
                 .hover(|el| el.underline())
-                .child("结束投票")
+                .child(crate::i18n::t("结束投票"))
                 .id(format!("poll-close-{index}"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.close_poll(index, cx);
@@ -983,7 +995,7 @@ fn voice_card(
                             cx,
                         );
                     }))
-                    .child("编辑"),
+                    .child(crate::i18n::t("编辑")),
             )
         })
         .child(
@@ -1094,7 +1106,7 @@ fn voice_card(
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.save_voice_transcript(cx);
                                 }))
-                                .child("保存"),
+                                .child(crate::i18n::t("保存")),
                         )
                         .child(
                             div()
@@ -1110,7 +1122,7 @@ fn voice_card(
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.cancel_voice_transcript_edit(cx);
                                 }))
-                                .child("取消"),
+                                .child(crate::i18n::t("取消")),
                         ),
                 )
             },
@@ -1297,7 +1309,11 @@ fn unread_pill(count: usize, cx: &mut Context<DiscordApp>) -> impl IntoElement {
         .shadow_lg()
         .hover(|el| el.bg(rgb(palette::accent_hover())))
         .child(ico(IconName::Bell, Size::XSmall))
-        .child(format!("{count} 条未读 · 定位"))
+        .child(if crate::i18n::is_en() {
+            format!("{count} unread · jump")
+        } else {
+            format!("{count} 条未读 · 定位")
+        })
         .id("chat-jump-unread")
         .on_click(cx.listener(|this, _, _, cx| {
             this.scroll_to_first_unread(cx);
@@ -1322,7 +1338,7 @@ fn history_pill(cx: &mut Context<DiscordApp>) -> impl IntoElement {
         .shadow_lg()
         .hover(|el| el.bg(rgb(palette::accent_hover())))
         .child(ico(IconName::ArrowDown, Size::XSmall))
-        .child("回到最新")
+        .child(crate::i18n::t("回到最新"))
         .id("chat-jump-latest")
         .on_click(cx.listener(|this, _, _, cx| {
             this.jump_to_latest(cx);
@@ -1411,7 +1427,11 @@ fn thread_badge(
         .text_color(rgb(palette::text_link()))
         .hover(|el| el.underline())
         .child(ico(IconName::MessageSquare, Size::XSmall))
-        .child(format!("{count} 条回复 · 查看话题"))
+        .child(if crate::i18n::is_en() {
+            format!("{count} replies · open thread")
+        } else {
+            format!("{count} 条回复 · 查看话题")
+        })
         .id(format!("msg-thread-badge-{index}"))
         .on_click(cx.listener(move |this, _, window, cx| {
             this.toggle_thread(index, window, cx);
@@ -1430,16 +1450,29 @@ fn delivery_row(
 
     let readers = message.readers.len();
     let (icon, label) = match message.delivery {
-        DeliveryStatus::Sending => (IconName::Loader, "发送中".to_string()),
-        DeliveryStatus::Sent => (IconName::Check, "已发送".to_string()),
-        DeliveryStatus::Delivered => (IconName::CheckCheck, "已送达".to_string()),
-        DeliveryStatus::Failed => (IconName::TriangleAlert, "发送失败".to_string()),
+        DeliveryStatus::Sending => (
+            IconName::Loader,
+            crate::i18n::t("发送中").to_string(),
+        ),
+        DeliveryStatus::Sent => (IconName::Check, crate::i18n::t("已发送").to_string()),
+        DeliveryStatus::Delivered => (
+            IconName::CheckCheck,
+            crate::i18n::t("已送达").to_string(),
+        ),
+        DeliveryStatus::Failed => (
+            IconName::TriangleAlert,
+            crate::i18n::t("发送失败").to_string(),
+        ),
         DeliveryStatus::Read => (
             IconName::CheckCheck,
             if readers > 0 {
-                format!("已读 {readers} 人")
+                if crate::i18n::is_en() {
+                    format!("Read by {readers}")
+                } else {
+                    format!("已读 {readers} 人")
+                }
             } else {
-                "已读".to_string()
+                crate::i18n::t("已读").to_string()
             },
         ),
     };
@@ -1682,7 +1715,7 @@ fn group_announcement_banner(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> 
                         .text_size(px(10.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::accent()))
-                        .child("群公告"),
+                        .child(crate::i18n::t("群公告")),
                 )
                 .child(
                     div()
@@ -1695,7 +1728,7 @@ fn group_announcement_banner(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> 
             div()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child("查看"),
+                .child(crate::i18n::t("查看")),
         )
         .id("group-announcement-banner")
         .on_click(cx.listener(|this, _, window, cx| {
@@ -1815,7 +1848,7 @@ fn message_row(
                                             el.underline()
                                                 .text_color(rgb(palette::text_link()))
                                         })
-                                        .child("（已编辑）")
+                                        .child(crate::i18n::t("（已编辑）"))
                                         .id(format!("msg-edited-{index}"))
                                         .on_mouse_down(
                                             MouseButton::Left,
@@ -1858,7 +1891,7 @@ fn message_row(
                             .child(
                                 div()
                                     .text_color(rgb(palette::text_muted()))
-                                    .child("Enter 保存 · Esc 放弃"),
+                                    .child(crate::i18n::t("Enter 保存 · Esc 放弃")),
                             )
                             .child(
                                 div()
@@ -1867,7 +1900,7 @@ fn message_row(
                                     .justify_end()
                                     .text_color(rgb(palette::text_link()))
                                     .hover(|el| el.underline())
-                                    .child("取消")
+                                    .child(crate::i18n::t("取消"))
                                     .id(format!("edit-cancel-{index}"))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.cancel_edit();
@@ -2005,7 +2038,7 @@ fn message_row(
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("快捷回应"),
+                        .child(crate::i18n::t("快捷回应")),
                 );
             for emoji in ["👍", "🎉", "👀"] {
                 quick = quick.child(
@@ -2086,7 +2119,7 @@ fn message_row(
                             .child(
                                 div()
                                     .text_size(px(11.))
-                                    .child("回复"),
+                                    .child(crate::i18n::t("回复")),
                             )
                             .id(reply_id)
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -2306,7 +2339,7 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.voice_manager_select_all(cx);
                                 }))
-                                .child("全选/清空"),
+                                .child(crate::i18n::t("全选/清空")),
                         )
                         .child(
                             div()
@@ -2322,7 +2355,7 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.voice_manager_transcribe(cx);
                                 }))
-                                .child("批量转写"),
+                                .child(crate::i18n::t("批量转写")),
                         )
                         .child(
                             div()
@@ -2338,7 +2371,7 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.voice_manager_copy(cx);
                                 }))
-                                .child("复制转写"),
+                                .child(crate::i18n::t("复制转写")),
                         )
                         .child(
                             div()
@@ -2354,7 +2387,7 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.voice_manager_tag_important(cx);
                                 }))
-                                .child("标记重要"),
+                                .child(crate::i18n::t("标记重要")),
                         )
                         .child(
                             div()
@@ -2370,7 +2403,7 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.export_voice_bundle(cx);
                                 }))
-                                .child("打包导出"),
+                                .child(crate::i18n::t("打包导出")),
                         )
                         .child(
                             div()
@@ -2386,7 +2419,7 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_voice_manager(cx);
                                 }))
-                                .child("关闭"),
+                                .child(crate::i18n::t("关闭")),
                         ),
                 ),
         )
@@ -2496,7 +2529,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.advance_voice_playlist(cx);
                         }))
-                        .child("下一首"),
+                        .child(crate::i18n::t("下一首")),
                 )
                 .child(
                     div()
@@ -2512,7 +2545,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.clear_voice_playlist(cx);
                         }))
-                        .child("清空"),
+                        .child(crate::i18n::t("清空")),
                 ),
         );
     }

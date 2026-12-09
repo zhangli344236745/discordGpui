@@ -155,7 +155,7 @@ fn article_detail(
                 .text_size(px(11.5))
                 .text_color(rgb(palette::text_link()))
                 .child(ico(IconName::ChevronLeft, Size::XSmall))
-                .child("返回列表")
+                .child(crate::i18n::t("返回列表"))
                 .id("help-back")
                 .on_click(cx.listener(|this, _, _, cx| this.close_help_article(cx))),
         )
@@ -195,7 +195,7 @@ fn article_detail(
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette::text_primary()))
-                    .child("要点"),
+                    .child(crate::i18n::t("要点")),
             )
             .child(tips)
         })
@@ -203,7 +203,7 @@ fn article_detail(
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_dim()))
-                .child("内容是本地演示文档，与当前已实现的功能保持一致。"),
+                .child(crate::i18n::t("内容是本地演示文档，与当前已实现的功能保持一致。")),
         )
 }
 
@@ -229,7 +229,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_size(px(10.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_muted()))
-                .child("分类"),
+                .child(crate::i18n::t("分类")),
         )
         .child(nav_item(
             "全部",
@@ -266,13 +266,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 div()
                     .text_size(px(13.))
                     .text_color(rgb(palette::text_secondary()))
-                    .child("没有匹配的帮助主题"),
+                    .child(crate::i18n::t("没有匹配的帮助主题")),
             )
             .child(
                 div()
                     .text_size(px(11.5))
                     .text_color(rgb(palette::text_muted()))
-                    .child("换个关键词，或点左侧「全部」看完整列表"),
+                    .child(crate::i18n::t("换个关键词，或点左侧「全部」看完整列表")),
             )
             .into_any_element()
     } else {
@@ -316,7 +316,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             format!("「{query}」命中 {match_count} 篇")
                         })
                         .when(app.help_category.is_some(), |el| {
-                            el.child("· 切换关键词会自动回到全部分类")
+                            el.child(crate::i18n::t("· 切换关键词会自动回到全部分类"))
                         }),
                 ),
         )
@@ -391,13 +391,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                         .text_size(px(15.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(palette::text_primary()))
-                                        .child("帮助中心"),
+                                        .child(crate::i18n::t("帮助中心")),
                                 )
                                 .child(
                                     div()
                                         .text_size(px(11.))
                                         .text_color(rgb(palette::text_muted()))
-                                        .child("按功能查用法，或直接搜索关键词"),
+                                        .child(crate::i18n::t("按功能查用法，或直接搜索关键词")),
                                 ),
                         )
                         .child(div().flex_1())

@@ -146,7 +146,7 @@ fn notification_row(
                                 el.bg(rgb(palette::bg_toolbar_hover()))
                                     .text_color(rgb(palette::accent()))
                             })
-                            .child("标为未读")
+                            .child(crate::i18n::t("标为未读"))
                             .id(format!("inbox-mark-unread-{index}"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle_notification_read(index, cx);
@@ -164,7 +164,7 @@ fn notification_row(
                             el.bg(rgb(palette::bg_toolbar_hover()))
                                 .text_color(rgb(palette::danger()))
                         })
-                        .child("静音")
+                        .child(crate::i18n::t("静音"))
                         .id(format!("inbox-mute-{index}"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.mute_notification(index, cx);
@@ -293,7 +293,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             div()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child("已静音"),
+                .child(crate::i18n::t("已静音")),
         );
     for (index, key) in app.muted_notification_targets.iter().enumerate() {
         let label = app.muted_target_label(key);
@@ -337,7 +337,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("收件箱"),
+                        .child(crate::i18n::t("收件箱")),
                 )
                 .child(
                     div()
@@ -364,7 +364,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             el.bg(rgb(palette::bg_channel_hover()))
                                 .text_color(rgb(palette::text_primary()))
                         })
-                        .child("全部已读")
+                        .child(crate::i18n::t("全部已读"))
                         .id("inbox-mark-all")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.mark_all_notifications_read(cx);
@@ -440,7 +440,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_dim()))
                             .hover(|el| el.text_color(rgb(palette::text_primary())))
-                            .child("清除")
+                            .child(crate::i18n::t("清除"))
                             .id("inbox-clear-search")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.clear_inbox_search(window, cx);

@@ -74,7 +74,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     div()
                         .text_size(px(11.5))
                         .text_color(rgb(palette::text_secondary()))
-                        .child("说明误封或情况，管理员会在服务器设置中处理。至少 10 个字符。"),
+                        .child(crate::i18n::t("说明误封或情况，管理员会在服务器设置中处理。至少 10 个字符。")),
                 )
                 .child(
                     <Input as Sizable>::with_size(Input::new(&app.appeal_reason_input), Size::Large)
@@ -104,7 +104,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_color(rgb(palette::text_primary()))
                                 .id("appeal-cancel")
                                 .on_click(cx.listener(|this, _, _, cx| this.close_appeal(cx)))
-                                .child("取消"),
+                                .child(crate::i18n::t("取消")),
                         )
                         .child(
                             div()
@@ -120,7 +120,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.submit_appeal(cx);
                                 }))
-                                .child("提交申诉"),
+                                .child(crate::i18n::t("提交申诉")),
                         ),
                 ),
         )
