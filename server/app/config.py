@@ -138,6 +138,7 @@ class Settings(BaseSettings):
 
     # 私信呼叫
     call_ring_timeout_seconds: int = 60
+    group_call_invite_timeout_seconds: int = 60
     call_watchdog_interval_seconds: int = 15
 
     cors_origins: list[str] = ["*"]

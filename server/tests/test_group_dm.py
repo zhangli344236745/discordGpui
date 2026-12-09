@@ -1,5 +1,11 @@
-from httpx import AsyncClient
+from datetime import UTC, datetime, timedelta
 
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from app.models import GroupCallInvite, Notification
+from app.services.calls import expire_group_call_invites
 from tests.conftest import me, register
 
 
@@ -319,6 +325,47 @@ async def test_group_call_join_leave_end(client: AsyncClient) -> None:
         p["duration_secs"] >= 0 for p in summaries[0]["payload"]["participants"]
     )
     _ = bob
+
+
+async def test_group_call_invite_timeout_notifies(client: AsyncClient) -> None:
+    alice, alice_me = await _user(client, "groupinvite-alice@example.com")
+    bob, bob_me = await _user(client, "groupinvite-bob@example.com")
+    created = await client.post(
+        "/api/v1/group-dms",
+        headers=alice,
+        json={"name": "超时小队", "member_ids": [bob_me["id"]]},
+    )
+    assert created.status_code == 201, created.text
+    group_id = created.json()["id"]
+    started = await client.post(
+        f"/api/v1/group-dms/{group_id}/call",
+        headers=alice,
+        json={"kind": "voice"},
+    )
+    assert started.status_code == 200, started.text
+    call_id = started.json()["call"]["id"]
+
+    async with SessionLocal() as db:
+        invite = await db.get(GroupCallInvite, (call_id, bob_me["id"]))
+        assert invite is not None and invite.state == "pending"
+        invite.created_at = datetime.now(UTC) - timedelta(seconds=61)
+        await db.commit()
+
+    assert await expire_group_call_invites() == 1
+    assert await expire_group_call_invites() == 0
+
+    async with SessionLocal() as db:
+        invite = await db.get(GroupCallInvite, (call_id, bob_me["id"]))
+        assert invite is not None and invite.state == "timeout"
+        notice = await db.scalar(
+            select(Notification).where(
+                Notification.user_id == bob_me["id"],
+                Notification.kind == "call",
+            )
+        )
+    assert notice is not None
+    assert notice.title == "未接群组通话"
+    assert "超时小队" in notice.body
 
 
 async def test_group_call_mute_and_remove_participant(client: AsyncClient) -> None:

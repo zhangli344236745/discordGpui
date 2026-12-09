@@ -4237,7 +4237,7 @@ impl DiscordApp {
             "mention" => NotificationKind::Mention,
             "dm" => NotificationKind::Dm,
             "friend_request" => NotificationKind::FriendRequest,
-            "report" | "system" => NotificationKind::System,
+            "call" | "report" | "system" => NotificationKind::System,
             _ => NotificationKind::UnreadChannel,
         }
     }

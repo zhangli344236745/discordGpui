@@ -13,7 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import SessionLocal
 from app.ids import new_id
-from app.models import CallSession, DmChannel, DmMessage, User
+from app.models import (
+    CallSession,
+    DmChannel,
+    DmMessage,
+    GroupCall,
+    GroupCallInvite,
+    GroupDm,
+    User,
+)
 from app.realtime import outbox
 from app.realtime.events import Event
 from app.services import dm as dm_service
@@ -150,10 +158,56 @@ async def expire_ringing(now: datetime | None = None) -> int:
     return expired
 
 
+async def expire_group_call_invites(now: datetime | None = None) -> int:
+    """把超时未响应的群组通话邀请标记为 timeout，并给被邀请人发送未接通知。"""
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(seconds=settings.group_call_invite_timeout_seconds)
+    expired = 0
+    async with SessionLocal() as db:
+        invites = list(
+            (
+                await db.scalars(
+                    select(GroupCallInvite).where(GroupCallInvite.state == "pending")
+                )
+            ).all()
+        )
+        for invite in invites:
+            created = invite.created_at
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=UTC)
+            if created >= cutoff:
+                continue
+            invite.state = "timeout"
+            invite.responded_at = now
+            call = await db.get(GroupCall, invite.call_id)
+            group = await db.get(GroupDm, call.group_id) if call is not None else None
+            if call is not None and group is not None:
+                starter = await db.get(User, call.started_by)
+                label = "群组视频通话" if call.kind == "video" else "群组语音通话"
+                notifications.create(
+                    db,
+                    invite.user_id,
+                    "call",
+                    "group",
+                    group.id,
+                    title="未接群组通话",
+                    body=(
+                        f"{group.name or '群组'} · "
+                        f"{starter.display_name if starter else '有人'} 的{label}"
+                    ),
+                    actor_id=call.started_by,
+                )
+            expired += 1
+        if expired:
+            await db.commit()
+    return expired
+
+
 async def _watchdog() -> None:
     while True:
         try:
             await expire_ringing()
+            await expire_group_call_invites()
         except asyncio.CancelledError:
             raise
         except Exception:  # pragma: no cover
