@@ -67,7 +67,11 @@ fn attachment_chip(attachment: &Attachment, cx: &mut Context<DiscordApp>) -> imp
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(format!("{size} · 待发送")),
+                        .child(if crate::i18n::is_en() {
+                            format!("{size} · pending")
+                        } else {
+                            format!("{size} · 待发送")
+                        }),
                 ),
         )
         .child(
@@ -172,7 +176,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .on_click(move |_, _, _| {
                                 flag.store(true, std::sync::atomic::Ordering::Relaxed);
                             })
-                            .child(if cancelled { "取消中…" } else { "取消" }),
+                            .child(if cancelled {
+                                crate::i18n::t("取消中…")
+                            } else {
+                                crate::i18n::t("取消")
+                            }),
                     ),
             );
         }
@@ -243,7 +251,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::danger()))
                         .id("voice-record-cancel")
                         .on_click(cx.listener(|this, _, _, cx| this.cancel_voice_recording(cx)))
-                        .child("取消"),
+                        .child(crate::i18n::t("取消")),
                 )
                 .child(
                     div()
@@ -257,7 +265,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::WHITE))
                         .id("voice-record-stop")
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_voice_message(cx)))
-                        .child("停止"),
+                        .child(crate::i18n::t("停止")),
                 ),
         );
     }
@@ -325,7 +333,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::danger()))
                         .id("voice-preview-discard")
                         .on_click(cx.listener(|this, _, _, cx| this.discard_voice_preview(cx)))
-                        .child("删除"),
+                        .child(crate::i18n::t("删除")),
                 )
                 .child(
                     div()
@@ -339,7 +347,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::WHITE))
                         .id("voice-preview-send")
                         .on_click(cx.listener(|this, _, _, cx| this.send_voice_preview(cx)))
-                        .child("发送"),
+                        .child(crate::i18n::t("发送")),
                 ),
         );
     }
@@ -378,7 +386,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(10.5))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(format!("上传语音 {:.0}%", ratio * 100.0)),
+                        .child(if crate::i18n::is_en() {
+                            format!("Uploading voice {:.0}%", ratio * 100.0)
+                        } else {
+                            format!("上传语音 {:.0}%", ratio * 100.0)
+                        }),
                 )
                 .child(
                     div()
@@ -387,7 +399,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::danger()))
                         .id("voice-upload-cancel")
                         .on_click(cx.listener(|this, _, _, cx| this.cancel_voice_upload(cx)))
-                        .child("取消"),
+                        .child(crate::i18n::t("取消")),
                 ),
         );
     }
@@ -604,7 +616,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(
                     div()
                         .child(ico(IconName::Reply, Size::XSmall))
-                        .child(format!("回复 @{author}：{excerpt}", author = reply.author, excerpt = reply.excerpt)),
+                        .child(if crate::i18n::is_en() {
+                            format!("Replying to @{author}: {excerpt}", author = reply.author, excerpt = reply.excerpt)
+                        } else {
+                            format!("回复 @{author}：{excerpt}", author = reply.author, excerpt = reply.excerpt)
+                        }),
                 )
                 .child(
                     div()
@@ -721,7 +737,9 @@ fn mention_overlay(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoE
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(palette::text_muted()))
                 .child(if prefix.is_empty() {
-                    "选择一个成员".to_string()
+                    crate::i18n::t("选择一个成员").to_string()
+                } else if crate::i18n::is_en() {
+                    format!("Members matching \"@{prefix}\"")
                 } else {
                     format!("匹配 \"@{prefix}\" 的成员")
                 }),

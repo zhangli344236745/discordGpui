@@ -484,7 +484,15 @@ impl Render for SeekGhost {
 }
 
 fn call_duration(seconds: u64) -> String {
-    if seconds < 60 {
+    if crate::i18n::is_en() {
+        if seconds < 60 {
+            format!("{seconds}s")
+        } else if seconds < 3600 {
+            format!("{}m {}s", seconds / 60, seconds % 60)
+        } else {
+            format!("{}h {}m", seconds / 3600, seconds % 3600 / 60)
+        }
+    } else if seconds < 60 {
         format!("{seconds} 秒")
     } else if seconds < 3600 {
         format!("{} 分 {} 秒", seconds / 60, seconds % 60)
@@ -499,15 +507,18 @@ fn call_card(
     cx: &mut Context<DiscordApp>,
 ) -> impl IntoElement {
     let video = call.kind == "video";
-    let title = if video { "视频通话" } else { "语音通话" };
+    let title = crate::i18n::t(if video { "视频通话" } else { "语音通话" });
     let outcome = match call.outcome.as_str() {
-        "declined" => "已拒绝",
-        "timeout" => "未接听",
-        "" => "已结束",
-        _ => "已结束",
+        "declined" => crate::i18n::t("已拒绝"),
+        "timeout" => crate::i18n::t("未接听"),
+        _ => crate::i18n::t("已结束"),
     };
     let detail = if call.duration_secs > 0 {
-        format!("{outcome} · 停留 {}", call_duration(call.duration_secs))
+        if crate::i18n::is_en() {
+            format!("{outcome} · {} staying", call_duration(call.duration_secs))
+        } else {
+            format!("{outcome} · 停留 {}", call_duration(call.duration_secs))
+        }
     } else {
         outcome.to_string()
     };
@@ -518,7 +529,7 @@ fn call_card(
             div()
                 .text_size(px(10.5))
                 .text_color(rgb(palette::text_dim()))
-                .child("参与者"),
+                .child(crate::i18n::t("参与者")),
         );
         for (offset, participant) in call.participants.iter().enumerate() {
             let name = participant.name.clone();
@@ -613,7 +624,7 @@ fn call_card(
                 .text_color(rgb(palette::WHITE))
                 .hover(|el| el.bg(rgb(palette::accent_hover())))
                 .id(format!("call-summary-{index}"))
-                .child("回拨")
+                .child(crate::i18n::t("回拨"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.is_group() {
                         if this.group_call.is_some() {

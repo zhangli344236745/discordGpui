@@ -82,11 +82,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         )
                     })
                     .child(if is_group {
-                        format!("{group_members} 位成员")
+                        if crate::i18n::is_en() {
+                            format!("{group_members} members")
+                        } else {
+                            format!("{group_members} 位成员")
+                        }
                     } else if app.active_dm_online() {
-                        "在线".to_string()
+                        crate::i18n::t("在线").to_string()
                     } else {
-                        "离线".to_string()
+                        crate::i18n::t("离线").to_string()
                     }),
             )
         })
@@ -254,11 +258,23 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .bg(rgb(palette::bg_rail()))
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_secondary()))
-                                .child(format!(
-                                    "{} · {} 人",
-                                    if call.kind == "video" { "视频通话" } else { "语音通话" },
-                                    call.participants.len()
-                                )),
+                                .child(if crate::i18n::is_en() {
+                                    format!(
+                                        "{} · {} people",
+                                        crate::i18n::t(if call.kind == "video" {
+                                            "视频通话"
+                                        } else {
+                                            "语音通话"
+                                        }),
+                                        call.participants.len()
+                                    )
+                                } else {
+                                    format!(
+                                        "{} · {} 人",
+                                        if call.kind == "video" { "视频通话" } else { "语音通话" },
+                                        call.participants.len()
+                                    )
+                                }),
                         );
                         if app.group_call_connected {
                             row = row.child(crate::ui::icon_button(
@@ -294,7 +310,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.join_group_call(cx);
                                     }))
-                                    .child("加入通话"),
+                                    .child(crate::i18n::t("加入通话")),
                             );
                         }
                         if can_end_call {
@@ -313,7 +329,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.end_group_call(cx);
                                     }))
-                                    .child("结束"),
+                                    .child(crate::i18n::t("结束")),
                             );
                         }
                     } else {

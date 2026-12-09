@@ -132,7 +132,7 @@ CLIENT_PID=""
 sleep 0.3
 
 # 3. 有效会话：自动刷新登录 → 首屏 → WS，并注入消息/私信/呼叫/好友请求事件
-start_client online DISCORD_API_BASE="$BASE" DISCORD_SESSION_FILE="$TMP/session.json"
+start_client online DISCORD_API_BASE="$BASE" DISCORD_SESSION_FILE="$TMP/session.json" DISCORD_LANGUAGE=en-US
 sleep 4
 python3 - "$TMP" "$API" <<'PY'
 import json, sys, urllib.request
@@ -153,6 +153,9 @@ call("POST", "/friends/requests", {"username": "alice", "tag": ctx["alice_me"]["
 PY
 sleep 3
 check_alive online
+grep -q "\[i18n\] language=en-US" "$TMP/online.log" ||
+  { echo "FAIL online: English UI not active"; tail -20 "$TMP/online.log"; exit 1; }
+echo "PASS online: English UI"
 [ "$(gateway_connections)" = "1" ] && echo "PASS online: gateway=1" || { echo "FAIL online: gateway!=1"; exit 1; }
 kill "$CLIENT_PID" 2>/dev/null || true
 wait "$CLIENT_PID" 2>/dev/null || true

@@ -44,7 +44,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::success()))
-                        .child("语音已连接 · 点此查看房间"),
+                        .child(crate::i18n::t("语音已连接 · 点此查看房间")),
                 )
                 .child(
                     div()

@@ -12,12 +12,18 @@ use gpui_kit::prelude::FluentBuilder as _;
 
 fn tile_label(tile: &crate::app::VideoTile) -> String {
     let who = if tile.local {
-        "你".to_string()
+        crate::i18n::t("你").to_string()
     } else {
         tile.identity.clone()
     };
     if tile.kind == "screen" {
-        format!("屏幕共享 · {who}")
+        if crate::i18n::is_en() {
+            format!("Screen share · {who}")
+        } else {
+            format!("屏幕共享 · {who}")
+        }
+    } else if crate::i18n::is_en() {
+        format!("Camera · {who}")
     } else {
         format!("摄像头 · {who}")
     }
@@ -130,7 +136,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .bg(rgba(0x000000AA))
                         .text_size(px(9.))
                         .text_color(rgb(palette::WHITE))
-                        .child("点击还原"),
+                        .child(crate::i18n::t("点击还原")),
                 )
                 .into_any_element()
         } else {
@@ -190,7 +196,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.set_group_call_page(page.saturating_sub(1), cx);
                                 }))
-                                .child("‹ 上一页"),
+                                .child(crate::i18n::t("‹ 上一页")),
                         )
                         .child(
                             div()
@@ -210,7 +216,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         cx,
                                     );
                                 }))
-                                .child("下一页 ›"),
+                                .child(crate::i18n::t("下一页 ›")),
                         ),
                 );
             }
@@ -280,7 +286,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_size(px(10.5))
                                 .text_color(rgb(palette::accent()))
                                 .hover(|el| el.text_color(rgb(palette::text_primary())))
-                                .child("记录")
+                                .child(crate::i18n::t("记录"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_call_history(cx)
                                 })),
@@ -289,11 +295,23 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(10.5))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(format!(
-                                    "{} · {} 人",
-                                    if call.kind == "video" { "视频" } else { "语音" },
-                                    call.participants.len()
-                                )),
+                                .child(if crate::i18n::is_en() {
+                                    format!(
+                                        "{} · {} people",
+                                        crate::i18n::t(if call.kind == "video" {
+                                            "视频"
+                                        } else {
+                                            "语音"
+                                        }),
+                                        call.participants.len()
+                                    )
+                                } else {
+                                    format!(
+                                        "{} · {} 人",
+                                        if call.kind == "video" { "视频" } else { "语音" },
+                                        call.participants.len()
+                                    )
+                                }),
                         ),
                 ),
         )
@@ -327,7 +345,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_video_focus(&key.0, &key.1, cx);
                         }))
-                        .child(if focused_share { "还原" } else { "聚焦" }),
+                        .child(crate::i18n::t(if focused_share { "还原" } else { "聚焦" })),
                 ),
         );
     }
@@ -347,7 +365,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_color(rgb(palette::WHITE))
                     .id("group-call-panel-join")
                     .on_click(cx.listener(|this, _, _, cx| this.join_group_call(cx)))
-                    .child("加入通话"),
+                    .child(crate::i18n::t("加入通话")),
             ),
         );
         return card.into_any_element();
@@ -359,7 +377,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             .gap_1()
             .child(control(
                 if app.mic_on { IconName::Mic } else { IconName::MicOff },
-                "麦克风",
+                crate::i18n::t("麦克风"),
                 "group-call-mic",
                 !app.mic_on,
                 false,
@@ -373,7 +391,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     } else {
                         IconName::VideoOff
                     },
-                    "摄像头",
+                    crate::i18n::t("摄像头"),
                     "group-call-camera",
                     !app.voice_camera_on,
                     false,
@@ -383,7 +401,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             })
             .child(control(
                 IconName::Monitor,
-                if app.screen_paused { "停止" } else { "共享" },
+                crate::i18n::t(if app.screen_paused { "停止" } else { "共享" }),
                 "group-call-screen",
                 app.voice_screen_on,
                 false,
@@ -397,7 +415,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     } else {
                         IconName::MonitorPause
                     },
-                    if app.screen_paused { "恢复" } else { "暂停" },
+                    crate::i18n::t(if app.screen_paused { "恢复" } else { "暂停" }),
                     "group-call-screen-pause",
                     app.screen_paused,
                     false,
@@ -407,7 +425,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             })
             .child(control(
                 IconName::PhoneOff,
-                "离开",
+                crate::i18n::t("离开"),
                 "group-call-leave",
                 false,
                 true,
@@ -417,7 +435,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             .when(can_end, |el| {
                 el.child(control(
                     IconName::X,
-                    "结束",
+                    crate::i18n::t("结束"),
                     "group-call-end",
                     false,
                     true,
@@ -480,7 +498,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .items_center()
                             .text_color(rgb(palette::accent()))
                             .child(ico(IconName::ScreenShare, Size::XSmall))
-                            .child(div().text_size(px(9.5)).child("共享中")),
+                            .child(div().text_size(px(9.5)).child(crate::i18n::t("共享中"))),
                     )
                 })
                 .when(can_end && participant.id != me_id, |el| {
@@ -493,7 +511,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.set_group_call_muted(mute_id.clone(), !muted, cx);
                             }))
-                            .child(if muted { "取消静音" } else { "静音" }),
+                            .child(crate::i18n::t(if muted { "取消静音" } else { "静音" })),
                     )
                     .child(
                         div()
@@ -504,7 +522,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.remove_group_call_participant(remove_id.clone(), cx);
                             }))
-                            .child("移出"),
+                            .child(crate::i18n::t("移出")),
                     )
                 }),
         );
@@ -519,7 +537,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 div()
                     .text_size(px(10.5))
                     .text_color(rgb(palette::text_dim()))
-                    .child("参与者"),
+                    .child(crate::i18n::t("参与者")),
             )
             .child(people),
     );
@@ -531,10 +549,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     if !invites.is_empty() {
         let mut rows = v_flex().gap_1();
         for invite in invites {
+            let pending = invite.state != "declined" && invite.state != "timeout";
             let label = match invite.state.as_str() {
-                "declined" => "已拒绝",
-                "timeout" => "未接听",
-                _ => "待响应",
+                "declined" => crate::i18n::t("已拒绝"),
+                "timeout" => crate::i18n::t("未接听"),
+                _ => crate::i18n::t("待响应"),
             };
             rows = rows.child(
                 h_flex()
@@ -552,7 +571,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .child(
                         div()
                             .text_size(px(9.5))
-                            .text_color(if label == "待响应" {
+                            .text_color(if pending {
                                 rgb(palette::text_dim())
                             } else {
                                 rgb(palette::danger())
@@ -571,7 +590,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     div()
                         .text_size(px(10.5))
                         .text_color(rgb(palette::text_dim()))
-                        .child("邀请"),
+                        .child(crate::i18n::t("邀请")),
                 )
                 .child(rows),
         );

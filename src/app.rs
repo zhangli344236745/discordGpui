@@ -6585,6 +6585,7 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.language.as_deref() {
             self.language = crate::i18n::Language::from_key(value);
+            crate::i18n::set_current(self.language);
             applied += 1;
         }
         let theme = prefs.theme.as_deref().map(|key| {
@@ -22874,6 +22875,7 @@ impl DiscordApp {
     /// 色板是原子量，`cx.notify()` 后整棵树会用新颜色重建。
     pub(crate) fn set_language(&mut self, language: crate::i18n::Language, cx: &mut Context<Self>) {
         self.language = language;
+        crate::i18n::set_current(language);
         cx.notify();
     }
 
@@ -25424,6 +25426,12 @@ impl DiscordApp {
         self.current_session = self.session_key();
         self.sync_invite_channel();
         self.sync_drafts_from_server(cx);
+        if let Ok(value) = std::env::var("DISCORD_LANGUAGE") {
+            let language = crate::i18n::Language::from_key(&value);
+            self.language = language;
+            crate::i18n::set_current(language);
+            eprintln!("[i18n] language={}", language.key());
+        }
         self.maybe_autojoin_voice(cx);
         self.maybe_auto_camera_preview(cx);
         self.maybe_auto_mic_test(cx);

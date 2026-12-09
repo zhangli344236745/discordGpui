@@ -334,6 +334,15 @@ pub struct VoiceHistoryRecord {
 
 impl CallRecord {
     pub fn outcome_label(&self) -> &'static str {
+        if crate::i18n::is_en() {
+            return match self.outcome.as_str() {
+                "connected" => "Connected",
+                "missed" => "Missed",
+                "declined" => "Declined",
+                "cancelled" => "Cancelled",
+                _ => "Call",
+            };
+        }
         match self.outcome.as_str() {
             "connected" => "已接通",
             "missed" => "未接来电",

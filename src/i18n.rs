@@ -1,5 +1,7 @@
 //! 基础国际化：语言枚举、设置项标签与登录页文案。
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use crate::app::SettingsSection;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -129,6 +131,110 @@ fn en(key: &str) -> &'static str {
     }
 }
 
+static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+/// 把当前语言设为全局值，供不携带 `DiscordApp` 的 UI 辅助函数读取。
+pub fn set_current(language: Language) {
+    let value = match language {
+        Language::Zh => 0,
+        Language::En => 1,
+    };
+    CURRENT.store(value, Ordering::Relaxed);
+}
+
+pub fn current() -> Language {
+    match CURRENT.load(Ordering::Relaxed) {
+        1 => Language::En,
+        _ => Language::Zh,
+    }
+}
+
+pub fn is_en() -> bool {
+    current() == Language::En
+}
+
+/// 以中文原文为 key 的核心界面翻译。
+///
+/// 未收录的字符串原样返回中文，便于分批补齐；动态模板用 `en()` 分支处理。
+fn en_ui(zh: &'static str) -> Option<&'static str> {
+    Some(match zh {
+        "在线" => "Online",
+        "离线" => "Offline",
+        "加入通话" => "Join call",
+        "结束" => "End",
+        "视频通话" => "Video call",
+        "语音通话" => "Voice call",
+        "待发送" => "Pending",
+        "上传语音" => "Uploading voice",
+        "停止" => "Stop",
+        "删除" => "Delete",
+        "匹配" => "Matches",
+        "发送" => "Send",
+        "取消" => "Cancel",
+        "取消中…" => "Cancelling…",
+        "礼物" => "Gift",
+        "匹配" => "Matches",
+        "选择一个成员" => "Choose a member",
+        "全屏" => "Fullscreen",
+        "区域" => "Region",
+        "取消静音" => "Unmute",
+        "屏幕" => "Screen",
+        "已静音" => "Muted",
+        "摄像头" => "Camera",
+        "断开" => "Disconnect",
+        "暂无音效，可在服务器设置 → 音板上传" => {
+            "No sounds yet. Upload one in Server Settings → Soundboard."
+        }
+        "本地静音" => "Muted locally",
+        "还原" => "Restore",
+        "静音" => "Mute",
+        "音板" => "Soundboard",
+        "你" => "You",
+        "语音已连接 · 点此查看房间" => "Voice connected · open the room",
+        "通话记录" => "Call history",
+        "还没有通话记录。" => "No call history yet.",
+        "清空" => "Clear",
+        "关闭" => "Close",
+        "群组" => "Group",
+        "视频" => "Video",
+        "语音" => "Voice",
+        "参与者" => "Participants",
+        "回拨" => "Call back",
+        "已拒绝" => "Declined",
+        "未接听" => "Missed",
+        "已结束" => "Ended",
+        "‹ 上一页" => "‹ Previous",
+        "下一页 ›" => "Next ›",
+        "共享" => "Share",
+        "共享中" => "Sharing",
+        "待响应" => "Pending",
+        "恢复" => "Resume",
+        "暂停" => "Pause",
+        "点击还原" => "Click to restore",
+        "离开" => "Leave",
+        "移出" => "Remove",
+        "聚焦" => "Focus",
+        "记录" => "History",
+        "邀请" => "Invite",
+        "麦克风" => "Mic",
+        "屏幕共享" => "Screen share",
+        "刚刚" => "just now",
+        "秒" => "s",
+        "分" => "m",
+        "小时" => "h",
+        "天" => "d",
+        _ => return None,
+    })
+}
+
+pub fn t(zh: &'static str) -> &'static str {
+    if is_en() {
+        en_ui(zh).unwrap_or(zh)
+    } else {
+        zh
+    }
+}
+
 pub fn tr(language: Language, key: &str) -> &'static str {
     match language {
         Language::Zh => zh(key),
@@ -159,7 +265,9 @@ pub fn settings_section_label(language: Language, section: SettingsSection) -> &
 #[cfg(test)]
 mod tests {
     use super::{Language, settings_section_label, tr};
-    use crate::app::SettingsSection;
+    use std::sync::atomic::{AtomicU8, Ordering};
+
+use crate::app::SettingsSection;
 
     #[test]
     fn language_keys_roundtrip() {
@@ -167,6 +275,12 @@ mod tests {
         assert_eq!(Language::from_key("zh-CN"), Language::Zh);
         assert_eq!(Language::from_key("unknown"), Language::Zh);
         assert_eq!(Language::En.key(), "en-US");
+    }
+
+    #[test]
+    fn core_ui_strings_translate_and_fallback() {
+        assert_eq!(super::en_ui("全屏"), Some("Fullscreen"));
+        assert_eq!(super::en_ui("未收录的字符串"), None);
     }
 
     #[test]

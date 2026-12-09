@@ -40,8 +40,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     if let Some(focused) = focused_tile.clone() {
         let tile_label = format!(
             "{} · {}",
-            if focused.local { "你".to_string() } else { focused.identity.clone() },
-            if focused.kind == "screen" { "屏幕" } else { "摄像头" }
+            if focused.local {
+                crate::i18n::t("你").to_string()
+            } else {
+                focused.identity.clone()
+            },
+            crate::i18n::t(if focused.kind == "screen" { "屏幕" } else { "摄像头" })
         );
         let identity = focused.identity.clone();
         let kind = focused.kind.clone();
@@ -90,7 +94,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_primary()))
                             .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                            .child("全屏")
+                            .child(crate::i18n::t("全屏"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.toggle_video_fullscreen(cx);
                             })),
@@ -105,7 +109,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_primary()))
                             .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                            .child("还原")
+                            .child(crate::i18n::t("还原"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle_video_focus(&unfocus_identity, &unfocus_kind, cx)
                             })),
@@ -141,7 +145,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .bg(rgb(palette::bg_rail()))
                             .text_size(px(8.))
                             .text_color(rgb(palette::text_primary()))
-                            .child("你"),
+                            .child(crate::i18n::t("你")),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.toggle_video_focus(&pip_key.0, &pip_key.1, cx);
@@ -193,8 +197,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .text_color(rgb(palette::text_primary()))
                             .child(format!(
                                 "{} · {}",
-                                if tile.local { "你".to_string() } else { tile.identity.clone() },
-                                if tile.kind == "screen" { "屏幕" } else { "摄像头" }
+                                if tile.local {
+                                    crate::i18n::t("你").to_string()
+                                } else {
+                                    tile.identity.clone()
+                                },
+                                crate::i18n::t(if tile.kind == "screen" {
+                                    "屏幕"
+                                } else {
+                                    "摄像头"
+                                })
                             )),
                     ),
             );
@@ -209,7 +221,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             div()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child(format!("还有 {remaining} 路画面未显示")),
+                .child(if crate::i18n::is_en() {
+                    format!("{remaining} more video feeds hidden")
+                } else {
+                    format!("还有 {remaining} 路画面未显示")
+                }),
         );
     }
 
@@ -239,7 +255,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     } else {
                         palette::text_primary()
                     }))
-                    .child("你"),
+                    .child(crate::i18n::t("你")),
             )
             .child(
                 div()
@@ -416,7 +432,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         div()
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_dim()))
-                            .child("已静音"),
+                            .child(crate::i18n::t("已静音")),
                     )
                 })
                 .when(local_muted, |el| {
@@ -424,7 +440,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         div()
                             .text_size(px(10.))
                             .text_color(rgb(palette::danger()))
-                            .child("本地静音"),
+                            .child(crate::i18n::t("本地静音")),
                     )
                 }),
         );
@@ -500,8 +516,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     .text_color(rgb(palette::text_dim()))
                     .child(ico(IconName::Signal, Size::XSmall))
                     .child(format!("{} ms", stats.rtt_ms))
-                    .child(format!("丢包 {:.1}%", stats.loss_pct))
-                    .child(format!("抖动 {} ms", stats.jitter_ms))
+                    .child(if crate::i18n::is_en() {
+                        format!("Loss {:.1}%", stats.loss_pct)
+                    } else {
+                        format!("丢包 {:.1}%", stats.loss_pct)
+                    })
+                    .child(if crate::i18n::is_en() {
+                        format!("Jitter {} ms", stats.jitter_ms)
+                    } else {
+                        format!("抖动 {} ms", stats.jitter_ms)
+                    })
                     .child(format!("↑{}k ↓{}k", stats.up_kbps, stats.down_kbps)),
             )
         })
@@ -511,7 +535,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_size(px(10.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(palette::text_muted()))
-                .child(format!("语音房间 · {} 人", app.voice_participants.len() + 1)),
+                .child(if crate::i18n::is_en() {
+                    format!("Voice room · {} people", app.voice_participants.len() + 1)
+                } else {
+                    format!("语音房间 · {} 人", app.voice_participants.len() + 1)
+                }),
         )
         .when(screen_count > 0 || camera_count > 0, |el| {
             el.child(
@@ -527,7 +555,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .gap_1()
                                 .items_center()
                                 .child(ico(IconName::ScreenShare, Size::XSmall))
-                                .child(format!("共享 {screen_count}")),
+                                .child(if crate::i18n::is_en() {
+                                format!("Shared {screen_count}")
+                            } else {
+                                format!("共享 {screen_count}")
+                            }),
                         )
                     })
                     .when(camera_count > 0, |el| {
@@ -536,7 +568,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .gap_1()
                                 .items_center()
                                 .child(ico(IconName::Video, Size::XSmall))
-                                .child(format!("摄像头 {camera_count}")),
+                                .child(if crate::i18n::is_en() {
+                                format!("Cameras {camera_count}")
+                            } else {
+                                format!("摄像头 {camera_count}")
+                            }),
                         )
                     }),
             )
@@ -568,7 +604,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("暂无音效，可在服务器设置 → 音板上传"),
+                        .child(crate::i18n::t("暂无音效，可在服务器设置 → 音板上传")),
                 );
             }
             el.child(
@@ -582,7 +618,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(palette::text_muted()))
-                            .child("音板"),
+                            .child(crate::i18n::t("音板")),
                     )
                     .child(grid)
                     .when(app.soundboard_notice.is_some(), |el| {
@@ -652,7 +688,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             },
                             Size::XSmall,
                         ))
-                        .child(if app.mic_on { "静音" } else { "取消静音" })
+                        .child(if app.mic_on {
+                            crate::i18n::t("静音")
+                        } else {
+                            crate::i18n::t("取消静音")
+                        })
                         .id("voice-room-mic")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toggle_mic(cx);
@@ -765,7 +805,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 rgb(palette::text_secondary())
                             })
                             .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                            .child("区域")
+                            .child(crate::i18n::t("区域"))
                             .id("voice-room-screen-region")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.open_screen_region_picker(cx)
@@ -787,7 +827,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .text_color(rgb(palette::WHITE))
                         })
                         .child(ico(IconName::PhoneOff, Size::XSmall))
-                        .child("断开")
+                        .child(crate::i18n::t("断开"))
                         .id("voice-room-disconnect")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.leave_voice(cx);

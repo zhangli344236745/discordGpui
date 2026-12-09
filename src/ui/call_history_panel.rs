@@ -17,7 +17,17 @@ fn relative_time(at: u64) -> String {
         .map(|duration| duration.as_secs())
         .unwrap_or(at);
     let delta = now.saturating_sub(at);
-    if delta < 60 {
+    if crate::i18n::is_en() {
+        if delta < 60 {
+            "just now".into()
+        } else if delta < 3600 {
+            format!("{} min ago", delta / 60)
+        } else if delta < 86_400 {
+            format!("{} h ago", delta / 3600)
+        } else {
+            format!("{} d ago", delta / 86_400)
+        }
+    } else if delta < 60 {
         "刚刚".into()
     } else if delta < 3600 {
         format!("{} 分钟前", delta / 60)
@@ -37,7 +47,15 @@ fn outcome_color(outcome: &str) -> u32 {
 }
 
 fn duration_label(seconds: u64) -> String {
-    if seconds < 60 {
+    if crate::i18n::is_en() {
+        if seconds < 60 {
+            format!("{seconds}s")
+        } else if seconds < 3600 {
+            format!("{}m {}s", seconds / 60, seconds % 60)
+        } else {
+            format!("{}h {}m", seconds / 3600, seconds % 3600 / 60)
+        }
+    } else if seconds < 60 {
         format!("{seconds} 秒")
     } else if seconds < 3600 {
         format!("{} 分 {} 秒", seconds / 60, seconds % 60)
@@ -56,11 +74,11 @@ fn row(record: &CallRecord, index: usize, cx: &mut Context<DiscordApp>) -> impl 
     let is_group = record.kind == "group";
     let mut label = format!(
         "{} · {}",
-        if record.video { "视频" } else { "语音" },
+        crate::i18n::t(if record.video { "视频" } else { "语音" }),
         record.outcome_label()
     );
     if is_group {
-        label = format!("群组 · {label}");
+        label = format!("{} · {label}", crate::i18n::t("群组"));
     }
     if record.duration_secs > 0 {
         label = format!("{label} · {}", duration_label(record.duration_secs));
@@ -151,7 +169,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .p_3()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child("还没有通话记录。"),
+                .child(crate::i18n::t("还没有通话记录。")),
         );
     }
     for (index, record) in app.call_history.iter().enumerate() {
@@ -180,7 +198,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("通话记录"),
+                        .child(crate::i18n::t("通话记录")),
                 )
                 .child(
                     h_flex()
@@ -193,7 +211,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
                                 .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                                .child("清空")
+                                .child(crate::i18n::t("清空"))
                                 .id("call-history-clear")
                                 .on_click(cx.listener(|this, _, _, cx| this.clear_call_history(cx))),
                         )
@@ -205,7 +223,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_secondary()))
                                 .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                                .child("关闭")
+                                .child(crate::i18n::t("关闭"))
                                 .id("call-history-close")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.show_call_history = false;
