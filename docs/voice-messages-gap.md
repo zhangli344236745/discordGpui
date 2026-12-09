@@ -71,6 +71,7 @@
 | V39 | `voice-analytics-drilldown` | 语音统计按频道/成员钻取 | ✅ 已完成 |
 | V40 | `voice-analytics-recent-sessions` | 语音统计最近会话明细 | ✅ 已完成 |
 | V41 | `voice-session-detail-pagination` | 语音会话明细分页加载 | ✅ 已完成 |
+| V42 | `voice-session-details-csv` | 语音会话明细 CSV 导出 | ✅ 已完成 |
 | V6 | Windows/Linux 实机验收 | 目标平台验证 | 待平台 |
 | V15 | 采样级 seek | 精确音频定位 | 可选优化 |
 

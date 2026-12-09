@@ -1238,17 +1238,33 @@ pub struct VoiceAnalyticsDto {
     pub recent_sessions: Vec<VoiceSessionItemDto>,
 }
 
+pub(crate) fn csv_field(value: &str) -> String {
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+/// 语音会话明细 CSV：一行一条会话。
+pub fn voice_session_details_csv(items: &[VoiceSessionItemDto]) -> String {
+    let mut csv = String::from("user,channel,joined_at,left_at,duration_seconds\n");
+    for item in items {
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            csv_field(&item.name),
+            csv_field(&item.channel_name),
+            csv_field(&item.joined_at),
+            csv_field(&item.left_at),
+            item.duration_secs
+        ));
+    }
+    csv
+}
+
 impl VoiceAnalyticsDto {
     /// 导出为 CSV，首行为表头，totals/daily/channels 分别成行。
     pub fn to_csv(&self) -> String {
-        fn field(value: &str) -> String {
-            if value.contains([',', '"', '\n', '\r']) {
-                format!("\"{}\"", value.replace('"', "\"\""))
-            } else {
-                value.to_string()
-            }
-        }
-
         let mut csv = String::from(
             "section,name,date,sessions,seconds,unique_users,average_seconds,peak_concurrency\n",
         );
@@ -1263,7 +1279,7 @@ impl VoiceAnalyticsDto {
         for day in &self.daily {
             csv.push_str(&format!(
                 "daily,{},,{},{},,,\n",
-                field(&day.date),
+                csv_field(&day.date),
                 day.sessions,
                 day.seconds
             ));
@@ -1271,7 +1287,7 @@ impl VoiceAnalyticsDto {
         for channel in &self.channels {
             csv.push_str(&format!(
                 "channel,{},,{},{},,,\n",
-                field(&channel.name),
+                csv_field(&channel.name),
                 channel.sessions,
                 channel.seconds
             ));
@@ -1279,7 +1295,7 @@ impl VoiceAnalyticsDto {
         for user in &self.top_users {
             csv.push_str(&format!(
                 "user,{},,{},{},,,\n",
-                field(&user.name),
+                csv_field(&user.name),
                 user.sessions,
                 user.seconds
             ));
@@ -1895,6 +1911,30 @@ mod tests {
         assert_eq!(lines[3], "channel,\"闲聊, 频道\",,2,60,,,");
         assert_eq!(lines[4], "user,阿岚,,2,60,,,");
         assert!(csv.ends_with('\n'));
+    }
+
+    #[test]
+    fn voice_session_details_csv_escapes_fields() {
+        let items = vec![VoiceSessionItemDto {
+            id: "s1".into(),
+            user_id: "u1".into(),
+            name: "阿岚, \"岚\"".into(),
+            channel_id: "c1".into(),
+            channel_name: "闲聊\n频道".into(),
+            joined_at: "2026-12-09T10:00:00+00:00".into(),
+            left_at: "2026-12-09T10:05:00+00:00".into(),
+            duration_secs: 300,
+        }];
+        let csv = voice_session_details_csv(&items);
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(
+            lines[0],
+            "user,channel,joined_at,left_at,duration_seconds"
+        );
+        assert!(lines[1].starts_with("\"阿岚, \"\"岚\"\"\",\"闲聊"));
+        assert!(csv.contains(
+            "频道\",2026-12-09T10:00:00+00:00,2026-12-09T10:05:00+00:00,300"
+        ));
     }
 }
 

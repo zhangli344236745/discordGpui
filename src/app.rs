@@ -1271,6 +1271,8 @@ pub struct DiscordApp {
     pub(crate) voice_sessions_total: u64,
     pub(crate) voice_sessions_loading: bool,
     pub(crate) voice_sessions_notice: Option<String>,
+    pub(crate) voice_sessions_exporting: bool,
+    pub(crate) voice_sessions_export_notice: Option<String>,
     pub(crate) voice_analytics_notice: Option<String>,
     pub(crate) voice_analytics_export_notice: Option<String>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
@@ -3574,6 +3576,8 @@ impl DiscordApp {
             voice_sessions_total: 0,
             voice_sessions_loading: false,
             voice_sessions_notice: None,
+            voice_sessions_exporting: false,
+            voice_sessions_export_notice: None,
             voice_analytics_notice: None,
             voice_analytics_export_notice: None,
             voice_devices: None,
@@ -4836,6 +4840,8 @@ impl DiscordApp {
         self.voice_sessions_total = 0;
         self.voice_sessions_loading = false;
         self.voice_sessions_notice = None;
+        self.voice_sessions_exporting = false;
+        self.voice_sessions_export_notice = None;
         self.voice_analytics_notice = None;
         self.voice_analytics_export_notice = None;
         self.active_channel = self.first_text_channel().unwrap_or_default();
@@ -21697,6 +21703,83 @@ impl DiscordApp {
         self.voice_analytics_filter_label = Some(label);
         self.refresh_voice_analytics(cx);
         cx.notify();
+    }
+
+    pub(crate) fn export_voice_session_details_csv(&mut self, cx: &mut Context<Self>) {
+        if self.voice_sessions_exporting {
+            return;
+        }
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("voice-sessions.csv")
+            .save_file()
+        else {
+            return;
+        };
+        let days = self.voice_analytics_days;
+        let channel_id = self.voice_analytics_channel.clone();
+        let user_id = self.voice_analytics_user.clone();
+        self.voice_sessions_exporting = true;
+        self.voice_sessions_export_notice = Some("正在导出会话明细…".into());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let mut items = Vec::new();
+            let mut offset = 0u32;
+            let mut failure: Option<String> = None;
+            loop {
+                let result = net
+                    .execute_as::<crate::net::dto::VoiceSessionPageDto>(
+                        api::voice_sessions(
+                            &server_id,
+                            days,
+                            channel_id.as_deref(),
+                            user_id.as_deref(),
+                            50,
+                            offset,
+                        ),
+                        true,
+                    )
+                    .await;
+                match result {
+                    Ok(page) => {
+                        if page.items.is_empty() {
+                            break;
+                        }
+                        offset = offset.saturating_add(page.items.len() as u32);
+                        items.extend(page.items);
+                        if items.len() as u64 >= page.total {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        failure = Some(error.user_message().to_string());
+                        break;
+                    }
+                }
+            }
+            let notice = if let Some(error) = failure {
+                Some(format!("导出会话明细失败：{error}"))
+            } else if items.is_empty() {
+                Some("没有可导出的会话。".into())
+            } else {
+                match std::fs::write(&path, crate::net::dto::voice_session_details_csv(&items)) {
+                    Ok(_) => Some(format!("已导出会话明细：{}", path.display())),
+                    Err(error) => Some(format!("导出会话明细失败：{error}")),
+                }
+            };
+            let _ = this.update(cx, |app, cx| {
+                app.voice_sessions_exporting = false;
+                app.voice_sessions_export_notice = notice;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn load_more_voice_sessions(&mut self, cx: &mut Context<Self>) {
