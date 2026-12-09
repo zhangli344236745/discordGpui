@@ -749,6 +749,66 @@ async def typing(
     return {"ok": True}
 
 
+async def _post_group_call_summary(
+    db: AsyncSession, group: GroupDm, call: GroupCall
+) -> None:
+    """群组通话结束时写入 call 卡片；同一通话只写一次。"""
+    nonce = f"call-summary:{call.id}"
+    existing = await db.scalar(
+        select(GroupDmMessage).where(GroupDmMessage.client_nonce == nonce)
+    )
+    if existing is not None:
+        return
+    ended = call.ended_at or utcnow()
+    duration = 0
+    if call.created_at is not None:
+        try:
+            duration = int(max(0.0, (ended - call.created_at).total_seconds()))
+        except TypeError:
+            duration = 0
+    rows = (
+        await db.scalars(
+            select(GroupCallParticipant)
+            .where(GroupCallParticipant.call_id == call.id)
+            .order_by(GroupCallParticipant.joined_at)
+        )
+    ).all()
+    user_ids = [row.user_id for row in rows] or [call.started_by]
+    users = {
+        user.id: user
+        for user in (await db.scalars(select(User).where(User.id.in_(user_ids)))).all()
+    }
+    participants = [
+        {
+            "id": uid,
+            "name": users[uid].display_name if uid in users else "已注销用户",
+            "color": users[uid].avatar_color if uid in users else 0x808080,
+        }
+        for uid in user_ids
+    ]
+    label = "群组视频通话" if call.kind == "video" else "群组语音通话"
+    message = GroupDmMessage(
+        id=new_id(),
+        group_id=group.id,
+        author_id=call.started_by,
+        content=label,
+        msg_type="call",
+        payload={
+            "call_id": call.id,
+            "kind": call.kind,
+            "outcome": "connected",
+            "duration_secs": duration,
+            "participants": participants,
+        },
+        client_nonce=nonce,
+    )
+    db.add(message)
+    await db.flush()
+    data = await _message_out(db, message)
+    for member in await _members(db, group.id):
+        outbox.queue(db, "user", member.id, Event.GROUP_DM_MESSAGE_CREATE, data)
+
+
 @router.get("/group-dms/{group_id}/call")
 async def get_group_call(
     group_id: str,
@@ -876,6 +936,7 @@ async def leave_group_call(
     if not remaining:
         call.state = "ended"
         call.ended_at = utcnow()
+        await _post_group_call_summary(db, group, call)
         await db.commit()
         await _broadcast_call(db, group, call, Event.GROUP_CALL_END)
     else:
@@ -897,6 +958,7 @@ async def end_group_call(
         raise not_found("通话")
     call.state = "ended"
     call.ended_at = utcnow()
+    await _post_group_call_summary(db, group, call)
     await db.commit()
     await _broadcast_call(db, group, call, Event.GROUP_CALL_END)
     return {"call": await _call_payload(db, call)}
@@ -966,6 +1028,7 @@ async def remove_call_participant(
     if not remaining:
         call.state = "ended"
         call.ended_at = utcnow()
+        await _post_group_call_summary(db, group, call)
         await db.commit()
         await _broadcast_call(db, group, call, Event.GROUP_CALL_END)
     else:

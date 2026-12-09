@@ -1,6 +1,6 @@
 use gpui_kit::*;
 
-use crate::app::DiscordApp;
+use crate::app::{CallMode, DiscordApp};
 use crate::data::{Attachment, DeliveryStatus, ForwardOrigin, Poll, ReplyRef, Sticker};
 use crate::ui::theme::palette;
 use crate::ui::{avatar, ico, chat::message_menu};
@@ -481,6 +481,134 @@ impl Render for SeekGhost {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div().w(px(2.)).h(px(2.)).bg(rgba(0x00000000))
     }
+}
+
+fn call_duration(seconds: u64) -> String {
+    if seconds < 60 {
+        format!("{seconds} 秒")
+    } else if seconds < 3600 {
+        format!("{} 分 {} 秒", seconds / 60, seconds % 60)
+    } else {
+        format!("{} 小时 {} 分", seconds / 3600, seconds % 3600 / 60)
+    }
+}
+
+fn call_card(
+    call: &crate::data::CallSummary,
+    index: usize,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    let video = call.kind == "video";
+    let title = if video { "视频通话" } else { "语音通话" };
+    let outcome = match call.outcome.as_str() {
+        "declined" => "已拒绝",
+        "timeout" => "未接听",
+        "" => "已结束",
+        _ => "已结束",
+    };
+    let detail = if call.duration_secs > 0 {
+        format!("{outcome} · 停留 {}", call_duration(call.duration_secs))
+    } else {
+        outcome.to_string()
+    };
+    let participants = call
+        .participants
+        .iter()
+        .map(|participant| participant.name.clone())
+        .take(4)
+        .collect::<Vec<_>>()
+        .join("、");
+    let kind: &'static str = if video { "video" } else { "voice" };
+
+    h_flex()
+        .mt_1()
+        .w(px(370.))
+        .gap_3()
+        .items_center()
+        .px_3()
+        .py_2()
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .child(
+            div()
+                .w(px(32.))
+                .h(px(32.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(16.))
+                .bg(rgb(palette::bg_rail()))
+                .text_color(rgb(palette::accent()))
+                .child(ico(
+                    if video { IconName::Video } else { IconName::Phone },
+                    Size::Small,
+                )),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_0p5()
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(detail),
+                        ),
+                )
+                .when(!participants.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(participants),
+                    )
+                }),
+        )
+        .child(
+            h_flex()
+                .h(px(28.))
+                .px_3()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .bg(rgb(palette::accent()))
+                .text_size(px(11.))
+                .text_color(rgb(palette::WHITE))
+                .hover(|el| el.bg(rgb(palette::accent_hover())))
+                .id(format!("call-summary-{index}"))
+                .child("回拨")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.is_group() {
+                        if this.group_call.is_some() {
+                            this.join_group_call(cx);
+                        } else {
+                            this.start_group_call(kind, cx);
+                        }
+                    } else if let Some(friend) = this.active_dm.clone() {
+                        let mode = if kind == "video" {
+                            CallMode::Video
+                        } else {
+                            CallMode::Voice
+                        };
+                        this.start_dm_call(friend, mode, cx);
+                    }
+                })),
+        )
 }
 
 fn voice_card(
@@ -1722,7 +1850,7 @@ fn message_row(
             if let Some(reply) = &message.reply_to {
                 content = content.child(reply_quote_row(reply, index, cx));
             }
-            if !message.text.is_empty() {
+            if !message.text.is_empty() && message.call.is_none() {
                 content = content.child(
                     div()
                         .text_size(px(14.5))
@@ -1759,6 +1887,9 @@ fn message_row(
             }
             if let Some(embed) = &message.link_preview {
                 content = content.child(link_preview_card(app, embed, cx));
+            }
+            if let Some(call) = &message.call {
+                content = content.child(call_card(call, index, cx));
             }
             if let Some(voice) = &message.voice {
                 content = content.child(voice_card(app, voice, &message.id, index, cx));
@@ -2523,7 +2654,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::url_at;
+    use super::{call_duration, url_at};
+
+    #[test]
+    fn formats_call_summary_duration() {
+        assert_eq!(call_duration(4), "4 秒");
+        assert_eq!(call_duration(125), "2 分 5 秒");
+        assert_eq!(call_duration(3_700), "1 小时 1 分");
+    }
 
     fn chars(text: &str) -> Vec<char> {
         text.chars().collect()

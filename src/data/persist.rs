@@ -548,6 +548,8 @@ pub struct MessageOwned {
     pub readers: Vec<ReadReceiptOwned>,
     #[serde(default)]
     pub poll: Option<super::models::Poll>,
+    #[serde(default)]
+    pub call: Option<super::models::CallSummary>,
 }
 
 fn default_delivery() -> super::models::DeliveryStatus {
@@ -583,6 +585,7 @@ impl From<MessageOwned> for super::models::Message {
             delivery: value.delivery,
             readers: value.readers.into_iter().map(Into::into).collect(),
             poll: value.poll,
+            call: value.call,
         }
     }
 }

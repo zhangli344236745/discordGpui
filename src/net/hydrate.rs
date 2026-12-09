@@ -146,6 +146,64 @@ fn apply_translation(message: &mut Message, payload: Option<&serde_json::Value>)
         .to_string();
 }
 
+fn apply_call_summary(
+    message: &mut Message,
+    msg_type: &str,
+    payload: Option<&serde_json::Value>,
+) {
+    if msg_type != "call" {
+        return;
+    }
+    let Some(payload) = payload else {
+        return;
+    };
+    let participants = payload
+        .get("participants")
+        .and_then(|value| value.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    let name = row.get("name").and_then(|value| value.as_str())?;
+                    Some(crate::data::CallSummaryParticipant {
+                        id: row
+                            .get("id")
+                            .and_then(|value| value.as_str())
+                            .unwrap_or_default()
+                            .to_string(),
+                        name: name.to_string(),
+                        color: row
+                            .get("color")
+                            .and_then(|value| value.as_u64())
+                            .unwrap_or(0x808080) as u32,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    message.call = Some(crate::data::CallSummary {
+        call_id: payload
+            .get("call_id")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string(),
+        kind: payload
+            .get("kind")
+            .and_then(|value| value.as_str())
+            .unwrap_or("voice")
+            .to_string(),
+        outcome: payload
+            .get("outcome")
+            .and_then(|value| value.as_str())
+            .unwrap_or("")
+            .to_string(),
+        duration_secs: payload
+            .get("duration_secs")
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0),
+        participants,
+    });
+}
+
 fn apply_voice(
     message: &mut Message,
     msg_type: &str,
@@ -379,6 +437,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
         .to_string();
     message.forwarded = forward_origin_from_payload(dto.payload.as_ref());
     apply_payload_media(&mut message, dto.payload.as_ref());
+    apply_call_summary(&mut message, &dto.msg_type, dto.payload.as_ref());
     message.pinned = dto.pinned;
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
@@ -440,6 +499,7 @@ pub(crate) fn message_from(dto: &MessageDto) -> Message {
     apply_attachment(&mut message, &dto.attachments);
     apply_translation(&mut message, dto.payload.as_ref());
     apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
+    apply_call_summary(&mut message, &dto.msg_type, dto.payload.as_ref());
     for reaction in &dto.reactions {
         if let (Some(emoji), Some(count)) = (
             reaction.get("emoji").and_then(|value| value.as_str()),
@@ -478,6 +538,7 @@ pub(crate) fn dm_message_from(dto: &DmMessageDto) -> Message {
     apply_attachment(&mut message, &dto.attachments);
     apply_translation(&mut message, dto.payload.as_ref());
     apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
+    apply_call_summary(&mut message, &dto.msg_type, dto.payload.as_ref());
     message.reply_to = dto.reply_to.as_ref().map(|id| ReplyRef {
         author: "某条消息",
         excerpt: String::new(),
@@ -502,6 +563,7 @@ pub(crate) fn group_message_from(dto: &crate::net::dto::GroupMessageDto) -> Mess
     apply_attachment(&mut message, &dto.attachments);
     apply_translation(&mut message, dto.payload.as_ref());
     apply_voice(&mut message, &dto.msg_type, dto.payload.as_ref(), &dto.attachments);
+    apply_call_summary(&mut message, &dto.msg_type, dto.payload.as_ref());
     for reaction in &dto.reactions {
         if let (Some(emoji), Some(count)) = (
             reaction.get("emoji").and_then(|value| value.as_str()),

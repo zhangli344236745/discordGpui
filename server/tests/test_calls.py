@@ -48,6 +48,16 @@ async def test_call_state_machine_and_events(client: AsyncClient, world: dict) -
     idempotent = await client.post(f"/api/v1/dms/{dm_id}/call/hangup", headers=alice)
     assert idempotent.status_code == 200 and idempotent.json()["state"] == "ended"
 
+    listed = await client.get(f"/api/v1/dms/{dm_id}/messages", headers=alice)
+    assert listed.status_code == 200, listed.text
+    summaries = [item for item in listed.json()["items"] if item["type"] == "call"]
+    assert len(summaries) == 1
+    summary = summaries[0]
+    assert summary["payload"]["call_id"] == call["id"]
+    assert summary["payload"]["kind"] == "voice"
+    assert summary["payload"]["outcome"] == "hangup"
+    assert len(summary["payload"]["participants"]) == 2
+
 
 async def test_call_decline_and_outsider(client: AsyncClient, world: dict) -> None:
     alice, bob = world["alice"], world["bob"]

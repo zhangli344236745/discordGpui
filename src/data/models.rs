@@ -482,6 +482,34 @@ pub struct Message {
     pub readers: Vec<ReadReceipt>,
     /// 投票消息：正文可作为投票标题，另渲染投票卡。
     pub poll: Option<Poll>,
+    /// 通话摘要卡片：来自服务端 `type=call` 消息。
+    #[serde(default)]
+    pub call: Option<CallSummary>,
+}
+
+/// 通话摘要卡片。
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CallSummary {
+    #[serde(default)]
+    pub call_id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub outcome: String,
+    #[serde(default)]
+    pub duration_secs: u64,
+    #[serde(default)]
+    pub participants: Vec<CallSummaryParticipant>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CallSummaryParticipant {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
 }
 
 impl Message {
@@ -513,6 +541,7 @@ impl Message {
             delivery: DeliveryStatus::Sent,
             readers: Vec::new(),
             poll: None,
+            call: None,
         }
     }
 

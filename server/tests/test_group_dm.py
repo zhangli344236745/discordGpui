@@ -306,6 +306,15 @@ async def test_group_call_join_leave_end(client: AsyncClient) -> None:
     assert ended.status_code == 200
     assert ended.json()["call"]["state"] == "ended"
     assert (await client.get(f"/api/v1/group-dms/{group_id}/call", headers=alice)).json()["call"] is None
+    messages = await client.get(f"/api/v1/group-dms/{group_id}/messages", headers=alice)
+    assert messages.status_code == 200, messages.text
+    summaries = [item for item in messages.json()["items"] if item["type"] == "call"]
+    assert len(summaries) == 1
+    assert summaries[0]["payload"]["kind"] == "voice"
+    assert {p["id"] for p in summaries[0]["payload"]["participants"]} == {
+        alice_me["id"],
+        bob_me["id"],
+    }
     _ = bob
 
 
