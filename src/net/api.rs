@@ -326,11 +326,20 @@ pub fn invite_analytics(server_id: &str) -> ApiRequest {
     )
 }
 
-pub fn voice_analytics(server_id: &str, days: u32) -> ApiRequest {
-    ApiRequest::new(
-        Method::Get,
-        format!("/api/v1/servers/{server_id}/voice/analytics?days={days}"),
-    )
+pub fn voice_analytics(
+    server_id: &str,
+    days: u32,
+    channel_id: Option<&str>,
+    user_id: Option<&str>,
+) -> ApiRequest {
+    let mut path = format!("/api/v1/servers/{server_id}/voice/analytics?days={days}");
+    if let Some(channel_id) = channel_id {
+        path.push_str(&format!("&channel_id={channel_id}"));
+    }
+    if let Some(user_id) = user_id {
+        path.push_str(&format!("&user_id={user_id}"));
+    }
+    ApiRequest::new(Method::Get, path)
 }
 
 pub fn set_server_preview_channel(

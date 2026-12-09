@@ -273,10 +273,12 @@ async def update_my_voice_state(
 @router.get("/servers/{server_id}/voice/analytics")
 async def voice_analytics(
     days: int = 7,
+    channel_id: str | None = None,
+    user_id: str | None = None,
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """服务器语音使用统计：会话数、时长、独立用户、每日趋势与频道排行。"""
+    """服务器语音使用统计：会话数、时长、独立用户、趋势与排行，可按频道/成员筛选。"""
     ctx.require("MANAGE_SERVER")
     days = max(1, min(days, 90))
     since = utcnow() - timedelta(days=days)
@@ -292,6 +294,10 @@ async def voice_analytics(
             )
         ).all()
     )
+    if channel_id:
+        rows = [row for row in rows if row.channel_id == channel_id]
+    if user_id:
+        rows = [row for row in rows if row.user_id == user_id]
     total_seconds = sum(row.duration_secs for row in rows)
     users = {row.user_id for row in rows}
     daily: dict[str, dict[str, int]] = {}

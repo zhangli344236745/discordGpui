@@ -9,6 +9,7 @@ from tests.conftest import auth_headers, create_server
 
 async def test_voice_session_recorded_and_aggregated(client: AsyncClient) -> None:
     headers = await auth_headers(client)
+    me = (await client.get("/api/v1/users/@me", headers=headers)).json()
     server = await create_server(client, headers, "语音统计")
     tree = (await client.get(f"/api/v1/servers/{server['id']}/channels", headers=headers)).json()
     voice = next(channel for channel in tree["channels"] if channel["kind"] == "voice")
@@ -36,7 +37,40 @@ async def test_voice_session_recorded_and_aggregated(client: AsyncClient) -> Non
     assert data["top_users"][0]["sessions"] == 1
     assert data["channels"]
     assert data["channels"][0]["name"] == voice["name"]
+    assert data["top_users"][0]["user_id"] == me["id"]
     assert data["daily"]
+
+    filtered = await client.get(
+        f"/api/v1/servers/{server['id']}/voice/analytics?days=7"
+        f"&channel_id={voice['id']}&user_id={me['id']}",
+        headers=headers,
+    )
+    assert filtered.status_code == 200, filtered.text
+    filtered_data = filtered.json()
+    assert filtered_data["totals"]["sessions"] >= 1
+    assert filtered_data["totals"]["peak_concurrency"] == 1
+    assert len(filtered_data["channels"]) == 1
+    assert filtered_data["channels"][0]["channel_id"] == voice["id"]
+    assert len(filtered_data["top_users"]) == 1
+    assert filtered_data["top_users"][0]["user_id"] == me["id"]
+
+    text = next(channel for channel in tree["channels"] if channel["kind"] == "text")
+    empty = await client.get(
+        f"/api/v1/servers/{server['id']}/voice/analytics?days=7&channel_id={text['id']}",
+        headers=headers,
+    )
+    assert empty.status_code == 200, empty.text
+    empty_data = empty.json()
+    assert empty_data["totals"] == {
+        "sessions": 0,
+        "seconds": 0,
+        "unique_users": 0,
+        "average_seconds": 0,
+        "peak_concurrency": 0,
+    }
+    assert empty_data["daily"] == []
+    assert empty_data["channels"] == []
+    assert empty_data["top_users"] == []
 
 
 def test_peak_concurrency_handles_overlap_and_handoff() -> None:

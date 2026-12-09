@@ -4428,6 +4428,15 @@ fn voice_duration(seconds: u64) -> String {
 fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let mut card = card().child(field_label("语音使用"));
     let mut ranges = h_flex().gap_2();
+    if let Some(label) = &app.voice_analytics_filter_label {
+        ranges = ranges.child(filter_chip(
+            format!("{}: {} ×", crate::i18n::t("筛选"), label),
+            true,
+            "voice-analytics-filter-clear",
+            Box::new(|this, _, cx| this.clear_voice_analytics_filter(cx)),
+            cx,
+        ));
+    }
     for days in [7u32, 30, 90] {
         let label = if crate::i18n::is_en() {
             format!("Last {days} days")
@@ -4533,11 +4542,23 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         }
         let mut rows = v_flex().gap_1();
         for item in data.channels.iter().take(5) {
+            let channel_id = item.channel_id.clone();
+            let channel_name = item.name.clone();
             rows = rows.child(
                 h_flex()
                     .h(px(28.))
                     .gap_2()
                     .items_center()
+                    .id(format!("voice-analytics-channel-{}", item.channel_id))
+                    .cursor_pointer()
+                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.filter_voice_analytics_channel(
+                            channel_id.clone(),
+                            channel_name.clone(),
+                            cx,
+                        );
+                    }))
                     .child(
                         div()
                             .flex_1()
@@ -4565,11 +4586,23 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         card = card.child(field_label("Top 用户"));
         let mut user_rows = v_flex().gap_1();
         for item in data.top_users.iter().take(5) {
+            let user_id = item.user_id.clone();
+            let user_name = item.name.clone();
             user_rows = user_rows.child(
                 h_flex()
                     .h(px(28.))
                     .gap_2()
                     .items_center()
+                    .id(format!("voice-analytics-user-{}", item.user_id))
+                    .cursor_pointer()
+                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.filter_voice_analytics_user(
+                            user_id.clone(),
+                            user_name.clone(),
+                            cx,
+                        );
+                    }))
                     .child(
                         div()
                             .flex_1()

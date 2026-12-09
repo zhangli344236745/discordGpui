@@ -1264,6 +1264,9 @@ pub struct DiscordApp {
     pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
     pub(crate) voice_analytics: Option<crate::net::dto::VoiceAnalyticsDto>,
     pub(crate) voice_analytics_days: u32,
+    pub(crate) voice_analytics_channel: Option<String>,
+    pub(crate) voice_analytics_user: Option<String>,
+    pub(crate) voice_analytics_filter_label: Option<String>,
     pub(crate) voice_analytics_notice: Option<String>,
     pub(crate) voice_analytics_export_notice: Option<String>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
@@ -3560,6 +3563,9 @@ impl DiscordApp {
             invite_analytics: None,
             voice_analytics: None,
             voice_analytics_days: 7,
+            voice_analytics_channel: None,
+            voice_analytics_user: None,
+            voice_analytics_filter_label: None,
             voice_analytics_notice: None,
             voice_analytics_export_notice: None,
             voice_devices: None,
@@ -4814,6 +4820,12 @@ impl DiscordApp {
         if let Some(entries) = self.audit_by_server.get(&server_name) {
             self.audit = entries.clone();
         }
+        self.voice_analytics = None;
+        self.voice_analytics_channel = None;
+        self.voice_analytics_user = None;
+        self.voice_analytics_filter_label = None;
+        self.voice_analytics_notice = None;
+        self.voice_analytics_export_notice = None;
         self.active_channel = self.first_text_channel().unwrap_or_default();
         self.sync_invite_channel();
         self.reset_session(window, cx);
@@ -21603,11 +21615,18 @@ impl DiscordApp {
             return;
         };
         let days = self.voice_analytics_days;
+        let channel_id = self.voice_analytics_channel.clone();
+        let user_id = self.voice_analytics_user.clone();
         self.voice_analytics_notice = None;
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<crate::net::dto::VoiceAnalyticsDto>(
-                    api::voice_analytics(&server_id, days),
+                    api::voice_analytics(
+                        &server_id,
+                        days,
+                        channel_id.as_deref(),
+                        user_id.as_deref(),
+                    ),
                     true,
                 )
                 .await;
@@ -21634,6 +21653,40 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.voice_analytics_days = days.clamp(1, 90);
+        self.refresh_voice_analytics(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn filter_voice_analytics_channel(
+        &mut self,
+        channel_id: String,
+        label: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.voice_analytics_channel = Some(channel_id);
+        self.voice_analytics_user = None;
+        self.voice_analytics_filter_label = Some(label);
+        self.refresh_voice_analytics(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn filter_voice_analytics_user(
+        &mut self,
+        user_id: String,
+        label: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.voice_analytics_channel = None;
+        self.voice_analytics_user = Some(user_id);
+        self.voice_analytics_filter_label = Some(label);
+        self.refresh_voice_analytics(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn clear_voice_analytics_filter(&mut self, cx: &mut Context<Self>) {
+        self.voice_analytics_channel = None;
+        self.voice_analytics_user = None;
+        self.voice_analytics_filter_label = None;
         self.refresh_voice_analytics(cx);
         cx.notify();
     }
