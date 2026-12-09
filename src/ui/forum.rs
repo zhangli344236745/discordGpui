@@ -97,7 +97,7 @@ fn header(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .font_weight(FontWeight::MEDIUM)
                 .hover(|el| el.bg(rgb(palette::accent_hover())))
                 .child(ico(IconName::MessageSquarePlus, Size::XSmall))
-                .child("新建帖子")
+                .child(crate::i18n::t("新建帖子"))
                 .id("forum-new-post")
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.toggle_forum_composer(window, cx);
@@ -171,7 +171,7 @@ fn list(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(palette::text_muted()))
-                                .child("排序"),
+                                .child(crate::i18n::t("排序")),
                         )
                         .children(sorts.iter().map(|sort| {
                             let value = *sort;
@@ -253,7 +253,7 @@ fn post_card(post: &ForumPost, cx: &mut Context<DiscordApp>) -> impl IntoElement
                 .text_color(rgb(palette::text_muted()))
                 .text_size(px(10.))
                 .child(ico(IconName::Pin, Size::XSmall))
-                .child("置顶"),
+                .child(crate::i18n::t("置顶")),
         );
     }
     if post.locked {
@@ -268,7 +268,7 @@ fn post_card(post: &ForumPost, cx: &mut Context<DiscordApp>) -> impl IntoElement
                 .text_color(rgb(palette::text_muted()))
                 .text_size(px(10.))
                 .child(ico(IconName::Shield, Size::XSmall))
-                .child("已锁定"),
+                .child(crate::i18n::t("已锁定")),
         );
     }
 
@@ -392,7 +392,7 @@ fn detail(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                 .text_align(TextAlign::Center)
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child("还没有回帖，来抢个沙发"),
+                .child(crate::i18n::t("还没有回帖，来抢个沙发")),
         );
     } else {
         for reply in &post.replies {
@@ -469,7 +469,7 @@ fn detail(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                         .text_color(rgb(palette::text_secondary()))
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
                         .child(ico(IconName::ChevronLeft, Size::XSmall))
-                        .child("返回帖子列表")
+                        .child(crate::i18n::t("返回帖子列表"))
                         .id("forum-back")
                         .on_click(cx.listener(|this, _, _, cx| this.close_forum_post(cx))),
                 )
@@ -548,7 +548,11 @@ fn detail(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                                         div()
                                             .text_size(px(11.))
                                             .text_color(rgb(palette::text_dim()))
-                                            .child(format!("发布于 {}", post.time_label())),
+                                            .child(if crate::i18n::is_en() {
+                                            format!("Posted {}", post.time_label())
+                                        } else {
+                                            format!("发布于 {}", post.time_label())
+                                        }),
                                     ),
                             ),
                         )
@@ -573,7 +577,11 @@ fn detail(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(palette::text_secondary()))
-                                .child(format!("{} 条回帖", post.reply_count())),
+                                .child(if crate::i18n::is_en() {
+                                    format!("{} replies", post.reply_count())
+                                } else {
+                                    format!("{} 条回帖", post.reply_count())
+                                }),
                         )
                         .child(replies),
                 ),
@@ -596,7 +604,7 @@ fn reply_box(app: &DiscordApp, cx: &mut Context<DiscordApp>, locked: bool) -> im
             .text_color(rgb(palette::text_dim()))
             .text_size(px(13.))
             .child(ico(IconName::Shield, Size::Small))
-            .child("该帖子已锁定，无法继续回复")
+            .child(crate::i18n::t("该帖子已锁定，无法继续回复"))
             .into_any_element();
     }
 
@@ -633,7 +641,7 @@ fn reply_box(app: &DiscordApp, cx: &mut Context<DiscordApp>, locked: bool) -> im
                 .text_size(px(13.))
                 .font_weight(FontWeight::MEDIUM)
                 .hover(|el| el.bg(rgb(palette::accent_hover())))
-                .child("回复")
+                .child(crate::i18n::t("回复"))
                 .id("forum-reply-send")
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.send_forum_reply(window, cx);
@@ -751,7 +759,7 @@ fn composer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement 
                                 .text_size(px(18.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(palette::text_primary()))
-                                .child("新建帖子"),
+                                .child(crate::i18n::t("新建帖子")),
                         )
                         .child(crate::ui::close_button(
                             "forum-composer-close",
@@ -770,7 +778,7 @@ fn composer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement 
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(palette::text_secondary()))
-                                .child("标题"),
+                                .child(crate::i18n::t("标题")),
                         )
                         .child(
                             div()
@@ -796,7 +804,7 @@ fn composer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement 
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(palette::text_secondary()))
-                                .child("正文"),
+                                .child(crate::i18n::t("正文")),
                         )
                         .child(
                             div()
@@ -824,7 +832,7 @@ fn composer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement 
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(palette::text_secondary()))
-                                .child("标签（回车添加，最多 5 个）"),
+                                .child(crate::i18n::t("标签（回车添加，最多 5 个）")),
                         )
                         .when(!app.forum_tags_draft.is_empty(), |el| el.child(tags))
                         .child(
@@ -866,7 +874,7 @@ fn composer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement 
                                 .text_size(px(13.))
                                 .text_color(rgb(palette::text_secondary()))
                                 .hover(|el| el.text_color(rgb(palette::text_primary())))
-                                .child("取消")
+                                .child(crate::i18n::t("取消"))
                                 .id("forum-composer-cancel")
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     (*cancel)(this, window, cx);
@@ -885,7 +893,7 @@ fn composer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement 
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .hover(|el| el.bg(rgb(palette::accent_hover())))
-                                .child("发布帖子")
+                                .child(crate::i18n::t("发布帖子"))
                                 .id("forum-composer-submit")
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.create_forum_post(window, cx);
@@ -897,6 +905,14 @@ fn composer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement 
 
 /// 分钟数转相对时间标签，与模型层的 time_label 保持一致。
 fn relative_label(minutes: u32) -> String {
+    if crate::i18n::is_en() {
+        return match minutes {
+            0..=1 => "just now".into(),
+            2..=59 => format!("{minutes} min ago"),
+            60..=1439 => format!("{} h ago", minutes / 60),
+            _ => format!("{} d ago", minutes / 1440),
+        };
+    }
     match minutes {
         0..=1 => "刚刚".into(),
         2..=59 => format!("{} 分钟前", minutes),

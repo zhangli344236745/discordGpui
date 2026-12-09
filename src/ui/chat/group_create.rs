@@ -97,7 +97,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         .text_size(px(14.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(palette::text_primary()))
-                                        .child("创建群组私信"),
+                                        .child(crate::i18n::t("创建群组私信")),
                                 ),
                         )
                         .child(
@@ -178,7 +178,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_group_create(cx);
                                 }))
-                                .child("取消"),
+                                .child(crate::i18n::t("取消")),
                         )
                         .child(
                             div()
@@ -196,7 +196,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.create_group_dm(cx);
                                 }))
-                                .child("创建"),
+                                .child(crate::i18n::t("创建")),
                         ),
                 ),
         )

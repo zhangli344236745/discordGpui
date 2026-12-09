@@ -39,7 +39,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .text_size(px(16.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(palette::text_primary()))
-                                .child("探索"),
+                                .child(crate::i18n::t("探索")),
                         ),
                 )
                 .child(
@@ -139,13 +139,13 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(15.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(palette::text_primary()))
-                        .child("没有找到匹配的服务器"),
+                        .child(crate::i18n::t("没有找到匹配的服务器")),
                 )
                 .child(
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_muted()))
-                        .child("换个关键词，或切回「全部」分类看看"),
+                        .child(crate::i18n::t("换个关键词，或切回「全部」分类看看")),
                 ),
         );
     } else {
@@ -166,13 +166,13 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(24.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("发现服务器"),
+                        .child(crate::i18n::t("发现服务器")),
                 )
                 .child(
                     div()
                         .text_size(px(13.))
                         .text_color(rgb(palette::text_muted()))
-                        .child("挑一个感兴趣的社区加入，加入后会出现在左侧服务器栏。"),
+                        .child(crate::i18n::t("挑一个感兴趣的社区加入，加入后会出现在左侧服务器栏。")),
                 ),
         )
         .when(app.discover_detail.is_some(), |el| {
@@ -187,7 +187,7 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(palette::text_primary()))
-                            .child("为你推荐"),
+                            .child(crate::i18n::t("为你推荐")),
                     )
                     .child(recommended_row(app, cx)),
             )
@@ -197,7 +197,16 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_dim()))
-                .child(if filtered == app.discover_servers.len() {
+                .child(if crate::i18n::is_en() {
+                    if filtered == app.discover_servers.len() {
+                        format!("{filtered} servers")
+                    } else {
+                        format!(
+                            "Showing {filtered} / {} servers",
+                            app.discover_servers.len()
+                        )
+                    }
+                } else if filtered == app.discover_servers.len() {
                     format!("共 {} 个服务器", filtered)
                 } else {
                     format!("筛选出 {filtered} / {} 个服务器", app.discover_servers.len())
@@ -282,7 +291,7 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             div()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child("暂无公开频道"),
+                .child(crate::i18n::t("暂无公开频道")),
         );
     }
 
@@ -369,12 +378,21 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(format!(
-                                    "{} · {} 名成员 · 所有者 {}",
-                                    detail.tags.join(" · "),
-                                    detail.members,
-                                    detail.owner_name
-                                )),
+                                .child(if crate::i18n::is_en() {
+                                    format!(
+                                        "{} · {} members · owner {}",
+                                        detail.tags.join(" · "),
+                                        detail.members,
+                                        detail.owner_name
+                                    )
+                                } else {
+                                    format!(
+                                        "{} · {} 名成员 · 所有者 {}",
+                                        detail.tags.join(" · "),
+                                        detail.members,
+                                        detail.owner_name
+                                    )
+                                }),
                         )
                         .child(
                             div()
@@ -424,7 +442,7 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_discover_detail(cx);
                                 }))
-                                .child("关闭"),
+                                .child(crate::i18n::t("关闭")),
                         ),
                 ),
         )
@@ -436,7 +454,7 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_secondary()))
-                        .child("频道预览"),
+                        .child(crate::i18n::t("频道预览")),
                 )
                 .child(channels),
         )
@@ -478,7 +496,11 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(palette::text_secondary()))
-                            .child(format!("成员预览（{} 人）", detail.members)),
+                            .child(if crate::i18n::is_en() {
+                            format!("Member preview ({})", detail.members)
+                        } else {
+                            format!("成员预览（{} 人）", detail.members)
+                        }),
                     )
                     .child(members),
             )
@@ -495,7 +517,7 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("暂时没有可试读的消息"),
+                        .child(crate::i18n::t("暂时没有可试读的消息")),
                 );
             }
             for message in &detail.preview_messages {
@@ -543,7 +565,11 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(palette::text_secondary()))
-                            .child(format!("#{channel_name} · 试读最近消息")),
+                            .child(if crate::i18n::is_en() {
+                            format!("#{channel_name} · recent message preview")
+                        } else {
+                            format!("#{channel_name} · 试读最近消息")
+                        }),
                     )
                     .child(messages),
             )
@@ -627,7 +653,11 @@ fn recommended_row(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     div()
                                         .text_size(px(9.))
                                         .text_color(rgb(palette::text_dim()))
-                                        .child(format!("{} 名成员", entry.members)),
+                                        .child(if crate::i18n::is_en() {
+                                        format!("{} members", entry.members)
+                                    } else {
+                                        format!("{} 名成员", entry.members)
+                                    }),
                                 ),
                         ),
                 )
@@ -770,7 +800,11 @@ fn card(
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
                                 .child(ico(IconName::Users, Size::XSmall))
-                                .child(format!("{} 人", entry.members)),
+                                .child(if crate::i18n::is_en() {
+                                format!("{} people", entry.members)
+                            } else {
+                                format!("{} 人", entry.members)
+                            }),
                         )
                         .child(
                             h_flex()
@@ -786,7 +820,7 @@ fn card(
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.open_discover_detail(detail_id.clone(), cx);
                                 }))
-                                .child("预览"),
+                                .child(crate::i18n::t("预览")),
                         )
                         .child(
                             h_flex()

@@ -105,7 +105,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .bg(rgb(palette::bg_channel_hover()))
                             .text_size(px(9.5))
                             .text_color(rgb(palette::text_dim()))
-                            .child("群主"),
+                            .child(crate::i18n::t("群主")),
                     )
                 })
                 .when(member.id != group.owner_id && is_admin, |el| {
@@ -116,7 +116,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .bg(rgb(palette::bg_channel_hover()))
                             .text_size(px(9.5))
                             .text_color(rgb(palette::accent()))
-                            .child("管理员"),
+                            .child(crate::i18n::t("管理员")),
                     )
                 })
                 .when(is_owner && member.id != group.owner_id, |el| {
@@ -232,7 +232,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.add_group_member(add_id.clone(), cx);
                         }))
-                        .child("+ 添加"),
+                        .child(crate::i18n::t("+ 添加")),
                 ),
         );
     }
@@ -276,7 +276,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         .text_size(px(14.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(palette::text_primary()))
-                                        .child("群组信息"),
+                                        .child(crate::i18n::t("群组信息")),
                                 ),
                         )
                         .child(
@@ -312,7 +312,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(11.5))
                                 .text_color(rgb(palette::text_dim()))
-                                .child("群公告"),
+                                .child(crate::i18n::t("群公告")),
                         )
                         .when(!can_manage, |el| {
                             el.child(
@@ -357,7 +357,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.save_group_announcement(cx);
                                             }))
-                                            .child("保存公告"),
+                                            .child(crate::i18n::t("保存公告")),
                                     ),
                             )
                         })
@@ -429,7 +429,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         div()
                                             .text_size(px(11.5))
                                             .text_color(rgb(palette::text_dim()))
-                                            .child("成员权限"),
+                                            .child(crate::i18n::t("成员权限")),
                                     )
                                     .child(rows),
                             )
@@ -475,7 +475,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                         .on_click(cx.listener(move |this, _, _, cx| {
                                                             this.delete_group_role(role_id.clone(), cx);
                                                         }))
-                                                        .child("删除"),
+                                                        .child(crate::i18n::t("删除")),
                                                 ),
                                         ),
                                 );
@@ -487,7 +487,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         div()
                                             .text_size(px(11.5))
                                             .text_color(rgb(palette::text_dim()))
-                                            .child("自定义角色"),
+                                            .child(crate::i18n::t("自定义角色")),
                                     )
                                     .child(
                                         h_flex()
@@ -513,7 +513,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.create_group_role(cx);
                                                     }))
-                                                    .child("新建"),
+                                                    .child(crate::i18n::t("新建")),
                                             ),
                                     )
                                     .child(role_rows),
@@ -544,7 +544,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.rename_active_group(cx);
                                             }))
-                                            .child("保存名称"),
+                                            .child(crate::i18n::t("保存名称")),
                                     ),
                             )
                         })
@@ -565,7 +565,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 div()
                                     .text_size(px(11.5))
                                     .text_color(rgb(palette::text_dim()))
-                                    .child("添加成员"),
+                                    .child(crate::i18n::t("添加成员")),
                             )
                         })
                         .when(is_owner, |el| {
@@ -573,7 +573,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 div()
                                     .text_size(px(11.5))
                                     .text_color(rgb(palette::text_dim()))
-                                    .child("添加成员"),
+                                    .child(crate::i18n::t("添加成员")),
                             )
                         })
                         .child(

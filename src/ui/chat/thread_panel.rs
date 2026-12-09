@@ -40,7 +40,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
                         .child(ico(IconName::MessageSquare, Size::Small))
-                        .child(div().truncate().child("话题")),
+                        .child(div().truncate().child(crate::i18n::t("话题"))),
                 )
                 .child(
                     div()
@@ -142,7 +142,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(
                     div()
                         .text_size(px(12.))
-                        .child("还没有回复，来开个头吧"),
+                        .child(crate::i18n::t("还没有回复，来开个头吧")),
                 ),
         );
     }
@@ -224,7 +224,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             div()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child("Enter 发送回复 · Esc 关闭话题"),
+                .child(crate::i18n::t("Enter 发送回复 · Esc 关闭话题")),
         );
 
     div()
