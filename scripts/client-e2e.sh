@@ -132,7 +132,7 @@ CLIENT_PID=""
 sleep 0.3
 
 # 3. 有效会话：自动刷新登录 → 首屏 → WS，并注入消息/私信/呼叫/好友请求事件
-start_client online DISCORD_API_BASE="$BASE" DISCORD_SESSION_FILE="$TMP/session.json" DISCORD_LANGUAGE=en-US
+start_client online DISCORD_API_BASE="$BASE" DISCORD_SESSION_FILE="$TMP/session.json" DISCORD_LANGUAGE=en-US DISCORD_OPEN_SETTINGS=1
 sleep 4
 python3 - "$TMP" "$API" <<'PY'
 import json, sys, urllib.request

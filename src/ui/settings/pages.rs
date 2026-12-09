@@ -53,19 +53,21 @@ fn shell(title: &'static str, desc: &'static str) -> Div {
                         .text_size(px(20.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child(title),
+                        .child(crate::i18n::t(title)),
                 )
                 .child(
                     div()
                         .text_size(px(13.))
                         .text_color(rgb(palette::text_muted()))
-                        .child(desc),
+                        .child(crate::i18n::t(desc)),
                 ),
         )
 }
 
 fn group(title: &'static str) -> Div {
-    div().pt(px(8.)).child(crate::ui::section_label(title))
+    div()
+        .pt(px(8.))
+        .child(crate::ui::section_label(crate::i18n::t(title)))
 }
 
 fn info_row(label: &'static str, value: impl Into<SharedString>) -> Div {
@@ -81,7 +83,7 @@ fn info_row(label: &'static str, value: impl Into<SharedString>) -> Div {
             div()
                 .text_size(px(14.))
                 .text_color(rgb(palette::text_secondary()))
-                .child(label),
+                .child(crate::i18n::t(label)),
         )
         .child(
             div()
@@ -126,7 +128,7 @@ fn small_button(
         .text_size(px(14.))
         .text_color(rgb(palette::text_primary()))
         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-        .child(symbol)
+        .child(crate::i18n::t(symbol))
         .id(id)
         .on_click(cx.listener(move |this, _, window, cx| {
             handler(this, window, cx);
@@ -163,7 +165,7 @@ fn volume_row(
                     div()
                         .text_size(px(14.))
                         .text_color(rgb(palette::text_primary()))
-                        .child(label),
+                        .child(crate::i18n::t(label)),
                 )
                 .child(
                     div()
@@ -797,16 +799,22 @@ fn device_row(
                     div()
                         .text_size(px(14.))
                         .text_color(rgb(palette::text_primary()))
-                        .child(label),
+                        .child(crate::i18n::t(label)),
                 )
                 .child(
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(value.unwrap_or_else(|| "未检测到设备".into())),
+                        .child(value.unwrap_or_else(|| {
+                            if crate::i18n::is_en() {
+                                "No device detected".into()
+                            } else {
+                                "未检测到设备".into()
+                            }
+                        })),
                 ),
         )
-        .child(small_button("切换", id, handler, cx))
+        .child(small_button(crate::i18n::t("切换"), id, handler, cx))
 }
 
 fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {

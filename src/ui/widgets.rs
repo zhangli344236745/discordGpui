@@ -182,8 +182,8 @@ pub fn close_button(
 
 /// 一行开关：左侧标题 + 描述、右侧拨动条，点击整行生效（设置页通用）。
 pub fn toggle_row(
-    label: impl Into<SharedString>,
-    desc: impl Into<SharedString>,
+    label: &'static str,
+    desc: &'static str,
     on: bool,
     id: impl Into<ElementId>,
     handler: Box<ClickHandler>,
@@ -226,13 +226,13 @@ pub fn toggle_row(
                     div()
                         .text_size(px(14.))
                         .text_color(rgb(palette::text_primary()))
-                        .child(label.into()),
+                        .child(crate::i18n::t(label)),
                 )
                 .child(
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_muted()))
-                        .child(desc.into()),
+                        .child(crate::i18n::t(desc)),
                 ),
         )
         .child(track.child(knob))

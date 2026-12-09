@@ -25432,6 +25432,9 @@ impl DiscordApp {
             crate::i18n::set_current(language);
             eprintln!("[i18n] language={}", language.key());
         }
+        if std::env::var("DISCORD_OPEN_SETTINGS").ok().as_deref() == Some("1") {
+            self.show_settings = true;
+        }
         self.maybe_autojoin_voice(cx);
         self.maybe_auto_camera_preview(cx);
         self.maybe_auto_mic_test(cx);
