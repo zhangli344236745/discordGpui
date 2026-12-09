@@ -606,7 +606,11 @@ fn privacy(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_link()))
-                    .child(format!("密钥：{secret}")),
+                    .child(if crate::i18n::is_en() {
+                        format!("Secret: {secret}")
+                    } else {
+                        format!("密钥：{secret}")
+                    }),
             )
             .child(
                 div()
@@ -883,10 +887,17 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     Some((width, height))
                         if (width, height) != app.voice_camera_quality.dims() =>
                     {
-                        format!(
-                            "{} · 实际 {width}×{height}",
-                            app.voice_camera_quality.label()
-                        )
+                        if crate::i18n::is_en() {
+                            format!(
+                                "{} · actual {width}×{height}",
+                                app.voice_camera_quality.label()
+                            )
+                        } else {
+                            format!(
+                                "{} · 实际 {width}×{height}",
+                                app.voice_camera_quality.label()
+                            )
+                        }
                     }
                     _ => app.voice_camera_quality.label().to_string(),
                 }),
@@ -1243,17 +1254,33 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(info_row(
             "当前状态",
             if app.dnd_active() {
-                format!(
-                    "免打扰中：{} · {}",
-                    app.dnd_range_label(),
-                    app.dnd_days_label()
-                )
+                if crate::i18n::is_en() {
+                    format!(
+                        "DND: {} · {}",
+                        app.dnd_range_label(),
+                        app.dnd_days_label()
+                    )
+                } else {
+                    format!(
+                        "免打扰中：{} · {}",
+                        app.dnd_range_label(),
+                        app.dnd_days_label()
+                    )
+                }
             } else if app.dnd_enabled {
-                format!(
-                    "未生效：{} · {}",
-                    app.dnd_range_label(),
-                    app.dnd_days_label()
-                )
+                if crate::i18n::is_en() {
+                    format!(
+                        "Inactive: {} · {}",
+                        app.dnd_range_label(),
+                        app.dnd_days_label()
+                    )
+                } else {
+                    format!(
+                        "未生效：{} · {}",
+                        app.dnd_range_label(),
+                        app.dnd_days_label()
+                    )
+                }
             } else {
                 "关闭".to_string()
             },
@@ -1297,7 +1324,19 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     for (index, label) in ["一", "二", "三", "四", "五", "六", "日"].iter().enumerate() {
         let day = index as u8;
         days = days.child(filter_chip(
-            format!("周{label}"),
+            if crate::i18n::is_en() {
+                match *label {
+                    "一" => "Mon".to_string(),
+                    "二" => "Tue".to_string(),
+                    "三" => "Wed".to_string(),
+                    "四" => "Thu".to_string(),
+                    "五" => "Fri".to_string(),
+                    "六" => "Sat".to_string(),
+                    _ => "Sun".to_string(),
+                }
+            } else {
+                format!("周{label}")
+            },
             app.dnd_day_selected(day),
             format!("settings-dnd-day-{index}"),
             Box::new(move |this, _, _| this.toggle_dnd_day(day)),
@@ -1506,7 +1545,11 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(info_row("快照文件", app.snapshot_path()))
         .child(info_row(
             "内容规模",
-            format!("{messages} 条消息 · {channels} 个频道"),
+            if crate::i18n::is_en() {
+                format!("{messages} messages · {channels} channels")
+            } else {
+                format!("{messages} 条消息 · {channels} 个频道")
+            },
         ))
         .child(info_row("自动保存", "已开启（内容变化即写入）"))
         .child(info_row("最近一次操作", note));
@@ -1535,7 +1578,11 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(info_row("位置文件", app.scroll_memory_path_display()))
         .child(info_row(
             "已记忆会话",
-            format!("{} 个", app.scroll_memory_count()),
+            if crate::i18n::is_en() {
+                format!("{}", app.scroll_memory_count())
+            } else {
+                format!("{} 个", app.scroll_memory_count())
+            },
         ))
         .child(
             h_flex().w_full().child(action_button(
@@ -2125,7 +2172,11 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     if crate::i18n::is_en() {
                         format!("{} min", incident.duration_minutes)
                     } else {
-                        format!("{} 分钟", incident.duration_minutes)
+                        if crate::i18n::is_en() {
+                            format!("{} min", incident.duration_minutes)
+                        } else {
+                            format!("{} 分钟", incident.duration_minutes)
+                        }
                     }
                 } else {
                     crate::i18n::t("进行中").to_string()
@@ -2575,7 +2626,11 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(palette::success()))
-                                .child(format!("{name} 的 client_secret（只显示一次）")),
+                                .child(if crate::i18n::is_en() {
+                                format!("{name} client_secret (shown once)")
+                            } else {
+                                format!("{name} 的 client_secret（只显示一次）")
+                            }),
                         )
                         .child(
                             div()
@@ -2681,7 +2736,11 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .truncate()
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::danger()))
-                                    .child(format!("审核意见：{}", item.review_note)),
+                                    .child(if crate::i18n::is_en() {
+                                        format!("Review note: {}", item.review_note)
+                                    } else {
+                                        format!("审核意见：{}", item.review_note)
+                                    }),
                             )
                         }),
                 )
@@ -2855,7 +2914,11 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 div()
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::success()))
-                                    .child(format!("+{} 安装", day.installations)),
+                                    .child(if crate::i18n::is_en() {
+                                        format!("+{} installs", day.installations)
+                                    } else {
+                                        format!("+{} 安装", day.installations)
+                                    }),
                             )
                         }),
                 );
@@ -2908,7 +2971,11 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 div()
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::text_dim()))
-                                    .child(format!("{} 条消息", row.messages)),
+                                    .child(if crate::i18n::is_en() {
+                                        format!("{} messages", row.messages)
+                                    } else {
+                                        format!("{} 条消息", row.messages)
+                                    }),
                             ),
                     );
                 }
@@ -3175,7 +3242,11 @@ fn server_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     div()
                                         .text_size(px(10.))
                                         .text_color(rgb(palette::text_dim()))
-                                        .child(format!("{} 名成员", item.member_count)),
+                                        .child(if crate::i18n::is_en() {
+                                        format!("{} members", item.member_count)
+                                    } else {
+                                        format!("{} 名成员", item.member_count)
+                                    }),
                                 ),
                         ),
                 )
@@ -3432,7 +3503,11 @@ fn ops_dashboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(format!("{} 条消息", server.messages)),
+                                .child(if crate::i18n::is_en() {
+                                    format!("{} messages", server.messages)
+                                } else {
+                                    format!("{} 条消息", server.messages)
+                                }),
                         ),
                 );
             }

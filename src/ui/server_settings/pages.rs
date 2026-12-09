@@ -311,7 +311,11 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(palette::danger()))
-                    .child(format!("审核意见：{note}")),
+                    .child(if crate::i18n::is_en() {
+                        format!("Review note: {note}")
+                    } else {
+                        format!("审核意见：{note}")
+                    }),
             );
         }
         card = card.child(
@@ -517,7 +521,11 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_muted()))
-                                .child(format!("{count} 人")),
+                                .child(if crate::i18n::is_en() {
+                        format!("{count} people")
+                    } else {
+                        format!("{count} 人")
+                    }),
                         )
                         .id(format!("role-row-{index}"))
                         .on_click(cx.listener(move |this, _, window, cx| {
@@ -818,7 +826,11 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .bg(rgb(palette::bg_rail()))
                                         .text_size(px(11.))
                                         .text_color(rgb(palette::text_muted()))
-                                        .child(format!("{count} 人")),
+                                        .child(if crate::i18n::is_en() {
+                        format!("{count} people")
+                    } else {
+                        format!("{count} 人")
+                    }),
                                 )
                                 .child(
                                     div()
@@ -1405,7 +1417,11 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     rule.trigger_label(),
                                     rule.action.label(),
                                     if rule.trigger == "keyword" {
-                                        format!("{} 个关键词", rule.keywords.len())
+                                        if crate::i18n::is_en() {
+                                            format!("{} keywords", rule.keywords.len())
+                                        } else {
+                                            format!("{} 个关键词", rule.keywords.len())
+                                        }
                                     } else {
                                         "可配置".to_string()
                                     }
@@ -2881,7 +2897,11 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         } else {
                             palette::danger()
                         }))
-                        .child(format!("覆盖率 {:.0}%", health.coverage_percent)),
+                        .child(if crate::i18n::is_en() {
+                        format!("Coverage {:.0}%", health.coverage_percent)
+                    } else {
+                        format!("覆盖率 {:.0}%", health.coverage_percent)
+                    }),
                 )
                 .when(health.uncovered_minutes > 0, |el| {
                     el.child(
@@ -2938,11 +2958,19 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_muted()))
-                .child(format!(
-                    "窗口内总值班 {}，共 {} 个班次",
-                    duration_label(stats.total_minutes),
-                    stats.items.iter().map(|item| item.shift_count).sum::<u32>()
-                )),
+                .child(if crate::i18n::is_en() {
+                    format!(
+                        "Total on-call {} · {} shifts",
+                        duration_label(stats.total_minutes),
+                        stats.items.iter().map(|item| item.shift_count).sum::<u32>()
+                    )
+                } else {
+                    format!(
+                        "窗口内总值班 {}，共 {} 个班次",
+                        duration_label(stats.total_minutes),
+                        stats.items.iter().map(|item| item.shift_count).sum::<u32>()
+                    )
+                }),
         );
         let max_minutes = stats
             .items
@@ -3002,7 +3030,11 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_dim()))
-                            .child(format!("{} 个班次", item.shift_count)),
+                            .child(if crate::i18n::is_en() {
+                                format!("{} shifts", item.shift_count)
+                            } else {
+                                format!("{} 个班次", item.shift_count)
+                            }),
                     ),
             );
         }
@@ -3251,11 +3283,19 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         let activity = if bot.message_count == 0 || bot.last_active_at.is_empty() {
             "尚未发消息".to_string()
         } else {
-            format!(
-                "已发 {} 条 · 最近 {}",
-                bot.message_count,
-                crate::net::hydrate::short_time(&bot.last_active_at)
-            )
+            if crate::i18n::is_en() {
+                format!(
+                    "Sent {} · latest {}",
+                    bot.message_count,
+                    crate::net::hydrate::short_time(&bot.last_active_at)
+                )
+            } else {
+                format!(
+                    "已发 {} 条 · 最近 {}",
+                    bot.message_count,
+                    crate::net::hydrate::short_time(&bot.last_active_at)
+                )
+            }
         };
         bot_card = bot_card.child(
             h_flex()
@@ -3288,7 +3328,11 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .truncate()
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::text_muted()))
-                                    .child(format!("最近：{}", bot.last_active_preview)),
+                                    .child(if crate::i18n::is_en() {
+                                    format!("Latest: {}", bot.last_active_preview)
+                                } else {
+                                    format!("最近：{}", bot.last_active_preview)
+                                }),
                             )
                         }),
                 )
@@ -3413,11 +3457,19 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         let delivery = if hook.delivery_count == 0 || hook.last_delivery_at.is_empty() {
             "尚未投递".to_string()
         } else {
-            format!(
-                "已投递 {} 条 · 最近 {}",
-                hook.delivery_count,
-                crate::net::hydrate::short_time(&hook.last_delivery_at)
-            )
+            if crate::i18n::is_en() {
+                format!(
+                    "Delivered {} · latest {}",
+                    hook.delivery_count,
+                    crate::net::hydrate::short_time(&hook.last_delivery_at)
+                )
+            } else {
+                format!(
+                    "已投递 {} 条 · 最近 {}",
+                    hook.delivery_count,
+                    crate::net::hydrate::short_time(&hook.last_delivery_at)
+                )
+            }
         };
         webhook_card = webhook_card.child(
             h_flex()
@@ -3612,14 +3664,19 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .truncate()
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::accent()))
-                                    .child(format!(
-                                        "权限：{}",
-                                        item.permissions
+                                    .child({
+                                        let permissions = item
+                                            .permissions
                                             .iter()
                                             .map(|permission| app_permission_label(permission))
                                             .collect::<Vec<_>>()
-                                            .join("、")
-                                    )),
+                                            .join("、");
+                                        if crate::i18n::is_en() {
+                                            format!("Permissions: {permissions}")
+                                        } else {
+                                            format!("权限：{permissions}")
+                                        }
+                                    }),
                             )
                         }),
                 )
@@ -3809,10 +3866,17 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_muted()))
-                                .child(format!(
-                                    "最近 {}",
-                                    crate::net::hydrate::short_time(&row.last_used_at)
-                                )),
+                                .child(if crate::i18n::is_en() {
+                                    format!(
+                                        "Recent {}",
+                                        crate::net::hydrate::short_time(&row.last_used_at)
+                                    )
+                                } else {
+                                    format!(
+                                        "最近 {}",
+                                        crate::net::hydrate::short_time(&row.last_used_at)
+                                    )
+                                }),
                         )
                     }),
             )
@@ -3907,7 +3971,11 @@ fn command_trend_row(
             div()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child(format!("近 {days} 天趋势")),
+                .child(if crate::i18n::is_en() {
+                    format!("Last {days} days trend")
+                } else {
+                    format!("近 {days} 天趋势")
+                }),
         )
         .child(bars)
         .child(
@@ -4368,7 +4436,11 @@ fn invite_analytics_card(app: &DiscordApp) -> Div {
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(palette::accent()))
-                        .child(format!("近 7 天 {}", data.last_7_days)),
+                        .child(if crate::i18n::is_en() {
+                            format!("Last 7 days {}", data.last_7_days)
+                        } else {
+                            format!("近 7 天 {}", data.last_7_days)
+                        }),
                 ),
         )
         .child(rows)
@@ -4506,7 +4578,11 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .truncate()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_muted()))
-                                .child(format!("{} 邀请 · #{}", invite.inviter, invite.channel)),
+                                .child(if crate::i18n::is_en() {
+                                format!("{} invites · #{}", invite.inviter, invite.channel)
+                            } else {
+                                format!("{} 邀请 · #{}", invite.inviter, invite.channel)
+                            }),
                         ),
                 )
                 .child(uses)
@@ -4846,7 +4922,11 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let mut permission_rows = v_flex().gap_1();
     for (index, entry) in app.permission_changes.iter().take(20).enumerate() {
         let scope = if entry.scope == "channel" {
-            format!("频道 #{}", entry.channel_name)
+            if crate::i18n::is_en() {
+                format!("Channel #{}", entry.channel_name)
+            } else {
+                format!("频道 #{}", entry.channel_name)
+            }
         } else {
             "服务器权限".to_string()
         };
@@ -5134,7 +5214,11 @@ fn event_subscriptions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     palette::text_dim()
                                 }))
                                 .child(match item.last_status {
-                                    Some(status) => format!("上次投递 HTTP {status}"),
+                                    Some(status) => if crate::i18n::is_en() {
+                                        format!("Last delivery HTTP {status}")
+                                    } else {
+                                        format!("上次投递 HTTP {status}")
+                                    },
                                     None => "尚未投递".to_string(),
                                 }),
                         ),
@@ -5238,7 +5322,11 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .flex_shrink_0()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_muted()))
-                .child(format!("共 {total} 位成员")),
+                .child(if crate::i18n::is_en() {
+                    format!("{total} members total")
+                } else {
+                    format!("共 {total} 位成员")
+                }),
         );
     if !query.is_empty() {
         search = search.child(
@@ -5686,7 +5774,11 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             .text_size(px(18.))
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(rgb(palette::text_primary()))
-                                            .child(format!("等级 {level}")),
+                                            .child(if crate::i18n::is_en() {
+                                            format!("Level {level}")
+                                        } else {
+                                            format!("等级 {level}")
+                                        }),
                                     )
                                     .child(
                                         div()
@@ -5955,7 +6047,11 @@ fn reports(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 div()
                     .text_size(px(12.5))
                     .text_color(rgb(palette::text_primary()))
-                    .child(format!("原因：{}", report.reason)),
+                    .child(if crate::i18n::is_en() {
+                        format!("Reason: {}", report.reason)
+                    } else {
+                        format!("原因：{}", report.reason)
+                    }),
             );
         if !report.detail.is_empty() {
             card_body = card_body.child(
