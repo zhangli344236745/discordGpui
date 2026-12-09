@@ -1194,10 +1194,17 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(palette::text_primary()))
-                            .child(format!(
-                                "对比：{} v{} → 当前",
-                                diff.template_name, diff.version
-                            )),
+                            .child(if crate::i18n::is_en() {
+                                format!(
+                                    "Compare: {} v{} → Current",
+                                    diff.template_name, diff.version
+                                )
+                            } else {
+                                format!(
+                                    "对比：{} v{} → 当前",
+                                    diff.template_name, diff.version
+                                )
+                            }),
                     )
                     .child(
                         div()
@@ -1211,7 +1218,11 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 div()
                     .text_size(px(10.))
                     .text_color(rgb(palette::success()))
-                    .child(format!("新增角色：{}", diff.roles_added.join("、"))),
+                    .child(if crate::i18n::is_en() {
+                        format!("Added roles: {}", diff.roles_added.join(", "))
+                    } else {
+                        format!("新增角色：{}", diff.roles_added.join("、"))
+                    }),
             );
         }
         if !diff.roles_removed.is_empty() {
@@ -1219,7 +1230,11 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 div()
                     .text_size(px(10.))
                     .text_color(rgb(palette::danger()))
-                    .child(format!("缺失角色：{}", diff.roles_removed.join("、"))),
+                    .child(if crate::i18n::is_en() {
+                        format!("Missing roles: {}", diff.roles_removed.join(", "))
+                    } else {
+                        format!("缺失角色：{}", diff.roles_removed.join("、"))
+                    }),
             );
         }
         for change in &diff.permission_changes {
@@ -2650,20 +2665,37 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(if app.oncall_user_name.is_empty() {
                     "未设置；新举报将只通知有处理权限的成员".to_string()
                 } else {
-                    format!(
-                        "当前{}：{}{}",
-                        if app.oncall_source == "shift" {
-                            "轮班"
-                        } else {
-                            "兜底"
-                        },
-                        app.oncall_user_name,
-                        if app.oncall_note.is_empty() {
-                            String::new()
-                        } else {
-                            format!("（{}）", app.oncall_note)
-                        }
-                    )
+                    if crate::i18n::is_en() {
+                        format!(
+                            "Current {}: {}{}",
+                            if app.oncall_source == "shift" {
+                                "shift"
+                            } else {
+                                "fallback"
+                            },
+                            app.oncall_user_name,
+                            if app.oncall_note.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" ({})", app.oncall_note)
+                            }
+                        )
+                    } else {
+                        format!(
+                            "当前{}：{}{}",
+                            if app.oncall_source == "shift" {
+                                "轮班"
+                            } else {
+                                "兜底"
+                            },
+                            app.oncall_user_name,
+                            if app.oncall_note.is_empty() {
+                                String::new()
+                            } else {
+                                format!("（{}）", app.oncall_note)
+                            }
+                        )
+                    }
                 }),
         )
         .child(oncall_chips)
@@ -2908,10 +2940,11 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(palette::danger()))
-                            .child(format!(
-                                "空档 {}",
-                                duration_label(health.uncovered_minutes)
-                            )),
+                            .child(if crate::i18n::is_en() {
+                                format!("Gap {}", duration_label(health.uncovered_minutes))
+                            } else {
+                                format!("空档 {}", duration_label(health.uncovered_minutes))
+                            }),
                     )
                 }),
         );
@@ -3251,7 +3284,11 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(palette::success()))
-                                .child(format!("{name} 的 token（只显示一次）")),
+                                .child(if crate::i18n::is_en() {
+                                format!("{name} token (shown once)")
+                            } else {
+                                format!("{name} 的 token（只显示一次）")
+                            }),
                         )
                         .child(
                             div()
@@ -3418,7 +3455,11 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(palette::success()))
-                                .child(format!("{name} 的 URL（只显示一次）")),
+                                .child(if crate::i18n::is_en() {
+                                format!("{name} URL (shown once)")
+                            } else {
+                                format!("{name} 的 URL（只显示一次）")
+                            }),
                         )
                         .child(
                             div()
@@ -3858,7 +3899,11 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .child(if row.kind == "builtin" {
                                 "内置命令".to_string()
                             } else {
+                                if crate::i18n::is_en() {
+                                format!("Called {} times", row.use_count)
+                            } else {
                                 format!("已调用 {} 次", row.use_count)
+                            }
                             }),
                     )
                     .when(!row.last_used_at.is_empty(), |el| {
@@ -3921,10 +3966,18 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()));
             if !user_text.is_empty() {
-                usage_row = usage_row.child(format!("用户：{user_text}"));
+                usage_row = usage_row.child(if crate::i18n::is_en() {
+                    format!("User: {user_text}")
+                } else {
+                    format!("用户：{user_text}")
+                });
             }
             if !channel_text.is_empty() {
-                usage_row = usage_row.child(format!("频道：{channel_text}"));
+                usage_row = usage_row.child(if crate::i18n::is_en() {
+                    format!("Channel: {channel_text}")
+                } else {
+                    format!("频道：{channel_text}")
+                });
             }
             entry = entry.child(usage_row);
         }
@@ -3985,7 +4038,11 @@ fn command_trend_row(
                 .child(if max == 0 {
                     "暂无调用".to_string()
                 } else {
+                    if crate::i18n::is_en() {
+                    format!("Peak {max}")
+                } else {
                     format!("峰值 {max}")
+                }
                 }),
         )
 }
@@ -4128,7 +4185,11 @@ fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(palette::text_primary()))
-                            .child(format!("音效 ({})", app.soundboard_sounds.len())),
+                            .child(if crate::i18n::is_en() {
+                                format!("Sounds ({})", app.soundboard_sounds.len())
+                            } else {
+                                format!("音效 ({})", app.soundboard_sounds.len())
+                            }),
                     )
                     .child(command_action(
                         "上传音效",
@@ -4225,7 +4286,11 @@ fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(palette::text_primary()))
-                                .child(format!("自定义表情 ({})", rows.len())),
+                                .child(if crate::i18n::is_en() {
+                                    format!("Custom emoji ({})", rows.len())
+                                } else {
+                                    format!("自定义表情 ({})", rows.len())
+                                }),
                         )
                         .child(command_action(
                             "上传表情",
@@ -4408,7 +4473,11 @@ fn invite_analytics_card(app: &DiscordApp) -> Div {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(format!("{} 人 / {} 次", item.unique_users, item.joins)),
+                        .child(if crate::i18n::is_en() {
+                            format!("{} people / {} times", item.unique_users, item.joins)
+                        } else {
+                            format!("{} 人 / {} 次", item.unique_users, item.joins)
+                        }),
                 ),
         );
     }
@@ -4424,13 +4493,21 @@ fn invite_analytics_card(app: &DiscordApp) -> Div {
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(format!("累计加入 {} 人", data.total_joins)),
+                        .child(if crate::i18n::is_en() {
+                        format!("{} joined total", data.total_joins)
+                    } else {
+                        format!("累计加入 {} 人", data.total_joins)
+                    }),
                 )
                 .child(
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(format!("去重用户 {}", data.unique_users)),
+                        .child(if crate::i18n::is_en() {
+                        format!("Unique users {}", data.unique_users)
+                    } else {
+                        format!("去重用户 {}", data.unique_users)
+                    }),
                 )
                 .child(
                     div()
@@ -4489,7 +4566,11 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             if max == 0 {
                 "不限".to_string()
             } else {
+                if crate::i18n::is_en() {
+                format!("{max} times")
+            } else {
                 format!("{max} 次")
+            }
             },
             selected,
             format!("invite-limit-{max}"),
@@ -4699,7 +4780,11 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .bg(rgb(palette::bg_rail()))
                                         .text_size(px(11.))
                                         .text_color(rgb(palette::text_muted()))
-                                        .child(format!("{} 条", list.len())),
+                                        .child(if crate::i18n::is_en() {
+                                        format!("{}", list.len())
+                                    } else {
+                                        format!("{} 条", list.len())
+                                    }),
                                 ),
                         )
                         .child(
@@ -4752,7 +4837,11 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     // 筛选条：全部 + 五个类别，各带条数。
     let mut filters = h_flex().flex_wrap().gap_2();
     filters = filters.child(filter_chip(
-        format!("全部 {total}"),
+        if crate::i18n::is_en() {
+            format!("All {total}")
+        } else {
+            format!("全部 {total}")
+        },
         app.audit_filter.is_none(),
         "audit-filter-all",
         Box::new(|this: &mut DiscordApp, _, cx| {
@@ -4787,7 +4876,13 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child(if entries.len() == total {
+                        .child(if crate::i18n::is_en() {
+                            if entries.len() == total {
+                                format!("{total} entries")
+                            } else {
+                                format!("{} / {total} entries", entries.len())
+                            }
+                        } else if entries.len() == total {
                             format!("共 {total} 条")
                         } else {
                             format!("{} / {total} 条", entries.len())
@@ -5351,7 +5446,11 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     // 筛选条：全部 / 每个角色 / 无角色，各带人数。
     let mut filters = h_flex().flex_wrap().gap_2();
     filters = filters.child(filter_chip(
-        format!("全部 {}", app.member_count_of(&MemberFilter::All)),
+        if crate::i18n::is_en() {
+            format!("All {}", app.member_count_of(&MemberFilter::All))
+        } else {
+            format!("全部 {}", app.member_count_of(&MemberFilter::All))
+        },
         app.member_filter == MemberFilter::All,
         "member-filter-all",
         Box::new(|this: &mut DiscordApp, _, cx| {
