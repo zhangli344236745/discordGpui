@@ -81,6 +81,7 @@ async def test_call_decline_and_outsider(client: AsyncClient, world: dict) -> No
 
 async def test_ring_timeout_closes_call(client: AsyncClient, world: dict) -> None:
     alice = world["alice"]
+    bob = world["bob"]
     dm_id = world["dm_id"]
 
     started = await client.post(f"/api/v1/dms/{dm_id}/call", headers=alice, json={"kind": "voice"})
@@ -93,6 +94,13 @@ async def test_ring_timeout_closes_call(client: AsyncClient, world: dict) -> Non
         call = await db.get(CallSession, call_id)
         assert call is not None
         assert call.state == "ended" and call.outcome == "timeout"
+
+    listed = await client.get(f"/api/v1/dms/{dm_id}/messages", headers=bob)
+    assert listed.status_code == 200, listed.text
+    summaries = [item for item in listed.json()["items"] if item["type"] == "call"]
+    assert len(summaries) == 1
+    assert summaries[0]["payload"]["call_id"] == call_id
+    assert summaries[0]["payload"]["outcome"] == "timeout"
 
     # 已结束的呼叫不能再被接听
     bob = world["bob"]

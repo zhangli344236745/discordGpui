@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import CallSession
+from app.ids import new_id
+from app.models import CallSession, DmChannel, DmMessage, User
 from app.realtime import outbox
 from app.realtime.events import Event
+from app.services import dm as dm_service
 from app.services.dm import iso
 
 log = logging.getLogger("server.calls")
@@ -35,6 +37,65 @@ def call_out(call: CallSession) -> dict:
         "created_at": iso(call.created_at),
         "ended_at": iso(call.ended_at),
     }
+
+
+async def post_call_summary(db: AsyncSession, call: CallSession) -> None:
+    """把已结束/拒绝/超时的通话写成私信里的 call 卡片；同一通话只写一次。"""
+    nonce = f"call-summary:{call.id}"
+    existing = await db.scalar(select(DmMessage).where(DmMessage.client_nonce == nonce))
+    if existing is not None:
+        return
+    ended = call.ended_at or datetime.now(UTC)
+    duration = 0
+    if call.created_at is not None:
+        try:
+            duration = int(max(0.0, (ended - call.created_at).total_seconds()))
+        except TypeError:
+            duration = 0
+    users = {
+        user.id: user
+        for user in (
+            await db.scalars(
+                select(User).where(User.id.in_([call.caller_id, call.callee_id]))
+            )
+        ).all()
+    }
+    participants = [
+        {
+            "id": uid,
+            "name": users[uid].display_name if uid in users else "已注销用户",
+            "color": users[uid].avatar_color if uid in users else 0x808080,
+        }
+        for uid in (call.caller_id, call.callee_id)
+    ]
+    label = "视频通话" if call.kind == "video" else "语音通话"
+    message = DmMessage(
+        id=new_id(),
+        dm_id=call.dm_id,
+        author_id=call.caller_id,
+        content=label,
+        msg_type="call",
+        payload={
+            "call_id": call.id,
+            "kind": call.kind,
+            "outcome": call.outcome,
+            "duration_secs": duration,
+            "participants": participants,
+        },
+        client_nonce=nonce,
+    )
+    db.add(message)
+    await db.flush()
+    dm = await db.get(DmChannel, call.dm_id)
+    if dm is not None:
+        dm.last_message_id = message.id
+    data = await dm_service.message_out(db, message)
+    for recipient in (
+        (dm.user_a, dm.user_b)
+        if dm is not None
+        else (call.caller_id, call.callee_id)
+    ):
+        outbox.queue(db, "user", recipient, Event.MESSAGE_CREATE, data)
 
 
 async def active_call(db: AsyncSession, dm_id: str) -> CallSession | None:
@@ -64,6 +125,7 @@ async def expire_ringing(now: datetime | None = None) -> int:
             call.state = "ended"
             call.outcome = "timeout"
             call.ended_at = now
+            await post_call_summary(db, call)
             payload = call_out(call)
             for user_id in (call.caller_id, call.callee_id):
                 outbox.queue(db, "user", user_id, Event.CALL_END, payload)
