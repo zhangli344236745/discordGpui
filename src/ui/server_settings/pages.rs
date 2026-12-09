@@ -4442,6 +4442,15 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             cx,
         ));
     }
+    if app.voice_analytics.is_some() {
+        ranges = ranges.child(filter_chip(
+            crate::i18n::t("导出 CSV"),
+            false,
+            "voice-analytics-export",
+            Box::new(|this, _, cx| this.export_voice_analytics_csv(cx)),
+            cx,
+        ));
+    }
     card = card.child(ranges);
     if let Some(data) = app.voice_analytics.as_ref() {
         let totals = &data.totals;
@@ -4550,6 +4559,14 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::danger()))
+                .child(note.clone()),
+        );
+    }
+    if let Some(note) = &app.voice_analytics_export_notice {
+        card = card.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
                 .child(note.clone()),
         );
     }

@@ -1265,6 +1265,7 @@ pub struct DiscordApp {
     pub(crate) voice_analytics: Option<crate::net::dto::VoiceAnalyticsDto>,
     pub(crate) voice_analytics_days: u32,
     pub(crate) voice_analytics_notice: Option<String>,
+    pub(crate) voice_analytics_export_notice: Option<String>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
     pub(crate) voice_devices: Option<crate::voice::DeviceList>,
     pub(crate) voice_input_device: Option<(String, String)>,
@@ -3560,6 +3561,7 @@ impl DiscordApp {
             voice_analytics: None,
             voice_analytics_days: 7,
             voice_analytics_notice: None,
+            voice_analytics_export_notice: None,
             voice_devices: None,
             voice_input_device: None,
             voice_output_device: None,
@@ -21633,6 +21635,26 @@ impl DiscordApp {
     ) {
         self.voice_analytics_days = days.clamp(1, 90);
         self.refresh_voice_analytics(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn export_voice_analytics_csv(&mut self, cx: &mut Context<Self>) {
+        let Some(data) = self.voice_analytics.clone() else {
+            self.voice_analytics_export_notice = Some("暂无可导出的语音统计".into());
+            cx.notify();
+            return;
+        };
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("voice-analytics.csv")
+            .save_file()
+        else {
+            return;
+        };
+        self.voice_analytics_export_notice = Some(match std::fs::write(&path, data.to_csv()) {
+            Ok(_) => format!("已导出语音统计：{}", path.display()),
+            Err(error) => format!("导出失败：{error}"),
+        });
         cx.notify();
     }
 

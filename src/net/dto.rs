@@ -1234,6 +1234,47 @@ pub struct VoiceAnalyticsDto {
     pub channels: Vec<VoiceAnalyticsChannelDto>,
 }
 
+impl VoiceAnalyticsDto {
+    /// 导出为 CSV，首行为表头，totals/daily/channels 分别成行。
+    pub fn to_csv(&self) -> String {
+        fn field(value: &str) -> String {
+            if value.contains([',', '"', '\n', '\r']) {
+                format!("\"{}\"", value.replace('"', "\"\""))
+            } else {
+                value.to_string()
+            }
+        }
+
+        let mut csv = String::from(
+            "section,name,date,sessions,seconds,unique_users,average_seconds\n",
+        );
+        csv.push_str(&format!(
+            "totals,,,{},{},{},{}\n",
+            self.totals.sessions,
+            self.totals.seconds,
+            self.totals.unique_users,
+            self.totals.average_seconds
+        ));
+        for day in &self.daily {
+            csv.push_str(&format!(
+                "daily,{},,{},{},,\n",
+                field(&day.date),
+                day.sessions,
+                day.seconds
+            ));
+        }
+        for channel in &self.channels {
+            csv.push_str(&format!(
+                "channel,{},,{},{},,\n",
+                field(&channel.name),
+                channel.sessions,
+                channel.seconds
+            ));
+        }
+        csv
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct VoiceAnalyticsTotalsDto {
     #[serde(default)]
@@ -1752,6 +1793,40 @@ mod tests {
         let envelope: ErrorEnvelope =
             serde_json::from_str(r#"{"error":{"code":"CONFLICT","message":"重名"}}"#).unwrap();
         assert_eq!(envelope.error.code, "CONFLICT");
+    }
+
+    #[test]
+    fn voice_analytics_csv_has_header_and_escapes_names() {
+        let data = VoiceAnalyticsDto {
+            days: 7,
+            totals: VoiceAnalyticsTotalsDto {
+                sessions: 3,
+                seconds: 120,
+                unique_users: 2,
+                average_seconds: 40,
+            },
+            daily: vec![VoiceAnalyticsDayDto {
+                date: "2026-12-08".into(),
+                sessions: 1,
+                seconds: 60,
+            }],
+            channels: vec![VoiceAnalyticsChannelDto {
+                channel_id: "c1".into(),
+                name: "闲聊, 频道".into(),
+                sessions: 2,
+                seconds: 60,
+            }],
+        };
+        let csv = data.to_csv();
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(
+            lines[0],
+            "section,name,date,sessions,seconds,unique_users,average_seconds"
+        );
+        assert_eq!(lines[1], "totals,,,3,120,2,40");
+        assert_eq!(lines[2], "daily,2026-12-08,,1,60,,");
+        assert_eq!(lines[3], "channel,\"闲聊, 频道\",,2,60,,");
+        assert!(csv.ends_with('\n'));
     }
 }
 
