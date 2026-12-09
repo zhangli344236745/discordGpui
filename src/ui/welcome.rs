@@ -125,7 +125,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette::text_primary()))
                     .child(ico(IconName::ScrollText, Size::XSmall))
-                    .child(format!("社区规则 · {}", welcome.rule_count())),
+                    .child(if crate::i18n::is_en() {
+                        format!("Community rules · {}", welcome.rule_count())
+                    } else {
+                        format!("社区规则 · {}", welcome.rule_count())
+                    }),
             );
         for (index, rule) in welcome.rules.iter().enumerate() {
             rules = rules.child(
@@ -290,7 +294,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let hint = if welcome.require_rules && !agreed {
         String::from("请先阅读并同意社区规则")
     } else if selected_count > 0 {
-        format!("将带你进入已选的 {} 个频道中的第一个", selected_count)
+        if crate::i18n::is_en() {
+            format!(
+                "You'll join the first of {} selected channels",
+                selected_count
+            )
+        } else {
+            format!("将带你进入已选的 {} 个频道中的第一个", selected_count)
+        }
     } else {
         String::from("也可以稍后自己在侧栏里挑频道")
     };

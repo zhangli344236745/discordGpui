@@ -12,7 +12,11 @@ use gpui_kit::component::{Size, Sizable};
 /// 邀请弹层：链接可编辑（方便测试自定义邀请码），点「复制链接」写入剪贴板。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     dialog(
-        format!("邀请加入 {}", app.active_server_ref().name),
+        if crate::i18n::is_en() {
+            format!("Invite to {}", app.active_server_ref().name)
+        } else {
+            format!("邀请加入 {}", app.active_server_ref().name)
+        },
         "把链接发给朋友，对方点击即可加入这个服务器。",
         "邀请链接",
         "复制链接",

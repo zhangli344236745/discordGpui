@@ -51,7 +51,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .remaining()
         .map(|left| boost_count + left)
         .map(|target| format!("{boost_count}/{target}"))
-        .unwrap_or_else(|| format!("{boost_count} · 满级"));
+        .unwrap_or_else(|| {
+            if crate::i18n::is_en() {
+                format!("{boost_count} · Max")
+            } else {
+                format!("{boost_count} · 满级")
+            }
+        });
     let boost_bar = v_flex()
         .w_full()
         .flex_shrink_0()
@@ -82,7 +88,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .text_size(px(11.))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(rgb(palette::text_muted()))
-                                        .child(format!("加成 · 等级 {boost_level}")),
+                                        .child(if crate::i18n::is_en() {
+                                            format!("Boosts · Level {boost_level}")
+                                        } else {
+                                            format!("加成 · 等级 {boost_level}")
+                                        }),
                                 ),
                         )
                         .child(

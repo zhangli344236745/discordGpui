@@ -2687,6 +2687,14 @@ impl ServerBoost {
 
 /// 分钟数转相对时间标签（发帖与回帖共用）。
 fn relative_label(minutes: u32) -> String {
+    if crate::i18n::is_en() {
+        return match minutes {
+            0..=1 => "just now".into(),
+            2..=59 => format!("{minutes} min ago"),
+            60..=1439 => format!("{} h ago", minutes / 60),
+            _ => format!("{} d ago", minutes / 1440),
+        };
+    }
     match minutes {
         0..=1 => "刚刚".into(),
         2..=59 => format!("{} 分钟前", minutes),

@@ -18,7 +18,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .find(|member| member.name == target)
         .map(|member| member.nick.is_some())
         .unwrap_or(false);
-    let subtitle = if has_nick {
+    let subtitle = if crate::i18n::is_en() {
+        if has_nick {
+            format!("Change {target}'s nickname. Leave empty to restore the username. Nicknames only apply in this server.")
+        } else {
+            format!("Set a nickname for {target}. Leave empty to restore the username. Nicknames only apply in this server.")
+        }
+    } else if has_nick {
         format!("给 {target} 换一个昵称；留空保存即恢复原名。昵称只在服务器内展示。")
     } else {
         format!("给 {target} 设置一个昵称；留空保存即恢复原名。昵称只在服务器内展示。")

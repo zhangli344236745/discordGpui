@@ -44,7 +44,19 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             div()
                 .text_size(px(13.))
                 .text_color(rgb(palette::text_secondary()))
-                .child(format!("{} 位好友 · {} 位在线", app.friends.len(), online.len())),
+                .child(if crate::i18n::is_en() {
+                    format!(
+                        "{} friends · {} online",
+                        app.friends.len(),
+                        online.len()
+                    )
+                } else {
+                    format!(
+                        "{} 位好友 · {} 位在线",
+                        app.friends.len(),
+                        online.len()
+                    )
+                }),
         );
 
     // 标签栏。
@@ -124,7 +136,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     match app.friend_tab {
         FriendTab::Online => {
             let offline: Vec<_> = app.friends.iter().filter(|f| !f.online).collect();
-            content = content.child(section_label(format!("在线 — {}", online.len())));
+            content = content.child(section_label(if crate::i18n::is_en() {
+                format!("Online — {}", online.len())
+            } else {
+                format!("在线 — {}", online.len())
+            }));
             for friend in &online {
                 content = content.child(friend_row(
                     friend.name,
@@ -136,7 +152,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             }
             content = content
                 .child(div().h(px(12.)))
-                .child(section_label(format!("离线 — {}", offline.len())));
+                .child(section_label(if crate::i18n::is_en() {
+                    format!("Offline — {}", offline.len())
+                } else {
+                    format!("离线 — {}", offline.len())
+                }));
             for friend in &offline {
                 content = content.child(friend_row(
                     friend.name,
@@ -156,7 +176,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     .w_full()
                     .items_center()
                     .justify_between()
-                    .child(section_label(format!("全部好友 — {}", app.friends.len())))
+                    .child(section_label(if crate::i18n::is_en() {
+                        format!("All friends — {}", app.friends.len())
+                    } else {
+                        format!("全部好友 — {}", app.friends.len())
+                    }))
                     .child(new_group_button(cx)),
             );
             for group in app.friend_group_names() {
@@ -237,7 +261,11 @@ fn request_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .collect();
 
     let mut section = v_flex().w_full().gap_2();
-    section = section.child(section_label(format!("收到的请求 — {}", incoming.len())));
+    section = section.child(section_label(if crate::i18n::is_en() {
+        format!("Incoming requests — {}", incoming.len())
+    } else {
+        format!("收到的请求 — {}", incoming.len())
+    }));
     if incoming.is_empty() {
         section = section.child(empty_hint("暂时没有收到的好友请求"));
     }
@@ -247,7 +275,11 @@ fn request_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 
     section = section
         .child(div().h(px(12.)))
-        .child(section_label(format!("发出的请求 — {}", outgoing.len())));
+        .child(section_label(if crate::i18n::is_en() {
+            format!("Outgoing requests — {}", outgoing.len())
+        } else {
+            format!("发出的请求 — {}", outgoing.len())
+        }));
     if outgoing.is_empty() {
         section = section.child(empty_hint("还没有发出好友请求"));
     }
@@ -343,7 +375,11 @@ fn blocked_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let mut section = v_flex()
         .w_full()
         .gap_2()
-        .child(section_label(format!("已屏蔽 — {}", app.blocked_users.len())));
+        .child(section_label(if crate::i18n::is_en() {
+            format!("Blocked — {}", app.blocked_users.len())
+        } else {
+            format!("已屏蔽 — {}", app.blocked_users.len())
+        }));
     if app.blocked_users.is_empty() {
         return section.child(empty_hint("没有屏蔽任何用户"));
     }
@@ -593,7 +629,11 @@ fn group_header(
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(palette::online()))
-                    .child(format!("{online} 在线")),
+                    .child(if crate::i18n::is_en() {
+                        format!("{online} online")
+                    } else {
+                        format!("{online} 在线")
+                    }),
             )
         })
         .id(format!("{id}-toggle"))

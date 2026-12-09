@@ -120,7 +120,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(palette::text_dim()))
-                            .child(format!("{} 条结果", app.search_results.len())),
+                            .child(if crate::i18n::is_en() {
+                                format!("{} results", app.search_results.len())
+                            } else {
+                                format!("{} 条结果", app.search_results.len())
+                            }),
                     )
                 }),
         )
@@ -198,7 +202,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child(format!("没有找到匹配 “{}” 的消息", app.search_center_query)),
+                        .child(if crate::i18n::is_en() {
+                            format!(
+                                "No messages matching “{}”",
+                                app.search_center_query
+                            )
+                        } else {
+                            format!("没有找到匹配 “{}” 的消息", app.search_center_query)
+                        }),
                 )
                 .child(
                     div()

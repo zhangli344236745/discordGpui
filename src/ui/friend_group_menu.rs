@@ -89,12 +89,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         .child(card_header(
             IconName::Folder,
             name.clone(),
-            format!("{count} 位好友 · {online} 人在线"),
+            if crate::i18n::is_en() {
+                format!("{count} friends · {online} online")
+            } else {
+                format!("{count} 位好友 · {online} 人在线")
+            },
         ))
         .child(menu_divider())
         .child(menu_item(
             IconName::Pencil,
-            "重命名分组",
+            crate::i18n::t("重命名分组"),
             None,
             "friend-group-rename",
             Box::new(move |this, window, cx| {
@@ -104,7 +108,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         ))
         .child(menu_item(
             IconName::ArrowUp,
-            "上移",
+            crate::i18n::t("上移"),
             (!can_move_up)
                 .then(|| hint_text("已在最前"))
                 .map(|el| el.into_any_element()),
@@ -114,7 +118,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         ))
         .child(menu_item(
             IconName::ArrowDown,
-            "下移",
+            crate::i18n::t("下移"),
             (!can_move_down)
                 .then(|| hint_text("已在最后"))
                 .map(|el| el.into_any_element()),
@@ -126,7 +130,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         .child(
             menu_item(
                 IconName::Trash,
-                "删除分组",
+                crate::i18n::t("删除分组"),
                 Some(hint_text("成员回到未分组").into_any_element()),
                 "friend-group-delete",
                 Box::new(move |this, _, cx| this.delete_group(delete_name.clone(), cx)),
@@ -169,8 +173,12 @@ pub fn render_picker(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEleme
     let mut card = card_at(anchor, 224.)
         .child(card_header(
             IconName::FolderInput,
-            "移动到分组".into(),
-            format!("好友：{friend}"),
+            crate::i18n::t("移动到分组").to_string(),
+            if crate::i18n::is_en() {
+                format!("Friend: {friend}")
+            } else {
+                format!("好友：{friend}")
+            },
         ))
         .child(menu_divider());
 
@@ -178,7 +186,7 @@ pub fn render_picker(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEleme
         let value = group.clone();
         let selected = &current == group;
         let label = if group.is_empty() {
-            String::from("未分组")
+            crate::i18n::t("未分组").to_string()
         } else {
             group.clone()
         };
@@ -201,7 +209,7 @@ pub fn render_picker(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEleme
 
     let card = card.child(menu_divider()).child(menu_item(
         IconName::FolderPlus,
-        "新建分组…",
+        crate::i18n::t("新建分组…"),
         None,
         "friend-group-pick-create",
         Box::new(|this, window, cx| this.open_create_group(window, cx)),
@@ -234,5 +242,5 @@ fn hint_text(text: &'static str) -> Div {
     div()
         .text_size(px(10.))
         .text_color(rgb(palette::text_dim()))
-        .child(text)
+        .child(crate::i18n::t(text))
 }

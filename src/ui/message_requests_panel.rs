@@ -267,7 +267,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child(format!("消息请求 — {pending} 待处理")),
+                        .child(if crate::i18n::is_en() {
+                            format!("Message requests — {pending} pending")
+                        } else {
+                            format!("消息请求 — {pending} 待处理")
+                        }),
                 )
                 .child(
                     div()

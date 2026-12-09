@@ -87,7 +87,11 @@ fn group_row(
     let id = group.id.clone();
     let unread = group.unread as usize;
     let preview = if group.last_message.is_empty() {
-        format!("{} 位成员", group.members.len())
+        if crate::i18n::is_en() {
+            format!("{} members", group.members.len())
+        } else {
+            format!("{} 位成员", group.members.len())
+        }
     } else {
         group.last_message.clone()
     };

@@ -323,7 +323,11 @@ fn notify_page(
         let selected = level_option == level;
         // 「跟随服务器」这一行把继承到的实际级别写进说明，避免用户猜。
         let hint = if level_option == NotifyLevel::Inherit {
-            format!("跟随时通知设置，当前生效：{}", resolved.label())
+            if crate::i18n::is_en() {
+                format!("Follows server setting; currently: {}", resolved.label())
+            } else {
+                format!("跟随时通知设置，当前生效：{}", resolved.label())
+            }
         } else {
             level_option.hint().to_string()
         };

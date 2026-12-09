@@ -18,7 +18,17 @@ fn relative_time(at: u64) -> String {
         .map(|duration| duration.as_secs())
         .unwrap_or(at);
     let delta = now.saturating_sub(at);
-    if delta < 60 {
+    if crate::i18n::is_en() {
+        if delta < 60 {
+            "just now".into()
+        } else if delta < 3600 {
+            format!("{} min ago", delta / 60)
+        } else if delta < 86_400 {
+            format!("{} h ago", delta / 3600)
+        } else {
+            format!("{} d ago", delta / 86_400)
+        }
+    } else if delta < 60 {
         "刚刚".into()
     } else if delta < 3600 {
         format!("{} 分钟前", delta / 60)
@@ -30,7 +40,15 @@ fn relative_time(at: u64) -> String {
 }
 
 fn duration_label(seconds: u64) -> String {
-    if seconds < 60 {
+    if crate::i18n::is_en() {
+        if seconds < 60 {
+            format!("{seconds}s")
+        } else if seconds < 3600 {
+            format!("{}m {}s", seconds / 60, seconds % 60)
+        } else {
+            format!("{}h {}m", seconds / 3600, seconds % 3600 / 60)
+        }
+    } else if seconds < 60 {
         format!("{seconds} 秒")
     } else if seconds < 3600 {
         format!("{} 分 {} 秒", seconds / 60, seconds % 60)
@@ -156,7 +174,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(10.5))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(format!("已加入 {elapsed}")),
+                                .child(if crate::i18n::is_en() {
+                                    format!("Joined {elapsed}")
+                                } else {
+                                    format!("已加入 {elapsed}")
+                                }),
                         ),
                 ),
         );
@@ -221,7 +243,17 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                 .text_size(px(15.))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(rgb(palette::text_primary()))
-                                                .child(format!("语音记录 · {}", app.active_channel)),
+                                                .child(if crate::i18n::is_en() {
+                                                    format!(
+                                                        "Voice history · {}",
+                                                        app.active_channel
+                                                    )
+                                                } else {
+                                                    format!(
+                                                        "语音记录 · {}",
+                                                        app.active_channel
+                                                    )
+                                                }),
                                         )
                                         .child(
                                             div()

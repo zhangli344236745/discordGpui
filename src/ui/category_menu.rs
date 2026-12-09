@@ -60,7 +60,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(format!("{channel_count} 个频道")),
+                        .child(if crate::i18n::is_en() {
+                            format!("{channel_count} channels")
+                        } else {
+                            format!("{channel_count} 个频道")
+                        }),
                 ),
         )
         .child(div().h(px(1.)).my(px(2.)).bg(rgb(palette::bg_divider())));

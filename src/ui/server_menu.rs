@@ -66,7 +66,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .child(format!(
                             "{members} 名成员 · {}",
                             if muted {
-                                String::from("已静音")
+                                if crate::i18n::is_en() {
+                                    String::from("Muted")
+                                } else {
+                                    String::from("已静音")
+                                }
+                            } else if crate::i18n::is_en() {
+                                format!("Notifications: {}", level.short())
                             } else {
                                 format!("通知：{}", level.short())
                             }

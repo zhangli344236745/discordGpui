@@ -75,7 +75,11 @@ fn member_row(
                             if timeout_reason.is_empty() {
                                 "已禁言".to_string()
                             } else {
-                                format!("已禁言 · {timeout_reason}")
+                                if crate::i18n::is_en() {
+                                    format!("Timed out · {timeout_reason}")
+                                } else {
+                                    format!("已禁言 · {timeout_reason}")
+                                }
                             }
                         } else if !status.is_empty() {
                             status.to_string()
