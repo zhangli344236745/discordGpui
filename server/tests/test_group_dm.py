@@ -315,6 +315,9 @@ async def test_group_call_join_leave_end(client: AsyncClient) -> None:
         alice_me["id"],
         bob_me["id"],
     }
+    assert all(
+        p["duration_secs"] >= 0 for p in summaries[0]["payload"]["participants"]
+    )
     _ = bob
 
 

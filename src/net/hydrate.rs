@@ -175,6 +175,10 @@ fn apply_call_summary(
                             .get("color")
                             .and_then(|value| value.as_u64())
                             .unwrap_or(0x808080) as u32,
+                        duration_secs: row
+                            .get("duration_secs")
+                            .and_then(|value| value.as_u64())
+                            .unwrap_or(0),
                     })
                 })
                 .collect()

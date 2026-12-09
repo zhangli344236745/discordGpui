@@ -523,6 +523,15 @@ fn call_card(
         for (offset, participant) in call.participants.iter().enumerate() {
             let name = participant.name.clone();
             let target = crate::data::persist::leak(name.clone());
+            let label = if participant.duration_secs > 0 {
+                format!(
+                    "{} · {}",
+                    participant.name,
+                    call_duration(participant.duration_secs)
+                )
+            } else {
+                participant.name.clone()
+            };
             people = people.child(
                 div()
                     .text_size(px(11.))
@@ -531,7 +540,7 @@ fn call_card(
                         el.underline().text_color(rgb(palette::text_primary()))
                     })
                     .id(format!("call-summary-person-{index}-{offset}"))
-                    .child(name)
+                    .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.toggle_profile(target);
                         cx.notify();

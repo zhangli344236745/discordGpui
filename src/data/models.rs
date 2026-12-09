@@ -510,6 +510,9 @@ pub struct CallSummaryParticipant {
     pub name: String,
     #[serde(default)]
     pub color: u32,
+    /// 参与者本次通话的停留时长（秒）；未接通为 0。
+    #[serde(default)]
+    pub duration_secs: u64,
 }
 
 impl Message {

@@ -57,6 +57,7 @@ async def test_call_state_machine_and_events(client: AsyncClient, world: dict) -
     assert summary["payload"]["kind"] == "voice"
     assert summary["payload"]["outcome"] == "hangup"
     assert len(summary["payload"]["participants"]) == 2
+    assert all("duration_secs" in p for p in summary["payload"]["participants"])
 
 
 async def test_call_decline_and_outsider(client: AsyncClient, world: dict) -> None:

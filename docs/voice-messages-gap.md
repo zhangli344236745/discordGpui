@@ -61,8 +61,9 @@
 | V29 | `call-summary-cards` | 通话摘要卡片与回拨 | ✅ 已完成 |
 | V30 | `call-summary-timeout` | 响铃超时摘要 | ✅ 已完成 |
 | V31 | `call-missed-notify` | 未接来电通知与参与者资料 | ✅ 已完成 |
-| V32 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
-| V33 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
+| V32 | `call-participant-duration` | 参与者个人停留时长 | ✅ 已完成 |
+| V33 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
+| V34 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
 | V6 | Windows/Linux 实机验收 | 目标平台验证 | 待平台 |
 | V15 | 采样级 seek | 精确音频定位 | 可选优化 |
 

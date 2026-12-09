@@ -778,14 +778,41 @@ async def _post_group_call_summary(
         user.id: user
         for user in (await db.scalars(select(User).where(User.id.in_(user_ids)))).all()
     }
-    participants = [
-        {
-            "id": uid,
-            "name": users[uid].display_name if uid in users else "已注销用户",
-            "color": users[uid].avatar_color if uid in users else 0x808080,
-        }
-        for uid in user_ids
-    ]
+    participants = []
+    for row in rows:
+        uid = row.user_id
+        leave = row.left_at or ended
+        try:
+            participant_duration = int(
+                max(0.0, (leave - row.joined_at).total_seconds())
+            )
+        except TypeError:
+            participant_duration = 0
+        participants.append(
+            {
+                "id": uid,
+                "name": users[uid].display_name if uid in users else "已注销用户",
+                "color": users[uid].avatar_color if uid in users else 0x808080,
+                "duration_secs": participant_duration,
+            }
+        )
+    if not participants:
+        participants.append(
+            {
+                "id": call.started_by,
+                "name": (
+                    users[call.started_by].display_name
+                    if call.started_by in users
+                    else "已注销用户"
+                ),
+                "color": (
+                    users[call.started_by].avatar_color
+                    if call.started_by in users
+                    else 0x808080
+                ),
+                "duration_secs": duration,
+            }
+        )
     label = "群组视频通话" if call.kind == "video" else "群组语音通话"
     message = GroupDmMessage(
         id=new_id(),

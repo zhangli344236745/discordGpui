@@ -61,11 +61,13 @@ async def post_call_summary(db: AsyncSession, call: CallSession) -> None:
             )
         ).all()
     }
+    participant_duration = duration if call.outcome in {"accepted", "hangup"} else 0
     participants = [
         {
             "id": uid,
             "name": users[uid].display_name if uid in users else "已注销用户",
             "color": users[uid].avatar_color if uid in users else 0x808080,
+            "duration_secs": participant_duration,
         }
         for uid in (call.caller_id, call.callee_id)
     ]
