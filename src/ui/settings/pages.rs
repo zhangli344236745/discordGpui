@@ -106,7 +106,7 @@ fn note_row(text: &'static str) -> Div {
         .text_size(px(12.))
         .text_color(rgb(palette::text_muted()))
         .child(ico(IconName::Info, Size::XSmall))
-        .child(text)
+        .child(crate::i18n::t(text))
 }
 
 type ClickHandler = dyn Fn(&mut DiscordApp, &mut Window, &mut Context<DiscordApp>) + 'static;
@@ -389,7 +389,7 @@ fn account(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.verify_email_code(cx)
                                     }))
-                                    .child("验证"),
+                                    .child(crate::i18n::t("验证")),
                             ),
                     )
                 })
@@ -486,7 +486,7 @@ fn privacy(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     // ---- 已登录设备 ----
     let mut sessions = v_flex().gap(px(8.));
     if app.security_sessions.is_empty() {
-        sessions = sessions.child(note_row("正在加载，或当前没有其它会话。"));
+        sessions = sessions.child(note_row(crate::i18n::t("正在加载，或当前没有其它会话。")));
     }
     for (index, session) in app.security_sessions.iter().enumerate() {
         let session_id = session.id.clone();
@@ -579,7 +579,7 @@ fn privacy(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(palette::success()))
-                    .child("已启用：登录时需要 TOTP 验证码"),
+                    .child(crate::i18n::t("已启用：登录时需要 TOTP 验证码")),
             )
             .child(
                 h_flex()
@@ -766,7 +766,7 @@ fn appearance(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .bg(rgb(palette::danger()))
             .text_color(rgb(palette::WHITE))
             .text_size(px(13.))
-            .child("恢复默认设置")
+            .child(crate::i18n::t("恢复默认设置"))
             .id("settings-reset")
             .on_click(cx.listener(|this, _, _, cx| {
                 this.reset_settings();
@@ -846,8 +846,10 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         app.voice_device_note
                             .clone()
                             .unwrap_or_else(|| {
-                                "设备列表在加入语音后可用；若系统拒绝麦克风权限，请到 系统设置 → 隐私与安全性 → 麦克风 开启。"
-                                    .into()
+                                crate::i18n::t(
+                                    "设备列表在加入语音后可用；若系统拒绝麦克风权限，请到 系统设置 → 隐私与安全性 → 麦克风 开启。",
+                                )
+                                .to_string()
                             }),
                     ),
             ),
@@ -856,13 +858,13 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let camera_value = if app.voice_handle.is_some() {
         app.camera_device_label()
     } else {
-        "加入语音后可选择".to_string()
+        crate::i18n::t("加入语音后可选择").to_string()
     };
     let camera_note = app.voice_camera_note.clone().unwrap_or_else(|| {
         if cfg!(target_os = "macos") {
-            "加入语音后可切换摄像头与画质；本端预览默认水平镜像。".into()
+            crate::i18n::t("加入语音后可切换摄像头与画质；本端预览默认水平镜像。").into()
         } else {
-            "当前平台暂不支持摄像头发布，仅 macOS 提供原生采集。".into()
+            crate::i18n::t("当前平台暂不支持摄像头发布，仅 macOS 提供原生采集。").into()
         }
     });
     page = page.child(group("摄像头")).child(
@@ -906,13 +908,13 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 div()
                                     .text_size(px(14.))
                                     .text_color(rgb(palette::text_primary()))
-                                    .child("摄像头预览"),
+                                    .child(crate::i18n::t("摄像头预览")),
                             )
                             .child(
                                 div()
                                     .text_size(px(12.))
                                     .text_color(rgb(palette::text_secondary()))
-                                    .child("加入语音前检查画面、设备与权限"),
+                                    .child(crate::i18n::t("加入语音前检查画面、设备与权限")),
                             ),
                     )
                     .child(
@@ -968,7 +970,7 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .pb(px(8.))
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_dim()))
-                    .child("系统音频在部分应用或受版权保护的内容上可能不可用。"),
+                    .child(crate::i18n::t("系统音频在部分应用或受版权保护的内容上可能不可用。")),
             ),
     );
 
@@ -1002,13 +1004,27 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         cx,
     ));
     let processing_note = match app.voice_audio_processing {
-        Some(info) => format!(
-            "当前：回声消除 {} · 降噪 {} · 自动增益 {}（优先硬件）",
-            info.echo_label(),
-            info.noise_label(),
-            info.gain_label()
-        ),
-        None => "加入语音后显示当前生效的处理方式；优先使用系统硬件处理。".to_string(),
+        Some(info) => {
+            if crate::i18n::is_en() {
+                format!(
+                    "Current: echo cancellation {} · noise suppression {} · auto gain {} (hardware preferred)",
+                    info.echo_label(),
+                    info.noise_label(),
+                    info.gain_label()
+                )
+            } else {
+                format!(
+                    "当前：回声消除 {} · 降噪 {} · 自动增益 {}（优先硬件）",
+                    info.echo_label(),
+                    info.noise_label(),
+                    info.gain_label()
+                )
+            }
+        }
+        None => crate::i18n::t(
+            "加入语音后显示当前生效的处理方式；优先使用系统硬件处理。",
+        )
+        .to_string(),
     };
     page = page.child(group("音频处理")).child(
         v_flex()
@@ -1057,15 +1073,30 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     );
     let recording = app.mic_test_session.is_some();
     let status = if recording {
-        format!("录音中 · {} / {} 秒", app.mic_test_seconds, app.mic_test_limit)
+        if crate::i18n::is_en() {
+            format!(
+                "Recording · {} / {} s",
+                app.mic_test_seconds, app.mic_test_limit
+            )
+        } else {
+            format!("录音中 · {} / {} 秒", app.mic_test_seconds, app.mic_test_limit)
+        }
     } else if let Some((_, duration)) = &app.mic_test_result {
-        format!(
-            "已录制 {:.1} 秒 · 峰值 {}%",
-            *duration as f64 / 1000.0,
-            app.mic_test_peak
-        )
+        if crate::i18n::is_en() {
+            format!(
+                "Recorded {:.1}s · peak {}%",
+                *duration as f64 / 1000.0,
+                app.mic_test_peak
+            )
+        } else {
+            format!(
+                "已录制 {:.1} 秒 · 峰值 {}%",
+                *duration as f64 / 1000.0,
+                app.mic_test_peak
+            )
+        }
     } else {
-        "使用系统默认麦克风；测试会自动结束并保存回放。".to_string()
+        crate::i18n::t("使用系统默认麦克风；测试会自动结束并保存回放。").to_string()
     };
     let level = app.mic_test_levels.last().copied().unwrap_or(0);
     let mut meter = h_flex().gap(px(2.));
@@ -1097,7 +1128,7 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     div()
                         .text_size(px(14.))
                         .text_color(rgb(palette::text_primary()))
-                        .child("麦克风测试"),
+                        .child(crate::i18n::t("麦克风测试")),
                 )
                 .child(
                     div()
@@ -1120,7 +1151,7 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .text_size(px(12.))
                 .text_color(rgb(palette::WHITE))
                 .hover(|el| el.opacity(0.9))
-                .child(if recording { "停止" } else { "开始测试" })
+                .child(crate::i18n::t(if recording { "停止" } else { "开始测试" }))
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_mic_test(cx))),
         );
     page = page.child(group("麦克风测试")).child(
@@ -1145,7 +1176,7 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_secondary()))
                                 .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                                .child("回放")
+                                .child(crate::i18n::t("回放"))
                                 .on_click(cx.listener(|this, _, _, _| this.play_mic_test())),
                         )
                     }),
@@ -1261,7 +1292,7 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         div()
             .text_size(px(11.))
             .text_color(rgb(palette::text_dim()))
-            .child("生效日期"),
+            .child(crate::i18n::t("生效日期")),
     );
     for (index, label) in ["一", "二", "三", "四", "五", "六", "日"].iter().enumerate() {
         let day = index as u8;
@@ -1591,7 +1622,7 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.toggle_delete_account(cx);
                             }))
-                            .child("删除账号"),
+                            .child(crate::i18n::t("删除账号")),
                     ),
             ),
     );
@@ -1610,7 +1641,7 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(12.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::danger()))
-                        .child("删除账号不可撤销：消息会被软删，资料匿名化，所有会话立即失效。"),
+                        .child(crate::i18n::t("删除账号不可撤销：消息会被软删，资料匿名化，所有会话立即失效。")),
                 )
                 .child(
                     <Input as Sizable>::with_size(Input::new(&app.delete_password_input), Size::Small)
@@ -1645,7 +1676,7 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.confirm_delete_account(window, cx);
                                 }))
-                                .child("永久删除"),
+                                .child(crate::i18n::t("永久删除")),
                         ),
                 ),
         );
@@ -1788,7 +1819,11 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(format!("当前版本 {}", env!("CARGO_PKG_VERSION"))),
+                        .child(if crate::i18n::is_en() {
+                            format!("Version {}", env!("CARGO_PKG_VERSION"))
+                        } else {
+                            format!("当前版本 {}", env!("CARGO_PKG_VERSION"))
+                        }),
                 )
                 .child(
                     div()
@@ -1802,11 +1837,11 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_color(rgb(palette::text_primary()))
                         .id("check-update")
                         .on_click(cx.listener(|this, _, _, cx| this.check_for_updates(cx)))
-                        .child(if app.update_checking {
+                        .child(crate::i18n::t(if app.update_checking {
                             "检查中…"
                         } else {
                             "检查更新"
-                        }),
+                        })),
                 ),
         )
         .when(app.update_notice.is_some(), |el| {
@@ -1886,11 +1921,11 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 } else {
                     rgb(palette::danger())
                 })
-                .child(if status.status == "operational" {
+                .child(crate::i18n::t(if status.status == "operational" {
                     "所有系统运行正常"
                 } else {
                     "部分系统降级"
-                }),
+                })),
         );
         for component in &status.components {
             status_rows = status_rows.child(
@@ -1927,7 +1962,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             );
         }
     } else {
-        status_rows = status_rows.child(note_row("正在获取服务状态…"));
+        status_rows = status_rows.child(note_row(crate::i18n::t("正在获取服务状态…")));
     }
     page = page.child(
         v_flex()
@@ -1965,7 +2000,11 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.set_sla_days(days, cx);
                 }))
-                .child(format!("近 {days} 天")),
+                .child(if crate::i18n::is_en() {
+                    format!("Last {days} days")
+                } else {
+                    format!("近 {days} 天")
+                }),
         );
     }
     let mut sla_rows = v_flex().gap_1();
@@ -2001,7 +2040,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(11.))
                             .text_color(rgb(color))
                             .child(if component.checks == 0 {
-                                "暂无采样".to_string()
+                                crate::i18n::t("暂无采样").to_string()
                             } else {
                                 format!("{:.2}%", component.uptime)
                             }),
@@ -2011,10 +2050,17 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .flex_1()
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_dim()))
-                            .child(format!(
-                                "{} 次检查 · {} 次降级",
-                                component.checks, component.incidents
-                            )),
+                            .child(if crate::i18n::is_en() {
+                                format!(
+                                    "{} checks · {} incidents",
+                                    component.checks, component.incidents
+                                )
+                            } else {
+                                format!(
+                                    "{} 次检查 · {} 次降级",
+                                    component.checks, component.incidents
+                                )
+                            }),
                     )
                     .child(
                         div()
@@ -2024,11 +2070,11 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             } else {
                                 palette::danger()
                             }))
-                            .child(if component.status == "operational" {
+                            .child(crate::i18n::t(if component.status == "operational" {
                                 "正常"
                             } else {
                                 "降级"
-                            }),
+                            })),
                     ),
             );
         }
@@ -2058,10 +2104,17 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_muted()))
-                        .child(format!(
-                            "每日可用率 · 采样 {}",
-                            sla.generated_at.get(0..16).unwrap_or("").replace('T', " ")
-                        )),
+                        .child(if crate::i18n::is_en() {
+                            format!(
+                                "Daily uptime · sampled {}",
+                                sla.generated_at.get(0..16).unwrap_or("").replace('T', " ")
+                            )
+                        } else {
+                            format!(
+                                "每日可用率 · 采样 {}",
+                                sla.generated_at.get(0..16).unwrap_or("").replace('T', " ")
+                            )
+                        }),
                 )
                 .child(daily_bars),
         );
@@ -2069,9 +2122,13 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             let mut incident_rows = v_flex().gap_1();
             for incident in sla.incidents.iter().take(5) {
                 let duration = if incident.ended_at.is_some() {
-                    format!("{} 分钟", incident.duration_minutes)
+                    if crate::i18n::is_en() {
+                        format!("{} min", incident.duration_minutes)
+                    } else {
+                        format!("{} 分钟", incident.duration_minutes)
+                    }
                 } else {
-                    "进行中".to_string()
+                    crate::i18n::t("进行中").to_string()
                 };
                 incident_rows = incident_rows.child(
                     h_flex()
@@ -2126,7 +2183,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_muted()))
-                            .child("最近降级"),
+                            .child(crate::i18n::t("最近降级")),
                     )
                     .child(incident_rows),
             );
@@ -2139,7 +2196,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(note.clone()),
         );
     } else {
-        sla_rows = sla_rows.child(note_row("正在加载可用率…"));
+        sla_rows = sla_rows.child(note_row(crate::i18n::t("正在加载可用率…")));
     }
     page = page.child(
         v_flex()
@@ -2172,7 +2229,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.export_sla_csv(cx);
                                     }))
-                                    .child("导出 CSV"),
+                                    .child(crate::i18n::t("导出 CSV")),
                             )
                             .child(
                                 div()
@@ -2188,7 +2245,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.copy_sla_weekly(cx);
                                     }))
-                                    .child("复制周报"),
+                                    .child(crate::i18n::t("复制周报")),
                             ),
                     ),
             )
@@ -2250,7 +2307,7 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.submit_support_ticket(cx);
                         }))
-                        .child("提交工单"),
+                        .child(crate::i18n::t("提交工单")),
                 ),
         );
     if let Some(notice) = &app.support_notice {
@@ -2477,7 +2534,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette::text_secondary()))
-                    .child("需要的权限"),
+                    .child(crate::i18n::t("需要的权限")),
             )
             .child(permission_chips)
             .child(
@@ -2495,7 +2552,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.create_developer_app(cx);
                         }))
-                        .child("创建应用"),
+                        .child(crate::i18n::t("创建应用")),
                 ),
             ),
     );
@@ -2544,7 +2601,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             this.dev_app_notice = Some("client_secret 已复制".into());
                             cx.notify();
                         }))
-                        .child("复制"),
+                        .child(crate::i18n::t("复制")),
                 ),
         );
     }
@@ -2643,7 +2700,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.submit_developer_app(submit_id.clone(), cx);
                             }))
-                            .child("送审"),
+                            .child(crate::i18n::t("送审")),
                     )
                 })
                 .when(can_withdraw, |el| {
@@ -2661,7 +2718,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.withdraw_developer_app(withdraw_id.clone(), cx);
                             }))
-                            .child("下架"),
+                            .child(crate::i18n::t("下架")),
                     )
                 })
                 .child(
@@ -2678,7 +2735,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.load_developer_analytics(analytics_id.clone(), cx);
                         }))
-                        .child("分析"),
+                        .child(crate::i18n::t("分析")),
                 ),
         );
     }
@@ -2720,8 +2777,8 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .text_color(rgb(palette::text_secondary()))
                                     .child(app_name.clone()),
                             )
-                            .child(day_chip("近 7 天", app.dev_analytics_days == 7, 7, cx))
-                            .child(day_chip("近 30 天", app.dev_analytics_days == 30, 30, cx)),
+                            .child(day_chip(crate::i18n::t("近 7 天"), app.dev_analytics_days == 7, 7, cx))
+                            .child(day_chip(crate::i18n::t("近 30 天"), app.dev_analytics_days == 30, 30, cx)),
                     ),
             );
         if let Some(data) = &app.dev_analytics {
@@ -2810,7 +2867,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(12.))
                             .text_color(rgb(palette::text_secondary()))
-                            .child("每日消息"),
+                            .child(crate::i18n::t("每日消息")),
                     )
                     .child(bars),
             );
@@ -2862,7 +2919,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(palette::text_secondary()))
-                                .child("服务器使用"),
+                                .child(crate::i18n::t("服务器使用")),
                         )
                         .child(server_rows),
                 );
@@ -2875,7 +2932,7 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .child(note.clone()),
             );
         } else {
-            analytics_card = analytics_card.child(note_row("正在加载分析…"));
+            analytics_card = analytics_card.child(note_row(crate::i18n::t("正在加载分析…")));
         }
         page = page.child(analytics_card);
     }
@@ -3029,7 +3086,7 @@ fn app_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.review_developer_app(reject_id.clone(), false, cx);
                                 }))
-                                .child("拒绝"),
+                                .child(crate::i18n::t("拒绝")),
                         )
                         .child(
                             div()
@@ -3045,7 +3102,7 @@ fn app_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.review_developer_app(approve_id.clone(), true, cx);
                                 }))
-                                .child("通过"),
+                                .child(crate::i18n::t("通过")),
                         ),
                 ),
         );
@@ -3146,7 +3203,7 @@ fn server_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.review_server_discovery(reject_id.clone(), false, cx);
                                 }))
-                                .child("拒绝"),
+                                .child(crate::i18n::t("拒绝")),
                         )
                         .child(
                             div()
@@ -3162,7 +3219,7 @@ fn server_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.review_server_discovery(approve_id.clone(), true, cx);
                                 }))
-                                .child("通过"),
+                                .child(crate::i18n::t("通过")),
                         ),
                 ),
         );
@@ -3216,7 +3273,11 @@ fn ops_dashboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.set_ops_days(days, cx);
                 }))
-                .child(format!("近 {days} 天")),
+                .child(if crate::i18n::is_en() {
+                    format!("Last {days} days")
+                } else {
+                    format!("近 {days} 天")
+                }),
         );
     }
     page = page.child(
@@ -3238,7 +3299,7 @@ fn ops_dashboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.export_ops_csv(cx);
                     }))
-                    .child("导出 CSV"),
+                    .child(crate::i18n::t("导出 CSV")),
             ),
     );
     if let Some(note) = &app.ops_notice {
@@ -3387,7 +3448,7 @@ fn ops_dashboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             );
         }
     } else {
-        page = page.child(note_row("正在加载运营数据…"));
+        page = page.child(note_row(crate::i18n::t("正在加载运营数据…")));
     }
     page
 }

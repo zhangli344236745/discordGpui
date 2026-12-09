@@ -150,6 +150,13 @@ impl AudioProcessingInfo {
 }
 
 fn processing_label(enabled: bool, hardware: bool) -> &'static str {
+    if crate::i18n::is_en() {
+        return match (enabled, hardware) {
+            (false, _) => "Off",
+            (true, true) => "Hardware",
+            (true, false) => "Software",
+        };
+    }
     match (enabled, hardware) {
         (false, _) => "关闭",
         (true, true) => "硬件",
