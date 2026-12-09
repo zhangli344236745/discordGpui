@@ -33,8 +33,9 @@ jobs:
             pkg-config clang cmake \
             libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libx11-dev libxcb1-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev \
             libfontconfig1-dev libfreetype6-dev \
-            libasound2-dev libssl-dev
+            libasound2-dev libssl-dev libvulkan-dev libgl1-mesa-dev
       - name: Build Linux artifacts
         run: |
           VOICE=${{ inputs.voice && '1' || '0' }} scripts/release-linux.sh dist-linux
