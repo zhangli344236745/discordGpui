@@ -76,6 +76,68 @@ def _peak_concurrency(rows: list[VoiceSession]) -> int:
     return peak
 
 
+async def _voice_rows(
+    db: AsyncSession,
+    server_id: str,
+    days: int,
+    channel_id: str | None,
+    user_id: str | None,
+) -> list[VoiceSession]:
+    since = utcnow() - timedelta(days=days)
+    rows = list(
+        (
+            await db.scalars(
+                select(VoiceSession)
+                .where(
+                    VoiceSession.server_id == server_id,
+                    VoiceSession.left_at >= since,
+                )
+                .order_by(VoiceSession.left_at.desc())
+            )
+        ).all()
+    )
+    if channel_id:
+        rows = [row for row in rows if row.channel_id == channel_id]
+    if user_id:
+        rows = [row for row in rows if row.user_id == user_id]
+    return rows
+
+
+async def _session_names(
+    db: AsyncSession, rows: list[VoiceSession]
+) -> tuple[dict[str, str], dict[str, str]]:
+    user_ids = {row.user_id for row in rows}
+    channel_ids = {row.channel_id for row in rows}
+    user_rows = (
+        await db.scalars(select(User).where(User.id.in_(list(user_ids) or [""])))
+    ).all()
+    channel_rows = (
+        await db.scalars(
+            select(Channel).where(Channel.id.in_(list(channel_ids) or [""]))
+        )
+    ).all()
+    user_names = {user.id: user.display_name or user.username for user in user_rows}
+    channel_names = {channel.id: channel.name for channel in channel_rows}
+    return user_names, channel_names
+
+
+def _session_item(
+    row: VoiceSession,
+    user_names: dict[str, str],
+    channel_names: dict[str, str],
+) -> dict:
+    return {
+        "id": row.id,
+        "user_id": row.user_id,
+        "name": user_names.get(row.user_id, row.user_id),
+        "channel_id": row.channel_id,
+        "channel_name": channel_names.get(row.channel_id, row.channel_id),
+        "joined_at": row.joined_at.isoformat(),
+        "left_at": row.left_at.isoformat(),
+        "duration_secs": row.duration_secs,
+    }
+
+
 async def _participants(db: AsyncSession, room: str) -> list[dict]:
     rows = (await db.scalars(select(VoiceParticipant).where(VoiceParticipant.room == room))).all()
     users = {
@@ -270,6 +332,34 @@ async def update_my_voice_state(
         )
 
 
+@router.get("/servers/{server_id}/voice/analytics/sessions")
+async def voice_analytics_sessions(
+    days: int = 7,
+    channel_id: str | None = None,
+    user_id: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """语音会话明细分页，支持按时间范围、频道与成员筛选。"""
+    ctx.require("MANAGE_SERVER")
+    days = max(1, min(days, 90))
+    limit = max(1, min(limit, 50))
+    offset = max(0, offset)
+    rows = await _voice_rows(db, ctx.server.id, days, channel_id, user_id)
+    page = rows[offset : offset + limit]
+    user_names, channel_names = await _session_names(db, page)
+    return {
+        "total": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "items": [
+            _session_item(row, user_names, channel_names) for row in page
+        ],
+    }
+
+
 @router.get("/servers/{server_id}/voice/analytics")
 async def voice_analytics(
     days: int = 7,
@@ -281,23 +371,7 @@ async def voice_analytics(
     """服务器语音使用统计：会话数、时长、独立用户、趋势与排行，可按频道/成员筛选。"""
     ctx.require("MANAGE_SERVER")
     days = max(1, min(days, 90))
-    since = utcnow() - timedelta(days=days)
-    rows = list(
-        (
-            await db.scalars(
-                select(VoiceSession)
-                .where(
-                    VoiceSession.server_id == ctx.server.id,
-                    VoiceSession.left_at >= since,
-                )
-                .order_by(VoiceSession.left_at.desc())
-            )
-        ).all()
-    )
-    if channel_id:
-        rows = [row for row in rows if row.channel_id == channel_id]
-    if user_id:
-        rows = [row for row in rows if row.user_id == user_id]
+    rows = await _voice_rows(db, ctx.server.id, days, channel_id, user_id)
     total_seconds = sum(row.duration_secs for row in rows)
     users = {row.user_id for row in rows}
     daily: dict[str, dict[str, int]] = {}
@@ -314,17 +388,12 @@ async def voice_analytics(
         user = per_user.setdefault(row.user_id, {"sessions": 0, "seconds": 0})
         user["sessions"] += 1
         user["seconds"] += row.duration_secs
-    channel_rows = (
-        await db.scalars(
-            select(Channel).where(Channel.id.in_(list(channels) or [""]))
-        )
-    ).all()
-    names = {channel.id: channel.name for channel in channel_rows}
+    user_names, channel_names = await _session_names(db, rows)
     top_channels = sorted(
         (
             {
                 "channel_id": channel_id,
-                "name": names.get(channel_id, channel_id),
+                "name": channel_names.get(channel_id, channel_id),
                 "sessions": value["sessions"],
                 "seconds": value["seconds"],
             }
@@ -332,10 +401,6 @@ async def voice_analytics(
         ),
         key=lambda item: (-item["seconds"], item["channel_id"]),
     )[:5]
-    user_rows = (
-        await db.scalars(select(User).where(User.id.in_(list(users) or [""])))
-    ).all()
-    user_names = {user.id: user.display_name or user.username for user in user_rows}
     top_users = sorted(
         (
             {
@@ -349,17 +414,7 @@ async def voice_analytics(
         key=lambda item: (-item["seconds"], -item["sessions"], item["user_id"]),
     )[:5]
     recent_sessions = [
-        {
-            "id": row.id,
-            "user_id": row.user_id,
-            "name": user_names.get(row.user_id, row.user_id),
-            "channel_id": row.channel_id,
-            "channel_name": names.get(row.channel_id, row.channel_id),
-            "joined_at": row.joined_at.isoformat(),
-            "left_at": row.left_at.isoformat(),
-            "duration_secs": row.duration_secs,
-        }
-        for row in rows[:20]
+        _session_item(row, user_names, channel_names) for row in rows[:20]
     ]
     return {
         "days": days,

@@ -1333,6 +1333,18 @@ pub struct VoiceSessionItemDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct VoiceSessionPageDto {
+    #[serde(default)]
+    pub total: u64,
+    #[serde(default)]
+    pub limit: u32,
+    #[serde(default)]
+    pub offset: u32,
+    #[serde(default)]
+    pub items: Vec<VoiceSessionItemDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct VoiceAnalyticsUserDto {
     #[serde(default)]
     pub user_id: String,

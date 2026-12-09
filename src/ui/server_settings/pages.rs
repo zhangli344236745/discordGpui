@@ -4629,7 +4629,7 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         card = card.child(user_rows);
         card = card.child(field_label("最近会话"));
         let mut session_rows = v_flex().gap_1();
-        for item in data.recent_sessions.iter().take(10) {
+        for item in app.voice_sessions.iter() {
             session_rows = session_rows.child(
                 h_flex()
                     .h(px(34.))
@@ -4666,8 +4666,38 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     ),
             );
         }
-        if data.recent_sessions.is_empty() {
+        if app.voice_sessions.is_empty() {
             session_rows = session_rows.child(hint("暂无语音会话。"));
+        }
+        let loaded = app.voice_sessions.len() as u64;
+        if loaded > 0 && loaded < app.voice_sessions_total {
+            let label = if app.voice_sessions_loading {
+                crate::i18n::t("正在加载会话…").to_string()
+            } else {
+                format!(
+                    "{} ({}/{})",
+                    crate::i18n::t("加载更多"),
+                    loaded,
+                    app.voice_sessions_total
+                )
+            };
+            session_rows = session_rows.child(filter_chip(
+                label,
+                false,
+                "voice-sessions-load-more",
+                Box::new(|this, _, cx| this.load_more_voice_sessions(cx)),
+                cx,
+            ));
+        } else if loaded > 0 {
+            session_rows = session_rows.child(hint("已显示全部会话。"));
+        }
+        if let Some(note) = &app.voice_sessions_notice {
+            session_rows = session_rows.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::danger()))
+                    .child(note.clone()),
+            );
         }
         card = card.child(session_rows);
     } else {

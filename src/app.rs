@@ -1267,6 +1267,10 @@ pub struct DiscordApp {
     pub(crate) voice_analytics_channel: Option<String>,
     pub(crate) voice_analytics_user: Option<String>,
     pub(crate) voice_analytics_filter_label: Option<String>,
+    pub(crate) voice_sessions: Vec<crate::net::dto::VoiceSessionItemDto>,
+    pub(crate) voice_sessions_total: u64,
+    pub(crate) voice_sessions_loading: bool,
+    pub(crate) voice_sessions_notice: Option<String>,
     pub(crate) voice_analytics_notice: Option<String>,
     pub(crate) voice_analytics_export_notice: Option<String>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
@@ -3566,6 +3570,10 @@ impl DiscordApp {
             voice_analytics_channel: None,
             voice_analytics_user: None,
             voice_analytics_filter_label: None,
+            voice_sessions: Vec::new(),
+            voice_sessions_total: 0,
+            voice_sessions_loading: false,
+            voice_sessions_notice: None,
             voice_analytics_notice: None,
             voice_analytics_export_notice: None,
             voice_devices: None,
@@ -4824,6 +4832,10 @@ impl DiscordApp {
         self.voice_analytics_channel = None;
         self.voice_analytics_user = None;
         self.voice_analytics_filter_label = None;
+        self.voice_sessions.clear();
+        self.voice_sessions_total = 0;
+        self.voice_sessions_loading = false;
+        self.voice_sessions_notice = None;
         self.voice_analytics_notice = None;
         self.voice_analytics_export_notice = None;
         self.active_channel = self.first_text_channel().unwrap_or_default();
@@ -21633,6 +21645,10 @@ impl DiscordApp {
             let _ = this.update(cx, |app, cx| {
                 match result {
                     Ok(data) => {
+                        app.voice_sessions = data.recent_sessions.clone();
+                        app.voice_sessions_total = data.totals.sessions as u64;
+                        app.voice_sessions_loading = false;
+                        app.voice_sessions_notice = None;
                         app.voice_analytics = Some(data);
                         app.voice_analytics_notice = None;
                     }
@@ -21681,6 +21697,58 @@ impl DiscordApp {
         self.voice_analytics_filter_label = Some(label);
         self.refresh_voice_analytics(cx);
         cx.notify();
+    }
+
+    pub(crate) fn load_more_voice_sessions(&mut self, cx: &mut Context<Self>) {
+        if self.voice_sessions_loading
+            || (self.voice_sessions.len() as u64) >= self.voice_sessions_total
+        {
+            return;
+        }
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        let days = self.voice_analytics_days;
+        let channel_id = self.voice_analytics_channel.clone();
+        let user_id = self.voice_analytics_user.clone();
+        let offset = self.voice_sessions.len() as u32;
+        self.voice_sessions_loading = true;
+        self.voice_sessions_notice = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::VoiceSessionPageDto>(
+                    api::voice_sessions(
+                        &server_id,
+                        days,
+                        channel_id.as_deref(),
+                        user_id.as_deref(),
+                        20,
+                        offset,
+                    ),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.voice_sessions_loading = false;
+                match result {
+                    Ok(page) => {
+                        app.voice_sessions_total = page.total;
+                        app.voice_sessions.extend(page.items);
+                        app.voice_sessions_notice = None;
+                    }
+                    Err(error) => {
+                        app.voice_sessions_notice =
+                            Some(format!("加载会话失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn clear_voice_analytics_filter(&mut self, cx: &mut Context<Self>) {
