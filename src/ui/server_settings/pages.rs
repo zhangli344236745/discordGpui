@@ -4502,6 +4502,17 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_color(rgb(palette::text_primary()))
                                 .child(voice_duration(totals.average_seconds)),
                         ),
+                )
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(field_label("峰值并发"))
+                        .child(
+                            div()
+                                .text_size(px(16.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(format!("{}", totals.peak_concurrency)),
+                        ),
                 ),
         );
         let max = data.daily.iter().map(|day| day.seconds).max().unwrap_or(0).max(1);
@@ -4551,6 +4562,38 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             rows = rows.child(hint("暂无语音使用记录。"));
         }
         card = card.child(rows);
+        card = card.child(field_label("Top 用户"));
+        let mut user_rows = v_flex().gap_1();
+        for item in data.top_users.iter().take(5) {
+            user_rows = user_rows.child(
+                h_flex()
+                    .h(px(28.))
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(item.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(format!(
+                                "{} · {}",
+                                voice_duration(item.seconds),
+                                item.sessions
+                            )),
+                    ),
+            );
+        }
+        if data.top_users.is_empty() {
+            user_rows = user_rows.child(hint("暂无语音用户排行。"));
+        }
+        card = card.child(user_rows);
     } else {
         card = card.child(hint("正在加载语音统计…"));
     }

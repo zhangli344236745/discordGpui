@@ -67,6 +67,7 @@
 | V35 | `voice-analytics-csv-export` | 语音统计 CSV 导出 | ✅ 已完成 |
 | V36 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
 | V37 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
+| V38 | `voice-analytics-peak-users` | 语音峰值并发与 Top 用户 | ✅ 已完成 |
 | V6 | Windows/Linux 实机验收 | 目标平台验证 | 待平台 |
 | V15 | 采样级 seek | 精确音频定位 | 可选优化 |
 

@@ -1232,6 +1232,8 @@ pub struct VoiceAnalyticsDto {
     pub daily: Vec<VoiceAnalyticsDayDto>,
     #[serde(default)]
     pub channels: Vec<VoiceAnalyticsChannelDto>,
+    #[serde(default)]
+    pub top_users: Vec<VoiceAnalyticsUserDto>,
 }
 
 impl VoiceAnalyticsDto {
@@ -1246,18 +1248,19 @@ impl VoiceAnalyticsDto {
         }
 
         let mut csv = String::from(
-            "section,name,date,sessions,seconds,unique_users,average_seconds\n",
+            "section,name,date,sessions,seconds,unique_users,average_seconds,peak_concurrency\n",
         );
         csv.push_str(&format!(
-            "totals,,,{},{},{},{}\n",
+            "totals,,,{},{},{},{},{}\n",
             self.totals.sessions,
             self.totals.seconds,
             self.totals.unique_users,
-            self.totals.average_seconds
+            self.totals.average_seconds,
+            self.totals.peak_concurrency
         ));
         for day in &self.daily {
             csv.push_str(&format!(
-                "daily,{},,{},{},,\n",
+                "daily,{},,{},{},,,\n",
                 field(&day.date),
                 day.sessions,
                 day.seconds
@@ -1265,10 +1268,18 @@ impl VoiceAnalyticsDto {
         }
         for channel in &self.channels {
             csv.push_str(&format!(
-                "channel,{},,{},{},,\n",
+                "channel,{},,{},{},,,\n",
                 field(&channel.name),
                 channel.sessions,
                 channel.seconds
+            ));
+        }
+        for user in &self.top_users {
+            csv.push_str(&format!(
+                "user,{},,{},{},,,\n",
+                field(&user.name),
+                user.sessions,
+                user.seconds
             ));
         }
         csv
@@ -1285,12 +1296,26 @@ pub struct VoiceAnalyticsTotalsDto {
     pub unique_users: u32,
     #[serde(default)]
     pub average_seconds: u64,
+    #[serde(default)]
+    pub peak_concurrency: u32,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct VoiceAnalyticsDayDto {
     #[serde(default)]
     pub date: String,
+    #[serde(default)]
+    pub sessions: u32,
+    #[serde(default)]
+    pub seconds: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct VoiceAnalyticsUserDto {
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub name: String,
     #[serde(default)]
     pub sessions: u32,
     #[serde(default)]
@@ -1804,6 +1829,7 @@ mod tests {
                 seconds: 120,
                 unique_users: 2,
                 average_seconds: 40,
+                peak_concurrency: 2,
             },
             daily: vec![VoiceAnalyticsDayDto {
                 date: "2026-12-08".into(),
@@ -1816,16 +1842,23 @@ mod tests {
                 sessions: 2,
                 seconds: 60,
             }],
+            top_users: vec![VoiceAnalyticsUserDto {
+                user_id: "u1".into(),
+                name: "阿岚".into(),
+                sessions: 2,
+                seconds: 60,
+            }],
         };
         let csv = data.to_csv();
         let lines: Vec<_> = csv.lines().collect();
         assert_eq!(
             lines[0],
-            "section,name,date,sessions,seconds,unique_users,average_seconds"
+            "section,name,date,sessions,seconds,unique_users,average_seconds,peak_concurrency"
         );
-        assert_eq!(lines[1], "totals,,,3,120,2,40");
-        assert_eq!(lines[2], "daily,2026-12-08,,1,60,,");
-        assert_eq!(lines[3], "channel,\"闲聊, 频道\",,2,60,,");
+        assert_eq!(lines[1], "totals,,,3,120,2,40,2");
+        assert_eq!(lines[2], "daily,2026-12-08,,1,60,,,");
+        assert_eq!(lines[3], "channel,\"闲聊, 频道\",,2,60,,,");
+        assert_eq!(lines[4], "user,阿岚,,2,60,,,");
         assert!(csv.ends_with('\n'));
     }
 }

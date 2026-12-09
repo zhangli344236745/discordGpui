@@ -228,6 +228,9 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "会话" => "Sessions",
         "独立用户" => "Unique users",
         "平均时长" => "Avg duration",
+        "峰值并发" => "Peak concurrent",
+        "Top 用户" => "Top users",
+        "暂无语音用户排行。" => "No voice user ranking yet.",
         "暂无语音使用记录。" => "No voice usage yet.",
         "正在加载语音统计…" => "Loading voice analytics…",
         "Enter 创建" => "Enter to create",
@@ -724,6 +727,8 @@ use crate::app::SettingsSection;
         assert_eq!(super::en_ui("服务器设置"), Some("Server settings"));
         assert_eq!(super::en_ui("正在加载图片…"), Some("Loading image…"));
         assert_eq!(super::en_ui("语音使用"), Some("Voice usage"));
+        assert_eq!(super::en_ui("峰值并发"), Some("Peak concurrent"));
+        assert_eq!(super::en_ui("Top 用户"), Some("Top users"));
         assert_eq!(super::en_ui("未收录的字符串"), None);
     }
 

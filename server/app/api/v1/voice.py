@@ -56,6 +56,26 @@ def _close_session(db: AsyncSession, room: str, row: VoiceParticipant) -> None:
     )
 
 
+def _peak_concurrency(rows: list[VoiceSession]) -> int:
+    """按会话起止事件扫描同时在线峰值；同一时刻先离开再加入。"""
+    events: list[tuple[float, int]] = []
+    for row in rows:
+        joined = row.joined_at
+        left = row.left_at
+        if joined.tzinfo is None:
+            joined = joined.replace(tzinfo=left.tzinfo)
+        if left.tzinfo is None:
+            left = left.replace(tzinfo=joined.tzinfo)
+        events.append((joined.timestamp(), 1))
+        events.append((left.timestamp(), -1))
+    current = 0
+    peak = 0
+    for _, delta in sorted(events, key=lambda item: (item[0], item[1])):
+        current += delta
+        peak = max(peak, current)
+    return peak
+
+
 async def _participants(db: AsyncSession, room: str) -> list[dict]:
     rows = (await db.scalars(select(VoiceParticipant).where(VoiceParticipant.room == room))).all()
     users = {
@@ -276,6 +296,7 @@ async def voice_analytics(
     users = {row.user_id for row in rows}
     daily: dict[str, dict[str, int]] = {}
     channels: dict[str, dict[str, int]] = {}
+    per_user: dict[str, dict[str, int]] = {}
     for row in rows:
         key = row.left_at.date().isoformat()
         day = daily.setdefault(key, {"sessions": 0, "seconds": 0})
@@ -284,6 +305,9 @@ async def voice_analytics(
         channel = channels.setdefault(row.channel_id, {"sessions": 0, "seconds": 0})
         channel["sessions"] += 1
         channel["seconds"] += row.duration_secs
+        user = per_user.setdefault(row.user_id, {"sessions": 0, "seconds": 0})
+        user["sessions"] += 1
+        user["seconds"] += row.duration_secs
     channel_rows = (
         await db.scalars(
             select(Channel).where(Channel.id.in_(list(channels) or [""]))
@@ -300,8 +324,23 @@ async def voice_analytics(
             }
             for channel_id, value in channels.items()
         ),
-        key=lambda item: item["seconds"],
-        reverse=True,
+        key=lambda item: (-item["seconds"], item["channel_id"]),
+    )[:5]
+    user_rows = (
+        await db.scalars(select(User).where(User.id.in_(list(users) or [""])))
+    ).all()
+    user_names = {user.id: user.display_name or user.username for user in user_rows}
+    top_users = sorted(
+        (
+            {
+                "user_id": user_id,
+                "name": user_names.get(user_id, user_id),
+                "sessions": value["sessions"],
+                "seconds": value["seconds"],
+            }
+            for user_id, value in per_user.items()
+        ),
+        key=lambda item: (-item["seconds"], -item["sessions"], item["user_id"]),
     )[:5]
     return {
         "days": days,
@@ -310,12 +349,14 @@ async def voice_analytics(
             "seconds": total_seconds,
             "unique_users": len(users),
             "average_seconds": int(total_seconds / len(rows)) if rows else 0,
+            "peak_concurrency": _peak_concurrency(rows),
         },
         "daily": [
             {"date": date, **value}
             for date, value in sorted(daily.items())
         ],
         "channels": top_channels,
+        "top_users": top_users,
     }
 
 
