@@ -81,7 +81,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_color(rgb(palette::text_primary()))
             })
             .child(ico(IconName::Plus, Size::XSmall))
-            .child("在该分类中创建频道")
+            .child(crate::i18n::t("在该分类中创建频道"))
             .id("category-menu-create-channel")
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_category_create_channel(window, cx)
@@ -108,7 +108,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_color(rgb(palette::text_primary()))
             })
             .child(ico(IconName::CheckCheck, Size::XSmall))
-            .child(div().flex_1().child("标记为已读"))
+            .child(div().flex_1().child(crate::i18n::t("标记为已读")))
             .when(unread > 0, |el| el.child(unread_badge(unread)))
             .id("category-menu-mark-read")
             .on_click(cx.listener(|this, _, _, cx| this.mark_category_read(cx))),
@@ -130,7 +130,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_color(rgb(palette::text_primary()))
             })
             .child(ico(IconName::SquarePen, Size::XSmall))
-            .child("重命名分类")
+            .child(crate::i18n::t("重命名分类"))
             .id("category-menu-rename")
             .on_click(cx.listener(|this, _, window, cx| this.open_category_rename(window, cx))),
     );

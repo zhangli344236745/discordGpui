@@ -62,7 +62,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("共享屏幕"),
+                        .child(crate::i18n::t("共享屏幕")),
                 )
                 .child(
                     div()
@@ -73,7 +73,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_secondary()))
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                        .child("取消")
+                        .child(crate::i18n::t("取消"))
                         .on_click(cx.listener(|this, _, _, cx| this.cancel_screen_picker(cx))),
                 ),
         )
@@ -81,7 +81,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             div()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child("选择要共享的屏幕或应用窗口；共享期间对方可实时看到画面。"),
+                .child(crate::i18n::t("选择要共享的屏幕或应用窗口；共享期间对方可实时看到画面。")),
         );
 
     if let Some(note) = &app.screen_picker_note {

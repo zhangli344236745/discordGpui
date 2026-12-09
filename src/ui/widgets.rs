@@ -67,7 +67,7 @@ pub fn draft_badge() -> Div {
         .text_color(rgb(palette::accent()))
         .text_size(px(9.))
         .font_weight(FontWeight::MEDIUM)
-        .child("草稿")
+        .child(crate::i18n::t("草稿"))
 }
 
 /// 频道未读消息徽标。

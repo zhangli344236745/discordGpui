@@ -68,7 +68,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("摄像头预览"),
+                        .child(crate::i18n::t("摄像头预览")),
                 )
                 .child(
                     div()
@@ -79,7 +79,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_secondary()))
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                        .child("关闭")
+                        .child(crate::i18n::t("关闭"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.stop_camera_preview(cx)
                         })),
@@ -121,7 +121,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_secondary()))
                     .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                    .child("切换摄像头")
+                    .child(crate::i18n::t("切换摄像头"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.cycle_camera_device(cx)
                     })),
@@ -136,7 +136,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_secondary()))
                     .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                    .child("切换画质")
+                    .child(crate::i18n::t("切换画质"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.cycle_camera_quality(cx)
                     })),

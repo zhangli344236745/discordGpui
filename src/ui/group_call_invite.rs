@@ -134,7 +134,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.accept_group_call_invite(window, cx);
                         }))
-                        .child("加入"),
+                        .child(crate::i18n::t("加入")),
                 )
                 .child(
                     div()
@@ -151,7 +151,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.dismiss_group_call_invite(cx);
                         }))
-                        .child("忽略"),
+                        .child(crate::i18n::t("忽略")),
                 ),
         )
         .into_any_element()

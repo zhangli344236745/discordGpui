@@ -200,7 +200,7 @@ fn preview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                     .bg(rgb(palette::bg_rail()))
                     .text_size(px(10.))
                     .text_color(rgb(palette::text_primary()))
-                    .child("你"),
+                    .child(crate::i18n::t("你")),
             )
             .into_any_element();
     }
@@ -218,7 +218,7 @@ fn preview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(palette::text_dim()))
-                    .child("屏幕分享中，等待对方画面…"),
+                    .child(crate::i18n::t("屏幕分享中，等待对方画面…")),
             )
             .into_any_element();
     }
@@ -241,7 +241,7 @@ fn preview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(palette::text_dim()))
-                    .child("摄像头已开启，等待对方画面…"),
+                    .child(crate::i18n::t("摄像头已开启，等待对方画面…")),
             )
             .into_any_element();
     }

@@ -108,13 +108,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("上传文件"),
+                        .child(crate::i18n::t("上传文件")),
                 )
                 .child(
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("选择本地文件上传，或从下面的演示文件中选择"),
+                        .child(crate::i18n::t("选择本地文件上传，或从下面的演示文件中选择")),
                 ),
         )
         .child(
@@ -127,7 +127,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_color(rgb(palette::WHITE))
                 .hover(|el| el.opacity(0.9))
                 .child(ico(IconName::FileText, Size::Small))
-                .child(div().text_size(px(12.)).child("选择本地文件…"))
+                .child(div().text_size(px(12.)).child(crate::i18n::t("选择本地文件…")))
                 .id("attach-pick-local")
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.pick_local_attachment(window, cx);
@@ -154,6 +154,6 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_dim()))
                 .child(ico(IconName::Info, Size::XSmall))
-                .child("选择后可继续输入文字，或直接发送附件"),
+                .child(crate::i18n::t("选择后可继续输入文字，或直接发送附件")),
         )
 }

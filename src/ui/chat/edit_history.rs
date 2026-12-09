@@ -36,7 +36,7 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child("编辑历史"),
+                .child(crate::i18n::t("编辑历史")),
         )
         .child(
             div()
@@ -134,7 +134,7 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
                         .pb_2()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("仅展示历史版本，不提供回滚"),
+                        .child(crate::i18n::t("仅展示历史版本，不提供回滚")),
                 ),
         )
         .into_any_element()

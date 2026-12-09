@@ -37,7 +37,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_size(px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child("好友"),
+                .child(crate::i18n::t("好友")),
         )
         .child(div().w(px(1.)).h(px(24.)).mx_2().bg(rgb(palette::bg_toolbar_hover())))
         .child(
@@ -319,7 +319,7 @@ fn request_row(
                     .text_size(px(12.))
                     .hover(|el| el.bg(rgb(palette::accent_hover())))
                     .child(ico(IconName::Check, Size::XSmall))
-                    .child("接受")
+                    .child(crate::i18n::t("接受"))
                     .id(format!("request-accept-{index}"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.accept_request(index, cx);
@@ -332,7 +332,7 @@ fn request_row(
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_muted()))
                 .child(ico(IconName::Clock, Size::XSmall))
-                .child("等待中"),
+                .child(crate::i18n::t("等待中")),
         );
     }
     row
@@ -376,7 +376,7 @@ fn blocked_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_secondary()))
                         .hover(|el| el.text_color(rgb(palette::text_primary())))
-                        .child("取消屏蔽")
+                        .child(crate::i18n::t("取消屏蔽"))
                         .id(format!("blocked-unblock-{index}"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.unblock_friend(value.clone(), cx);
@@ -401,13 +401,13 @@ fn add_friend_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(20.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("添加好友"),
+                        .child(crate::i18n::t("添加好友")),
                 )
                 .child(
                     div()
                         .text_size(px(13.))
                         .text_color(rgb(palette::text_muted()))
-                        .child("输入对方的用户名和标签来发送好友请求。"),
+                        .child(crate::i18n::t("输入对方的用户名和标签来发送好友请求。")),
                 ),
         )
         .child(
@@ -418,7 +418,7 @@ fn add_friend_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(palette::text_secondary()))
-                        .child("用户名#标签"),
+                        .child(crate::i18n::t("用户名#标签")),
                 )
                 .child(
                     div()
@@ -445,7 +445,7 @@ fn add_friend_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .font_weight(FontWeight::SEMIBOLD)
                         .hover(|el| el.bg(rgb(palette::accent_hover())))
                         .child(ico(IconName::Send, Size::XSmall))
-                        .child("发送好友请求")
+                        .child(crate::i18n::t("发送好友请求"))
                         .id("add-friend-submit")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.send_friend_request(window, cx);
@@ -650,7 +650,7 @@ fn new_group_button(cx: &mut Context<DiscordApp>) -> impl IntoElement {
                 .text_color(rgb(palette::text_primary()))
         })
         .child(ico(IconName::FolderPlus, Size::XSmall))
-        .child("新建分组")
+        .child(crate::i18n::t("新建分组"))
         .id("friend-group-create")
         .on_click(cx.listener(|this, _, window, cx| {
             this.open_create_group(window, cx);

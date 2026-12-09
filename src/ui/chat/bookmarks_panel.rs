@@ -116,7 +116,7 @@ fn bookmark_card(marker: &Bookmark, cx: &mut Context<DiscordApp>) -> impl IntoEl
                         .text_color(rgb(palette::WHITE))
                         .text_size(px(11.))
                         .child(ico(IconName::ArrowUpRight, Size::XSmall))
-                        .child("跳转")
+                        .child(crate::i18n::t("跳转"))
                         .id(format!("bookmark-jump-{key}"))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.jump_to_bookmark(&jump_target, window, cx);
@@ -257,7 +257,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("在消息右键菜单里选择「保存消息」即可收藏"),
+                        .child(crate::i18n::t("在消息右键菜单里选择「保存消息」即可收藏")),
                 ),
         );
     }

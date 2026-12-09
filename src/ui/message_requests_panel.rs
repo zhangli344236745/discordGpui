@@ -109,7 +109,7 @@ fn request_card(
                             .text_color(rgb(palette::WHITE))
                             .text_size(px(11.))
                             .font_weight(FontWeight::MEDIUM)
-                            .child("接受")
+                            .child(crate::i18n::t("接受"))
                             .id(format!("req-accept-{sender_accept}"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.accept_message_request(sender_accept.clone(), window, cx);
@@ -123,7 +123,7 @@ fn request_card(
                             .bg(rgb(palette::bg_composer()))
                             .text_color(rgb(palette::text_secondary()))
                             .text_size(px(11.))
-                            .child("忽略")
+                            .child(crate::i18n::t("忽略"))
                             .id(format!("req-ignore-{sender_ignore}"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.ignore_message_request(sender_ignore.clone(), cx);
@@ -233,7 +233,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(
                     div()
                         .text_size(px(13.))
-                        .child("这个筛选下没有请求"),
+                        .child(crate::i18n::t("这个筛选下没有请求")),
                 ),
         );
     }

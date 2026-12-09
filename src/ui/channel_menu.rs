@@ -232,7 +232,7 @@ fn actions_page(
                     .py_1()
                     .text_size(px(10.))
                     .text_color(rgb(palette::text_dim()))
-                    .child("慢速模式"),
+                    .child(crate::i18n::t("慢速模式")),
             );
         for (seconds, label) in [(0u64, "关闭"), (10, "10 秒"), (60, "1 分钟"), (300, "5 分钟")] {
             let trailing = (slowmode == seconds).then(|| {
@@ -305,7 +305,7 @@ fn notify_page(
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child("通知设置"),
+                .child(crate::i18n::t("通知设置")),
         )
         .child(div().flex_1())
         .child(
@@ -343,6 +343,6 @@ fn notify_page(
             .py_1()
             .text_size(px(11.))
             .text_color(rgb(palette::text_dim()))
-            .child("覆盖只对当前频道生效；静音后未读角标转灰，仍可正常查看消息。"),
+            .child(crate::i18n::t("覆盖只对当前频道生效；静音后未读角标转灰，仍可正常查看消息。")),
     )
 }

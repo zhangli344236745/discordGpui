@@ -119,13 +119,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(palette::text_muted()))
-                        .child("贴纸"),
+                        .child(crate::i18n::t("贴纸")),
                 )
                 .child(
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("点击即发送"),
+                        .child(crate::i18n::t("点击即发送")),
                 ),
         )
         .child(tabs)

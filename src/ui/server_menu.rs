@@ -133,7 +133,7 @@ fn actions_page(
                 .bg(rgb(palette::accent()))
                 .text_color(rgb(palette::WHITE))
                 .text_size(px(9.))
-                .child("未同意")
+                .child(crate::i18n::t("未同意"))
                 .into_any_element(),
         )
     };
@@ -262,7 +262,7 @@ fn notify_page(
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child("服务器通知"),
+                .child(crate::i18n::t("服务器通知")),
         )
         .child(div().flex_1())
         .child(

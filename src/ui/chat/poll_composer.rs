@@ -86,7 +86,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_align(TextAlign::Center)
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_dim()))
-                .child("还没有选项，在下方输入后回车添加"),
+                .child(crate::i18n::t("还没有选项，在下方输入后回车添加")),
         );
     }
 
@@ -112,7 +112,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(12.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("创建投票"),
+                        .child(crate::i18n::t("创建投票")),
                 )
                 .child(
                     div()
@@ -138,7 +138,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_muted()))
-                .child("投票问题"),
+                .child(crate::i18n::t("投票问题")),
         )
         .child(
             div()
@@ -155,7 +155,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_muted()))
-                .child("选项"),
+                .child(crate::i18n::t("选项")),
         )
         .child(options)
         .child(
@@ -205,7 +205,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(11.5))
                         .text_color(rgb(palette::text_secondary()))
-                        .child("允许多选"),
+                        .child(crate::i18n::t("允许多选")),
                 )
                 .child(div().flex_1())
                 .child(
@@ -234,7 +234,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 })
                 .text_size(px(12.5))
                 .font_weight(FontWeight::MEDIUM)
-                .child("发起投票")
+                .child(crate::i18n::t("发起投票"))
                 .when(can_send, |el| {
                     el.hover(|el| el.bg(rgb(palette::accent_hover())))
                 })

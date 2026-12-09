@@ -36,7 +36,7 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child("已读回执"),
+                .child(crate::i18n::t("已读回执")),
         )
         .child(
             div()

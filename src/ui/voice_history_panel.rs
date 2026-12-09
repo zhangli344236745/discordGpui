@@ -79,7 +79,7 @@ fn row(record: &VoiceHistoryRecord) -> impl IntoElement {
                     div()
                         .text_size(px(12.5))
                         .text_color(rgb(palette::text_primary()))
-                        .child("已离开语音"),
+                        .child(crate::i18n::t("已离开语音")),
                 )
                 .child(
                     div()
@@ -150,7 +150,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(12.5))
                                 .text_color(rgb(palette::success()))
-                                .child("进行中"),
+                                .child(crate::i18n::t("进行中")),
                         )
                         .child(
                             div()
@@ -168,7 +168,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .py_4()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child("还没有语音记录；加入语音频道后会自动记录。"),
+                .child(crate::i18n::t("还没有语音记录；加入语音频道后会自动记录。")),
         );
     }
     for record in &records {
@@ -227,7 +227,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                             div()
                                                 .text_size(px(11.))
                                                 .text_color(rgb(palette::text_dim()))
-                                                .child("保存在本机账号快照中，最多 30 条"),
+                                                .child(crate::i18n::t("保存在本机账号快照中，最多 30 条")),
                                         ),
                                 )
                                 .child(
@@ -245,7 +245,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                     el.bg(rgb(palette::danger()))
                                                         .text_color(rgb(palette::WHITE))
                                                 })
-                                                .child("清空")
+                                                .child(crate::i18n::t("清空"))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.clear_voice_history(cx)
                                                 })),
@@ -259,7 +259,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                 .text_size(px(11.))
                                                 .text_color(rgb(palette::text_secondary()))
                                                 .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                                                .child("关闭")
+                                                .child(crate::i18n::t("关闭"))
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.toggle_voice_history(cx)
                                                 })),

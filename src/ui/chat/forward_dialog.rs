@@ -108,7 +108,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(13.))
                         .text_color(rgb(palette::text_secondary()))
-                        .child("没有匹配的频道或私信"),
+                        .child(crate::i18n::t("没有匹配的频道或私信")),
                 )
                 .child(
                     div()
@@ -175,7 +175,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                                 .text_size(px(18.))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(rgb(palette::text_primary()))
-                                                .child("转发消息"),
+                                                .child(crate::i18n::t("转发消息")),
                                         )
                                         .child(
                                             div()
@@ -260,7 +260,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child("点击目标即可转发，原消息保持不变"),
+                                .child(crate::i18n::t("点击目标即可转发，原消息保持不变")),
                         )
                         .child(
                             div()
@@ -272,7 +272,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .text_size(px(13.))
                                 .text_color(rgb(palette::text_secondary()))
                                 .hover(|el| el.text_color(rgb(palette::text_primary())))
-                                .child("取消")
+                                .child(crate::i18n::t("取消"))
                                 .id("forward-cancel")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_forward();

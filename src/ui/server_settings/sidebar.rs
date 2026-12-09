@@ -28,7 +28,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_size(px(11.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(palette::text_muted()))
-                .child("服务器设置"),
+                .child(crate::i18n::t("服务器设置")),
         );
 
     for (index, (section, label, icon)) in SECTIONS.iter().enumerate() {

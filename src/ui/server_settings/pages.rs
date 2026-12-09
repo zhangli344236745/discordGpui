@@ -174,7 +174,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .text_size(px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(palette::text_primary()))
-                                    .child("服务器图标"),
+                                    .child(crate::i18n::t("服务器图标")),
                             )
                             .child(hint("徽标取名称首字符，改名后自动更新")),
                     ),
@@ -213,7 +213,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(palette::WHITE))
                                     .hover(|el| el.bg(rgb(palette::accent_hover())))
-                                    .child("保存")
+                                    .child(crate::i18n::t("保存"))
                                     .id("server-overview-save")
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.save_server_overview(cx);
@@ -249,7 +249,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette::text_primary()))
-                    .child("图标颜色"),
+                    .child(crate::i18n::t("图标颜色")),
             )
             .child(swatches)
             .child(hint("点击色块立即生效，无需保存")),
@@ -333,7 +333,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.submit_server_discovery(cx);
                             }))
-                            .child("提交审核"),
+                            .child(crate::i18n::t("提交审核")),
                     )
                 })
                 .when(can_withdraw, |el| {
@@ -351,7 +351,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.withdraw_server_discovery(cx);
                             }))
-                            .child("撤回上架"),
+                            .child(crate::i18n::t("撤回上架")),
                     )
                 }),
         );
@@ -427,7 +427,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.set_server_preview_channel(None, cx);
                 }))
-                .child("关闭试读"),
+                .child(crate::i18n::t("关闭试读")),
         );
         card()
             .child(field_label("试读频道"))
@@ -585,7 +585,7 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("角色"),
+                        .child(crate::i18n::t("角色")),
                 )
                 .child(
                     h_flex()
@@ -599,7 +599,7 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_color(rgb(palette::WHITE))
                         .hover(|el| el.bg(rgb(palette::accent_hover())))
                         .child(ico(IconName::Plus, Size::XSmall))
-                        .child("新建")
+                        .child(crate::i18n::t("新建"))
                         .id("role-create")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.create_role(window, cx);
@@ -740,7 +740,7 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(rgb(palette::WHITE))
                                         .hover(|el| el.bg(rgb(palette::accent_hover())))
-                                        .child("保存")
+                                        .child(crate::i18n::t("保存"))
                                         .id("role-name-save")
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.save_role_name(cx);
@@ -785,7 +785,7 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(rgb(palette::text_primary()))
                                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                                        .child("保存图标")
+                                        .child(crate::i18n::t("保存图标"))
                                         .id("role-icon-save")
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.save_role_icon(cx);
@@ -835,7 +835,7 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.bulk_assign_selected_role(true, cx);
                                         }))
-                                        .child("全部加入"),
+                                        .child(crate::i18n::t("全部加入")),
                                 )
                                 .child(
                                     div()
@@ -852,7 +852,7 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.bulk_assign_selected_role(false, cx);
                                         }))
-                                        .child("全部移除"),
+                                        .child(crate::i18n::t("全部移除")),
                                 ),
                         )
                         .child(members)
@@ -873,7 +873,7 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_color(rgb(palette::WHITE))
                         })
                         .child(ico(IconName::Trash, Size::XSmall))
-                        .child("删除角色")
+                        .child(crate::i18n::t("删除角色"))
                         .id("role-delete")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.delete_role(cx);
@@ -998,7 +998,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(palette::text_dim()))
-                    .child("快速模板"),
+                    .child(crate::i18n::t("快速模板")),
             );
         for preset in [
             RolePermissionPreset::ReadOnly,
@@ -1131,7 +1131,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 this.load_permission_template_diff(diff_id.clone(), cx);
                             }
                         }))
-                        .child("对比当前"),
+                        .child(crate::i18n::t("对比当前")),
                 )
                 .child(
                     div()
@@ -1147,7 +1147,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.apply_saved_permission_template(apply_id.clone(), cx);
                         }))
-                        .child("应用"),
+                        .child(crate::i18n::t("应用")),
                 )
                 .child(
                     div()
@@ -1163,7 +1163,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.delete_saved_permission_template(delete_id.clone(), cx);
                         }))
-                        .child("删除"),
+                        .child(crate::i18n::t("删除")),
                 ),
         );
     }
@@ -1191,7 +1191,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_dim()))
-                            .child("模板 → 当前"),
+                            .child(crate::i18n::t("模板 → 当前")),
                     ),
             );
         if !diff.roles_added.is_empty() {
@@ -1277,7 +1277,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_permission_template(cx);
                         }))
-                        .child("导出到剪贴板"),
+                        .child(crate::i18n::t("导出到剪贴板")),
                 )
                 .child(
                     div()
@@ -1293,7 +1293,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.import_permission_template(cx);
                         }))
-                        .child("从剪贴板导入"),
+                        .child(crate::i18n::t("从剪贴板导入")),
                 ),
         )
         .child(
@@ -1323,7 +1323,7 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.save_permission_template(cx);
                         }))
-                        .child("保存当前为新版本"),
+                        .child(crate::i18n::t("保存当前为新版本")),
                 ),
         )
         .child(template_rows)
@@ -1438,7 +1438,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child("规则"),
+                .child(crate::i18n::t("规则")),
         )
         .child(list)
         .child(
@@ -1468,7 +1468,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(12.))
                         .text_color(rgb(palette::WHITE))
                         .hover(|el| el.bg(rgb(palette::accent_hover())))
-                        .child("创建规则")
+                        .child(crate::i18n::t("创建规则"))
                         .id("automod-create")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.create_automod_rule(window, cx);
@@ -1860,7 +1860,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.save_automod_schedule(cx);
                                             }))
-                                            .child("保存定时"),
+                                            .child(crate::i18n::t("保存定时")),
                                     ),
                             ),
                     )
@@ -1914,7 +1914,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.save_automod_daily(cx);
                                             }))
-                                            .child("保存每日"),
+                                            .child(crate::i18n::t("保存每日")),
                                     ),
                             ),
                     )
@@ -2094,7 +2094,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.save_automod_config(cx);
                                                 }))
-                                                .child("保存链接规则"),
+                                                .child(crate::i18n::t("保存链接规则")),
                                         ),
                                 ),
                         )
@@ -2135,7 +2135,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.save_automod_config(cx);
                                                 }))
-                                                .child("保存提及规则"),
+                                                .child(crate::i18n::t("保存提及规则")),
                                         ),
                                 ),
                         )
@@ -2188,7 +2188,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                                 .on_click(cx.listener(|this, _, _, cx| {
                                                     this.save_automod_config(cx);
                                                 }))
-                                                .child("保存频率规则"),
+                                                .child(crate::i18n::t("保存频率规则")),
                                         ),
                                 ),
                         )
@@ -2209,7 +2209,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .text_color(rgb(palette::WHITE))
                             })
                             .child(ico(IconName::Trash, Size::XSmall))
-                            .child("删除规则")
+                            .child(crate::i18n::t("删除规则"))
                             .id("automod-delete")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.delete_automod_rule(cx);
@@ -2257,7 +2257,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.delete_automod_holiday(holiday_id.clone(), cx);
                         }))
-                        .child("删除"),
+                        .child(crate::i18n::t("删除")),
                 ),
         );
     }
@@ -2302,7 +2302,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.add_automod_holiday(cx);
                         }))
-                        .child("添加"),
+                        .child(crate::i18n::t("添加")),
                 ),
         )
         .child(holiday_rows);
@@ -2417,7 +2417,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .rounded(px(3.))
                                 .bg(rgb(palette::success()))
                                 .text_color(rgb(palette::WHITE))
-                                .child("当前"),
+                                .child(crate::i18n::t("当前")),
                         )
                     })
                     .child(
@@ -2428,7 +2428,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.delete_oncall_shift(shift_id.clone(), cx);
                             }))
-                            .child("删除"),
+                            .child(crate::i18n::t("删除")),
                     ),
             );
         }
@@ -2586,7 +2586,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .on_click(cx.listener(|this, _, _, cx| {
                 this.select_oncall_history_user(None, cx);
             }))
-            .child("全部"),
+            .child(crate::i18n::t("全部")),
     );
     for (index, member) in app.members.iter().enumerate() {
         let Some(user_id) = app
@@ -2677,7 +2677,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.save_oncall(cx);
                     }))
-                    .child("保存兜底值班"),
+                    .child(crate::i18n::t("保存兜底值班")),
             ),
         )
         .child(
@@ -2738,7 +2738,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.refresh_oncall_history(false, cx);
                                 }))
-                                .child("加载更多"),
+                                .child(crate::i18n::t("加载更多")),
                         ),
                     )
                 },
@@ -2762,7 +2762,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_oncall(cx);
                         }))
-                        .child("导出 JSON"),
+                        .child(crate::i18n::t("导出 JSON")),
                 )
                 .child(
                     div()
@@ -2778,7 +2778,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.export_oncall_csv(cx);
                         }))
-                        .child("导出 CSV"),
+                        .child(crate::i18n::t("导出 CSV")),
                 )
                 .child(
                     div()
@@ -2794,7 +2794,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.create_oncall_feed(cx);
                         }))
-                        .child("生成订阅链接"),
+                        .child(crate::i18n::t("生成订阅链接")),
                 )
                 .child(
                     div()
@@ -2810,7 +2810,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.revoke_oncall_feed(cx);
                         }))
-                        .child("撤销订阅"),
+                        .child(crate::i18n::t("撤销订阅")),
                 ),
         )
         .child(
@@ -2849,7 +2849,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.add_oncall_shift(cx);
                         }))
-                        .child("添加轮班"),
+                        .child(crate::i18n::t("添加轮班")),
                 ),
         );
 
@@ -3044,7 +3044,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 div()
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::text_muted()))
-                                    .child("每日趋势"),
+                                    .child(crate::i18n::t("每日趋势")),
                             )
                             .child(
                                 div()
@@ -3099,7 +3099,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.export_automod_rules(cx);
                     }))
-                    .child("导出到剪贴板"),
+                    .child(crate::i18n::t("导出到剪贴板")),
             )
             .child(
                 div()
@@ -3115,7 +3115,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.import_automod_rules(cx);
                     }))
-                    .child("从剪贴板导入"),
+                    .child(crate::i18n::t("从剪贴板导入")),
             ),
     )
     .child(
@@ -3451,7 +3451,7 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     div()
                                         .text_size(px(9.5))
                                         .text_color(rgb(palette::text_dim()))
-                                        .child("最近投递"),
+                                        .child(crate::i18n::t("最近投递")),
                                 );
                             for delivery in &hook.recent_deliveries {
                                 list = list.child(
@@ -3628,7 +3628,7 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_dim()))
-                            .child("评分"),
+                            .child(crate::i18n::t("评分")),
                     );
                     for score in 1..=5u32 {
                         let rate_id = app_id.clone();
@@ -3700,7 +3700,7 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         div()
             .text_size(px(11.))
             .text_color(rgb(palette::text_dim()))
-            .child("统计范围"),
+            .child(crate::i18n::t("统计范围")),
     );
     for range in CommandUsageRange::ALL {
         range_row = range_row.child(filter_chip(
@@ -4040,7 +4040,7 @@ fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.delete_soundboard(id.clone(), cx);
                         }))
-                        .child("删除"),
+                        .child(crate::i18n::t("删除")),
                 ),
         );
     }
@@ -4110,7 +4110,7 @@ fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .bg(rgb(palette::bg_rail()))
                     .text_size(px(10.))
                     .text_color(rgb(palette::text_dim()))
-                    .child("加载中")
+                    .child(crate::i18n::t("加载中"))
                     .into_any_element()
             };
             grid = grid.child(
@@ -4133,7 +4133,7 @@ fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(9.))
                             .text_color(rgb(palette::text_dim()))
                             .hover(|el| el.text_color(rgb(palette::danger())))
-                            .child("删除")
+                            .child(crate::i18n::t("删除"))
                             .id(format!("server-emoji-delete-{index}"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.delete_server_emoji(id.clone(), cx);
@@ -4260,7 +4260,7 @@ fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(palette::text_primary()))
-                                .child("已移除"),
+                                .child(crate::i18n::t("已移除")),
                         )
                         .child(hint("点击表情恢复")),
                 )
@@ -4440,7 +4440,7 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .text_color(rgb(palette::WHITE))
         .hover(|el| el.bg(rgb(palette::accent_hover())))
         .child(ico(IconName::Plus, Size::XSmall))
-        .child("生成并复制链接")
+        .child(crate::i18n::t("生成并复制链接"))
         .id("invite-create")
         .on_click(cx.listener(|this, _, _, cx| {
             this.create_invite(cx);
@@ -4456,7 +4456,7 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .justify_center()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child("还没有邀请链接，先在上面生成一条吧"),
+                .child(crate::i18n::t("还没有邀请链接，先在上面生成一条吧")),
         );
     }
     for (index, invite) in list.iter().enumerate() {
@@ -4611,7 +4611,7 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .text_size(px(13.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(palette::text_primary()))
-                                        .child("已创建的邀请"),
+                                        .child(crate::i18n::t("已创建的邀请")),
                                 )
                                 .child(
                                     div()
@@ -4640,7 +4640,7 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .text_color(rgb(palette::text_primary()))
                                 })
                                 .child(ico(IconName::UserPlus, Size::XSmall))
-                                .child("邀请弹层")
+                                .child(crate::i18n::t("邀请弹层"))
                                 .id("server-invite-open-dialog")
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.open_invite(window, cx);
@@ -4733,7 +4733,7 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .text_color(rgb(palette::text_secondary()))
                 .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
                 .child(ico(IconName::Download, Size::XSmall))
-                .child("导出 CSV")
+                .child(crate::i18n::t("导出 CSV"))
                 .id("audit-export")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.export_audit_log(cx);
@@ -4751,7 +4751,7 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .text_color(rgb(palette::danger()))
                 .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
                 .child(ico(IconName::Trash, Size::XSmall))
-                .child("清空日志")
+                .child(crate::i18n::t("清空日志"))
                 .id("audit-clear")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.clear_audit(cx);
@@ -4934,7 +4934,7 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             this.export_permission_changes(cx);
                         }))
                         .child(ico(IconName::Download, Size::XSmall))
-                        .child("导出差异 CSV"),
+                        .child(crate::i18n::t("导出差异 CSV")),
                 ),
         )
         .when(app.permission_change_notice.is_some(), |el| {
@@ -5053,7 +5053,7 @@ fn appeals(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             cx,
                                         );
                                     }))
-                                    .child("拒绝"),
+                                    .child(crate::i18n::t("拒绝")),
                             )
                             .child(
                                 div()
@@ -5073,7 +5073,7 @@ fn appeals(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             cx,
                                         );
                                     }))
-                                    .child("通过并解封"),
+                                    .child(crate::i18n::t("通过并解封")),
                             ),
                     )
                 }),
@@ -5159,7 +5159,7 @@ fn event_subscriptions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.delete_event_subscription(id.clone(), cx);
                         }))
-                        .child("删除"),
+                        .child(crate::i18n::t("删除")),
                 ),
         );
     }
@@ -5198,7 +5198,7 @@ fn event_subscriptions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.create_event_subscription(cx);
                             }))
-                            .child("创建"),
+                            .child(crate::i18n::t("创建")),
                     ),
             )
             .when(app.eventsub_notice.is_some(), |el| {
@@ -5444,7 +5444,7 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .justify_center()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child("没有被封禁的用户"),
+                .child(crate::i18n::t("没有被封禁的用户")),
         );
     }
     for (index, ban) in app.bans.iter().enumerate() {
@@ -5499,7 +5499,7 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_link()))
                         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
-                        .child("撤销封禁")
+                        .child(crate::i18n::t("撤销封禁"))
                         .id(format!("member-unban-{index}"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.unban_member(&target, cx);
@@ -5525,7 +5525,7 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(palette::text_primary()))
-                            .child("封禁列表"),
+                            .child(crate::i18n::t("封禁列表")),
                     )
                     .child(
                         div()
@@ -5849,7 +5849,7 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             div()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_muted()))
-                .child("还没有人加成，服务器停在等级 0。"),
+                .child(crate::i18n::t("还没有人加成，服务器停在等级 0。")),
         );
     }
 
@@ -5866,7 +5866,7 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(14.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(palette::text_primary()))
-                            .child("加成者"),
+                            .child(crate::i18n::t("加成者")),
                     )
                     .child(
                         div()
@@ -6245,7 +6245,7 @@ fn retention(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette::text_primary()))
-                    .child("法务持有"),
+                    .child(crate::i18n::t("法务持有")),
             )
             .child(hint("持有期间对应内容不会被删除；需要 MANAGE_SERVER。"))
             .child(kind_row)

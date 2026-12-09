@@ -47,7 +47,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .bg(rgb(palette::bg_channel_hover()))
                     .text_size(px(11.))
                     .text_color(rgb(palette::text_dim()))
-                    .child("服务器所有者"),
+                    .child(crate::i18n::t("服务器所有者")),
             );
         }
     }
@@ -164,7 +164,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(10.5))
                                 .text_color(rgb(palette::text_dim()))
-                                .child("角色来源"),
+                                .child(crate::i18n::t("角色来源")),
                         )
                         .child(roles)
                         .when(app.member_perm_notice.is_some(), |el| {
@@ -179,7 +179,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(10.5))
                                 .text_color(rgb(palette::text_dim()))
-                                .child("最终权限（已叠加频道覆盖）"),
+                                .child(crate::i18n::t("最终权限（已叠加频道覆盖）")),
                         )
                         .child(div().max_h(px(440.)).overflow_hidden().child(permissions)),
                 ),

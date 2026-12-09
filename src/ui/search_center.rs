@@ -35,14 +35,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_size(px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child("搜索"),
+                .child(crate::i18n::t("搜索")),
         )
         .child(
             div()
                 .flex_1()
                 .text_size(px(11.5))
                 .text_color(rgb(palette::text_dim()))
-                .child("跨频道与私信查找历史消息"),
+                .child(crate::i18n::t("跨频道与私信查找历史消息")),
         )
         .child(crate::ui::close_button(
             "search-center-close",
@@ -72,7 +72,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             div()
                 .text_size(px(10.5))
                 .text_color(rgb(palette::text_muted()))
-                .child("已应用"),
+                .child(crate::i18n::t("已应用")),
         );
         for (index, chip) in filter_chips.iter().enumerate() {
             let token = chip.clone();
@@ -157,13 +157,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("输入关键词开始搜索"),
+                        .child(crate::i18n::t("输入关键词开始搜索")),
                 )
                 .child(
                     div()
                         .text_size(px(12.5))
                         .text_color(rgb(palette::text_muted()))
-                        .child("会同时匹配消息正文与发送者昵称"),
+                        .child(crate::i18n::t("会同时匹配消息正文与发送者昵称")),
                 )
                 .child(
                     v_flex()
@@ -174,7 +174,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child("高级过滤：from:作者  has:属性  in:#频道  mentions:成员  pinned:true  after:today  before:today  during:2026-12-01"),
+                                .child(crate::i18n::t("高级过滤：from:作者  has:属性  in:#频道  mentions:成员  pinned:true  after:today  before:today  during:2026-12-01")),
                         )
                         .child(
                             div()
@@ -204,7 +204,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("换个关键词、去掉已应用的过滤条件，或把范围切到「全部」"),
+                        .child(crate::i18n::t("换个关键词、去掉已应用的过滤条件，或把范围切到「全部」")),
                 ),
         );
     } else {
@@ -272,7 +272,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         div()
                             .text_size(px(10.5))
                             .text_color(rgb(palette::text_dim()))
-                            .child("跳转"),
+                            .child(crate::i18n::t("跳转")),
                     )
                     .id(format!("search-hit-{index}"))
                     .on_click(cx.listener(move |this, _, window, cx| {

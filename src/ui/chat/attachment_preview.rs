@@ -40,7 +40,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_secondary()))
-                    .child("正在加载图片…"),
+                    .child(crate::i18n::t("正在加载图片…")),
             )
             .into_any_element()
     } else {
@@ -205,7 +205,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child("点击预览外的区域或 X 关闭"),
+                                .child(crate::i18n::t("点击预览外的区域或 X 关闭")),
                         )
                         .child(
                             h_flex()
@@ -230,7 +230,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.save_attachment_to_disk(cx);
                                             }))
-                                            .child("保存到本地"),
+                                            .child(crate::i18n::t("保存到本地")),
                                     )
                                     .child(
                                         div()
@@ -251,7 +251,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.copy_attachment_link(cx);
                                             }))
-                                            .child("复制链接"),
+                                            .child(crate::i18n::t("复制链接")),
                                     )
                                 })
                                 .child({

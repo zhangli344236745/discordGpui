@@ -40,7 +40,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("换个关键词试试"),
+                        .child(crate::i18n::t("换个关键词试试")),
                 ),
         );
     } else {
@@ -112,7 +112,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_link()))
-                                .child("↵ 跳转"),
+                                .child(crate::i18n::t("↵ 跳转")),
                         )
                     })
                     .id(row_id)
@@ -174,9 +174,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .gap_3()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("↑ ↓ 选择")
-                        .child("Enter 跳转")
-                        .child("Esc 关闭")
+                        .child(crate::i18n::t("↑ ↓ 选择"))
+                        .child(crate::i18n::t("Enter 跳转"))
+                        .child(crate::i18n::t("Esc 关闭"))
                         .child(
                             div()
                                 .flex_1()

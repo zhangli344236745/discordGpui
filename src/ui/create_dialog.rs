@@ -181,7 +181,7 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                                                 .text_size(px(18.))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(rgb(palette::text_primary()))
-                                                .child("创建服务器"),
+                                                .child(crate::i18n::t("创建服务器")),
                                         ),
                                 )
                                 .child(crate::ui::close_button(
@@ -194,7 +194,7 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                             div()
                                 .text_size(px(13.))
                                 .text_color(rgb(palette::text_muted()))
-                                .child("起个名字，或挑一个模板把分类和频道一次铺好。"),
+                                .child(crate::i18n::t("起个名字，或挑一个模板把分类和频道一次铺好。")),
                         )
                         .child(
                             v_flex()
@@ -204,7 +204,7 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                                         .text_size(px(11.))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(rgb(palette::text_secondary()))
-                                        .child("服务器名称"),
+                                        .child(crate::i18n::t("服务器名称")),
                                 )
                                 .child(
                                     div()
@@ -232,13 +232,13 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                                                 .text_size(px(11.))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(rgb(palette::text_secondary()))
-                                                .child("从模板开始（可选）"),
+                                                .child(crate::i18n::t("从模板开始（可选）")),
                                         )
                                         .child(
                                             div()
                                                 .text_size(px(11.))
                                                 .text_color(rgb(palette::text_dim()))
-                                                .child("再点一次取消选择"),
+                                                .child(crate::i18n::t("再点一次取消选择")),
                                         ),
                                 )
                                 .child(grid),
@@ -264,7 +264,7 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                                         .text_size(px(13.))
                                         .text_color(rgb(palette::text_secondary()))
                                         .hover(|el| el.text_color(rgb(palette::text_primary())))
-                                        .child("取消")
+                                        .child(crate::i18n::t("取消"))
                                         .id("create-server-cancel")
                                         .on_click(cx.listener(|this, _, _, _| {
                                             this.close_create_server();
@@ -478,7 +478,7 @@ where
                                 .text_size(px(13.))
                                 .text_color(rgb(palette::text_secondary()))
                                 .hover(|el| el.text_color(rgb(palette::text_primary())))
-                                .child("取消")
+                                .child(crate::i18n::t("取消"))
                                 .id(format!("{id_prefix}-cancel"))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     (*cancel)(this, window, cx);

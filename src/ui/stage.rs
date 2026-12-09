@@ -55,7 +55,7 @@ fn member_row(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.promote_stage_member(user_id.clone(), "speaker", cx);
                     }))
-                    .child("允许发言"),
+                    .child(crate::i18n::t("允许发言")),
             )
         })
         .into_any_element()
@@ -97,7 +97,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         div()
                             .text_size(px(14.))
                             .text_color(rgb(palette::text_secondary()))
-                            .child("这个 Stage 还没有开始活动"),
+                            .child(crate::i18n::t("这个 Stage 还没有开始活动")),
                     )
                     .child(
                         div()
@@ -112,7 +112,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .text_color(rgb(palette::WHITE))
                             .id("stage-start")
                             .on_click(cx.listener(|this, _, _, cx| this.start_stage(cx)))
-                            .child("开始 Stage"),
+                            .child(crate::i18n::t("开始 Stage")),
                     ),
             );
         if let Some(notice) = &app.stage_notice {
@@ -238,7 +238,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_color(rgb(palette::text_secondary()))
                                 .id("stage-leave")
                                 .on_click(cx.listener(|this, _, _, cx| this.leave_stage(cx)))
-                                .child("离开 Stage"),
+                                .child(crate::i18n::t("离开 Stage")),
                         )
                     })
                     .child(
@@ -253,7 +253,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .text_color(rgb(palette::WHITE))
                             .id("stage-end")
                             .on_click(cx.listener(|this, _, _, cx| this.end_stage(cx)))
-                            .child("结束"),
+                            .child(crate::i18n::t("结束")),
                     ),
             ),
     );
@@ -272,7 +272,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(palette::text_muted()))
-                    .child("发言者"),
+                    .child(crate::i18n::t("发言者")),
             )
             .child(speakers),
     );
@@ -298,7 +298,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(palette::text_muted()))
-                        .child("上麦申请"),
+                        .child(crate::i18n::t("上麦申请")),
                 )
                 .child(requests),
         );

@@ -77,7 +77,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .bg(rgba(0x000000AA))
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_secondary()))
-                                .child("F / Esc 退出"),
+                                .child(crate::i18n::t("F / Esc 退出")),
                         )
                         .child(
                             div()
@@ -89,7 +89,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::WHITE))
                                 .hover(|el| el.bg(rgb(palette::accent_hover())))
-                                .child("还原")
+                                .child(crate::i18n::t("还原"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_video_fullscreen(cx);
                                 })),
@@ -128,7 +128,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .bg(rgba(0x000000AA))
                             .text_size(px(9.))
                             .text_color(rgb(palette::WHITE))
-                            .child("你"),
+                            .child(crate::i18n::t("你")),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.toggle_video_focus(&key.0, &key.1, cx);

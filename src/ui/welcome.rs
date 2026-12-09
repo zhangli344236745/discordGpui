@@ -73,7 +73,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
                                 .child(ico(IconName::Sparkles, Size::XSmall))
-                                .child("服务器欢迎屏幕"),
+                                .child(crate::i18n::t("服务器欢迎屏幕")),
                         )
                         .child(
                             div()
@@ -219,7 +219,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     div()
                         .text_size(px(12.5))
                         .text_color(rgb(palette::text_message()))
-                        .child("我已阅读并同意以上社区规则"),
+                        .child(crate::i18n::t("我已阅读并同意以上社区规则")),
                 ),
         );
     }
@@ -273,13 +273,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_size(px(12.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(palette::text_primary()))
-                                .child("先看看这些频道"),
+                                .child(crate::i18n::t("先看看这些频道")),
                         )
                         .child(
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child("可以多选，之后随时能在侧栏切换。"),
+                                .child(crate::i18n::t("可以多选，之后随时能在侧栏切换。")),
                         ),
                 )
                 .child(chips),
@@ -322,7 +322,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 el.bg(rgb(palette::bg_toolbar_hover()))
                                     .text_color(rgb(palette::text_primary()))
                             })
-                            .child("稍后再说")
+                            .child(crate::i18n::t("稍后再说"))
                             .id("welcome-skip")
                             .on_click(cx.listener(|this, _, _, cx| this.close_welcome(cx))),
                     )
@@ -345,7 +345,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             } else {
                                 palette::text_dim()
                             }))
-                            .child("开始聊天")
+                            .child(crate::i18n::t("开始聊天"))
                             .child(ico(IconName::ArrowRight, Size::XSmall))
                             .id("welcome-confirm")
                             .on_click(cx.listener(|this, _, window, cx| {

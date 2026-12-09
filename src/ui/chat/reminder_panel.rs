@@ -61,7 +61,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .py_2()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_dim()))
-                .child("这条消息还没有待处理提醒"),
+                .child(crate::i18n::t("这条消息还没有待处理提醒")),
         );
     } else {
         for item in &app.reminder_items {
@@ -93,7 +93,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.cancel_reminder(id.clone(), cx);
                             }))
-                            .child("取消"),
+                            .child(crate::i18n::t("取消")),
                     ),
             );
         }
@@ -134,7 +134,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .text_size(px(12.5))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(palette::text_primary()))
-                                .child("消息提醒"),
+                                .child(crate::i18n::t("消息提醒")),
                         )
                         .child(close_button(
                             "reminder-close",
@@ -156,14 +156,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(10.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(palette::text_muted()))
-                        .child("待处理提醒"),
+                        .child(crate::i18n::t("待处理提醒")),
                 )
                 .child(items)
                 .child(
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("到点后会出现在通知中心"),
+                        .child(crate::i18n::t("到点后会出现在通知中心")),
                 ),
         )
         .into_any_element()

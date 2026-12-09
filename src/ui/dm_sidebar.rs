@@ -294,7 +294,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                     .truncate()
                                     .text_size(px(11.))
                                     .text_color(rgb(palette::text_dim()))
-                                    .child("点击发起新对话"),
+                                    .child(crate::i18n::t("点击发起新对话")),
                             ),
                     )
                     .child(ico(IconName::MessageSquare, Size::Small))
@@ -327,13 +327,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .text_size(px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(palette::text_secondary()))
-                            .child("没有找到相关会话"),
+                            .child(crate::i18n::t("没有找到相关会话")),
                     )
                     .child(
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(palette::text_dim()))
-                            .child("试试其他名字，或到好友页添加好友"),
+                            .child(crate::i18n::t("试试其他名字，或到好友页添加好友")),
                     ),
             );
         }
@@ -366,7 +366,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     .flex_1()
                     .text_size(px(14.))
                     .font_weight(FontWeight::MEDIUM)
-                    .child("好友"),
+                    .child(crate::i18n::t("好友")),
             )
             .child(unread_badge(app.friends.iter().filter(|f| f.online).count()))
             .id("dm-friends-entry")
@@ -403,7 +403,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     .flex_1()
                     .text_size(px(14.))
                     .font_weight(FontWeight::MEDIUM)
-                    .child("消息请求"),
+                    .child(crate::i18n::t("消息请求")),
             )
             .when(pending > 0, |el| el.child(unread_badge(pending)))
             .id("dm-requests-entry")
@@ -435,7 +435,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(
                     div()
                         .text_size(px(12.5))
-                        .child("创建群组私信"),
+                        .child(crate::i18n::t("创建群组私信")),
                 )
                 .id("group-dm-create")
                 .on_click(cx.listener(|this, _, window, cx| {

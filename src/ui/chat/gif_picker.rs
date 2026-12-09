@@ -98,7 +98,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .justify_center()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child("没有匹配的 GIF，换个关键词试试"),
+                .child(crate::i18n::t("没有匹配的 GIF，换个关键词试试")),
         );
     }
     for row in items.chunks(3) {
@@ -136,7 +136,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("Enter 发送首个结果"),
+                        .child(crate::i18n::t("Enter 发送首个结果")),
                 ),
         )
         .child(

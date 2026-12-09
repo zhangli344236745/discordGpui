@@ -61,7 +61,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(
                     div()
                         .text_size(px(13.))
-                        .child("当前会话还没有置顶消息"),
+                        .child(crate::i18n::t("当前会话还没有置顶消息")),
                 ),
         );
     }
@@ -120,7 +120,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                     el.bg(rgb(palette::bg_channel_hover()))
                                         .text_color(rgb(palette::danger()))
                                 })
-                                .child("取消置顶")
+                                .child(crate::i18n::t("取消置顶"))
                                 .id(format!("pins-unpin-{index}"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.unpin_at(index, cx);

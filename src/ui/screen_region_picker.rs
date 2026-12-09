@@ -119,7 +119,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .justify_center()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child("等待共享画面…"),
+                .child(crate::i18n::t("等待共享画面…")),
         );
     }
     if let Some(region) = draft {
@@ -154,7 +154,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("选择共享区域"),
+                        .child(crate::i18n::t("选择共享区域")),
                 )
                 .child(
                     div()
@@ -165,7 +165,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(12.))
                         .text_color(rgb(palette::text_secondary()))
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                        .child("取消")
+                        .child(crate::i18n::t("取消"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.cancel_screen_region_picker(cx)
                         })),
@@ -202,7 +202,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_secondary()))
                     .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                    .child("恢复整屏")
+                    .child(crate::i18n::t("恢复整屏"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.apply_screen_region(false, cx)
                     })),
@@ -217,7 +217,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_size(px(12.))
                     .text_color(rgb(palette::WHITE))
                     .hover(|el| el.bg(rgb(palette::accent_hover())))
-                    .child("应用选区")
+                    .child(crate::i18n::t("应用选区"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.apply_screen_region(true, cx)
                     })),

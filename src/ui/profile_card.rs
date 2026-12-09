@@ -118,7 +118,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .hover(|el| el.bg(rgb(palette::accent_hover())))
                                 .child(ico(IconName::MessageSquare, Size::XSmall))
-                                .child("发消息")
+                                .child(crate::i18n::t("发消息"))
                                 .id("profile-send-dm")
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     if let Some(name) = this.profile_target {

@@ -628,7 +628,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .flex()
                         .justify_end()
                         .hover(|el| el.text_color(rgb(palette::text_primary())))
-                        .child("取消")
+                        .child(crate::i18n::t("取消"))
                         .id("composer-cancel-reply")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.cancel_reply();

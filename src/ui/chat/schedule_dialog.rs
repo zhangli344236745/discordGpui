@@ -65,7 +65,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             div()
                 .text_size(px(11.5))
                 .text_color(rgb(palette::text_dim()))
-                .child("加载中…"),
+                .child(crate::i18n::t("加载中…")),
         );
     } else if app.schedule_pending.is_empty() {
         pending = pending.child(
@@ -74,7 +74,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .py_1()
                 .text_size(px(11.5))
                 .text_color(rgb(palette::text_dim()))
-                .child("暂无待发送消息"),
+                .child(crate::i18n::t("暂无待发送消息")),
         );
     } else {
         for item in &app.schedule_pending {
@@ -118,7 +118,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.cancel_scheduled_message(id.clone(), cx);
                             }))
-                            .child("取消"),
+                            .child(crate::i18n::t("取消")),
                     ),
             );
         }
@@ -148,7 +148,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
                         .child(ico(IconName::Clock, Size::XSmall))
-                        .child("定时消息"),
+                        .child(crate::i18n::t("定时消息")),
                 )
                 .child(
                     div()
@@ -206,7 +206,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.schedule_custom_message(window, cx);
                         }))
-                        .child("定时"),
+                        .child(crate::i18n::t("定时")),
                 ),
         )
         .child(div().h(px(1.)).bg(rgb(palette::bg_divider())))
@@ -214,7 +214,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             div()
                 .text_size(px(10.5))
                 .text_color(rgb(palette::text_dim()))
-                .child("待发送"),
+                .child(crate::i18n::t("待发送")),
         )
         .child(pending)
         .when(app.schedule_notice.is_some(), |el| {
@@ -241,14 +241,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.restore_schedule_backup(window, cx);
                     }))
-                    .child("恢复输入内容"),
+                    .child(crate::i18n::t("恢复输入内容")),
             )
         })
         .child(
             div()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child("仅文本消息会按计划发送"),
+                .child(crate::i18n::t("仅文本消息会按计划发送")),
         )
         .into_any_element()
 }

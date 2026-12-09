@@ -97,7 +97,7 @@ fn preview_block(app: &DiscordApp) -> AnyElement {
             div()
                 .text_size(px(10.5))
                 .text_color(rgb(palette::text_dim()))
-                .child("影响预览"),
+                .child(crate::i18n::t("影响预览")),
         )
         .child(list)
         .into_any_element()
@@ -180,7 +180,7 @@ fn batch_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.apply_channel_permission_batch(cx);
                         }))
-                        .child("应用"),
+                        .child(crate::i18n::t("应用")),
                 ),
         )
         .child(div().max_h(px(120.)).overflow_hidden().child(list))
@@ -193,7 +193,7 @@ fn preset_bar(cx: &mut Context<DiscordApp>) -> AnyElement {
         div()
             .text_size(px(10.))
             .text_color(rgb(palette::text_dim()))
-            .child("快速模板"),
+            .child(crate::i18n::t("快速模板")),
     );
     for preset in [
         ChannelPermissionPreset::ReadOnly,
@@ -238,7 +238,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .py_1()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_dim()))
-                .child("暂无角色"),
+                .child(crate::i18n::t("暂无角色")),
         );
     }
     for role in &app.roles {
@@ -395,7 +395,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     div()
                                         .text_size(px(10.5))
                                         .text_color(rgb(palette::text_dim()))
-                                        .child("角色"),
+                                        .child(crate::i18n::t("角色")),
                                 )
                                 .child(roles),
                         )
@@ -408,7 +408,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     div()
                                         .text_size(px(10.5))
                                         .text_color(rgb(palette::text_dim()))
-                                        .child("频道覆盖"),
+                                        .child(crate::i18n::t("频道覆盖")),
                                 )
                                 .child(preset_bar(cx))
                                 .child(permissions)
@@ -490,7 +490,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.reset_channel_overrides(cx);
                                 }))
-                                .child("重置"),
+                                .child(crate::i18n::t("重置")),
                         )
                         .child(
                             div()
@@ -507,7 +507,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.save_channel_overrides(cx);
                                 }))
-                                .child("保存"),
+                                .child(crate::i18n::t("保存")),
                         ),
                 ),
         )

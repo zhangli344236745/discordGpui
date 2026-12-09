@@ -22,7 +22,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .px_1()
                 .text_size(px(10.5))
                 .text_color(rgb(palette::text_dim()))
-                .child("服务器表情"),
+                .child(crate::i18n::t("服务器表情")),
         );
         for row in customs.chunks(8) {
             let mut line = h_flex().gap_1();

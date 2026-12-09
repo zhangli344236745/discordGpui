@@ -184,7 +184,7 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_muted()))
-                        .child("落地频道"),
+                        .child(crate::i18n::t("落地频道")),
                 )
                 .child(
                     div()
@@ -216,7 +216,7 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                         .text_right()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("Enter 创建"),
+                        .child(crate::i18n::t("Enter 创建")),
                 ),
         )
         .child(
@@ -238,7 +238,7 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                 })
                 .text_size(px(12.))
                 .font_weight(FontWeight::MEDIUM)
-                .child("创建活动")
+                .child(crate::i18n::t("创建活动"))
                 .id("event-create-submit")
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.create_event(window, cx);
@@ -482,7 +482,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(
                     div()
                         .text_size(px(13.))
-                        .child("这个筛选下还没有活动"),
+                        .child(crate::i18n::t("这个筛选下还没有活动")),
                 ),
         );
     }
@@ -565,7 +565,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         })
                         .text_size(px(11.))
                         .child(ico(IconName::Plus, Size::XSmall))
-                        .child("新建活动")
+                        .child(crate::i18n::t("新建活动"))
                         .id("event-toggle-create")
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.toggle_event_create(window, cx);

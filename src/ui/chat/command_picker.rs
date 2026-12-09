@@ -85,13 +85,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child("斜杠命令"),
+                        .child(crate::i18n::t("斜杠命令")),
                 )
                 .child(
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child("Tab/点击补全，回车执行"),
+                        .child(crate::i18n::t("Tab/点击补全，回车执行")),
                 ),
         )
         .child(list)
