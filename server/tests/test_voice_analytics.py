@@ -35,6 +35,14 @@ async def test_voice_session_recorded_and_aggregated(client: AsyncClient) -> Non
     assert data["totals"]["peak_concurrency"] == 1
     assert data["top_users"]
     assert data["top_users"][0]["sessions"] == 1
+    assert data["recent_sessions"]
+    recent = data["recent_sessions"][0]
+    assert recent["user_id"] == me["id"]
+    assert recent["name"] == me["display_name"]
+    assert recent["channel_id"] == voice["id"]
+    assert recent["channel_name"] == voice["name"]
+    assert recent["left_at"] >= recent["joined_at"]
+    assert recent["duration_secs"] >= 0
     assert data["channels"]
     assert data["channels"][0]["name"] == voice["name"]
     assert data["top_users"][0]["user_id"] == me["id"]
@@ -53,6 +61,7 @@ async def test_voice_session_recorded_and_aggregated(client: AsyncClient) -> Non
     assert filtered_data["channels"][0]["channel_id"] == voice["id"]
     assert len(filtered_data["top_users"]) == 1
     assert filtered_data["top_users"][0]["user_id"] == me["id"]
+    assert len(filtered_data["recent_sessions"]) == filtered_data["totals"]["sessions"]
 
     text = next(channel for channel in tree["channels"] if channel["kind"] == "text")
     empty = await client.get(
@@ -71,6 +80,7 @@ async def test_voice_session_recorded_and_aggregated(client: AsyncClient) -> Non
     assert empty_data["daily"] == []
     assert empty_data["channels"] == []
     assert empty_data["top_users"] == []
+    assert empty_data["recent_sessions"] == []
 
 
 def test_peak_concurrency_handles_overlap_and_handoff() -> None:

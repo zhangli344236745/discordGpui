@@ -231,6 +231,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "峰值并发" => "Peak concurrent",
         "Top 用户" => "Top users",
         "筛选" => "Filter",
+        "最近会话" => "Recent sessions",
+        "暂无语音会话。" => "No voice sessions yet.",
         "暂无语音用户排行。" => "No voice user ranking yet.",
         "暂无语音使用记录。" => "No voice usage yet.",
         "正在加载语音统计…" => "Loading voice analytics…",

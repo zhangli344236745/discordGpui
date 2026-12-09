@@ -1234,6 +1234,8 @@ pub struct VoiceAnalyticsDto {
     pub channels: Vec<VoiceAnalyticsChannelDto>,
     #[serde(default)]
     pub top_users: Vec<VoiceAnalyticsUserDto>,
+    #[serde(default)]
+    pub recent_sessions: Vec<VoiceSessionItemDto>,
 }
 
 impl VoiceAnalyticsDto {
@@ -1308,6 +1310,26 @@ pub struct VoiceAnalyticsDayDto {
     pub sessions: u32,
     #[serde(default)]
     pub seconds: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct VoiceSessionItemDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub channel_id: String,
+    #[serde(default)]
+    pub channel_name: String,
+    #[serde(default)]
+    pub joined_at: String,
+    #[serde(default)]
+    pub left_at: String,
+    #[serde(default)]
+    pub duration_secs: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -1848,6 +1870,7 @@ mod tests {
                 sessions: 2,
                 seconds: 60,
             }],
+            recent_sessions: vec![],
         };
         let csv = data.to_csv();
         let lines: Vec<_> = csv.lines().collect();

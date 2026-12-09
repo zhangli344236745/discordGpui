@@ -69,6 +69,7 @@
 | V37 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
 | V38 | `voice-analytics-peak-users` | 语音峰值并发与 Top 用户 | ✅ 已完成 |
 | V39 | `voice-analytics-drilldown` | 语音统计按频道/成员钻取 | ✅ 已完成 |
+| V40 | `voice-analytics-recent-sessions` | 语音统计最近会话明细 | ✅ 已完成 |
 | V6 | Windows/Linux 实机验收 | 目标平台验证 | 待平台 |
 | V15 | 采样级 seek | 精确音频定位 | 可选优化 |
 

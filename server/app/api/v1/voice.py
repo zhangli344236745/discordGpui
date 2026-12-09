@@ -348,6 +348,19 @@ async def voice_analytics(
         ),
         key=lambda item: (-item["seconds"], -item["sessions"], item["user_id"]),
     )[:5]
+    recent_sessions = [
+        {
+            "id": row.id,
+            "user_id": row.user_id,
+            "name": user_names.get(row.user_id, row.user_id),
+            "channel_id": row.channel_id,
+            "channel_name": names.get(row.channel_id, row.channel_id),
+            "joined_at": row.joined_at.isoformat(),
+            "left_at": row.left_at.isoformat(),
+            "duration_secs": row.duration_secs,
+        }
+        for row in rows[:20]
+    ]
     return {
         "days": days,
         "totals": {
@@ -363,6 +376,7 @@ async def voice_analytics(
         ],
         "channels": top_channels,
         "top_users": top_users,
+        "recent_sessions": recent_sessions,
     }
 
 

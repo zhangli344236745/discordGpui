@@ -4627,6 +4627,49 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             user_rows = user_rows.child(hint("暂无语音用户排行。"));
         }
         card = card.child(user_rows);
+        card = card.child(field_label("最近会话"));
+        let mut session_rows = v_flex().gap_1();
+        for item in data.recent_sessions.iter().take(10) {
+            session_rows = session_rows.child(
+                h_flex()
+                    .h(px(34.))
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap_0()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .child(item.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .child(format!(
+                                        "{} · {}",
+                                        item.channel_name,
+                                        item.left_at.get(0..10).unwrap_or("")
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(voice_duration(item.duration_secs)),
+                    ),
+            );
+        }
+        if data.recent_sessions.is_empty() {
+            session_rows = session_rows.child(hint("暂无语音会话。"));
+        }
+        card = card.child(session_rows);
     } else {
         card = card.child(hint("正在加载语音统计…"));
     }
