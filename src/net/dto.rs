@@ -1220,6 +1220,54 @@ pub struct InviteAnalyticsDto {
     pub leaderboard: Vec<InviteLeaderboardItemDto>,
 }
 
+
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct VoiceAnalyticsDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub totals: VoiceAnalyticsTotalsDto,
+    #[serde(default)]
+    pub daily: Vec<VoiceAnalyticsDayDto>,
+    #[serde(default)]
+    pub channels: Vec<VoiceAnalyticsChannelDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct VoiceAnalyticsTotalsDto {
+    #[serde(default)]
+    pub sessions: u32,
+    #[serde(default)]
+    pub seconds: u64,
+    #[serde(default)]
+    pub unique_users: u32,
+    #[serde(default)]
+    pub average_seconds: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct VoiceAnalyticsDayDto {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub sessions: u32,
+    #[serde(default)]
+    pub seconds: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct VoiceAnalyticsChannelDto {
+    #[serde(default)]
+    pub channel_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub sessions: u32,
+    #[serde(default)]
+    pub seconds: u64,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct SoundboardSoundDto {
     #[serde(default)]

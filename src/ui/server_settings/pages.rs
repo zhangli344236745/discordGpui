@@ -85,7 +85,7 @@ fn field_label(text: &'static str) -> Div {
         .text_size(px(11.))
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(palette::text_muted()))
-        .child(text)
+        .child(crate::i18n::t(text))
         .child(
             div()
                 .text_color(rgb(palette::danger()))
@@ -97,7 +97,7 @@ fn hint(text: &'static str) -> Div {
     div()
         .text_size(px(11.))
         .text_color(rgb(palette::text_dim()))
-        .child(text)
+        .child(crate::i18n::t(text))
 }
 
 /// 表单分组标签：比 `field_label` 轻，用于同一卡片里的子选项（频道 / 有效期等）。
@@ -4405,6 +4405,158 @@ fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 // 邀请
 // ---------------------------------------------------------------------------
 
+
+
+fn voice_duration(seconds: u64) -> String {
+    if crate::i18n::is_en() {
+        if seconds < 60 {
+            format!("{seconds}s")
+        } else if seconds < 3600 {
+            format!("{}m", seconds / 60)
+        } else {
+            format!("{}h {}m", seconds / 3600, seconds % 3600 / 60)
+        }
+    } else if seconds < 60 {
+        format!("{seconds} 秒")
+    } else if seconds < 3600 {
+        format!("{} 分钟", seconds / 60)
+    } else {
+        format!("{} 小时 {} 分", seconds / 3600, seconds % 3600 / 60)
+    }
+}
+
+fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut card = card().child(field_label("语音使用"));
+    let mut ranges = h_flex().gap_2();
+    for days in [7u32, 30, 90] {
+        let label = if crate::i18n::is_en() {
+            format!("Last {days} days")
+        } else {
+            format!("近 {days} 天")
+        };
+        ranges = ranges.child(filter_chip(
+            label,
+            app.voice_analytics_days == days,
+            format!("voice-analytics-days-{days}"),
+            Box::new(move |this, _, cx| this.set_voice_analytics_days(days, cx)),
+            cx,
+        ));
+    }
+    card = card.child(ranges);
+    if let Some(data) = app.voice_analytics.as_ref() {
+        let totals = &data.totals;
+        card = card.child(
+            h_flex()
+                .w_full()
+                .flex_wrap()
+                .gap_4()
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(field_label("总时长"))
+                        .child(
+                            div()
+                                .text_size(px(16.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(voice_duration(totals.seconds)),
+                        ),
+                )
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(field_label("会话"))
+                        .child(
+                            div()
+                                .text_size(px(16.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(format!("{}", totals.sessions)),
+                        ),
+                )
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(field_label("独立用户"))
+                        .child(
+                            div()
+                                .text_size(px(16.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(format!("{}", totals.unique_users)),
+                        ),
+                )
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(field_label("平均时长"))
+                        .child(
+                            div()
+                                .text_size(px(16.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(voice_duration(totals.average_seconds)),
+                        ),
+                ),
+        );
+        let max = data.daily.iter().map(|day| day.seconds).max().unwrap_or(0).max(1);
+        let mut bars = h_flex().items_end().gap(px(2.)).h(px(42.));
+        for day in data.daily.iter().rev().take(30) {
+            let ratio = day.seconds as f32 / max as f32;
+            bars = bars.child(
+                div()
+                    .w(px(6.))
+                    .h(px(4.0 + 38.0 * ratio))
+                    .rounded(px(1.))
+                    .bg(rgb(palette::accent()))
+                    .id(format!("voice-usage-day-{}", day.date)),
+            );
+        }
+        if !data.daily.is_empty() {
+            card = card.child(bars);
+        }
+        let mut rows = v_flex().gap_1();
+        for item in data.channels.iter().take(5) {
+            rows = rows.child(
+                h_flex()
+                    .h(px(28.))
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(item.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(format!(
+                                "{} · {}",
+                                voice_duration(item.seconds),
+                                item.sessions
+                            )),
+                    ),
+            );
+        }
+        if data.channels.is_empty() {
+            rows = rows.child(hint("暂无语音使用记录。"));
+        }
+        card = card.child(rows);
+    } else {
+        card = card.child(hint("正在加载语音统计…"));
+    }
+    if let Some(note) = &app.voice_analytics_notice {
+        card = card.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::danger()))
+                .child(note.clone()),
+        );
+    }
+    card
+}
+
+
 fn invite_analytics_card(app: &DiscordApp) -> Div {
     let Some(data) = app.invite_analytics.as_ref() else {
         return v_flex();
@@ -4752,6 +4904,7 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 ),
         )
         .child(invite_analytics_card(app))
+        .child(voice_analytics_card(app, cx))
         .child(
             card()
                 .child(

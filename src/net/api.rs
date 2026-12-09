@@ -326,6 +326,13 @@ pub fn invite_analytics(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn voice_analytics(server_id: &str, days: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/voice/analytics?days={days}"),
+    )
+}
+
 pub fn set_server_preview_channel(
     server_id: &str,
     channel_id: Option<&str>,

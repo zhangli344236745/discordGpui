@@ -63,8 +63,9 @@
 | V31 | `call-missed-notify` | 未接来电通知与参与者资料 | ✅ 已完成 |
 | V32 | `call-participant-duration` | 参与者个人停留时长 | ✅ 已完成 |
 | V33 | `group-call-invite-timeout` | 群组邀请超时与未接通知 | ✅ 已完成 |
-| V34 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
-| V35 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
+| V34 | `voice-analytics` | 服务器语音使用统计 | ✅ 已完成 |
+| V35 | `voice-per-user-volume` | 逐用户音量档位 | ⏳ 需 SDK 或自建混音 |
+| V36 | `voice-cross-platform-capture` | Windows/Linux 摄像头与屏幕共享 | ⏳ 规划中 |
 | V6 | Windows/Linux 实机验收 | 目标平台验证 | 待平台 |
 | V15 | 采样级 seek | 精确音频定位 | 可选优化 |
 

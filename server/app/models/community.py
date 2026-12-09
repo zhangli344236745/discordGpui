@@ -82,3 +82,22 @@ class VoiceParticipant(Base):
     camera: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     screen: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class VoiceSession(Base, IdMixin):
+    """语音频道会话：用于服务器侧使用统计与审计。"""
+
+    __tablename__ = "voice_sessions"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    channel_id: Mapped[str] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration_secs: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

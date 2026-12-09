@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import logging
+from datetime import timedelta
 
 import jwt
 from fastapi import APIRouter, Depends, Request, status
@@ -10,17 +11,49 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_db, utcnow
-from app.deps import ChannelContext, channel_context, current_user
+from app.deps import (
+    ChannelContext,
+    ServerContext,
+    channel_context,
+    current_user,
+    server_context,
+)
 from app.errors import forbidden, not_found, unauthorized
+from app.ids import new_id
 from app.livekit import rooms as livekit_rooms
 from app.livekit.token import build_token, server_room
-from app.models import User, VoiceParticipant
+from app.models import Channel, User, VoiceParticipant, VoiceSession
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.services import audit
 
 router = APIRouter(tags=["voice"])
 log = logging.getLogger("server.voice")
+
+
+def _close_session(db: AsyncSession, room: str, row: VoiceParticipant) -> None:
+    parts = room.split(":")
+    if len(parts) != 3 or parts[0] != "srv":
+        return
+    left_at = utcnow()
+    joined_at = row.joined_at
+    if joined_at.tzinfo is None:
+        joined_at = joined_at.replace(tzinfo=left_at.tzinfo)
+    try:
+        duration = int(max(0.0, (left_at - joined_at).total_seconds()))
+    except TypeError:
+        duration = 0
+    db.add(
+        VoiceSession(
+            id=new_id(),
+            server_id=parts[1],
+            channel_id=parts[2],
+            user_id=row.user_id,
+            joined_at=joined_at,
+            left_at=left_at,
+            duration_secs=duration,
+        )
+    )
 
 
 async def _participants(db: AsyncSession, room: str) -> list[dict]:
@@ -80,6 +113,7 @@ async def leave_voice(ctx: ChannelContext = Depends(channel_context), db: AsyncS
     room = server_room(ctx.server_id, ctx.channel.id)
     row = await db.get(VoiceParticipant, (room, ctx.user.id))
     if row is not None:
+        _close_session(db, room, row)
         await db.delete(row)
         await db.commit()
     participants = await _participants(db, room)
@@ -216,6 +250,75 @@ async def update_my_voice_state(
         )
 
 
+@router.get("/servers/{server_id}/voice/analytics")
+async def voice_analytics(
+    days: int = 7,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """服务器语音使用统计：会话数、时长、独立用户、每日趋势与频道排行。"""
+    ctx.require("MANAGE_SERVER")
+    days = max(1, min(days, 90))
+    since = utcnow() - timedelta(days=days)
+    rows = list(
+        (
+            await db.scalars(
+                select(VoiceSession)
+                .where(
+                    VoiceSession.server_id == ctx.server.id,
+                    VoiceSession.left_at >= since,
+                )
+                .order_by(VoiceSession.left_at.desc())
+            )
+        ).all()
+    )
+    total_seconds = sum(row.duration_secs for row in rows)
+    users = {row.user_id for row in rows}
+    daily: dict[str, dict[str, int]] = {}
+    channels: dict[str, dict[str, int]] = {}
+    for row in rows:
+        key = row.left_at.date().isoformat()
+        day = daily.setdefault(key, {"sessions": 0, "seconds": 0})
+        day["sessions"] += 1
+        day["seconds"] += row.duration_secs
+        channel = channels.setdefault(row.channel_id, {"sessions": 0, "seconds": 0})
+        channel["sessions"] += 1
+        channel["seconds"] += row.duration_secs
+    channel_rows = (
+        await db.scalars(
+            select(Channel).where(Channel.id.in_(list(channels) or [""]))
+        )
+    ).all()
+    names = {channel.id: channel.name for channel in channel_rows}
+    top_channels = sorted(
+        (
+            {
+                "channel_id": channel_id,
+                "name": names.get(channel_id, channel_id),
+                "sessions": value["sessions"],
+                "seconds": value["seconds"],
+            }
+            for channel_id, value in channels.items()
+        ),
+        key=lambda item: item["seconds"],
+        reverse=True,
+    )[:5]
+    return {
+        "days": days,
+        "totals": {
+            "sessions": len(rows),
+            "seconds": total_seconds,
+            "unique_users": len(users),
+            "average_seconds": int(total_seconds / len(rows)) if rows else 0,
+        },
+        "daily": [
+            {"date": date, **value}
+            for date, value in sorted(daily.items())
+        ],
+        "channels": top_channels,
+    }
+
+
 @router.post("/livekit/webhook", status_code=status.HTTP_200_OK)
 async def livekit_webhook(request: Request, db: AsyncSession = Depends(get_db)) -> dict:
     """LiveKit 回调：验签 → 同步 voice_participants → 广播。"""
@@ -265,6 +368,7 @@ async def livekit_webhook(request: Request, db: AsyncSession = Depends(get_db)) 
     elif kind == "participant_left":
         row = await db.get(VoiceParticipant, (room, identity))
         if row is not None:
+            _close_session(db, room, row)
             await db.delete(row)
     elif kind in {"track_published", "track_unpublished"}:
         row = await db.get(VoiceParticipant, (room, identity))
@@ -281,6 +385,7 @@ async def livekit_webhook(request: Request, db: AsyncSession = Depends(get_db)) 
                 row.screen = published
     elif kind == "room_finished":
         for row in (await db.scalars(select(VoiceParticipant).where(VoiceParticipant.room == room))).all():
+            _close_session(db, room, row)
             await db.delete(row)
     else:
         return {"ok": True, "ignored": True}

@@ -1262,6 +1262,9 @@ pub struct DiscordApp {
     pub(crate) bot_app_category: String,
     pub(crate) installed_bot_apps: std::collections::HashSet<String>,
     pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
+    pub(crate) voice_analytics: Option<crate::net::dto::VoiceAnalyticsDto>,
+    pub(crate) voice_analytics_days: u32,
+    pub(crate) voice_analytics_notice: Option<String>,
     /// 语音设备：引擎枚举结果与当前选择（名称用于设置页展示）。
     pub(crate) voice_devices: Option<crate::voice::DeviceList>,
     pub(crate) voice_input_device: Option<(String, String)>,
@@ -3554,6 +3557,9 @@ impl DiscordApp {
             bot_app_category: "all".into(),
             installed_bot_apps: std::collections::HashSet::new(),
             invite_analytics: None,
+            voice_analytics: None,
+            voice_analytics_days: 7,
+            voice_analytics_notice: None,
             voice_devices: None,
             voice_input_device: None,
             voice_output_device: None,
@@ -17557,6 +17563,7 @@ impl DiscordApp {
         }
         if section == ServerSettingsSection::Invites {
             self.refresh_invite_analytics(cx);
+            self.refresh_voice_analytics(cx);
         }
         if section == ServerSettingsSection::Commands {
             self.refresh_server_commands(cx);
@@ -21584,6 +21591,49 @@ impl DiscordApp {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn refresh_voice_analytics(&mut self, cx: &mut Context<Self>) {
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        let days = self.voice_analytics_days;
+        self.voice_analytics_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::VoiceAnalyticsDto>(
+                    api::voice_analytics(&server_id, days),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(data) => {
+                        app.voice_analytics = Some(data);
+                        app.voice_analytics_notice = None;
+                    }
+                    Err(error) => {
+                        app.voice_analytics_notice =
+                            Some(format!("加载语音统计失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn set_voice_analytics_days(
+        &mut self,
+        days: u32,
+        cx: &mut Context<Self>,
+    ) {
+        self.voice_analytics_days = days.clamp(1, 90);
+        self.refresh_voice_analytics(cx);
+        cx.notify();
     }
 
     pub(crate) fn server_invites(&self) -> Vec<Invite> {
