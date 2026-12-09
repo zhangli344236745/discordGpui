@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import CallSession, GatewayEvent
+from app.models import CallSession, GatewayEvent, Notification
 from app.services.calls import expire_ringing
 from tests.conftest import register
 
@@ -101,6 +101,16 @@ async def test_ring_timeout_closes_call(client: AsyncClient, world: dict) -> Non
     assert len(summaries) == 1
     assert summaries[0]["payload"]["call_id"] == call_id
     assert summaries[0]["payload"]["outcome"] == "timeout"
+
+    async with SessionLocal() as db:
+        notice = await db.scalar(
+            select(Notification).where(
+                Notification.user_id == world["bob_user"]["id"],
+                Notification.kind == "call",
+            )
+        )
+    assert notice is not None
+    assert notice.title == "未接来电"
 
     # 已结束的呼叫不能再被接听
     bob = world["bob"]

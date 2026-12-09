@@ -17,6 +17,7 @@ from app.models import CallSession, DmChannel, DmMessage, User
 from app.realtime import outbox
 from app.realtime.events import Event
 from app.services import dm as dm_service
+from app.services import notifications
 from app.services.dm import iso
 
 log = logging.getLogger("server.calls")
@@ -126,6 +127,18 @@ async def expire_ringing(now: datetime | None = None) -> int:
             call.outcome = "timeout"
             call.ended_at = now
             await post_call_summary(db, call)
+            caller = await db.get(User, call.caller_id)
+            label = "视频通话" if call.kind == "video" else "语音通话"
+            notifications.create(
+                db,
+                call.callee_id,
+                "call",
+                "dm",
+                call.dm_id,
+                title="未接来电",
+                body=f"{caller.display_name if caller else '有人'} 的{label}",
+                actor_id=call.caller_id,
+            )
             payload = call_out(call)
             for user_id in (call.caller_id, call.callee_id):
                 outbox.queue(db, "user", user_id, Event.CALL_END, payload)

@@ -511,13 +511,34 @@ fn call_card(
     } else {
         outcome.to_string()
     };
-    let participants = call
-        .participants
-        .iter()
-        .map(|participant| participant.name.clone())
-        .take(4)
-        .collect::<Vec<_>>()
-        .join("、");
+    let has_people = !call.participants.is_empty();
+    let mut people = h_flex().flex_wrap().gap_1();
+    if has_people {
+        people = people.child(
+            div()
+                .text_size(px(10.5))
+                .text_color(rgb(palette::text_dim()))
+                .child("参与者"),
+        );
+        for (offset, participant) in call.participants.iter().enumerate() {
+            let name = participant.name.clone();
+            let target = crate::data::persist::leak(name.clone());
+            people = people.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .hover(|el| {
+                        el.underline().text_color(rgb(palette::text_primary()))
+                    })
+                    .id(format!("call-summary-person-{index}-{offset}"))
+                    .child(name)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_profile(target);
+                        cx.notify();
+                    })),
+            );
+        }
+    }
     let kind: &'static str = if video { "video" } else { "voice" };
 
     h_flex()
@@ -569,15 +590,7 @@ fn call_card(
                                 .child(detail),
                         ),
                 )
-                .when(!participants.is_empty(), |el| {
-                    el.child(
-                        div()
-                            .truncate()
-                            .text_size(px(11.))
-                            .text_color(rgb(palette::text_secondary()))
-                            .child(participants),
-                    )
-                }),
+                .when(has_people, |el| el.child(people)),
         )
         .child(
             h_flex()
