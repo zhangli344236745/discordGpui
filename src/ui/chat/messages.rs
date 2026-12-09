@@ -686,11 +686,19 @@ fn voice_card(
     let playlist_key = key.clone();
     let playlist_url = url.clone();
     let playlist_seconds = voice.duration_ms / 1000;
-    let playlist_label = format!(
-        "语音 {}:{:02}",
-        playlist_seconds / 60,
-        playlist_seconds % 60
-    );
+    let playlist_label = if crate::i18n::is_en() {
+        format!(
+            "Voice {}:{:02}",
+            playlist_seconds / 60,
+            playlist_seconds % 60
+        )
+    } else {
+        format!(
+            "语音 {}:{:02}",
+            playlist_seconds / 60,
+            playlist_seconds % 60
+        )
+    };
     let keyboard_target = app.voice_keyboard_target.as_deref() == Some(key.as_str());
     let playback_key = key.clone();
     let rate_key = key.clone();
@@ -1281,7 +1289,11 @@ fn unread_divider_row(count: usize, cx: &mut Context<DiscordApp>) -> impl IntoEl
                 .text_color(rgb(palette::WHITE))
                 .text_size(px(10.5))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(format!("{count} 条新消息 · 跳到最新"))
+                .child(if crate::i18n::is_en() {
+                    format!("{count} new messages · jump to latest")
+                } else {
+                    format!("{count} 条新消息 · 跳到最新")
+                })
                 .id("unread-divider-jump")
                 .hover(|el| el.bg(rgb(palette::accent())))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1364,7 +1376,11 @@ fn forward_origin_row(
             div()
                 .text_color(rgb(palette::text_link()))
                 .hover(|el| el.underline())
-                .child(format!("转发自 {label}"))
+                .child(if crate::i18n::is_en() {
+                    format!("Forwarded from {label}")
+                } else {
+                    format!("转发自 {label}")
+                })
                 .id(format!("forward-origin-{index}-{label}"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.jump_to_origin(target.clone(), window, cx);
@@ -1398,7 +1414,11 @@ fn reply_quote_row(
                         .min_w_0()
                         .text_color(rgb(palette::text_link()))
                         .hover(|el| el.underline())
-                        .child(format!("回复 @{author}"))
+                        .child(if crate::i18n::is_en() {
+                            format!("Replying to @{author}")
+                        } else {
+                            format!("回复 @{author}")
+                        })
                         .child(
                             div()
                                 .truncate()
@@ -1940,7 +1960,11 @@ fn message_row(
                             div()
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(format!("译文 · {}", message.translation_lang)),
+                                .child(if crate::i18n::is_en() {
+                                    format!("Translation · {}", message.translation_lang)
+                                } else {
+                                    format!("译文 · {}", message.translation_lang)
+                                }),
                         )
                         .child(
                             div()
@@ -2320,7 +2344,11 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child(format!("语音管理 · 已选 {selected}")),
+                        .child(if crate::i18n::is_en() {
+                            format!("Voice manager · {selected} selected")
+                        } else {
+                            format!("语音管理 · 已选 {selected}")
+                        }),
                 )
                 .child(
                     h_flex()
@@ -2480,7 +2508,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toggle_voice_manager(cx);
                         }))
-                        .child(format!("语音管理（{}）", voice_count)),
+                        .child(if crate::i18n::is_en() {
+                            format!("Voice manager ({voice_count})")
+                        } else {
+                            format!("语音管理（{}）", voice_count)
+                        }),
                 ),
         );
         if app.voice_manager_open {
@@ -2506,14 +2538,25 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .truncate()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(format!(
-                            "语音播放列表 · {} 条 · {}",
-                            app.voice_playlist.len(),
-                            app.voice_playlist
-                                .first()
-                                .map(|item| item.label.clone())
-                                .unwrap_or_default()
-                        )),
+                        .child(if crate::i18n::is_en() {
+                            format!(
+                                "Voice playlist · {} items · {}",
+                                app.voice_playlist.len(),
+                                app.voice_playlist
+                                    .first()
+                                    .map(|item| item.label.clone())
+                                    .unwrap_or_default()
+                            )
+                        } else {
+                            format!(
+                                "语音播放列表 · {} 条 · {}",
+                                app.voice_playlist.len(),
+                                app.voice_playlist
+                                    .first()
+                                    .map(|item| item.label.clone())
+                                    .unwrap_or_default()
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -2562,7 +2605,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .gap_2()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_secondary()))
-                .child(format!("搜索 “{}” — {} 条结果", app.search_query, count)),
+                .child(if crate::i18n::is_en() {
+                    format!("Search \"{}\" — {} results", app.search_query, count)
+                } else {
+                    format!("搜索 “{}” — {} 条结果", app.search_query, count)
+                }),
         );
     }
 
@@ -2659,7 +2706,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .child(if app.is_dm() {
                             app.session_title()
                         } else {
-                            format!("欢迎来到 #{}", app.session_title())
+                            if crate::i18n::is_en() {
+                                format!("Welcome to #{}", app.session_title())
+                            } else {
+                                format!("欢迎来到 #{}", app.session_title())
+                            }
                         }),
                 )
                 .child(

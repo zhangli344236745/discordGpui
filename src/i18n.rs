@@ -719,6 +719,41 @@ use crate::app::SettingsSection;
         assert_eq!(super::en_ui("未收录的字符串"), None);
     }
 
+
+    #[test]
+    fn ui_direct_child_strings_are_translated() {
+        fn walk(dir: &std::path::Path, bad: &mut Vec<String>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, bad);
+                } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
+                    let Ok(source) = std::fs::read_to_string(&path) else {
+                        continue;
+                    };
+                    for line in source.lines() {
+                        let trimmed = line.trim_start();
+                        if trimmed.starts_with("//") {
+                            continue;
+                        }
+                        if let Some(rest) = line.split_once(".child(\"").map(|(_, rest)| rest)
+                            && rest.chars().next().is_some_and(|ch| ch as u32 >= 0x4e00)
+                        {
+                            bad.push(format!("{}: {}", path.display(), line.trim()));
+                        }
+                    }
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui");
+        let mut bad = Vec::new();
+        walk(&root, &mut bad);
+        assert!(bad.is_empty(), "untranslated direct child strings: {bad:?}");
+    }
+
     #[test]
     fn core_labels_translate() {
         assert_eq!(tr(Language::Zh, "login.submit"), "登录");
