@@ -1097,6 +1097,7 @@ pub struct DiscordApp {
     pub(crate) server_settings_section: ServerSettingsSection,
     pub(crate) server_name_edit: Entity<InputState>,
     pub(crate) server_desc_edit: Entity<InputState>,
+    pub(crate) welcome_template_edit: Entity<InputState>,
     /// 服务器设置「斜杠命令」：名称/回复输入与操作提示。
     pub(crate) command_name_edit: Entity<InputState>,
     pub(crate) command_response_edit: Entity<InputState>,
@@ -2658,6 +2659,9 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器昵称"));
         let server_desc_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("用一两句话介绍这个服务器"));
+        let welcome_template_edit = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("欢迎语模板，支持 {user} 与 {server}")
+        });
         let discover_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索服务器或关键词"));
         let search_center_input =
@@ -3427,6 +3431,7 @@ impl DiscordApp {
             server_settings_section: ServerSettingsSection::Overview,
             server_name_edit,
             server_desc_edit,
+            welcome_template_edit,
             command_name_edit,
             command_response_edit,
             commands_notice: None,
@@ -17782,6 +17787,11 @@ impl DiscordApp {
             .update(cx, |input, cx| input.set_value(name, window, cx));
         self.server_desc_edit
             .update(cx, |input, cx| input.set_value(description, window, cx));
+        let template = self.servers[self.active_server]
+            .welcome_message_template
+            .clone();
+        self.welcome_template_edit
+            .update(cx, |input, cx| input.set_value(template, window, cx));
 
         self.show_server_settings = true;
         self.show_voice_room = false;
@@ -19385,6 +19395,39 @@ impl DiscordApp {
                         app.servers[index].verification_level = old;
                         app.automod_notice =
                             Some(format!("验证等级设置失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn save_server_welcome_template(&mut self, cx: &mut Context<Self>) {
+        let index = self.active_server;
+        let template = self
+            .welcome_template_edit
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let old = self.servers[index].welcome_message_template.clone();
+        self.servers[index].welcome_message_template = template.clone();
+        let current = self.servers[index].name.clone();
+        if let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&current).cloned(),
+            self.net.clone(),
+        ) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_welcome_template(&server_id, &template), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.servers[index].welcome_message_template = old;
+                        app.automod_notice =
+                            Some(format!("欢迎语保存失败：{}", error.user_message()));
                         cx.notify();
                     }
                 });

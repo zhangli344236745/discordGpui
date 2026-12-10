@@ -114,6 +114,8 @@ pub struct ServerDto {
     #[serde(default)]
     pub welcome_channel_id: Option<String>,
     #[serde(default)]
+    pub welcome_message_template: String,
+    #[serde(default)]
     pub discovery_status: String,
     #[serde(default)]
     pub discovery_note: String,

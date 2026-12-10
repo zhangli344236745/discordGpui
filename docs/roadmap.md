@@ -37,6 +37,7 @@
 | M19 | 活动个人筛选 | My Events | `event-personal-filters` | ✅ 已完成 |
 | M20 | 活动搜索 | Event Search | `event-search` | ✅ 已完成 |
 | M21 | 入群欢迎消息 | Welcome Message | `server-welcome-message` | ✅ 已完成 |
+| M22 | 欢迎语模板 | Welcome Template | `welcome-template-custom` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -162,6 +163,12 @@
 - 服务器可配置入群欢迎文字频道。
 - 邀请/发现页加入时由系统机器人发送欢迎消息并实时广播。
 - 概览页可选择关闭或前 6 个文字频道。
+
+### M22 欢迎语模板（完成）
+
+- 欢迎语支持 `{user}` 与 `{server}` 占位符，空模板使用默认文案。
+- 概览页提供模板输入与保存；失败回滚。
+
 
 
 

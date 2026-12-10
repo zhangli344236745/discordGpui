@@ -853,6 +853,9 @@ pub struct Server {
     /// 新成员欢迎消息落地频道；None 表示关闭。
     #[serde(default)]
     pub welcome_channel_id: Option<String>,
+    /// 欢迎语模板；空字符串使用默认文案。
+    #[serde(default)]
+    pub welcome_message_template: String,
     pub categories: Vec<Category>,
 }
 
@@ -870,6 +873,7 @@ impl Server {
             verification_level: 0,
             join_notify: true,
             welcome_channel_id: None,
+            welcome_message_template: String::new(),
             categories: vec![Category::new(
                 "文字频道",
                 vec![Channel::text("闲聊", "欢迎来到新服务器")],
@@ -2586,6 +2590,7 @@ impl ServerTemplate {
             verification_level: 0,
             join_notify: true,
             welcome_channel_id: None,
+            welcome_message_template: String::new(),
             categories: self
                 .categories
                 .iter()

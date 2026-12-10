@@ -1283,6 +1283,11 @@ pub fn patch_server(
         .with_body(Value::Object(body))
 }
 
+pub fn set_server_welcome_template(server_id: &str, template: &str) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
+        .with_body(json!({ "welcome_message_template": template }))
+}
+
 pub fn set_server_welcome_channel(
     server_id: &str,
     channel_id: Option<&str>,

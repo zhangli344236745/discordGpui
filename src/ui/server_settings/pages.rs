@@ -334,7 +334,28 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         card()
             .child(field_label("入群欢迎消息"))
             .child(chips)
-            .child(hint("新成员加入时在所选文字频道发送系统欢迎消息。"))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        <Input as Sizable>::with_size(
+                            Input::new(&app.welcome_template_edit),
+                            Size::Small,
+                        )
+                        .flex_1(),
+                    )
+                    .child(filter_chip(
+                        crate::i18n::t("保存"),
+                        false,
+                        "server-welcome-template-save",
+                        Box::new(|this: &mut DiscordApp, _, cx| {
+                            this.save_server_welcome_template(cx);
+                        }),
+                        cx,
+                    )),
+            )
+            .child(hint("留空使用默认欢迎语；支持 {user} 与 {server}。"))
     })
     .child({
         let (status, note) = app

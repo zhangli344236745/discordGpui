@@ -227,6 +227,15 @@ async def patch_server(
         ctx.server.tags = seen[:5]
     if body.notify_level is not None:
         ctx.server.notify_level = body.notify_level
+    if body.welcome_message_template is not None:
+        ctx.server.welcome_message_template = body.welcome_message_template.strip()
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_SERVER,
+            "更新了入群欢迎语",
+        )
     if "welcome_channel_id" in body.model_fields_set:
         if body.welcome_channel_id is None:
             ctx.server.welcome_channel_id = None

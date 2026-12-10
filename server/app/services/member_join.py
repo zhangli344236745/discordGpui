@@ -41,11 +41,19 @@ async def send_welcome(db: AsyncSession, server: Server, user: User) -> None:
     if channel is None or channel.server_id != server.id or channel.kind != "text":
         return
     system = await _system_user(db)
+    template = server.welcome_message_template.strip()
+    content = (
+        template.replace("{user}", user.display_name).replace(
+            "{server}", server.name
+        )
+        if template
+        else f"欢迎 {user.display_name} 加入 {server.name}！"
+    )
     message = Message(
         id=new_id(),
         channel_id=channel.id,
         author_id=system.id,
-        content=f"欢迎 {user.display_name} 加入 {server.name}！",
+        content=content[:4000],
         msg_type="text",
         created_at=utcnow(),
     )

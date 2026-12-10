@@ -258,6 +258,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "订阅已开启" => "Subscription active",
         "新成员加入通知" => "New member notifications",
         "入群欢迎消息" => "Welcome message",
+        "欢迎语模板，支持 {user} 与 {server}" => "Welcome template, supports {user} and {server}",
+        "欢迎语模板，支持 {user} 与 {server}" => "Welcome template, supports {user} and {server}",
         "即将开始" => "Upcoming",
         "我报名的" => "Going",
         "我签到的" => "Checked in",
@@ -795,6 +797,10 @@ use crate::app::SettingsSection;
         assert_eq!(super::en_ui("我报名的"), Some("Going"));
         assert_eq!(super::en_ui("搜索活动…"), Some("Search events…"));
         assert_eq!(super::en_ui("入群欢迎消息"), Some("Welcome message"));
+        assert_eq!(
+            super::en_ui("欢迎语模板，支持 {user} 与 {server}"),
+            Some("Welcome template, supports {user} and {server}")
+        );
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")

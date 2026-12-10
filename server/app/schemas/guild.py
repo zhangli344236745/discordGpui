@@ -20,6 +20,7 @@ class ServerOut(BaseModel):
     preview_channel_id: str | None = None
     join_notify: bool = True
     welcome_channel_id: str | None = None
+    welcome_message_template: str = ""
 
 
 class ServerCreate(BaseModel):
@@ -40,6 +41,7 @@ class ServerPatch(BaseModel):
     notify_level: str | None = Field(default=None, pattern="^(all|mentions|none)$")
     join_notify: bool | None = None
     welcome_channel_id: str | None = None
+    welcome_message_template: str | None = Field(default=None, max_length=200)
 
 
 class MemberOut(BaseModel):
