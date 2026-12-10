@@ -262,6 +262,7 @@ fn event_card(
     let id_for_join = id.clone();
     let id_for_delete = id.clone();
     let id_for_reminder = id.clone();
+    let id_for_export = id.clone();
     let status = event.status();
     let attending = event.is_attending("你");
 
@@ -430,6 +431,33 @@ fn event_card(
                             this.toggle_attendance(id_for_join.clone(), cx);
                         })),
                 )
+                .when(!event.id.starts_with("evt-"), |el| {
+                    let export_id = id_for_export.clone();
+                    let export_title = event.title.clone();
+                    el.child(
+                        div()
+                            .w(px(24.))
+                            .h(px(24.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .hover(|el| {
+                                el.bg(rgb(palette::bg_toolbar_hover()))
+                                    .text_color(rgb(palette::text_link()))
+                            })
+                            .child(ico(IconName::Download, Size::XSmall))
+                            .id(format!("event-export-{}", event.id))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.export_event_attendees_csv(
+                                    export_id.clone(),
+                                    export_title.clone(),
+                                    cx,
+                                );
+                            })),
+                    )
+                })
                 .when(status != ServerEventStatus::Ended, |el| {
                     el.child(
                         div()

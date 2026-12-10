@@ -271,6 +271,8 @@ async def list_attendees(
             "display_name": attendee_user.display_name,
             "avatar_color": attendee_user.avatar_color,
             "status": "offline" if attendee_user.status == "invisible" else attendee_user.status,
+            "checked_in": attendee.checked_in_at is not None,
+            "checked_in_at": content_service.iso(attendee.checked_in_at),
             "created_at": content_service.iso(attendee.created_at),
         }
         for attendee, attendee_user in rows

@@ -12150,6 +12150,53 @@ impl DiscordApp {
         }
     }
 
+    /// 导出活动出席明细为 CSV。
+    pub(crate) fn export_event_attendees_csv(
+        &mut self,
+        event_id: String,
+        title: String,
+        cx: &mut Context<Self>,
+    ) {
+        if event_id.starts_with("evt-") {
+            self.event_notice = Some("离线演示活动没有出席明细".into());
+            cx.notify();
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("event-attendees.csv")
+            .save_file()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::EventAttendeeDto>>(
+                    api::event_attendees(&event_id),
+                    true,
+                )
+                .await;
+            let notice = match result {
+                Ok(items) => {
+                    let csv = crate::net::dto::event_attendees_csv(&items);
+                    match std::fs::write(&path, csv) {
+                        Ok(_) => format!("已导出「{title}」出席明细：{}", path.display()),
+                        Err(error) => format!("导出出席明细失败：{error}"),
+                    }
+                }
+                Err(error) => format!("导出出席明细失败：{}", error.user_message()),
+            };
+            let _ = this.update(cx, |app, cx| {
+                app.event_notice = Some(notice);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// 活动签到 / 取消签到。
     pub(crate) fn toggle_event_checkin(&mut self, id: String, cx: &mut Context<Self>) {
         if self.is_online()

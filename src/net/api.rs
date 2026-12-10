@@ -181,6 +181,13 @@ pub fn rsvp_event(
         .with_body(body)
 }
 
+pub fn event_attendees(event_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/events/{event_id}/attendees"),
+    )
+}
+
 pub fn checkin_event(event_id: &str, checked_in: bool) -> ApiRequest {
     ApiRequest::new(Method::Put, format!("/api/v1/events/{event_id}/checkin"))
         .with_body(json!({ "checked_in": checked_in }))

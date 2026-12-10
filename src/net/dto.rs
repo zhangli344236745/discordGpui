@@ -395,6 +395,36 @@ pub struct ForumPostPageDto {
     pub has_more: bool,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct EventAttendeeDto {
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub checked_in: bool,
+    #[serde(default)]
+    pub checked_in_at: Option<String>,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+/// 活动出席 CSV：包含报名与签到状态。
+pub fn event_attendees_csv(items: &[EventAttendeeDto]) -> String {
+    let mut csv = String::from("user_id,display_name,checked_in,checked_in_at,rsvp_at\n");
+    for item in items {
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            csv_field(&item.user_id),
+            csv_field(&item.display_name),
+            if item.checked_in { "yes" } else { "no" },
+            csv_field(item.checked_in_at.as_deref().unwrap_or("")),
+            csv_field(&item.created_at)
+        ));
+    }
+    csv
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct ServerEventDto {
     pub id: String,
@@ -1941,6 +1971,40 @@ mod tests {
         assert!(csv.contains(
             "频道\",2026-12-09T10:00:00+00:00,2026-12-09T10:05:00+00:00,300"
         ));
+    }
+
+    #[test]
+    fn event_attendees_csv_marks_checkin_and_escapes() {
+        let items = vec![
+            EventAttendeeDto {
+                user_id: "u1".into(),
+                display_name: "阿岚, \"岚\"".into(),
+                checked_in: true,
+                checked_in_at: Some("2026-12-10T10:05:00+00:00".into()),
+                created_at: "2026-12-10T10:00:00+00:00".into(),
+            },
+            EventAttendeeDto {
+                user_id: "u2".into(),
+                display_name: "小明".into(),
+                checked_in: false,
+                checked_in_at: None,
+                created_at: "2026-12-10T10:01:00+00:00".into(),
+            },
+        ];
+        let csv = event_attendees_csv(&items);
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(
+            lines[0],
+            "user_id,display_name,checked_in,checked_in_at,rsvp_at"
+        );
+        assert_eq!(
+            lines[1],
+            "u1,\"阿岚, \"\"岚\"\"\",yes,2026-12-10T10:05:00+00:00,2026-12-10T10:00:00+00:00"
+        );
+        assert_eq!(
+            lines[2],
+            "u2,小明,no,,2026-12-10T10:01:00+00:00"
+        );
     }
 }
 

@@ -58,6 +58,13 @@ async def test_event_checkin_flow(client: AsyncClient, world: dict) -> None:
     assert again.json()["checked_in"] is True
     assert again.json()["checked_in_count"] == 1
 
+    attendees = (
+        await client.get(f"/api/v1/events/{event['id']}/attendees", headers=bob)
+    ).json()
+    assert len(attendees) == 1
+    assert attendees[0]["checked_in"] is True
+    assert attendees[0]["checked_in_at"]
+
     undone = await client.put(
         f"/api/v1/events/{event['id']}/checkin",
         headers=bob,
