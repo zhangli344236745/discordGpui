@@ -27,6 +27,7 @@
 | M9 | 定时消息 | Scheduled Messages | `scheduled-messages` | ✅ 已完成 |
 | M10 | 活动开始提醒 | Event Reminders | `event-start-reminders` | ✅ 已完成 |
 | M11 | 活动开始通知 | Event Start Notice | `event-start-live-notification` | ✅ 已完成 |
+| M12 | 活动签到 | Event Check-in | `event-checkin` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -96,3 +97,10 @@
 - 活动开始后为已报名成员投递一次通知，幂等标记。
 - 与「开始前不提醒」相互独立，保证开场仍可触达。
 - 修改开始时间会重置开始通知标记。
+
+### M12 活动签到（完成）
+
+- 已报名成员可在活动进行中签到/取消签到。
+- 活动卡片展示签到人数；取消报名会删除签到记录。
+- 签到接口幂等，未报名返回 400。
+

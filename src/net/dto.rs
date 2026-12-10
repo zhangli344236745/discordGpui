@@ -420,6 +420,10 @@ pub struct ServerEventDto {
     #[serde(default)]
     pub reminder_minutes: u32,
     #[serde(default)]
+    pub checked_in: bool,
+    #[serde(default)]
+    pub checked_in_count: u32,
+    #[serde(default)]
     pub creator: AuthorDto,
 }
 

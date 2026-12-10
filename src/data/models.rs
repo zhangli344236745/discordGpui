@@ -1708,6 +1708,10 @@ pub struct ServerEvent {
     pub duration_minutes: u32,
     /// 活动开始前提醒分钟数；0 表示不提醒。
     pub reminder_minutes: u32,
+    /// 当前用户是否已签到。
+    pub checked_in: bool,
+    /// 签到人数。
+    pub checked_in_count: u32,
     pub category: EventCategory,
 }
 
@@ -1734,6 +1738,8 @@ impl ServerEvent {
             starts_in_minutes,
             duration_minutes,
             reminder_minutes: 15,
+            checked_in: false,
+            checked_in_count: 0,
             category,
         }
     }

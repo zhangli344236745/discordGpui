@@ -1000,6 +1000,8 @@ pub fn hydrate(data: BootData) -> Hydrated {
             category,
         );
         converted.reminder_minutes = event.reminder_minutes;
+        converted.checked_in = event.checked_in;
+        converted.checked_in_count = event.checked_in_count;
         converted.description = event.description.clone();
         converted.attendees = if event.going {
             vec!["你".to_string()]

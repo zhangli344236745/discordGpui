@@ -31,6 +31,7 @@ class EventRsvp(Base):
     reminder_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     start_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    checked_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class WelcomeScreen(Base):

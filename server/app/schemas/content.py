@@ -67,6 +67,10 @@ class RsvpIn(BaseModel):
     reminder_minutes: int | None = Field(default=None, ge=0, le=1440)
 
 
+class CheckinIn(BaseModel):
+    checked_in: bool = True
+
+
 class WelcomeRuleIn(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     body: str = Field(default="", max_length=2000)

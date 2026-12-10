@@ -362,7 +362,52 @@ fn event_card(
                             if event.host == "你" { " · 你发起" } else { "" },
                         )),
                 )
+                .when(event.checked_in_count > 0, |el| {
+                    el.child(
+                        h_flex()
+                            .gap_1()
+                            .text_size(px(10.5))
+                            .text_color(rgb(palette::success()))
+                            .child(ico(IconName::Check, Size::XSmall))
+                            .child(if crate::i18n::is_en() {
+                                format!("{} checked in", event.checked_in_count)
+                            } else {
+                                format!("{} 人签到", event.checked_in_count)
+                            }),
+                    )
+                })
                 .child(div().flex_1())
+                .when(attending && status == ServerEventStatus::Live, |el| {
+                    el.child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.))
+                            .bg(rgb(if event.checked_in {
+                                palette::bg_composer()
+                            } else {
+                                palette::success()
+                            }))
+                            .text_color(rgb(if event.checked_in {
+                                palette::success()
+                            } else {
+                                palette::WHITE
+                            }))
+                            .text_size(px(11.))
+                            .child(crate::i18n::t(if event.checked_in {
+                                "已签到"
+                            } else {
+                                "签到"
+                            }))
+                            .id(format!("event-checkin-{}", event.id))
+                            .on_click(cx.listener({
+                                let checkin_id = id_for_join.clone();
+                                move |this, _, _, cx| {
+                                    this.toggle_event_checkin(checkin_id.clone(), cx);
+                                }
+                            })),
+                    )
+                })
                 .child(
                     div()
                         .px_2()

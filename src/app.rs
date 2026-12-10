@@ -12150,6 +12150,51 @@ impl DiscordApp {
         }
     }
 
+    /// 活动签到 / 取消签到。
+    pub(crate) fn toggle_event_checkin(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.is_online()
+            && !id.starts_with("evt-")
+            && let Some(net) = self.net.clone()
+        {
+            let checked_in = self
+                .events
+                .iter()
+                .find(|event| event.id == id)
+                .map(|event| event.checked_in)
+                .unwrap_or(false);
+            let event_id = id.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::checkin_event(&event_id, !checked_in), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| match result {
+                    Ok(_) => app.refresh_structure(cx),
+                    Err(error) => {
+                        app.event_notice =
+                            Some(format!("签到失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        if let Some(event) = self.events.iter_mut().find(|event| event.id == id) {
+            event.checked_in = !event.checked_in;
+            if event.checked_in {
+                event.checked_in_count = event.checked_in_count.saturating_add(1);
+            } else {
+                event.checked_in_count = event.checked_in_count.saturating_sub(1);
+            }
+            self.event_notice = Some(if event.checked_in {
+                format!("已签到「{}」", event.title)
+            } else {
+                format!("已取消签到「{}」", event.title)
+            });
+            cx.notify();
+        }
+    }
+
     pub(crate) fn dismiss_event_notice(&mut self, cx: &mut Context<Self>) {
         self.event_notice = None;
         cx.notify();

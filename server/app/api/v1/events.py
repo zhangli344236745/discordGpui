@@ -6,13 +6,13 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import ServerContext, current_user, server_context
-from app.errors import forbidden, not_found
+from app.errors import bad_request, forbidden, not_found
 from app.models import Channel, EventRsvp, Server, ServerEvent, ServerMember, User
 from app.realtime import outbox
 from app.realtime.events import Event
-from app.schemas.content import RsvpIn, ServerEventIn, ServerEventPatch
+from app.schemas.content import CheckinIn, RsvpIn, ServerEventIn, ServerEventPatch
 from app.services import content as content_service
 from app.services.permissions import effective_permissions
 
@@ -42,6 +42,17 @@ async def _event_out(db: AsyncSession, event: ServerEvent, viewer_id: str) -> di
         )
         or 0
     )
+    checked_in_count = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(EventRsvp)
+            .where(
+                EventRsvp.event_id == event.id,
+                EventRsvp.checked_in_at.is_not(None),
+            )
+        )
+        or 0
+    )
     rsvp = await db.get(EventRsvp, (event.id, viewer_id))
     going = rsvp is not None
     channel = await db.get(Channel, event.channel_id) if event.channel_id else None
@@ -64,6 +75,8 @@ async def _event_out(db: AsyncSession, event: ServerEvent, viewer_id: str) -> di
         },
         "going_count": going_count,
         "going": going,
+        "checked_in": rsvp is not None and rsvp.checked_in_at is not None,
+        "checked_in_count": checked_in_count,
         "reminder_minutes": rsvp.reminder_minutes if rsvp else 0,
         "created_at": content_service.iso(event.created_at),
     }
@@ -164,6 +177,28 @@ async def patch_event(
         )
     if body.duration_minutes is not None:
         event.duration_minutes = body.duration_minutes
+    payload = await _event_out(db, event, user.id)
+    outbox.queue(db, "server", server.id, Event.EVENT_UPDATE, payload)
+    await db.commit()
+    return payload
+
+
+@router.put("/events/{event_id}/checkin")
+async def checkin_event(
+    event_id: str,
+    body: CheckinIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    event, server, _perms = await _event_scope(db, event_id, user)
+    rsvp = await db.get(EventRsvp, (event.id, user.id))
+    if rsvp is None:
+        raise bad_request("请先报名活动", "going")
+    if body.checked_in and rsvp.checked_in_at is None:
+        rsvp.checked_in_at = utcnow()
+    elif not body.checked_in:
+        rsvp.checked_in_at = None
+    await db.flush()
     payload = await _event_out(db, event, user.id)
     outbox.queue(db, "server", server.id, Event.EVENT_UPDATE, payload)
     await db.commit()
