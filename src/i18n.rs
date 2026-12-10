@@ -248,6 +248,15 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "已转写" => "Transcribed",
         "先输入要定时的消息内容" => "Enter the message to schedule first",
         "不限" => "Unlimited",
+        "可配置" => "Configurable",
+        "新建规则并添加关键词后即可生效；变更写入审核日志。" => "New rules take effect once keywords are added; changes are written to the audit log.",
+        "未设置；新举报将只通知有处理权限的成员" => "Not set; new reports only notify members who can handle them",
+        "尚未发消息" => "No messages yet",
+        "尚未投递" => "Not delivered yet",
+        "暂无调用" => "No calls yet",
+        "服务器权限" => "Server permissions",
+        "未知频道" => "Unknown channel",
+        "无备注" => "No note",
         "最近会话" => "Recent sessions",
         "暂无语音会话。" => "No voice sessions yet.",
         "正在加载会话…" => "Loading sessions…",
@@ -757,6 +766,8 @@ use crate::app::SettingsSection;
         assert_eq!(super::en_ui("内置命令"), Some("Built-in commands"));
         assert_eq!(super::en_ui("未转写"), Some("Not transcribed"));
         assert_eq!(super::en_ui("不限"), Some("Unlimited"));
+        assert_eq!(super::en_ui("服务器权限"), Some("Server permissions"));
+        assert_eq!(super::en_ui("尚未投递"), Some("Not delivered yet"));
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")

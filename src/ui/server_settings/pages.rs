@@ -1438,7 +1438,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             format!("{} 个关键词", rule.keywords.len())
                                         }
                                     } else {
-                                        "可配置".to_string()
+                                        crate::i18n::t("可配置").to_string()
                                     }
                                 ))
                                 .child(
@@ -2251,7 +2251,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
 
     let notice = app.automod_notice.clone().unwrap_or_else(|| {
-        "新建规则并添加关键词后即可生效；变更写入审核日志。".to_string()
+        crate::i18n::t("新建规则并添加关键词后即可生效；变更写入审核日志。").to_string()
     });
 
     let mut holiday_rows = v_flex().gap_1();
@@ -2663,7 +2663,7 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_muted()))
                 .child(if app.oncall_user_name.is_empty() {
-                    "未设置；新举报将只通知有处理权限的成员".to_string()
+                    crate::i18n::t("未设置；新举报将只通知有处理权限的成员").to_string()
                 } else {
                     if crate::i18n::is_en() {
                         format!(
@@ -3030,7 +3030,11 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 palette::text_primary()
                             }))
                             .child(if item.current {
-                                format!("{}（当前）", item.user_name)
+                                if crate::i18n::is_en() {
+                                    format!("{} (current)", item.user_name)
+                                } else {
+                                    format!("{}（当前）", item.user_name)
+                                }
                             } else {
                                 item.user_name.clone()
                             }),
@@ -3318,7 +3322,7 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     for (index, bot) in bots.into_iter().enumerate() {
         let bot_id = bot.id.clone();
         let activity = if bot.message_count == 0 || bot.last_active_at.is_empty() {
-            "尚未发消息".to_string()
+            crate::i18n::t("尚未发消息").to_string()
         } else {
             if crate::i18n::is_en() {
                 format!(
@@ -3494,9 +3498,9 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .iter()
             .find(|(_, id)| id.as_str() == hook.channel_id)
             .and_then(|(key, _)| key.split_once('/').map(|(_, name)| name.to_string()))
-            .unwrap_or_else(|| "未知频道".into());
+            .unwrap_or_else(|| crate::i18n::t("未知频道").to_string());
         let delivery = if hook.delivery_count == 0 || hook.last_delivery_at.is_empty() {
-            "尚未投递".to_string()
+            crate::i18n::t("尚未投递").to_string()
         } else {
             if crate::i18n::is_en() {
                 format!(
@@ -3897,7 +3901,7 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(10.))
                             .text_color(rgb(palette::text_dim()))
                             .child(if row.kind == "builtin" {
-                                "内置命令".to_string()
+                                crate::i18n::t("内置命令").to_string()
                             } else {
                                 if crate::i18n::is_en() {
                                 format!("Called {} times", row.use_count)
@@ -4036,7 +4040,7 @@ fn command_trend_row(
                 .text_size(px(9.))
                 .text_color(rgb(palette::text_muted()))
                 .child(if max == 0 {
-                    "暂无调用".to_string()
+                    crate::i18n::t("暂无调用").to_string()
                 } else {
                     if crate::i18n::is_en() {
                     format!("Peak {max}")
@@ -5368,7 +5372,7 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 format!("频道 #{}", entry.channel_name)
             }
         } else {
-            "服务器权限".to_string()
+            crate::i18n::t("服务器权限").to_string()
         };
         let mut details = v_flex().gap_0();
         for change in &entry.changes {
@@ -5659,7 +5663,7 @@ fn event_subscriptions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     } else {
                                         format!("上次投递 HTTP {status}")
                                     },
-                                    None => "尚未投递".to_string(),
+                                    None => crate::i18n::t("尚未投递").to_string(),
                                 }),
                         ),
                 )
@@ -5819,7 +5823,11 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ));
     }
     filters = filters.child(filter_chip(
-        format!("无角色 {}", app.member_count_of(&MemberFilter::NoRole)),
+        if crate::i18n::is_en() {
+            format!("No role {}", app.member_count_of(&MemberFilter::NoRole))
+        } else {
+            format!("无角色 {}", app.member_count_of(&MemberFilter::NoRole))
+        },
         app.member_filter == MemberFilter::NoRole,
         "member-filter-none",
         Box::new(|this: &mut DiscordApp, _, cx| {
@@ -6063,7 +6071,11 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(palette::text_muted()))
-                            .child(format!("{} 人", app.bans.len())),
+                            .child(if crate::i18n::is_en() {
+                                format!("{} banned", app.bans.len())
+                            } else {
+                                format!("{} 人", app.bans.len())
+                            }),
                     ),
             )
             .child(ban_rows),
@@ -6100,9 +6112,16 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let remaining = boost.remaining();
     let mine = boost.boosted_by("你");
 
-    let next_text = match remaining {
-        Some(left) => format!("再 {left} 次加成升到等级 {}", level + 1),
-        None => "已经是最高等级，感谢每一位加成者".to_string(),
+    let next_text = if crate::i18n::is_en() {
+        match remaining {
+            Some(left) => format!("{left} more boosts to level {}", level + 1),
+            None => "Max level reached — thanks to every booster".to_string(),
+        }
+    } else {
+        match remaining {
+            Some(left) => format!("再 {left} 次加成升到等级 {}", level + 1),
+            None => "已经是最高等级，感谢每一位加成者".to_string(),
+        }
     };
     let bar = div()
         .relative()
@@ -6233,7 +6252,11 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             .text_size(px(11.))
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(rgb(palette::WHITE))
-                                            .child(format!("{count} 次加成")),
+                                            .child(if crate::i18n::is_en() {
+                                                format!("{count} boosts")
+                                            } else {
+                                                format!("{count} 次加成")
+                                            }),
                                     ),
                             )
                             .child(bar)
@@ -6315,7 +6338,11 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_muted()))
-                                .child(format!("{threshold} 次加成")),
+                                .child(if crate::i18n::is_en() {
+                                    format!("{threshold} boosts")
+                                } else {
+                                    format!("{threshold} 次加成")
+                                }),
                         ),
                 )
                 .child(
@@ -6327,7 +6354,13 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         } else {
                             palette::text_dim()
                         }))
-                        .child(if reached {
+                        .child(if crate::i18n::is_en() {
+                            if reached {
+                                "Unlocked".to_string()
+                            } else {
+                                format!("{left} more")
+                            }
+                        } else if reached {
                             "已解锁".to_string()
                         } else {
                             format!("还差 {left} 次")
@@ -6408,7 +6441,11 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(palette::text_muted()))
-                            .child(format!("共 {count} 人次")),
+                            .child(if crate::i18n::is_en() {
+                                format!("{count} total")
+                            } else {
+                                format!("共 {count} 人次")
+                            }),
                     ),
             )
             .child(people)
@@ -6484,7 +6521,14 @@ fn reports(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(palette::text_dim()))
-                            .child(format!("举报人 {} · {} 次", report.reporter, report.count)),
+                            .child(if crate::i18n::is_en() {
+                                format!(
+                                    "Reporter {} · {} reports",
+                                    report.reporter, report.count
+                                )
+                            } else {
+                                format!("举报人 {} · {} 次", report.reporter, report.count)
+                            }),
                     ),
             )
             .child(
@@ -6629,7 +6673,11 @@ fn retention_row(
                         .w(px(64.))
                         .text_size(px(12.5))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(format!("{value} 天")),
+                        .child(if crate::i18n::is_en() {
+                            format!("{value} days")
+                        } else {
+                            format!("{value} 天")
+                        }),
                 )
                 .child(danger_icon_button(
                     IconName::Minus,
@@ -6760,7 +6808,7 @@ fn retention(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
                                 .child(if hold.note.is_empty() {
-                                    "无备注".to_string()
+                                    crate::i18n::t("无备注").to_string()
                                 } else {
                                     hold.note.clone()
                                 }),
@@ -6967,7 +7015,15 @@ fn oncall_stats_chip(
 fn duration_label(minutes: u32) -> String {
     let hours = minutes / 60;
     let rest = minutes % 60;
-    if hours == 0 {
+    if crate::i18n::is_en() {
+        if hours == 0 {
+            format!("{rest} min")
+        } else if rest == 0 {
+            format!("{hours} h")
+        } else {
+            format!("{hours} h {rest} min")
+        }
+    } else if hours == 0 {
         format!("{rest} 分钟")
     } else if rest == 0 {
         format!("{hours} 小时")
