@@ -456,6 +456,7 @@ pub fn seed_members() -> Vec<Member> {
             role: Some("管理员"),
             nick: None,
             joined_minutes: 180 * 24 * 60,
+            joined_rank: 0,
         },
         Member {
             custom_status: "",
@@ -467,6 +468,7 @@ pub fn seed_members() -> Vec<Member> {
             role: Some("管理员"),
             nick: Some("阿哲（夜猫子）"),
             joined_minutes: 150 * 24 * 60,
+            joined_rank: 1,
         },
         Member {
             custom_status: "",
@@ -478,6 +480,7 @@ pub fn seed_members() -> Vec<Member> {
             role: Some("版主"),
             nick: None,
             joined_minutes: 96 * 24 * 60,
+            joined_rank: 2,
         },
         Member {
             custom_status: "",
@@ -489,6 +492,7 @@ pub fn seed_members() -> Vec<Member> {
             role: Some("贡献者"),
             nick: Some("Lin 🌿"),
             joined_minutes: 40 * 24 * 60,
+            joined_rank: 3,
         },
         Member {
             custom_status: "",
@@ -500,6 +504,7 @@ pub fn seed_members() -> Vec<Member> {
             role: None,
             nick: None,
             joined_minutes: 12 * 24 * 60,
+            joined_rank: 4,
         },
         Member {
             custom_status: "",
@@ -511,6 +516,7 @@ pub fn seed_members() -> Vec<Member> {
             role: None,
             nick: None,
             joined_minutes: 3 * 24 * 60,
+            joined_rank: 5,
         },
     ]
 }

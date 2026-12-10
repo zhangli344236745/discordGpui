@@ -610,6 +610,8 @@ pub struct MemberOwned {
     pub timeout_until: Option<String>,
     #[serde(default)]
     pub timeout_reason: String,
+    #[serde(default)]
+    pub joined_rank: usize,
 }
 
 impl From<MemberOwned> for super::models::Member {
@@ -624,6 +626,7 @@ impl From<MemberOwned> for super::models::Member {
             joined_minutes: value.joined_minutes,
             timeout_until: value.timeout_until.map(leak),
             timeout_reason: leak(value.timeout_reason),
+            joined_rank: value.joined_rank,
         }
     }
 }

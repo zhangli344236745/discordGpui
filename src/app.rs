@@ -658,6 +658,13 @@ pub(crate) enum MemberFilter {
     NoRole,
 }
 
+/// 成员列表排序：默认（角色/在线分组顺序）或最近加入。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MemberSort {
+    Default,
+    Recent,
+}
+
 /// 审核日志最多保留的条数：超出后丢最旧的，避免快照无限膨胀。
 pub(crate) const AUDIT_LIMIT: usize = 200;
 
@@ -1208,6 +1215,7 @@ pub struct DiscordApp {
     pub(crate) bans: Vec<BannedUser>,
     pub(crate) member_search: Entity<InputState>,
     pub(crate) member_filter: MemberFilter,
+    pub(crate) member_sort: MemberSort,
     pub(crate) show_member_nick: bool,
     pub(crate) member_nick_target: String,
     pub(crate) member_nick_input: Entity<InputState>,
@@ -3548,6 +3556,7 @@ impl DiscordApp {
             bans: seed_bans(),
             member_search,
             member_filter: MemberFilter::All,
+            member_sort: MemberSort::Default,
             show_member_nick: false,
             member_nick_target: String::new(),
             member_nick_input,
@@ -22529,9 +22538,17 @@ impl DiscordApp {
 
     pub(crate) fn filtered_members(&self, cx: &Context<Self>) -> Vec<usize> {
         let query = self.member_query(cx);
-        (0..self.members.len())
+        let mut indexes: Vec<usize> = (0..self.members.len())
             .filter(|index| self.member_matches(*index, &self.member_filter, &query))
-            .collect()
+            .collect();
+        if self.member_sort == MemberSort::Recent {
+            indexes.sort_by(|a, b| {
+                self.members[*b]
+                    .joined_rank
+                    .cmp(&self.members[*a].joined_rank)
+            });
+        }
+        indexes
     }
 
     /// 某个筛选下的成员数（不看搜索，用于筛选条计数）。
@@ -22543,6 +22560,11 @@ impl DiscordApp {
 
     pub(crate) fn set_member_filter(&mut self, filter: MemberFilter, cx: &mut Context<Self>) {
         self.member_filter = filter;
+        cx.notify();
+    }
+
+    pub(crate) fn set_member_sort(&mut self, sort: MemberSort, cx: &mut Context<Self>) {
+        self.member_sort = sort;
         cx.notify();
     }
 
@@ -26621,6 +26643,7 @@ impl DiscordApp {
         self.audit_filter = None;
         self.bans = seed_bans();
         self.member_filter = MemberFilter::All;
+        self.member_sort = MemberSort::Default;
         self.show_member_nick = false;
         self.member_nick_target.clear();
         self.sync_invite_channel();

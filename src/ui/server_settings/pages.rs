@@ -6,7 +6,9 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
-use crate::app::{CommandUsageRange, DiscordApp, MemberFilter, ROLE_COLORS, ServerSettingsSection};
+use crate::app::{
+    CommandUsageRange, DiscordApp, MemberFilter, MemberSort, ROLE_COLORS, ServerSettingsSection,
+};
 use crate::data::{
     AuditKind, AutoModAction, InviteExpiry, PermissionGroup, PermissionState,
     RolePermissionPreset, BOOST_TIERS, PERMISSIONS,
@@ -6091,6 +6093,24 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         "member-filter-none",
         Box::new(|this: &mut DiscordApp, _, cx| {
             this.set_member_filter(MemberFilter::NoRole, cx);
+        }),
+        cx,
+    ));
+    filters = filters.child(filter_chip(
+        crate::i18n::t("默认排序"),
+        app.member_sort == MemberSort::Default,
+        "member-sort-default",
+        Box::new(|this: &mut DiscordApp, _, cx| {
+            this.set_member_sort(MemberSort::Default, cx);
+        }),
+        cx,
+    ));
+    filters = filters.child(filter_chip(
+        crate::i18n::t("最近加入"),
+        app.member_sort == MemberSort::Recent,
+        "member-sort-recent",
+        Box::new(|this: &mut DiscordApp, _, cx| {
+            this.set_member_sort(MemberSort::Recent, cx);
         }),
         cx,
     ));

@@ -44,6 +44,7 @@
 | M26 | 成员增长钻取 | Growth Drilldown | `member-growth-source-drilldown` | ✅ 已完成 |
 | M27 | 活动通知类型 | Event Notification | `event-notification-kind` | ✅ 已完成 |
 | M28 | 成员名单导出 | Members CSV | `members-export` | ✅ 已完成 |
+| M29 | 成员最近加入排序 | Recent Members | `member-sort-recent` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -205,6 +206,12 @@
 
 - 成员页支持导出当前筛选结果 CSV。
 - 含身份名、展示名、昵称、角色、在线、禁言原因与加入分钟。
+
+### M29 成员最近加入排序（完成）
+
+- 成员条目记录加入顺序，成员页支持「默认排序 / 最近加入」切换。
+- 排序在搜索与角色筛选结果上生效。
+
 
 
 

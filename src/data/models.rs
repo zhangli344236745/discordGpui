@@ -1825,6 +1825,9 @@ pub struct Member {
     pub timeout_until: Option<&'static str>,
     #[serde(default)]
     pub timeout_reason: &'static str,
+    /// 加入顺序：0 为最早，服务端成员列表按 joined_at 升序。
+    #[serde(default)]
+    pub joined_rank: usize,
 }
 
 fn csv_escape(value: &str) -> String {
@@ -2863,6 +2866,7 @@ mod tests {
             joined_minutes: minutes,
             timeout_until: None,
             timeout_reason: "",
+            joined_rank: 0,
         };
         assert_eq!(member(0).joined_label(), "刚刚加入");
         assert_eq!(member(30).joined_label(), "30 分钟前加入");
@@ -3225,6 +3229,7 @@ mod tests {
                 joined_minutes: 5,
                 timeout_until: None,
                 timeout_reason: "",
+                joined_rank: 1,
             },
             Member {
                 name: "小明",
@@ -3236,6 +3241,7 @@ mod tests {
                 joined_minutes: 60,
                 timeout_until: None,
                 timeout_reason: "刷屏",
+                joined_rank: 2,
             },
         ];
         let csv = members_csv(&members);

@@ -258,6 +258,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "新成员加入通知" => "New member notifications",
         "入群欢迎消息" => "Welcome message",
         "成员增长" => "Member growth",
+        "默认排序" => "Default order",
+        "最近加入" => "Recently joined",
         "净增" => "Net",
         "发现页" => "Discover",
         "其它" => "Other",
@@ -812,6 +814,7 @@ use crate::app::SettingsSection;
             Some("Welcome template, supports {user} and {server}")
         );
         assert_eq!(super::en_ui("成员增长"), Some("Member growth"));
+        assert_eq!(super::en_ui("最近加入"), Some("Recently joined"));
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")
