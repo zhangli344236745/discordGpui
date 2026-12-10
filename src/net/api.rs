@@ -1308,6 +1308,11 @@ pub fn set_server_welcome_channel(
         .with_body(json!({ "welcome_channel_id": channel_id }))
 }
 
+pub fn set_server_join_roles(server_id: &str, role_ids: &[String]) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
+        .with_body(json!({ "join_role_ids": role_ids }))
+}
+
 pub fn set_server_join_notify(server_id: &str, enabled: bool) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
         .with_body(json!({ "join_notify": enabled }))

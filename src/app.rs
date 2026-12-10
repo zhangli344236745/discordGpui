@@ -19501,6 +19501,47 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn toggle_join_role(&mut self, role_id: String, cx: &mut Context<Self>) {
+        let index = self.active_server;
+        let old = self.servers[index].join_role_ids.clone();
+        if let Some(position) = self.servers[index]
+            .join_role_ids
+            .iter()
+            .position(|id| id == &role_id)
+        {
+            self.servers[index].join_role_ids.remove(position);
+        } else {
+            self.servers[index].join_role_ids.push(role_id);
+        }
+        self.servers[index].join_role_ids.truncate(10);
+        let role_ids = self.servers[index].join_role_ids.clone();
+        let current = self.servers[index].name.clone();
+        if let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&current).cloned(),
+            self.net.clone(),
+        ) {
+            let role_ids_for_net = role_ids.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::set_server_join_roles(&server_id, &role_ids_for_net),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.servers[index].join_role_ids = old;
+                        app.automod_notice =
+                            Some(format!("自动角色保存失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn set_server_join_notify(&mut self, enabled: bool, cx: &mut Context<Self>) {
         let index = self.active_server;
         let old = self.servers[index].join_notify;

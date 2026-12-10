@@ -850,6 +850,9 @@ pub struct Server {
     /// 新成员加入时是否通知所有者。
     #[serde(default = "default_true")]
     pub join_notify: bool,
+    /// 新成员加入时自动分配的角色 ID。
+    #[serde(default)]
+    pub join_role_ids: Vec<String>,
     /// 新成员欢迎消息落地频道；None 表示关闭。
     #[serde(default)]
     pub welcome_channel_id: Option<String>,
@@ -872,6 +875,7 @@ impl Server {
             description: "刚创建的新服务器，快去邀请朋友吧。".into(),
             verification_level: 0,
             join_notify: true,
+            join_role_ids: Vec::new(),
             welcome_channel_id: None,
             welcome_message_template: String::new(),
             categories: vec![Category::new(
@@ -2620,6 +2624,7 @@ impl ServerTemplate {
             description: self.tagline.to_string(),
             verification_level: 0,
             join_notify: true,
+            join_role_ids: Vec::new(),
             welcome_channel_id: None,
             welcome_message_template: String::new(),
             categories: self

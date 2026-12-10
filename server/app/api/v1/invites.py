@@ -335,6 +335,7 @@ async def accept_invite(
         server.member_count += 1
         audit.log(db, server.id, user.id, audit.KIND_MEMBER, "通过邀请加入了服务器")
         member_events.record(db, server.id, user.id, "join", "invite")
+        await member_join.apply_join_roles(db, server, user)
         await member_join.notify_owner(db, server, user, "通过邀请加入了服务器")
         await member_join.send_welcome(db, server, user)
         outbox.queue(db, "server", server.id, Event.MEMBER_JOIN, {"server_id": server.id, "user_id": user.id})

@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import utcnow
 from app.ids import new_id
-from app.models import Channel, Message, Server, User
+from app.models import Channel, MemberRole, Message, Role, Server, User
 from app.realtime import outbox
 from app.realtime.events import Event
 from app.services import notifications
@@ -31,6 +31,16 @@ async def _system_user(db: AsyncSession) -> User:
     db.add(user)
     await db.flush()
     return user
+
+
+async def apply_join_roles(db: AsyncSession, server: Server, user: User) -> None:
+    """按服务器配置为新成员分配自动角色。"""
+    for role_id in server.join_role_ids or []:
+        role = await db.get(Role, role_id)
+        if role is None or role.server_id != server.id or role.is_everyone:
+            continue
+        if await db.get(MemberRole, (server.id, user.id, role.id)) is None:
+            db.add(MemberRole(server_id=server.id, user_id=user.id, role_id=role.id))
 
 
 async def send_welcome(db: AsyncSession, server: Server, user: User) -> None:

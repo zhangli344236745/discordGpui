@@ -257,6 +257,22 @@ async def patch_server(
             audit.KIND_SERVER,
             "更新了入群欢迎频道",
         )
+    if body.join_role_ids is not None:
+        seen: list[str] = []
+        for role_id in body.join_role_ids:
+            role = await db.get(Role, role_id)
+            if role is None or role.server_id != ctx.server.id or role.is_everyone:
+                raise not_found("角色")
+            if role.id not in seen:
+                seen.append(role.id)
+        ctx.server.join_role_ids = seen
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_SERVER,
+            "更新了入群自动角色",
+        )
     if body.join_notify is not None:
         ctx.server.join_notify = body.join_notify
         audit.log(
@@ -680,6 +696,7 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
         if everyone is not None:
             db.add(MemberRole(server_id=server_id, user_id=user.id, role_id=everyone.id))
         member_events.record(db, server_id, user.id, "join", "discover")
+        await member_join.apply_join_roles(db, server, user)
         await member_join.notify_owner(db, server, user, "通过发现页加入了服务器")
         await member_join.send_welcome(db, server, user)
         await db.commit()

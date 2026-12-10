@@ -333,7 +333,25 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 cx,
             ));
         }
+        let selected = &app.active_server_ref().join_role_ids;
+        let mut role_chips = h_flex().flex_wrap().gap_2();
+        for role in app.roles.iter().filter(|role| !role.is_everyone) {
+            let active = selected.contains(&role.id);
+            let role_id = role.id.clone();
+            role_chips = role_chips.child(filter_chip(
+                role.name.clone(),
+                active,
+                format!("server-join-role-{}", role.id),
+                Box::new(move |this: &mut DiscordApp, _, cx| {
+                    this.toggle_join_role(role_id.clone(), cx);
+                }),
+                cx,
+            ));
+        }
         card()
+            .child(field_label("入群自动角色"))
+            .child(role_chips)
+            .child(hint("新成员加入时自动获得所选角色，最多 10 个。"))
             .child(field_label("入群欢迎消息"))
             .child(chips)
             .child(

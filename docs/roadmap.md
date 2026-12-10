@@ -49,6 +49,7 @@
 | M31 | 成员加入时长筛选 | Tenure Filters | `member-tenure-filters` | ✅ 已完成 |
 | M32 | 客户端零告警清理 | Warning Cleanup | `client-warning-cleanup` | ✅ 已完成 |
 | M33 | CI 零告警门禁 | Warning Gate | `ci-warning-gate` | ✅ 已完成 |
+| M34 | 入群自动角色 | Auto Join Roles | `server-join-roles` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -236,6 +237,12 @@
 
 - 新增 `scripts/check-warnings.sh`，检查普通构建与测试目标。
 - macOS 客户端 CI 在 Check 后执行零告警检查。
+
+### M34 入群自动角色（完成）
+
+- 服务器可配置最多 10 个入群自动角色。
+- 邀请/发现页加入时自动分配；概览页支持多选。
+
 
 
 

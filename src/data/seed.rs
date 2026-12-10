@@ -15,6 +15,7 @@ pub fn seed_servers() -> Vec<Server> {
         Server {
             verification_level: 0,
             join_notify: true,
+            join_role_ids: Vec::new(),
             welcome_channel_id: None,
             welcome_message_template: String::new(),
             name: "开发者社区".into(),
@@ -60,6 +61,7 @@ pub fn seed_servers() -> Vec<Server> {
         Server {
             verification_level: 0,
             join_notify: true,
+            join_role_ids: Vec::new(),
             welcome_channel_id: None,
             welcome_message_template: String::new(),
             name: "设计工坊".into(),
@@ -85,6 +87,7 @@ pub fn seed_servers() -> Vec<Server> {
         Server {
             verification_level: 0,
             join_notify: true,
+            join_role_ids: Vec::new(),
             welcome_channel_id: None,
             welcome_message_template: String::new(),
             name: "音乐房".into(),
@@ -103,6 +106,7 @@ pub fn seed_servers() -> Vec<Server> {
         Server {
             verification_level: 0,
             join_notify: true,
+            join_role_ids: Vec::new(),
             welcome_channel_id: None,
             welcome_message_template: String::new(),
             name: "游戏夜".into(),

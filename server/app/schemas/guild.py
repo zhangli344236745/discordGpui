@@ -19,6 +19,7 @@ class ServerOut(BaseModel):
     discovery_note: str = ""
     preview_channel_id: str | None = None
     join_notify: bool = True
+    join_role_ids: list[str] = Field(default_factory=list)
     welcome_channel_id: str | None = None
     welcome_message_template: str = ""
 
@@ -40,6 +41,7 @@ class ServerPatch(BaseModel):
     verification_level: int | None = Field(default=None, ge=0, le=3)
     notify_level: str | None = Field(default=None, pattern="^(all|mentions|none)$")
     join_notify: bool | None = None
+    join_role_ids: list[str] | None = Field(default=None, max_length=10)
     welcome_channel_id: str | None = None
     welcome_message_template: str | None = Field(default=None, max_length=200)
 

@@ -112,6 +112,8 @@ pub struct ServerDto {
     #[serde(default = "default_true")]
     pub join_notify: bool,
     #[serde(default)]
+    pub join_role_ids: Vec<String>,
+    #[serde(default)]
     pub welcome_channel_id: Option<String>,
     #[serde(default)]
     pub welcome_message_template: String,
