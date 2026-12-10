@@ -255,6 +255,10 @@ pub struct MemberDto {
     #[serde(default)]
     pub joined_at: String,
     #[serde(default)]
+    pub joined_rank: usize,
+    #[serde(default)]
+    pub joined_minutes: u32,
+    #[serde(default)]
     pub timeout_until: Option<String>,
     #[serde(default)]
     pub timeout_reason: String,

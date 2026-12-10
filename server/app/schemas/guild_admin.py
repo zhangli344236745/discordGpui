@@ -13,6 +13,8 @@ class MemberOut(BaseModel):
     status: str
     role_ids: list[str] = []
     joined_at: str
+    joined_rank: int = 0
+    joined_minutes: int = 0
     is_owner: bool = False
 
 

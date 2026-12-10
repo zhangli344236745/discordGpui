@@ -43,6 +43,11 @@ async def members_payload(db: AsyncSession, server_id: str, owner_id: str) -> li
     roles_by_user: dict[str, list[str]] = {}
     for user_id, role_id, _position in role_rows:
         roles_by_user.setdefault(user_id, []).append(role_id)
+    now = utcnow()
+    joined_order = sorted(rows, key=lambda row: row[0].joined_at)
+    joined_rank = {
+        member.user_id: rank for rank, (member, _user) in enumerate(joined_order)
+    }
     return [
         {
             "user_id": user.id,
@@ -55,6 +60,21 @@ async def members_payload(db: AsyncSession, server_id: str, owner_id: str) -> li
             "custom_status": user.custom_status,
             "role_ids": roles_by_user.get(user.id, []),
             "joined_at": iso(member.joined_at),
+            "joined_rank": joined_rank.get(user.id, 0),
+            "joined_minutes": max(
+                0,
+                int(
+                    (
+                        now
+                        - (
+                            member.joined_at.replace(tzinfo=UTC)
+                            if member.joined_at.tzinfo is None
+                            else member.joined_at
+                        )
+                    ).total_seconds()
+                    // 60
+                ),
+            ),
             "timeout_until": (
                 iso(member.timeout_until)
                 if member.timeout_until is not None

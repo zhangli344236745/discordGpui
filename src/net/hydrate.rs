@@ -711,8 +711,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             .cloned()
             .unwrap_or_default()
             .into_iter()
-            .enumerate()
-            .map(|(joined_rank, member)| {
+            .map(|member| {
                 let display = if member.nickname.trim().is_empty() {
                     member.display_name.clone()
                 } else {
@@ -746,10 +745,10 @@ pub fn hydrate(data: BootData) -> Hydrated {
                     } else {
                         Some(leak(display))
                     },
-                    joined_minutes: 0,
+                    joined_minutes: member.joined_minutes,
                     timeout_until: member.timeout_until.as_deref().map(|value| leak(value.to_string())),
                     timeout_reason: leak(member.timeout_reason.clone()),
-                    joined_rank,
+                    joined_rank: member.joined_rank,
                 }
             })
             .collect();

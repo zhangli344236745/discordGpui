@@ -1,6 +1,6 @@
 from httpx import AsyncClient
 
-from tests.conftest import add_member, register
+from tests.conftest import add_member, me, register
 
 
 async def test_member_analytics_join_leave_and_sources(
@@ -17,6 +17,7 @@ async def test_member_analytics_join_leave_and_sources(
     )
     tokens = await register(client, "member-analytics@example.com")
     carol = {"Authorization": f"Bearer {tokens['access_token']}"}
+    carol_user = await me(client, carol)
     await client.post(f"/api/v1/invites/{invite.json()['code']}/accept", headers=carol)
 
     analytics = await client.get(
@@ -31,6 +32,13 @@ async def test_member_analytics_join_leave_and_sources(
     assert sources.get("create", 0) >= 1
     assert sources.get("invite", 0) >= 1
     assert data["daily"]
+
+    members = (
+        await client.get(f"/api/v1/servers/{server_id}/members", headers=alice)
+    ).json()
+    carol_row = next(item for item in members if item["user_id"] == carol_user["id"])
+    assert carol_row["joined_rank"] == max(item["joined_rank"] for item in members)
+    assert carol_row["joined_minutes"] <= 1
 
     filtered = await client.get(
         f"/api/v1/servers/{server_id}/member-analytics?days=30&source=invite",
