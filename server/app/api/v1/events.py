@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
@@ -42,7 +42,8 @@ async def _event_out(db: AsyncSession, event: ServerEvent, viewer_id: str) -> di
         )
         or 0
     )
-    going = await db.get(EventRsvp, (event.id, viewer_id)) is not None
+    rsvp = await db.get(EventRsvp, (event.id, viewer_id))
+    going = rsvp is not None
     channel = await db.get(Channel, event.channel_id) if event.channel_id else None
     return {
         "id": event.id,
@@ -63,6 +64,7 @@ async def _event_out(db: AsyncSession, event: ServerEvent, viewer_id: str) -> di
         },
         "going_count": going_count,
         "going": going,
+        "reminder_minutes": rsvp.reminder_minutes if rsvp else 0,
         "created_at": content_service.iso(event.created_at),
     }
 
@@ -155,6 +157,11 @@ async def patch_event(
         event.category = body.category
     if body.starts_at is not None:
         event.starts_at = body.starts_at
+        await db.execute(
+            update(EventRsvp)
+            .where(EventRsvp.event_id == event.id)
+            .values(reminded_at=None)
+        )
     if body.duration_minutes is not None:
         event.duration_minutes = body.duration_minutes
     payload = await _event_out(db, event, user.id)
@@ -189,7 +196,21 @@ async def rsvp_event(
     event, server, _perms = await _event_scope(db, event_id, user)
     existing = await db.get(EventRsvp, (event.id, user.id))
     if body.going and existing is None:
-        db.add(EventRsvp(event_id=event.id, user_id=user.id))
+        db.add(
+            EventRsvp(
+                event_id=event.id,
+                user_id=user.id,
+                reminder_minutes=(
+                    body.reminder_minutes
+                    if body.reminder_minutes is not None
+                    else 15
+                ),
+            )
+        )
+    elif body.going and existing is not None and body.reminder_minutes is not None:
+        if existing.reminder_minutes != body.reminder_minutes:
+            existing.reminder_minutes = body.reminder_minutes
+            existing.reminded_at = None
     elif not body.going and existing is not None:
         await db.delete(existing)
     await db.flush()

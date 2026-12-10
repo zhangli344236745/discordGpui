@@ -64,6 +64,7 @@ class ServerEventPatch(BaseModel):
 
 class RsvpIn(BaseModel):
     going: bool = True
+    reminder_minutes: int | None = Field(default=None, ge=0, le=1440)
 
 
 class WelcomeRuleIn(BaseModel):

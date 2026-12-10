@@ -1706,6 +1706,8 @@ pub struct ServerEvent {
     pub starts_in_minutes: i32,
     /// 持续分钟数。
     pub duration_minutes: u32,
+    /// 活动开始前提醒分钟数；0 表示不提醒。
+    pub reminder_minutes: u32,
     pub category: EventCategory,
 }
 
@@ -1731,6 +1733,7 @@ impl ServerEvent {
             attendees: Vec::new(),
             starts_in_minutes,
             duration_minutes,
+            reminder_minutes: 15,
             category,
         }
     }

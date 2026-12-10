@@ -999,6 +999,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             event.duration_minutes,
             category,
         );
+        converted.reminder_minutes = event.reminder_minutes;
         converted.description = event.description.clone();
         converted.attendees = if event.going {
             vec!["你".to_string()]

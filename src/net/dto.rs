@@ -418,6 +418,8 @@ pub struct ServerEventDto {
     #[serde(default)]
     pub going: bool,
     #[serde(default)]
+    pub reminder_minutes: u32,
+    #[serde(default)]
     pub creator: AuthorDto,
 }
 

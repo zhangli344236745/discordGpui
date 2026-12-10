@@ -168,9 +168,17 @@ pub fn delete_event(event_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/events/{event_id}"))
 }
 
-pub fn rsvp_event(event_id: &str, going: bool) -> ApiRequest {
+pub fn rsvp_event(
+    event_id: &str,
+    going: bool,
+    reminder_minutes: Option<u32>,
+) -> ApiRequest {
+    let mut body = json!({ "going": going });
+    if let Some(minutes) = reminder_minutes {
+        body["reminder_minutes"] = json!(minutes);
+    }
     ApiRequest::new(Method::Put, format!("/api/v1/events/{event_id}/rsvp"))
-        .with_body(json!({ "going": going }))
+        .with_body(body)
 }
 
 pub fn server_welcome(server_id: &str) -> ApiRequest {

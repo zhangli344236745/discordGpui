@@ -28,6 +28,8 @@ class EventRsvp(Base):
     event_id: Mapped[str] = mapped_column(ForeignKey("server_events.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    reminder_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class WelcomeScreen(Base):

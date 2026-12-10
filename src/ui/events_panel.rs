@@ -261,6 +261,7 @@ fn event_card(
     let id = event.id.clone();
     let id_for_join = id.clone();
     let id_for_delete = id.clone();
+    let id_for_reminder = id.clone();
     let status = event.status();
     let attending = event.is_attending("你");
 
@@ -406,6 +407,26 @@ fn event_card(
                     )
                 }),
         )
+        .when(attending && status == ServerEventStatus::Upcoming, |el| {
+            let mut chips = h_flex().gap_1().flex_wrap();
+            for (minutes, label) in [
+                (15u32, "提前 15 分钟"),
+                (60, "提前 1 小时"),
+                (0, "不提醒"),
+            ] {
+                let event_id = id_for_reminder.clone();
+                chips = chips.child(filter_chip(
+                    crate::i18n::t(label),
+                    event.reminder_minutes == minutes,
+                    format!("event-reminder-{}-{minutes}", event.id),
+                    Box::new(move |this, _, cx| {
+                        this.set_event_reminder(event_id.clone(), minutes, cx);
+                    }),
+                    cx,
+                ));
+            }
+            el.child(chips)
+        })
 }
 
 /// 日程面板主体；由 render_main 决定是否挂载。

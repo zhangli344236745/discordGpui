@@ -12070,7 +12070,9 @@ impl DiscordApp {
                 .unwrap_or(true);
             let event_id = id.clone();
             cx.spawn(async move |this, cx| {
-                let result = net.execute(api::rsvp_event(&event_id, going), true).await;
+                let result = net
+                    .execute(api::rsvp_event(&event_id, going, None), true)
+                    .await;
                 let _ = this.update(cx, |app, cx| match result {
                     Ok(_) => app.refresh_structure(cx),
                     Err(error) => {
@@ -12103,6 +12105,46 @@ impl DiscordApp {
                 format!("已报名「{title}」")
             } else {
                 format!("已取消报名「{title}」")
+            });
+            cx.notify();
+        }
+    }
+
+    /// 设置活动提醒：15 分钟 / 1 小时 / 关闭。
+    pub(crate) fn set_event_reminder(
+        &mut self,
+        id: String,
+        minutes: u32,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_online()
+            && !id.starts_with("evt-")
+            && let Some(net) = self.net.clone()
+        {
+            let event_id = id.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::rsvp_event(&event_id, true, Some(minutes)), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| match result {
+                    Ok(_) => app.refresh_structure(cx),
+                    Err(error) => {
+                        app.event_notice =
+                            Some(format!("设置提醒失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        if let Some(event) = self.events.iter_mut().find(|event| event.id == id) {
+            event.reminder_minutes = minutes;
+            let title = event.title.clone();
+            self.event_notice = Some(if minutes == 0 {
+                format!("已关闭「{title}」的提醒")
+            } else {
+                format!("已设置「{title}」的提醒")
             });
             cx.notify();
         }
