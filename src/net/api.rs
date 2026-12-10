@@ -1283,6 +1283,14 @@ pub fn patch_server(
         .with_body(Value::Object(body))
 }
 
+pub fn set_server_welcome_channel(
+    server_id: &str,
+    channel_id: Option<&str>,
+) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
+        .with_body(json!({ "welcome_channel_id": channel_id }))
+}
+
 pub fn set_server_join_notify(server_id: &str, enabled: bool) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
         .with_body(json!({ "join_notify": enabled }))

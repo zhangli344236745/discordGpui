@@ -19394,6 +19394,40 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn set_server_welcome_channel(
+        &mut self,
+        channel_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let index = self.active_server;
+        let old = self.servers[index].welcome_channel_id.clone();
+        self.servers[index].welcome_channel_id = channel_id.clone();
+        let current = self.servers[index].name.clone();
+        if let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&current).cloned(),
+            self.net.clone(),
+        ) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::set_server_welcome_channel(&server_id, channel_id.as_deref()),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.servers[index].welcome_channel_id = old;
+                        app.automod_notice =
+                            Some(format!("入群欢迎设置失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn set_server_join_notify(&mut self, enabled: bool, cx: &mut Context<Self>) {
         let index = self.active_server;
         let old = self.servers[index].join_notify;

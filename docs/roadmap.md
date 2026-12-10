@@ -36,6 +36,7 @@
 | M18 | 新成员加入通知 | Join Notifications | `server-join-notify` | ✅ 已完成 |
 | M19 | 活动个人筛选 | My Events | `event-personal-filters` | ✅ 已完成 |
 | M20 | 活动搜索 | Event Search | `event-search` | ✅ 已完成 |
+| M21 | 入群欢迎消息 | Welcome Message | `server-welcome-message` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -155,6 +156,13 @@
 
 - 活动面板新增搜索框，匹配标题、描述、频道与发起人。
 - 搜索与状态/个人筛选叠加，无结果有专用空状态。
+
+### M21 入群欢迎消息（完成）
+
+- 服务器可配置入群欢迎文字频道。
+- 邀请/发现页加入时由系统机器人发送欢迎消息并实时广播。
+- 概览页可选择关闭或前 6 个文字频道。
+
 
 
 

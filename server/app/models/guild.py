@@ -63,6 +63,8 @@ class Server(Base, IdMixin, CreatedAtMixin):
     )
     # 新成员加入时是否通知服务器所有者
     join_notify: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # 新成员欢迎消息落地的文字频道；None 表示关闭
+    welcome_channel_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

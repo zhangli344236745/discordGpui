@@ -227,6 +227,25 @@ async def patch_server(
         ctx.server.tags = seen[:5]
     if body.notify_level is not None:
         ctx.server.notify_level = body.notify_level
+    if "welcome_channel_id" in body.model_fields_set:
+        if body.welcome_channel_id is None:
+            ctx.server.welcome_channel_id = None
+        else:
+            channel = await db.get(Channel, body.welcome_channel_id)
+            if (
+                channel is None
+                or channel.server_id != ctx.server.id
+                or channel.kind != "text"
+            ):
+                raise not_found("文字频道")
+            ctx.server.welcome_channel_id = channel.id
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_SERVER,
+            "更新了入群欢迎频道",
+        )
     if body.join_notify is not None:
         ctx.server.join_notify = body.join_notify
         audit.log(
@@ -598,6 +617,7 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
         if everyone is not None:
             db.add(MemberRole(server_id=server_id, user_id=user.id, role_id=everyone.id))
         await member_join.notify_owner(db, server, user, "通过发现页加入了服务器")
+        await member_join.send_welcome(db, server, user)
         await db.commit()
         await bus.to_server(server_id, Event.MEMBER_JOIN, {"server_id": server_id, "user_id": user.id})
 

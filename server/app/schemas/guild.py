@@ -19,6 +19,7 @@ class ServerOut(BaseModel):
     discovery_note: str = ""
     preview_channel_id: str | None = None
     join_notify: bool = True
+    welcome_channel_id: str | None = None
 
 
 class ServerCreate(BaseModel):
@@ -38,6 +39,7 @@ class ServerPatch(BaseModel):
     verification_level: int | None = Field(default=None, ge=0, le=3)
     notify_level: str | None = Field(default=None, pattern="^(all|mentions|none)$")
     join_notify: bool | None = None
+    welcome_channel_id: str | None = None
 
 
 class MemberOut(BaseModel):

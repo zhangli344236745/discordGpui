@@ -298,6 +298,45 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(hint("通过邀请或发现页加入时，向服务器所有者发送通知。"))
     })
     .child({
+        let current = app.active_server_ref().welcome_channel_id.clone();
+        let channels: Vec<String> = app
+            .active_server_ref()
+            .categories
+            .iter()
+            .flat_map(|category| category.channels.iter())
+            .filter(|channel| channel.kind == crate::data::ChannelKind::Text)
+            .map(|channel| channel.name.clone())
+            .take(6)
+            .collect();
+        let mut chips = h_flex().flex_wrap().gap_2();
+        chips = chips.child(filter_chip(
+            "关闭",
+            current.is_none(),
+            "server-welcome-channel-off",
+            Box::new(|this: &mut DiscordApp, _, cx| {
+                this.set_server_welcome_channel(None, cx);
+            }),
+            cx,
+        ));
+        for name in channels {
+            let selected = current.as_deref() == Some(name.as_str());
+            let value = name.clone();
+            chips = chips.child(filter_chip(
+                name,
+                selected,
+                format!("server-welcome-channel-{value}"),
+                Box::new(move |this: &mut DiscordApp, _, cx| {
+                    this.set_server_welcome_channel(Some(value.clone()), cx);
+                }),
+                cx,
+            ));
+        }
+        card()
+            .child(field_label("入群欢迎消息"))
+            .child(chips)
+            .child(hint("新成员加入时在所选文字频道发送系统欢迎消息。"))
+    })
+    .child({
         let (status, note) = app
             .discovery_by_server
             .get(&app.active_server_name())
