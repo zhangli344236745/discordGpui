@@ -47,6 +47,7 @@
 | M29 | 成员最近加入排序 | Recent Members | `member-sort-recent` | ✅ 已完成 |
 | M30 | 成员加入元数据 | Join Metadata | `member-join-metadata` | ✅ 已完成 |
 | M31 | 成员加入时长筛选 | Tenure Filters | `member-tenure-filters` | ✅ 已完成 |
+| M32 | 客户端零告警清理 | Warning Cleanup | `client-warning-cleanup` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -223,6 +224,13 @@
 
 - 成员页新增「新成员（7 天）」「老成员（30 天）」筛选。
 - 筛选与搜索、排序、CSV 导出叠加。
+
+### M32 客户端零告警清理（完成）
+
+- 默认 `cargo check` 零告警。
+- 删除未读字段与重复函数，特性专用函数按条件允许。
+- 修正原生屏幕音频 `@available` 写法；仅剩第三方 libwebrtc 链接器告警。
+
 
 
 

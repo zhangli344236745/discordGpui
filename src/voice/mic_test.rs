@@ -59,6 +59,8 @@ impl MicCaptureSession {
 
     pub fn stop(self) -> Result<(PathBuf, u32), String> {
         let duration = self.started.elapsed().as_millis().min(600_000) as u32;
+        #[cfg(not(all(feature = "voice-livekit", target_os = "macos")))]
+        let _ = duration;
         #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
         {
             self.native.stop();

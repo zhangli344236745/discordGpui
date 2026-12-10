@@ -1125,7 +1125,7 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 })),
         );
     }
-    let mut mic_row = h_flex()
+    let mic_row = h_flex()
         .px(px(16.))
         .py(px(12.))
         .justify_between()
@@ -2441,14 +2441,6 @@ const APP_PERMISSIONS: [(&str, &str); 11] = [
     ("SPEAK", "语音说话"),
     ("USE_APPLICATION_COMMANDS", "使用命令"),
 ];
-
-fn app_permission_label(permission: &str) -> &str {
-    APP_PERMISSIONS
-        .iter()
-        .find(|(key, _)| *key == permission)
-        .map(|(_, label)| *label)
-        .unwrap_or(permission)
-}
 
 fn app_category_label(category: &str) -> &'static str {
     match category {

@@ -3511,7 +3511,6 @@ pub struct DiscoverPreviewMessage {
     pub author: String,
     pub color: u32,
     pub content: String,
-    pub created_at: String,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -7,7 +7,9 @@
 
 use async_channel::{Receiver, Sender};
 
+#[cfg_attr(all(feature = "voice-livekit", target_os = "macos"), allow(dead_code))]
 pub mod mic_test;
+#[cfg_attr(all(feature = "voice-livekit", target_os = "macos"), allow(dead_code))]
 pub mod record;
 
 pub use mic_test::MicCaptureSession;
@@ -297,6 +299,10 @@ impl ScreenRegion {
 }
 
 /// 计算偶数对齐的像素裁剪矩形 `(x, y, width, height)`。
+#[cfg_attr(
+    not(all(feature = "voice-livekit", target_os = "macos")),
+    allow(dead_code)
+)]
 pub fn crop_rect(
     width: u32,
     height: u32,
@@ -547,6 +553,10 @@ impl ScreenFps {
         }
     }
 
+    #[cfg_attr(
+        not(all(feature = "voice-livekit", target_os = "macos")),
+        allow(dead_code)
+    )]
     pub fn value(self) -> u32 {
         match self {
             Self::Low => 10,

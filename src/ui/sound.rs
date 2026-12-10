@@ -236,7 +236,7 @@ pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> Playback
                 command.args(["-af", &filter]);
             }
             command.arg(&source);
-            if let Ok(mut process) = command
+            if let Ok(process) = command
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .spawn()

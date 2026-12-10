@@ -420,13 +420,15 @@ dgpu_screen_t *dgpu_screen_start_target(uint32_t target_id,
   config.queueDepth = 3;
 
   BOOL wants_audio = audio_cb != NULL;
-  if (wants_audio && @available(macOS 13.0, *)) {
-    config.capturesAudio = YES;
-    config.excludesCurrentProcessAudio = YES;
-    config.sampleRate = 48000;
-    config.channelCount = 2;
-  } else {
-    wants_audio = NO;
+  if (wants_audio) {
+    if (@available(macOS 13.0, *)) {
+      config.capturesAudio = YES;
+      config.excludesCurrentProcessAudio = YES;
+      config.sampleRate = 48000;
+      config.channelCount = 2;
+    } else {
+      wants_audio = NO;
+    }
   }
 
   DGPUSCKOutput *output = [[DGPUSCKOutput alloc] init];
@@ -444,14 +446,16 @@ dgpu_screen_t *dgpu_screen_start_target(uint32_t target_id,
   }
 
   BOOL audio_attached = NO;
-  if (wants_audio && @available(macOS 13.0, *)) {
-    NSError *audio_error = nil;
-    audio_attached = [stream addStreamOutput:output
-                                        type:SCStreamOutputTypeAudio
-                          sampleHandlerQueue:queue
-                                       error:&audio_error];
-    if (!audio_attached) {
-      NSLog(@"[dgpui] screen audio unavailable: %@", audio_error.localizedDescription);
+  if (wants_audio) {
+    if (@available(macOS 13.0, *)) {
+      NSError *audio_error = nil;
+      audio_attached = [stream addStreamOutput:output
+                                          type:SCStreamOutputTypeAudio
+                            sampleHandlerQueue:queue
+                                         error:&audio_error];
+      if (!audio_attached) {
+        NSLog(@"[dgpui] screen audio unavailable: %@", audio_error.localizedDescription);
+      }
     }
   }
   output.audio_callback = audio_attached ? audio_cb : NULL;

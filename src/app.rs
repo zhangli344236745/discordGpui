@@ -2028,7 +2028,6 @@ pub(crate) struct VoiceUploadState {
     pub(crate) sent: Arc<std::sync::atomic::AtomicU64>,
     pub(crate) total: u64,
     pub(crate) cancel: Arc<std::sync::atomic::AtomicBool>,
-    pub(crate) done: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) struct VoiceDraft {
@@ -9179,7 +9178,6 @@ impl DiscordApp {
             sent: sent.clone(),
             total,
             cancel: cancel.clone(),
-            done: done.clone(),
         });
         {
             let done_tick = done.clone();
@@ -17549,7 +17547,6 @@ impl DiscordApp {
                                     author: message.author.name,
                                     color: message.author.color,
                                     content: message.content,
-                                    created_at: message.created_at,
                                 })
                                 .collect(),
                             preview_members: dto

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
 
-use async_channel::{Receiver, Sender};
+use async_channel::Receiver;
 
 /// 根据平台或 `DGPUI_VOICE_INPUT` 生成 ffmpeg 输入参数。
 /// 覆盖格式：`avfoundation|:0`、`dshow|audio=Microphone`、`pulse|default`、`alsa|default`。
