@@ -19377,6 +19377,33 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn set_server_join_notify(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        let index = self.active_server;
+        let old = self.servers[index].join_notify;
+        self.servers[index].join_notify = enabled;
+        let current = self.servers[index].name.clone();
+        if let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&current).cloned(),
+            self.net.clone(),
+        ) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_join_notify(&server_id, enabled), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.servers[index].join_notify = old;
+                        app.automod_notice =
+                            Some(format!("新成员通知设置失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn save_server_overview(&mut self, cx: &mut Context<Self>) {
         let index = self.active_server;
         let new_name = self.server_name_edit.read(cx).value().trim().to_string();

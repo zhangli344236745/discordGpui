@@ -279,6 +279,25 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(hint("限制新成员发言：验证邮箱、账号时长，降低刷号与骚扰。"))
     })
     .child({
+        let enabled = app.active_server_ref().join_notify;
+        let mut chips = h_flex().gap_2();
+        for (value, label) in [(true, "启用"), (false, "关闭")] {
+            chips = chips.child(filter_chip(
+                label,
+                enabled == value,
+                format!("server-join-notify-{value}"),
+                Box::new(move |this: &mut DiscordApp, _, cx| {
+                    this.set_server_join_notify(value, cx);
+                }),
+                cx,
+            ));
+        }
+        card()
+            .child(field_label("新成员加入通知"))
+            .child(chips)
+            .child(hint("通过邀请或发现页加入时，向服务器所有者发送通知。"))
+    })
+    .child({
         let (status, note) = app
             .discovery_by_server
             .get(&app.active_server_name())

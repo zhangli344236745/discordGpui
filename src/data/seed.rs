@@ -14,6 +14,7 @@ pub fn seed_servers() -> Vec<Server> {
     vec![
         Server {
             verification_level: 0,
+            join_notify: true,
             name: "开发者社区".into(),
             badge: "开".into(),
             color: 0x5865f2,
@@ -56,6 +57,7 @@ pub fn seed_servers() -> Vec<Server> {
         },
         Server {
             verification_level: 0,
+            join_notify: true,
             name: "设计工坊".into(),
             badge: "设".into(),
             color: 0xeb459e,
@@ -78,6 +80,7 @@ pub fn seed_servers() -> Vec<Server> {
         },
         Server {
             verification_level: 0,
+            join_notify: true,
             name: "音乐房".into(),
             badge: "音".into(),
             color: 0x57f287,
@@ -93,6 +96,7 @@ pub fn seed_servers() -> Vec<Server> {
         },
         Server {
             verification_level: 0,
+            join_notify: true,
             name: "游戏夜".into(),
             badge: "游".into(),
             color: 0xfee75c,

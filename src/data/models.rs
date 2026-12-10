@@ -830,6 +830,10 @@ impl Category {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// 服务器。名称与徽标用 String，支持运行时新建。
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Server {
@@ -843,6 +847,9 @@ pub struct Server {
     /// 发言验证等级：0 无 / 1 邮箱 / 2 邮箱+5 分钟 / 3 邮箱+10 分钟。
     #[serde(default)]
     pub verification_level: u8,
+    /// 新成员加入时是否通知所有者。
+    #[serde(default = "default_true")]
+    pub join_notify: bool,
     pub categories: Vec<Category>,
 }
 
@@ -858,6 +865,7 @@ impl Server {
             notify: NotifyLevel::All,
             description: "刚创建的新服务器，快去邀请朋友吧。".into(),
             verification_level: 0,
+            join_notify: true,
             categories: vec![Category::new(
                 "文字频道",
                 vec![Channel::text("闲聊", "欢迎来到新服务器")],
@@ -2572,6 +2580,7 @@ impl ServerTemplate {
             notify: NotifyLevel::All,
             description: self.tagline.to_string(),
             verification_level: 0,
+            join_notify: true,
             categories: self
                 .categories
                 .iter()

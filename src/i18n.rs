@@ -256,6 +256,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "订阅日历" => "Subscribe calendar",
         "撤销订阅" => "Revoke subscription",
         "订阅已开启" => "Subscription active",
+        "新成员加入通知" => "New member notifications",
         "可配置" => "Configurable",
         "新建规则并添加关键词后即可生效；变更写入审核日志。" => "New rules take effect once keywords are added; changes are written to the audit log.",
         "未设置；新举报将只通知有处理权限的成员" => "Not set; new reports only notify members who can handle them",
@@ -781,6 +782,10 @@ use crate::app::SettingsSection;
         assert_eq!(super::en_ui("订阅日历"), Some("Subscribe calendar"));
         assert_eq!(super::en_ui("撤销订阅"), Some("Revoke subscription"));
         assert_eq!(super::en_ui("订阅已开启"), Some("Subscription active"));
+        assert_eq!(
+            super::en_ui("新成员加入通知"),
+            Some("New member notifications")
+        );
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")

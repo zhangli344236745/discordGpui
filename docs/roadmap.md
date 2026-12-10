@@ -33,6 +33,7 @@
 | M15 | 活动日历订阅 | Event iCal Feed | `event-calendar-feed` | ✅ 已完成 |
 | M16 | 活动订阅撤销 | Revoke Event Feed | `event-calendar-revoke` | ✅ 已完成 |
 | M17 | 活动订阅状态 | Event Feed Status | `event-feed-status` | ✅ 已完成 |
+| M18 | 新成员加入通知 | Join Notifications | `server-join-notify` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -136,6 +137,13 @@
 
 - 新增订阅状态接口，返回是否开启与生成时间。
 - 活动面板显示「订阅已开启 · 日期」，生成/撤销后自动刷新。
+
+### M18 新成员加入通知（完成）
+
+- 服务器所有者可开启/关闭新成员加入通知。
+- 通过邀请或发现页加入时，向所有者发送含成员名与来源的通知。
+- 通知目标为服务器第一个频道。
+
 
 
 

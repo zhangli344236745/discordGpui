@@ -61,6 +61,8 @@ class Server(Base, IdMixin, CreatedAtMixin):
     event_feed_created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # 新成员加入时是否通知服务器所有者
+    join_notify: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

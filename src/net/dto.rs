@@ -109,6 +109,8 @@ pub struct ServerDto {
     pub member_count: u32,
     #[serde(default)]
     pub notify_level: String,
+    #[serde(default = "default_true")]
+    pub join_notify: bool,
     #[serde(default)]
     pub discovery_status: String,
     #[serde(default)]

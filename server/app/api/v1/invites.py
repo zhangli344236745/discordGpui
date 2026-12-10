@@ -28,7 +28,7 @@ from app.realtime import outbox
 from app.realtime.events import Event
 from app.schemas.community import InviteCreate
 from app.schemas.guild import ServerOut
-from app.services import audit, guild_admin
+from app.services import audit, guild_admin, member_join
 from app.services.permissions import effective_permissions
 
 router = APIRouter(tags=["invites"])
@@ -334,6 +334,7 @@ async def accept_invite(
             db.add(MemberRole(server_id=server.id, user_id=user.id, role_id=everyone.id))
         server.member_count += 1
         audit.log(db, server.id, user.id, audit.KIND_MEMBER, "通过邀请加入了服务器")
+        await member_join.notify_owner(db, server, user, "通过邀请加入了服务器")
         outbox.queue(db, "server", server.id, Event.MEMBER_JOIN, {"server_id": server.id, "user_id": user.id})
         await db.commit()
         await db.refresh(invite)

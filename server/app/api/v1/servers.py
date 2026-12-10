@@ -37,7 +37,7 @@ from app.schemas.guild import (
     ServerPatch,
 )
 from app.schemas.guild_admin import OncallIn, OncallShiftIn
-from app.services import audit, guild_admin, notifications
+from app.services import audit, guild_admin, member_join, notifications
 from app.services import oncall as oncall_service
 from app.services.permissions import BASE_PERMISSIONS
 from app.services.templates import Template, get_template, list_templates
@@ -227,6 +227,15 @@ async def patch_server(
         ctx.server.tags = seen[:5]
     if body.notify_level is not None:
         ctx.server.notify_level = body.notify_level
+    if body.join_notify is not None:
+        ctx.server.join_notify = body.join_notify
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_SERVER,
+            "开启新成员加入通知" if body.join_notify else "关闭新成员加入通知",
+        )
 
     await db.commit()
     payload = {"server": ServerOut.model_validate(ctx.server).model_dump()}
@@ -588,6 +597,7 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
         everyone = await db.scalar(select(Role).where(Role.server_id == server_id, Role.is_everyone.is_(True)))
         if everyone is not None:
             db.add(MemberRole(server_id=server_id, user_id=user.id, role_id=everyone.id))
+        await member_join.notify_owner(db, server, user, "通过发现页加入了服务器")
         await db.commit()
         await bus.to_server(server_id, Event.MEMBER_JOIN, {"server_id": server_id, "user_id": user.id})
 

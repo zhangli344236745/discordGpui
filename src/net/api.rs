@@ -1283,6 +1283,11 @@ pub fn patch_server(
         .with_body(Value::Object(body))
 }
 
+pub fn set_server_join_notify(server_id: &str, enabled: bool) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
+        .with_body(json!({ "join_notify": enabled }))
+}
+
 pub fn set_server_verification(server_id: &str, level: u8) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
         .with_body(json!({ "verification_level": level }))
