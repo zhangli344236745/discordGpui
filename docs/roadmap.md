@@ -53,6 +53,7 @@
 | M35 | 入群设置预览 | Join Preview | `join-flow-summary` | ✅ 已完成 |
 | M36 | 成员自我角色 | Self Roles | `server-self-roles` | ✅ 已完成 |
 | M37 | 自我角色审计 | Self Role Audit | `self-role-audit` | ✅ 已完成 |
+| M38 | 审计日志搜索 | Audit Search | `audit-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -260,6 +261,12 @@
 
 - 领取/取消自我角色写入审计日志，含角色名。
 - 幂等请求不产生重复审计。
+
+### M38 审计日志搜索（完成）
+
+- 审计页支持按操作者、动作与详情搜索。
+- 搜索与类别筛选叠加，导出跟随结果。
+
 
 
 

@@ -5551,6 +5551,10 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             cx,
         ));
     }
+    filters = filters.child(
+        <Input as Sizable>::with_size(Input::new(&app.audit_search), Size::Small)
+            .w(px(170.)),
+    );
 
     // 标题行：左侧条数说明，右侧清空按钮。
     let mut header = h_flex()

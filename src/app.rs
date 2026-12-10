@@ -1229,6 +1229,8 @@ pub struct DiscordApp {
     pub(crate) audit: Vec<AuditEntry>,
     pub(crate) audit_filter: Option<AuditKind>,
     pub(crate) audit_export_notice: Option<String>,
+    pub(crate) audit_search: Entity<InputState>,
+    pub(crate) audit_query: String,
     pub(crate) permission_changes: Vec<crate::net::dto::PermissionChangeDto>,
     pub(crate) permission_change_notice: Option<String>,
     pub(crate) permission_template_notice: Option<String>,
@@ -2547,6 +2549,7 @@ impl DiscordApp {
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索"));
         let inbox_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索通知"));
+        let audit_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索审计日志"));
         let dm_search = cx.new(|cx| InputState::new(window, cx).placeholder("查找或开始对话"));
         let group_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("群组名称（可留空）"));
@@ -2740,6 +2743,14 @@ impl DiscordApp {
         cx.subscribe_in(&inbox_search, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.inbox_query = this.inbox_search.read(cx).value().to_string();
+                cx.notify();
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&audit_search, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.audit_query = this.audit_search.read(cx).value().trim().to_string();
                 cx.notify();
             }
         })
@@ -3147,6 +3158,7 @@ impl DiscordApp {
             search,
             search_query: String::new(),
             inbox_search,
+            audit_search,
             inbox_query: String::new(),
             dm_search,
             dm_query: String::new(),
@@ -3568,6 +3580,7 @@ impl DiscordApp {
             audit: seed_audit(),
             audit_filter: None,
             audit_export_notice: None,
+            audit_query: String::new(),
             permission_changes: Vec::new(),
             permission_change_notice: None,
             permission_template_notice: None,
@@ -23295,10 +23308,17 @@ impl DiscordApp {
 
     /// 当前筛选下的日志，最新的排在最前面。
     pub(crate) fn audit_visible(&self) -> Vec<&AuditEntry> {
+        let query = self.audit_query.to_lowercase();
         self.audit
             .iter()
             .rev()
             .filter(|entry| self.audit_filter.is_none_or(|kind| entry.kind == kind))
+            .filter(|entry| {
+                query.is_empty()
+                    || entry.actor.to_lowercase().contains(&query)
+                    || entry.action.to_lowercase().contains(&query)
+                    || entry.detail.to_lowercase().contains(&query)
+            })
             .collect()
     }
 
