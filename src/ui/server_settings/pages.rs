@@ -6023,7 +6023,14 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 } else {
                     format!("共 {total} 位成员")
                 }),
-        );
+        )
+        .child(filter_chip(
+            crate::i18n::t("导出 CSV"),
+            false,
+            "members-export",
+            Box::new(|this: &mut DiscordApp, _, cx| this.export_members_csv(cx)),
+            cx,
+        ));
     if !query.is_empty() {
         search = search.child(
             div()

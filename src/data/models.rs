@@ -1827,6 +1827,32 @@ pub struct Member {
     pub timeout_reason: &'static str,
 }
 
+fn csv_escape(value: &str) -> String {
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+/// 成员列表 CSV：身份名、展示名、昵称、角色、在线、禁言与加入分钟。
+pub fn members_csv(members: &[Member]) -> String {
+    let mut csv = String::from("name,display,nickname,role,online,timeout_reason,joined_minutes\n");
+    for member in members {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            csv_escape(member.name),
+            csv_escape(member.display()),
+            csv_escape(member.nick.unwrap_or("")),
+            csv_escape(member.role.unwrap_or("")),
+            if member.online { "yes" } else { "no" },
+            csv_escape(member.timeout_reason),
+            member.joined_minutes
+        ));
+    }
+    csv
+}
+
 impl Member {
     /// 展示名：设置过昵称就用昵称。
     pub fn display(&self) -> &'static str {
@@ -3184,6 +3210,45 @@ mod tests {
                 .iter()
                 .all(|name| gaming.text_channels().contains(name))
         );
+    }
+
+    #[test]
+    fn members_csv_marks_online_and_escapes() {
+        let members = vec![
+            Member {
+                name: "阿岚",
+                custom_status: "",
+                color: 0,
+                online: true,
+                role: Some("管理员"),
+                nick: Some("岚, \"岚\""),
+                joined_minutes: 5,
+                timeout_until: None,
+                timeout_reason: "",
+            },
+            Member {
+                name: "小明",
+                custom_status: "",
+                color: 0,
+                online: false,
+                role: None,
+                nick: None,
+                joined_minutes: 60,
+                timeout_until: None,
+                timeout_reason: "刷屏",
+            },
+        ];
+        let csv = members_csv(&members);
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(
+            lines[0],
+            "name,display,nickname,role,online,timeout_reason,joined_minutes"
+        );
+        assert_eq!(
+            lines[1],
+            "阿岚,\"岚, \"\"岚\"\"\",\"岚, \"\"岚\"\"\",管理员,yes,,5"
+        );
+        assert_eq!(lines[2], "小明,小明,,,no,刷屏,60");
     }
 }
 

@@ -22501,6 +22501,32 @@ impl DiscordApp {
     }
 
     /// 当前搜索 + 筛选下命中的成员索引（保持 members 原顺序）。
+    pub(crate) fn export_members_csv(&mut self, cx: &mut Context<Self>) {
+        let indexes = self.filtered_members(cx);
+        if indexes.is_empty() {
+            self.automod_notice = Some("当前筛选没有可导出的成员".into());
+            cx.notify();
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("server-members.csv")
+            .save_file()
+        else {
+            return;
+        };
+        let members: Vec<crate::data::Member> =
+            indexes.iter().map(|index| self.members[*index]).collect();
+        self.automod_notice = Some(match std::fs::write(
+            &path,
+            crate::data::members_csv(&members),
+        ) {
+            Ok(_) => format!("已导出 {} 位成员：{}", members.len(), path.display()),
+            Err(error) => format!("导出成员失败：{error}"),
+        });
+        cx.notify();
+    }
+
     pub(crate) fn filtered_members(&self, cx: &Context<Self>) -> Vec<usize> {
         let query = self.member_query(cx);
         (0..self.members.len())
