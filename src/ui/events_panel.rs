@@ -125,7 +125,9 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
         );
     }
 
-    let start_label = if app.event_starts_in <= 0 {
+    let start_label = if crate::i18n::is_en() {
+        format!("{} min", app.event_starts_in.abs())
+    } else if app.event_starts_in <= 0 {
         format!("{} 分钟后", -app.event_starts_in)
     } else {
         format!("{} 分钟后", app.event_starts_in)
@@ -171,7 +173,11 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
         ))
         .child(stepper(
             "持续时间",
-            format!("{} 分钟", app.event_duration),
+            if crate::i18n::is_en() {
+                format!("{} min", app.event_duration)
+            } else {
+                format!("{} 分钟", app.event_duration)
+            },
             "event-duration-minus",
             "event-duration-plus",
             cx,
@@ -517,7 +523,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(palette::text_primary()))
-                        .child(format!("服务器日程 — {}", all.len())),
+                        .child(if crate::i18n::is_en() {
+                            format!("Server events — {}", all.len())
+                        } else {
+                            format!("服务器日程 — {}", all.len())
+                        }),
                 )
                 .child(
                     div()

@@ -130,7 +130,7 @@ fn section_label(label: &'static str) -> impl IntoElement {
         .pt_1()
         .text_size(px(11.))
         .text_color(rgb(palette::text_dim()))
-        .child(label)
+        .child(crate::i18n::t(label))
 }
 
 fn row(

@@ -107,7 +107,11 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(format!("{categories} 个分类 · {count} 个频道")),
+                        .child(if crate::i18n::is_en() {
+                            format!("{categories} categories · {count} channels")
+                        } else {
+                            format!("{categories} 个分类 · {count} 个频道")
+                        }),
                 )
                 .id(format!("create-template-{key}"))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -331,7 +335,17 @@ pub fn render_channel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl In
     }
     dialog(
         "创建频道",
-        format!("在 {} 下新建文字、语音、论坛或 Stage 频道。", app.active_server_ref().name),
+        if crate::i18n::is_en() {
+            format!(
+                "Create a text, voice, forum or stage channel under {}.",
+                app.active_server_ref().name
+            )
+        } else {
+            format!(
+                "在 {} 下新建文字、语音、论坛或 Stage 频道。",
+                app.active_server_ref().name
+            )
+        },
         "频道名称",
         "创建频道",
         IconName::Hash,

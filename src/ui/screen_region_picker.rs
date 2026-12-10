@@ -38,14 +38,26 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         .get(&("你".to_string(), "screen".to_string()))
         .map(|(frame, _)| frame.clone());
     let draft = app.screen_region_draft;
-    let hint = match draft {
-        Some(region) => format!(
-            "已选 {:.0}% 画面（{:.0}% × {:.0}%）",
-            region.fraction() * 100.0,
-            region.width * 100.0,
-            region.height * 100.0
-        ),
-        None => "在预览上按住拖动选择区域；不选择则保持整屏".to_string(),
+    let hint = if crate::i18n::is_en() {
+        match draft {
+            Some(region) => format!(
+                "Selected {:.0}% of screen ({:.0}% × {:.0}%)",
+                region.fraction() * 100.0,
+                region.width * 100.0,
+                region.height * 100.0
+            ),
+            None => "Drag on the preview to select a region; leave empty to keep the full screen".to_string(),
+        }
+    } else {
+        match draft {
+            Some(region) => format!(
+                "已选 {:.0}% 画面（{:.0}% × {:.0}%）",
+                region.fraction() * 100.0,
+                region.width * 100.0,
+                region.height * 100.0
+            ),
+            None => "在预览上按住拖动选择区域；不选择则保持整屏".to_string(),
+        }
     };
 
     let drag_start: Arc<Mutex<Option<(f32, f32)>>> = Arc::new(Mutex::new(None));

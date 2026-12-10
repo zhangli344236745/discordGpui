@@ -247,6 +247,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "未转写" => "Not transcribed",
         "已转写" => "Transcribed",
         "先输入要定时的消息内容" => "Enter the message to schedule first",
+        "不限" => "Unlimited",
         "最近会话" => "Recent sessions",
         "暂无语音会话。" => "No voice sessions yet.",
         "正在加载会话…" => "Loading sessions…",
@@ -755,6 +756,7 @@ use crate::app::SettingsSection;
         assert_eq!(super::en_ui("Top 用户"), Some("Top users"));
         assert_eq!(super::en_ui("内置命令"), Some("Built-in commands"));
         assert_eq!(super::en_ui("未转写"), Some("Not transcribed"));
+        assert_eq!(super::en_ui("不限"), Some("Unlimited"));
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")

@@ -4776,7 +4776,11 @@ fn invite_analytics_card(app: &DiscordApp) -> Div {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(format!("{} 次 / {} 人", item.joins, item.unique_users)),
+                        .child(if crate::i18n::is_en() {
+                            format!("{} times / {} people", item.joins, item.unique_users)
+                        } else {
+                            format!("{} 次 / {} 人", item.joins, item.unique_users)
+                        }),
                 ),
         );
     }
@@ -4904,7 +4908,7 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         let selected = app.invite_max_uses == max;
         limits = limits.child(filter_chip(
             if max == 0 {
-                "不限".to_string()
+                crate::i18n::t("不限").to_string()
             } else {
                 if crate::i18n::is_en() {
                 format!("{max} times")

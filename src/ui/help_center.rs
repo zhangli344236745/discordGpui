@@ -310,7 +310,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .gap_2()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_muted()))
-                        .child(if query.is_empty() {
+                        .child(if crate::i18n::is_en() {
+                            if query.is_empty() {
+                                format!("{match_count} documents")
+                            } else {
+                                format!("{match_count} matches for “{query}”")
+                            }
+                        } else if query.is_empty() {
                             format!("共 {match_count} 篇文档")
                         } else {
                             format!("「{query}」命中 {match_count} 篇")

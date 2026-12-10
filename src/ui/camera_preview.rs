@@ -91,9 +91,21 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .gap_4()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_dim()))
-                .child(format!("设备：{}", app.camera_device_label()))
-                .child(format!("画质：{}", app.voice_camera_quality.label()))
-                .child(format!("分辨率：{resolution}")),
+                .child(if crate::i18n::is_en() {
+                    format!("Device: {}", app.camera_device_label())
+                } else {
+                    format!("设备：{}", app.camera_device_label())
+                })
+                .child(if crate::i18n::is_en() {
+                    format!("Quality: {}", app.voice_camera_quality.label())
+                } else {
+                    format!("画质：{}", app.voice_camera_quality.label())
+                })
+                .child(if crate::i18n::is_en() {
+                    format!("Resolution: {resolution}")
+                } else {
+                    format!("分辨率：{resolution}")
+                }),
         );
 
     if let Some(note) = &app.camera_preview_note

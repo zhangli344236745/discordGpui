@@ -91,7 +91,11 @@ fn preview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_secondary()))
-                    .child(format!("正在呼叫 @{}…", call.friend)),
+                    .child(if crate::i18n::is_en() {
+                        format!("Calling @{}…", call.friend)
+                    } else {
+                        format!("正在呼叫 @{}…", call.friend)
+                    }),
             )
             .into_any_element();
     }
@@ -257,7 +261,11 @@ fn preview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
             div()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_secondary()))
-                .child(format!("与 @{} 通话中 · 摄像头已关闭", call.friend)),
+                .child(if crate::i18n::is_en() {
+                    format!("In call with @{} · camera off", call.friend)
+                } else {
+                    format!("与 @{} 通话中 · 摄像头已关闭", call.friend)
+                }),
         )
         .id("dm-call-preview-off")
         .on_click(cx.listener(|this, _, _, cx| this.toggle_dm_call_camera(cx)))
@@ -489,7 +497,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .pb_2()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child(format!("@{friend} · 语音/视频通话")),
+                .child(if crate::i18n::is_en() {
+                    format!("@{friend} · voice/video call")
+                } else {
+                    format!("@{friend} · 语音/视频通话")
+                }),
         )
         .into_any_element()
 }

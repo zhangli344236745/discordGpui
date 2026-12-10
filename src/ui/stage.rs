@@ -336,7 +336,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(palette::text_muted()))
-                    .child(format!("听众 · {}", stage.audience.len())),
+                    .child(if crate::i18n::is_en() {
+                        format!("Audience · {}", stage.audience.len())
+                    } else {
+                        format!("听众 · {}", stage.audience.len())
+                    }),
             )
             .child(audience),
     );
