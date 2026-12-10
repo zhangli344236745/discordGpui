@@ -88,7 +88,11 @@ fn preview_block(app: &DiscordApp) -> AnyElement {
                 .px_2()
                 .text_size(px(10.))
                 .text_color(rgb(palette::text_dim()))
-                .child(format!("还有 {} 名成员…", preview.items.len() - 6)),
+                .child(if crate::i18n::is_en() {
+                    format!("And {} more members…", preview.items.len() - 6)
+                } else {
+                    format!("还有 {} 名成员…", preview.items.len() - 6)
+                }),
         );
     }
     v_flex()
@@ -361,7 +365,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         .text_size(px(14.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(palette::text_primary()))
-                                        .child(format!("频道权限 · #{}", app.channel_perm_channel)),
+                                        .child(if crate::i18n::is_en() {
+                                            format!(
+                                                "Channel permissions · #{}",
+                                                app.channel_perm_channel
+                                            )
+                                        } else {
+                                            format!("频道权限 · #{}", app.channel_perm_channel)
+                                        }),
                                 ),
                         )
                         .child(

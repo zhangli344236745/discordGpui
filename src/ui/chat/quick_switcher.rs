@@ -34,7 +34,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(13.))
                         .text_color(rgb(palette::text_secondary()))
-                        .child(format!("没有匹配的频道或私信：{}", app.quick_query)),
+                        .child(if crate::i18n::is_en() {
+                            format!("No matching channels or DMs: {}", app.quick_query)
+                        } else {
+                            format!("没有匹配的频道或私信：{}", app.quick_query)
+                        }),
                 )
                 .child(
                     div()
@@ -182,7 +186,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .flex_1()
                                 .flex()
                                 .justify_end()
-                                .child(format!("{} 个会话", app.quick_targets().len())),
+                                .child(if crate::i18n::is_en() {
+                                    format!("{} conversations", app.quick_targets().len())
+                                } else {
+                                    format!("{} 个会话", app.quick_targets().len())
+                                }),
                         ),
                 ),
         )

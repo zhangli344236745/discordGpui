@@ -20,14 +20,22 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let draft_empty = draft.is_empty();
     let preview = if draft_empty {
         if app.pending_uploads.is_empty() {
-            "先输入要定时的消息内容".to_string()
+            crate::i18n::t("先输入要定时的消息内容").to_string()
         } else {
-            format!("{} 个待发送附件", app.pending_uploads.len())
+            if crate::i18n::is_en() {
+                format!("{} pending attachments", app.pending_uploads.len())
+            } else {
+                format!("{} 个待发送附件", app.pending_uploads.len())
+            }
         }
     } else if app.pending_uploads.is_empty() {
         draft
     } else {
-        format!("{}（另附 {} 个文件）", draft, app.pending_uploads.len())
+        if crate::i18n::is_en() {
+            format!("{} (plus {} files)", draft, app.pending_uploads.len())
+        } else {
+            format!("{}（另附 {} 个文件）", draft, app.pending_uploads.len())
+        }
     };
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

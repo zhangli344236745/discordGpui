@@ -76,7 +76,11 @@ fn target_row(
                 .gap_1()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_dim()))
-                .child(format!("转发到 {label}"))
+                .child(if crate::i18n::is_en() {
+                    format!("Forward to {label}")
+                } else {
+                    format!("转发到 {label}")
+                })
                 .child(ico(IconName::Forward, Size::XSmall)),
         )
         .id(format!("forward-target-{index}"))
@@ -114,7 +118,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(format!("换个关键词试试：{query}")),
+                        .child(if crate::i18n::is_en() {
+                            format!("Try another keyword: {query}")
+                        } else {
+                            format!("换个关键词试试：{query}")
+                        }),
                 ),
         );
     } else {
@@ -222,7 +230,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .text_color(rgb(palette::text_muted()))
                                 .child(ico(IconName::Forward, Size::XSmall))
                                 .child(match summary.as_ref() {
+                                    Some((author, _)) if crate::i18n::is_en() => {
+                                        format!("Message from {author}")
+                                    }
                                     Some((author, _)) => format!("{author} 的消息"),
+                                    None if crate::i18n::is_en() => {
+                                        "Original message is gone".to_string()
+                                    }
                                     None => "原消息已不存在".to_string(),
                                 }),
                         )

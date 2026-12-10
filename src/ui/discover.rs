@@ -101,7 +101,7 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         let id = format!("discover-category-{index}");
 
         chips = chips.child(crate::ui::filter_chip(
-            *label,
+            crate::i18n::t(label),
             selected,
             id,
             Box::new(move |this, _, cx| {
@@ -230,11 +230,11 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.load_more_discover(cx);
                         }))
-                        .child(if app.discover_loading {
+                        .child(crate::i18n::t(if app.discover_loading {
                             "加载中…"
                         } else {
                             "加载更多"
-                        }),
+                        })),
                 ),
             )
         })
@@ -426,7 +426,11 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         );
                                     }
                                 }))
-                                .child(if joined { "已加入" } else { "加入服务器" }),
+                                .child(crate::i18n::t(if joined {
+                                    "已加入"
+                                } else {
+                                    "加入服务器"
+                                })),
                         )
                         .child(
                             div()
@@ -584,7 +588,7 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(palette::text_secondary()))
                             .child(if detail.welcome_headline.is_empty() {
-                                "服务器规则".to_string()
+                                crate::i18n::t("服务器规则").to_string()
                             } else {
                                 detail.welcome_headline.clone()
                             }),
@@ -697,7 +701,7 @@ fn recommended_row(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 );
                             }
                         }))
-                        .child(if joined { "已加入" } else { "加入" }),
+                        .child(crate::i18n::t(if joined { "已加入" } else { "加入" })),
                 ),
         );
     }
@@ -854,7 +858,11 @@ fn card(
                                     },
                                     Size::XSmall,
                                 ))
-                                .child(if joined { "已加入" } else { "加入" })
+                                .child(crate::i18n::t(if joined {
+                                    "已加入"
+                                } else {
+                                    "加入"
+                                }))
                                 .id(format!("discover-join-{index}"))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.join_discover_server(index, window, cx);

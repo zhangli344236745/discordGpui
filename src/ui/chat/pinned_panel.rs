@@ -24,7 +24,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_size(px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child(format!("置顶消息 — {}", pinned.len())),
+                .child(if crate::i18n::is_en() {
+                    format!("Pinned messages — {}", pinned.len())
+                } else {
+                    format!("置顶消息 — {}", pinned.len())
+                }),
         )
         .child(
             div()

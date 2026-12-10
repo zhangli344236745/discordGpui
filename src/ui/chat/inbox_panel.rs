@@ -257,7 +257,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .flex_wrap();
     if show_server_row {
         server_row = server_row.child(filter_chip(
-            format!("全部服务器 {}", notifications.len()),
+            if crate::i18n::is_en() {
+                format!("All servers {}", notifications.len())
+            } else {
+                format!("全部服务器 {}", notifications.len())
+            },
             server_filter.is_none(),
             "inbox-server-all",
             Box::new(|this, _, cx| {
@@ -270,7 +274,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .servers
                 .get(server)
                 .map(|item| item.name.clone())
-                .unwrap_or_else(|| format!("服务器 {}", server + 1));
+                .unwrap_or_else(|| {
+                    if crate::i18n::is_en() {
+                        format!("Server {}", server + 1)
+                    } else {
+                        format!("服务器 {}", server + 1)
+                    }
+                });
             server_row = server_row.child(filter_chip(
                 format!("{name} {count}"),
                 server_filter == Some(server),
@@ -343,7 +353,19 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(format!("{} 未读 · 共 {} 条", unread_count, searched.len())),
+                        .child(if crate::i18n::is_en() {
+                            format!(
+                                "{} unread · {} total",
+                                unread_count,
+                                searched.len()
+                            )
+                        } else {
+                            format!(
+                                "{} 未读 · 共 {} 条",
+                                unread_count,
+                                searched.len()
+                            )
+                        }),
                 ),
         )
         .child(
@@ -382,7 +404,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 el.bg(rgb(palette::bg_channel_hover()))
                                     .text_color(rgb(palette::text_primary()))
                             })
-                            .child(format!("清除已读 {read_count}"))
+                            .child(if crate::i18n::is_en() {
+                                format!("Clear read {read_count}")
+                            } else {
+                                format!("清除已读 {read_count}")
+                            })
                             .id("inbox-clear-read")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.clear_read_notifications(cx);

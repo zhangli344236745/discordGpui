@@ -42,7 +42,11 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_muted()))
-                .child(format!("{} 个版本", revisions.len())),
+                .child(if crate::i18n::is_en() {
+                    format!("{} versions", revisions.len())
+                } else {
+                    format!("{} 个版本", revisions.len())
+                }),
         )
         .child(close_button(
             "edit-history-close",
@@ -78,7 +82,11 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
                                 .text_size(px(11.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(palette::text_secondary()))
-                                .child(format!("版本 {}", index + 1)),
+                                .child(if crate::i18n::is_en() {
+                                    format!("Version {}", index + 1)
+                                } else {
+                                    format!("版本 {}", index + 1)
+                                }),
                         )
                         .child(
                             div()

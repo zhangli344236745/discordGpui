@@ -69,7 +69,16 @@ fn option_chip(index: usize, label: &str, cx: &mut Context<DiscordApp>) -> impl 
 /// 投票弹层主体；由 composer 决定是否挂载。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     let can_send = app.poll_options_draft.len() >= 2;
-    let hint = if can_send {
+    let hint = if crate::i18n::is_en() {
+        if can_send {
+            format!(
+                "{} options added · press Enter to start",
+                app.poll_options_draft.len()
+            )
+        } else {
+            "Add at least 2 options to start a poll".to_string()
+        }
+    } else if can_send {
         format!("已添加 {} 个选项 · 回车发起投票", app.poll_options_draft.len())
     } else {
         "至少添加 2 个选项才能发起投票".to_string()

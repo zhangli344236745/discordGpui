@@ -21,9 +21,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         let name = command.name.clone();
         let description = if command.description.is_empty() {
             if command.kind == "builtin" {
-                "内置命令".to_string()
+                crate::i18n::t("内置命令").to_string()
             } else {
-                "服务器命令".to_string()
+                crate::i18n::t("服务器命令").to_string()
             }
         } else {
             command.description.clone()

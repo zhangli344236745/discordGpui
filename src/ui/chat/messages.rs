@@ -2306,9 +2306,9 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             palette::success()
                         }))
                         .child(if no_transcript {
-                            "未转写".to_string()
+                            crate::i18n::t("未转写").to_string()
                         } else {
-                            "已转写".to_string()
+                            crate::i18n::t("已转写").to_string()
                         }),
                 )
                 .when(!tags.is_empty(), |el| {

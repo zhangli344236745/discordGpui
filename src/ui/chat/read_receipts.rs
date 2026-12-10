@@ -42,7 +42,11 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_muted()))
-                .child(format!("{} 人", readers.len())),
+                .child(if crate::i18n::is_en() {
+                    format!("{} people", readers.len())
+                } else {
+                    format!("{} 人", readers.len())
+                }),
         )
         .child(close_button(
             "read-receipts-close",

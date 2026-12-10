@@ -163,7 +163,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .text_size(px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child(format!("已保存 — {total}")),
+                .child(if crate::i18n::is_en() {
+                    format!("Saved — {total}")
+                } else {
+                    format!("已保存 — {total}")
+                }),
         )
         .child(
             div()

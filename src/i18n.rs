@@ -241,6 +241,12 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "已在最前" => "Already first",
         "已在最后" => "Already last",
         "成员回到未分组" => "Members return to Ungrouped",
+        "内置命令" => "Built-in commands",
+        "服务器命令" => "Server commands",
+        "暂无公告" => "No announcement yet",
+        "未转写" => "Not transcribed",
+        "已转写" => "Transcribed",
+        "先输入要定时的消息内容" => "Enter the message to schedule first",
         "最近会话" => "Recent sessions",
         "暂无语音会话。" => "No voice sessions yet.",
         "正在加载会话…" => "Loading sessions…",
@@ -747,6 +753,12 @@ use crate::app::SettingsSection;
         assert_eq!(super::en_ui("语音使用"), Some("Voice usage"));
         assert_eq!(super::en_ui("峰值并发"), Some("Peak concurrent"));
         assert_eq!(super::en_ui("Top 用户"), Some("Top users"));
+        assert_eq!(super::en_ui("内置命令"), Some("Built-in commands"));
+        assert_eq!(super::en_ui("未转写"), Some("Not transcribed"));
+        assert_eq!(
+            super::en_ui("先输入要定时的消息内容"),
+            Some("Enter the message to schedule first")
+        );
         assert_eq!(super::en_ui("未收录的字符串"), None);
     }
 

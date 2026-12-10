@@ -221,16 +221,20 @@ fn empty_state(is_empty_query: bool) -> Div {
                 .text_size(px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
-                .child(if is_empty_query { "还没有帖子" } else { "没有匹配的帖子" }),
+                .child(if is_empty_query {
+                    crate::i18n::t("还没有帖子")
+                } else {
+                    crate::i18n::t("没有匹配的帖子")
+                }),
         )
         .child(
             div()
                 .text_size(px(13.))
                 .text_color(rgb(palette::text_muted()))
                 .child(if is_empty_query {
-                    "点击右上角「新建帖子」发起第一个讨论"
+                    crate::i18n::t("点击右上角「新建帖子」发起第一个讨论")
                 } else {
-                    "试试其他关键词，或切换排序方式"
+                    crate::i18n::t("试试其他关键词，或切换排序方式")
                 }),
         )
 }
@@ -484,7 +488,11 @@ fn detail(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                         .text_color(rgb(palette::text_secondary()))
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
                         .child(ico(IconName::Pin, Size::XSmall))
-                        .child(if post.pinned { "取消置顶" } else { "置顶" })
+                        .child(crate::i18n::t(if post.pinned {
+                            "取消置顶"
+                        } else {
+                            "置顶"
+                        }))
                         .id("forum-pin")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_forum_pin(pin_id.clone(), cx);
@@ -500,7 +508,11 @@ fn detail(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                         .text_color(rgb(palette::text_secondary()))
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
                         .child(ico(IconName::Shield, Size::XSmall))
-                        .child(if post.locked { "解锁" } else { "锁定" })
+                        .child(crate::i18n::t(if post.locked {
+                            "解锁"
+                        } else {
+                            "锁定"
+                        }))
                         .id("forum-lock")
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_forum_lock(lock_id.clone(), cx);
@@ -563,7 +575,7 @@ fn detail(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
                                 .line_height(px(22.))
                                 .text_color(rgb(palette::text_message()))
                                 .child(if post.body.is_empty() {
-                                    "（无正文）".to_string()
+                                    crate::i18n::t("（无正文）").to_string()
                                 } else {
                                     post.body.clone()
                                 }),

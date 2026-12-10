@@ -17,7 +17,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     let title = thread
         .as_ref()
         .map(|thread| thread.title.clone())
-        .unwrap_or_else(|| "话题".to_string());
+        .unwrap_or_else(|| crate::i18n::t("话题").to_string());
 
     let header = h_flex()
         .h(px(48.))
@@ -125,7 +125,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(palette::text_muted()))
-                    .child(format!("{} 条回复", replies.len())),
+                    .child(if crate::i18n::is_en() {
+                        format!("{} replies", replies.len())
+                    } else {
+                        format!("{} 条回复", replies.len())
+                    }),
             )
             .child(div().h(px(1.)).flex_1().bg(rgb(palette::bg_divider()))),
     );

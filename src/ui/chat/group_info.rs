@@ -326,7 +326,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         palette::text_secondary()
                                     }))
                                     .child(if group.announcement.is_empty() {
-                                        "暂无公告".to_string()
+                                        crate::i18n::t("暂无公告").to_string()
                                     } else {
                                         group.announcement.clone()
                                     }),
@@ -552,7 +552,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             div()
                                 .text_size(px(11.5))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(format!("成员（{}）", group.members.len())),
+                                .child(if crate::i18n::is_en() {
+                                    format!("Members ({})", group.members.len())
+                                } else {
+                                    format!("成员（{}）", group.members.len())
+                                }),
                         )
                         .child(
                             div()
