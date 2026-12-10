@@ -43,6 +43,12 @@ async def test_self_roles_toggle(client: AsyncClient, world: dict) -> None:
     )
     assert listed.json()[0]["assigned"] is True
 
+    audit = (
+        await client.get(f"/api/v1/servers/{server_id}/audit", headers=alice)
+    ).json()
+    items = audit["items"] if isinstance(audit, dict) else audit
+    assert any("领取了自我角色" in item["detail"] for item in items)
+
     removed = await client.put(
         f"/api/v1/servers/{server_id}/self-roles/{role_id}",
         headers=bob,
@@ -53,6 +59,12 @@ async def test_self_roles_toggle(client: AsyncClient, world: dict) -> None:
         f"/api/v1/servers/{server_id}/self-roles", headers=bob
     )
     assert listed.json()[0]["assigned"] is False
+
+    audit = (
+        await client.get(f"/api/v1/servers/{server_id}/audit", headers=alice)
+    ).json()
+    items = audit["items"] if isinstance(audit, dict) else audit
+    assert any("取消了自我角色" in item["detail"] for item in items)
 
     invalid = await client.put(
         f"/api/v1/servers/{server_id}/self-roles/missing",

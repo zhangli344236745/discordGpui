@@ -52,6 +52,7 @@
 | M34 | 入群自动角色 | Auto Join Roles | `server-join-roles` | ✅ 已完成 |
 | M35 | 入群设置预览 | Join Preview | `join-flow-summary` | ✅ 已完成 |
 | M36 | 成员自我角色 | Self Roles | `server-self-roles` | ✅ 已完成 |
+| M37 | 自我角色审计 | Self Role Audit | `self-role-audit` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -254,6 +255,12 @@
 
 - 管理员可开放最多 10 个可自我分配角色。
 - 成员在服务器菜单领取/取消；接口幂等并校验开放列表。
+
+### M37 自我角色审计（完成）
+
+- 领取/取消自我角色写入审计日志，含角色名。
+- 幂等请求不产生重复审计。
+
 
 
 

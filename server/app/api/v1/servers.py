@@ -367,8 +367,22 @@ async def toggle_self_role(
     existing = await db.get(MemberRole, (ctx.server.id, ctx.user.id, role.id))
     if body.assigned and existing is None:
         db.add(MemberRole(server_id=ctx.server.id, user_id=ctx.user.id, role_id=role.id))
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_ROLE,
+            f"领取了自我角色 / {role.name}",
+        )
     elif not body.assigned and existing is not None:
         await db.delete(existing)
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_ROLE,
+            f"取消了自我角色 / {role.name}",
+        )
     await db.commit()
     return {"id": role.id, "assigned": body.assigned}
 
