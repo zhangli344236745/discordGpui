@@ -399,6 +399,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .child(format!("{}: {preview}", crate::i18n::t("预览")))
             })
             .child(hint("留空使用默认欢迎语；支持 {user} 与 {server}。"))
+            .child(join_flow_summary(app))
     })
     .child({
         let (status, note) = app
@@ -4870,6 +4871,57 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     card
 }
 
+
+fn join_flow_summary(app: &DiscordApp) -> Div {
+    let server = app.active_server_ref();
+    let role_names: Vec<&str> = app
+        .roles
+        .iter()
+        .filter(|role| !role.is_everyone && server.join_role_ids.contains(&role.id))
+        .map(|role| role.name.as_str())
+        .collect();
+    let channel = server
+        .welcome_channel_id
+        .as_deref()
+        .and_then(|id| {
+            app.remote.channels.iter().find_map(|(key, value)| {
+                (value.as_str() == id)
+                    .then(|| key.split_once('/').map(|(_, name)| name.to_string()))
+                    .flatten()
+            })
+        })
+        .or_else(|| server.welcome_channel_id.clone());
+    let roles_text = if role_names.is_empty() {
+        crate::i18n::t("未配置").to_string()
+    } else {
+        role_names.join("、")
+    };
+    let channel_text = channel
+        .map(|name| format!("#{name}"))
+        .unwrap_or_else(|| crate::i18n::t("未配置").to_string());
+    let notify_text = if server.join_notify {
+        crate::i18n::t("开启").to_string()
+    } else {
+        crate::i18n::t("关闭").to_string()
+    };
+    let body = if crate::i18n::is_en() {
+        format!(
+            "Role auto-assign: {roles_text} · Welcome channel: {channel_text} · Notify owner: {notify_text}"
+        )
+    } else {
+        format!(
+            "自动角色：{roles_text} · 欢迎频道：{channel_text} · 通知所有者：{notify_text}"
+        )
+    };
+    div()
+        .px_2()
+        .py_1()
+        .rounded(px(4.))
+        .bg(rgb(palette::bg_rail()))
+        .text_size(px(11.))
+        .text_color(rgb(palette::text_secondary()))
+        .child(format!("{}: {body}", crate::i18n::t("入群预览")))
+}
 
 fn member_source_label(source: &str) -> String {
     match source {

@@ -50,6 +50,7 @@
 | M32 | 客户端零告警清理 | Warning Cleanup | `client-warning-cleanup` | ✅ 已完成 |
 | M33 | CI 零告警门禁 | Warning Gate | `ci-warning-gate` | ✅ 已完成 |
 | M34 | 入群自动角色 | Auto Join Roles | `server-join-roles` | ✅ 已完成 |
+| M35 | 入群设置预览 | Join Preview | `join-flow-summary` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -242,6 +243,12 @@
 
 - 服务器可配置最多 10 个入群自动角色。
 - 邀请/发现页加入时自动分配；概览页支持多选。
+
+### M35 入群设置预览（完成）
+
+- 概览页展示自动角色、欢迎频道与所有者通知的组合摘要。
+- 未配置项显示「未配置」，支持中英文。
+
 
 
 
