@@ -1045,6 +1045,7 @@ pub struct DiscordApp {
 
     // 服务器下拉菜单（邀请 / 通知 / 静音 / 标记已读 / 创建频道 / 离开）与邀请弹层。
     pub(crate) show_server_menu: bool,
+    pub(crate) self_roles: Vec<crate::net::dto::SelfRoleDto>,
     /// 服务器菜单是否翻到「通知设置」页；每次打开菜单都会复位成操作页。
     pub(crate) server_notify_page: bool,
     pub(crate) show_invite: bool,
@@ -3410,6 +3411,7 @@ impl DiscordApp {
             edit_topic_target: String::new(),
             topic_input,
             show_server_menu: false,
+            self_roles: Vec::new(),
             server_notify_page: false,
             show_invite: false,
             invite_input,
@@ -7878,6 +7880,7 @@ impl DiscordApp {
         // 每次展开都回到操作页，避免上次停在通知页留下错位状态。
         self.server_notify_page = false;
         if self.show_server_menu {
+            self.refresh_self_roles(cx);
             self.channel_menu = None;
             self.category_menu = None;
             self.profile_target = None;
@@ -7886,6 +7889,111 @@ impl DiscordApp {
             self.show_inbox = false;
             self.show_status_menu = false;
             self.emoji_picker_open = false;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_self_roles(&mut self, cx: &mut Context<Self>) {
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            self.self_roles.clear();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::SelfRoleDto>>(
+                    api::self_roles(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(roles) = result {
+                    app.self_roles = roles;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn toggle_self_role(&mut self, role_id: String, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let assigned = self
+            .self_roles
+            .iter()
+            .find(|role| role.id == role_id)
+            .map(|role| !role.assigned)
+            .unwrap_or(true);
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::toggle_self_role(&server_id, &role_id, assigned), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(error) = result {
+                    app.automod_notice =
+                        Some(format!("角色切换失败：{}", error.user_message()));
+                    cx.notify();
+                } else {
+                    app.refresh_self_roles(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn toggle_self_role_config(
+        &mut self,
+        role_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let index = self.active_server;
+        let old = self.servers[index].self_role_ids.clone();
+        if let Some(position) = self.servers[index]
+            .self_role_ids
+            .iter()
+            .position(|id| id == &role_id)
+        {
+            self.servers[index].self_role_ids.remove(position);
+        } else {
+            self.servers[index].self_role_ids.push(role_id);
+        }
+        self.servers[index].self_role_ids.truncate(10);
+        let role_ids = self.servers[index].self_role_ids.clone();
+        let current = self.servers[index].name.clone();
+        if let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&current).cloned(),
+            self.net.clone(),
+        ) {
+            let role_ids_for_net = role_ids.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::set_server_self_roles(&server_id, &role_ids_for_net),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.servers[index].self_role_ids = old;
+                        app.automod_notice =
+                            Some(format!("自我角色保存失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
         }
         cx.notify();
     }

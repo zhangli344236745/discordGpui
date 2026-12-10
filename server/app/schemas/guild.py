@@ -20,6 +20,7 @@ class ServerOut(BaseModel):
     preview_channel_id: str | None = None
     join_notify: bool = True
     join_role_ids: list[str] = Field(default_factory=list)
+    self_role_ids: list[str] = Field(default_factory=list)
     welcome_channel_id: str | None = None
     welcome_message_template: str = ""
 
@@ -42,8 +43,13 @@ class ServerPatch(BaseModel):
     notify_level: str | None = Field(default=None, pattern="^(all|mentions|none)$")
     join_notify: bool | None = None
     join_role_ids: list[str] | None = Field(default=None, max_length=10)
+    self_role_ids: list[str] | None = Field(default=None, max_length=10)
     welcome_channel_id: str | None = None
     welcome_message_template: str | None = Field(default=None, max_length=200)
+
+
+class SelfRoleToggle(BaseModel):
+    assigned: bool = True
 
 
 class MemberOut(BaseModel):

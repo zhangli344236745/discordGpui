@@ -1308,6 +1308,26 @@ pub fn set_server_welcome_channel(
         .with_body(json!({ "welcome_channel_id": channel_id }))
 }
 
+pub fn set_server_self_roles(server_id: &str, role_ids: &[String]) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
+        .with_body(json!({ "self_role_ids": role_ids }))
+}
+
+pub fn self_roles(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/self-roles"),
+    )
+}
+
+pub fn toggle_self_role(server_id: &str, role_id: &str, assigned: bool) -> ApiRequest {
+    ApiRequest::new(
+        Method::Put,
+        format!("/api/v1/servers/{server_id}/self-roles/{role_id}"),
+    )
+    .with_body(json!({ "assigned": assigned }))
+}
+
 pub fn set_server_join_roles(server_id: &str, role_ids: &[String]) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
         .with_body(json!({ "join_role_ids": role_ids }))

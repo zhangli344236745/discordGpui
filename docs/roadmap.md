@@ -51,6 +51,7 @@
 | M33 | CI 零告警门禁 | Warning Gate | `ci-warning-gate` | ✅ 已完成 |
 | M34 | 入群自动角色 | Auto Join Roles | `server-join-roles` | ✅ 已完成 |
 | M35 | 入群设置预览 | Join Preview | `join-flow-summary` | ✅ 已完成 |
+| M36 | 成员自我角色 | Self Roles | `server-self-roles` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -248,6 +249,12 @@
 
 - 概览页展示自动角色、欢迎频道与所有者通知的组合摘要。
 - 未配置项显示「未配置」，支持中英文。
+
+### M36 成员自我角色（完成）
+
+- 管理员可开放最多 10 个可自我分配角色。
+- 成员在服务器菜单领取/取消；接口幂等并校验开放列表。
+
 
 
 

@@ -114,6 +114,8 @@ pub struct ServerDto {
     #[serde(default)]
     pub join_role_ids: Vec<String>,
     #[serde(default)]
+    pub self_role_ids: Vec<String>,
+    #[serde(default)]
     pub welcome_channel_id: Option<String>,
     #[serde(default)]
     pub welcome_message_template: String,
@@ -483,6 +485,18 @@ pub fn member_analytics_csv(data: &MemberAnalyticsDto) -> String {
         );
     }
     csv
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct SelfRoleDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+    #[serde(default)]
+    pub assigned: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

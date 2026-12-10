@@ -33,6 +33,7 @@ from app.realtime.events import Event
 from app.schemas.guild import (
     DiscoverPreviewChannelIn,
     DiscoverReviewIn,
+    SelfRoleToggle,
     ServerCreate,
     ServerOut,
     ServerPatch,
@@ -273,6 +274,22 @@ async def patch_server(
             audit.KIND_SERVER,
             "更新了入群自动角色",
         )
+    if body.self_role_ids is not None:
+        seen: list[str] = []
+        for role_id in body.self_role_ids:
+            role = await db.get(Role, role_id)
+            if role is None or role.server_id != ctx.server.id or role.is_everyone:
+                raise not_found("角色")
+            if role.id not in seen:
+                seen.append(role.id)
+        ctx.server.self_role_ids = seen
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_SERVER,
+            "更新了可自我分配角色",
+        )
     if body.join_notify is not None:
         ctx.server.join_notify = body.join_notify
         audit.log(
@@ -299,6 +316,61 @@ async def delete_server(ctx: ServerContext = Depends(server_context), db: AsyncS
     await db.delete(ctx.server)
     await db.commit()
     await bus.to_server(server_id, Event.SERVER_UPDATE, {"server_id": server_id, "deleted": True})
+
+
+@router.get("/{server_id}/self-roles")
+async def list_self_roles(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    """成员可自行领取的角色及当前领取状态。"""
+    role_ids = list(ctx.server.self_role_ids or [])
+    roles = (
+        await db.scalars(
+            select(Role).where(Role.id.in_(role_ids or [""])).order_by(Role.position.desc())
+        )
+    ).all()
+    assigned = set(
+        (
+            await db.scalars(
+                select(MemberRole.role_id).where(
+                    MemberRole.server_id == ctx.server.id,
+                    MemberRole.user_id == ctx.user.id,
+                )
+            )
+        ).all()
+    )
+    return [
+        {
+            "id": role.id,
+            "name": role.name,
+            "color": role.color,
+            "assigned": role.id in assigned,
+        }
+        for role in roles
+        if role.server_id == ctx.server.id and not role.is_everyone
+    ]
+
+
+@router.put("/{server_id}/self-roles/{role_id}")
+async def toggle_self_role(
+    role_id: str,
+    body: SelfRoleToggle,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    if role_id not in (ctx.server.self_role_ids or []):
+        raise not_found("角色")
+    role = await db.get(Role, role_id)
+    if role is None or role.server_id != ctx.server.id:
+        raise not_found("角色")
+    existing = await db.get(MemberRole, (ctx.server.id, ctx.user.id, role.id))
+    if body.assigned and existing is None:
+        db.add(MemberRole(server_id=ctx.server.id, user_id=ctx.user.id, role_id=role.id))
+    elif not body.assigned and existing is not None:
+        await db.delete(existing)
+    await db.commit()
+    return {"id": role.id, "assigned": body.assigned}
 
 
 @router.post("/{server_id}/leave", status_code=status.HTTP_204_NO_CONTENT)

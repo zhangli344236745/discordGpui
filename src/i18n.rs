@@ -259,6 +259,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "入群欢迎消息" => "Welcome message",
         "入群自动角色" => "Auto roles on join",
         "入群预览" => "Join preview",
+        "自我角色" => "Self roles",
+        "可自我分配角色" => "Self-assignable roles",
         "欢迎频道" => "Welcome channel",
         "通知所有者" => "Notify owner",
         "未配置" => "Not configured",
@@ -824,6 +826,7 @@ mod tests {
         assert_eq!(super::en_ui("新成员（7 天）"), Some("New (7d)"));
         assert_eq!(super::en_ui("入群自动角色"), Some("Auto roles on join"));
         assert_eq!(super::en_ui("入群预览"), Some("Join preview"));
+        assert_eq!(super::en_ui("自我角色"), Some("Self roles"));
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")

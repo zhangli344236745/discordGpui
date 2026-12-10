@@ -348,10 +348,28 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 cx,
             ));
         }
+        let self_selected = &app.active_server_ref().self_role_ids;
+        let mut self_role_chips = h_flex().flex_wrap().gap_2();
+        for role in app.roles.iter().filter(|role| !role.is_everyone) {
+            let active = self_selected.contains(&role.id);
+            let role_id = role.id.clone();
+            self_role_chips = self_role_chips.child(filter_chip(
+                role.name.clone(),
+                active,
+                format!("server-self-role-{}", role.id),
+                Box::new(move |this: &mut DiscordApp, _, cx| {
+                    this.toggle_self_role_config(role_id.clone(), cx);
+                }),
+                cx,
+            ));
+        }
         card()
             .child(field_label("入群自动角色"))
             .child(role_chips)
             .child(hint("新成员加入时自动获得所选角色，最多 10 个。"))
+            .child(field_label("可自我分配角色"))
+            .child(self_role_chips)
+            .child(hint("成员可在服务器菜单中自行领取这些角色。"))
             .child(field_label("入群欢迎消息"))
             .child(chips)
             .child(

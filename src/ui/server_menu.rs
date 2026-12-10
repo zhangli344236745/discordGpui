@@ -7,7 +7,7 @@ use gpui_kit::*;
 use crate::app::DiscordApp;
 use crate::data::NotifyLevel;
 use crate::ui::theme::palette;
-use crate::ui::{ico, menu_divider, menu_item, radio_item};
+use crate::ui::{filter_chip, ico, menu_divider, menu_item, radio_item};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
@@ -84,7 +84,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let card = if app.server_notify_page {
         notify_page(card, name, level, app.inherit_channel_count(), cx)
     } else {
-        actions_page(card, muted, level, welcome_done, cx)
+        let card = actions_page(card, muted, level, welcome_done, cx);
+        if app.self_roles.is_empty() {
+            card
+        } else {
+            card.child(menu_divider()).child(self_roles_section(app, cx))
+        }
     };
 
     // 透明遮罩与卡片是兄弟节点：点遮罩关闭，点卡片（含单选行）不触发关闭。
@@ -107,6 +112,31 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         )
         .child(card)
         .into_any_element()
+}
+
+fn self_roles_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut chips = h_flex().flex_wrap().gap_1();
+    for role in &app.self_roles {
+        let role_id = role.id.clone();
+        chips = chips.child(filter_chip(
+            role.name.clone(),
+            role.assigned,
+            format!("self-role-{}", role.id),
+            Box::new(move |this, _, cx| this.toggle_self_role(role_id.clone(), cx)),
+            cx,
+        ));
+    }
+    v_flex()
+        .px_2()
+        .py_1()
+        .gap_1()
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("自我角色")),
+        )
+        .child(chips)
 }
 
 /// 操作页：服务器设置 / 邀请 / 欢迎屏幕 / 通知入口 / 静音 / 标记已读 / 创建 / 离开。

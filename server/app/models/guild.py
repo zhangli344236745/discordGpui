@@ -65,6 +65,8 @@ class Server(Base, IdMixin, CreatedAtMixin):
     join_notify: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # 新成员自动分配的角色 ID 列表
     join_role_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    # 成员可自行领取的角色 ID 列表
+    self_role_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     # 新成员欢迎消息落地的文字频道；None 表示关闭
     welcome_channel_id: Mapped[str | None] = mapped_column(String(24), nullable=True)
     welcome_message_template: Mapped[str] = mapped_column(
