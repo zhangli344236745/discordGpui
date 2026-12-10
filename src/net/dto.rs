@@ -441,6 +441,44 @@ pub struct MemberAnalyticsSourceDto {
     pub count: u32,
 }
 
+/// 成员增长 CSV：总计、每日与来源三段。
+pub fn member_analytics_csv(data: &MemberAnalyticsDto) -> String {
+    fn push_row(csv: &mut String, fields: &[&str]) {
+        csv.push_str(&fields.join(","));
+        csv.push('\n');
+    }
+
+    let mut csv = String::from("section,date,source,count,joins,leaves,net\n");
+    let joins = data.totals.joins.to_string();
+    let leaves = data.totals.leaves.to_string();
+    let net = data.totals.net.to_string();
+    push_row(&mut csv, &["totals", "", "", "", &joins, &leaves, &net]);
+    for day in &data.daily {
+        let day_joins = day.joins.to_string();
+        let day_leaves = day.leaves.to_string();
+        push_row(
+            &mut csv,
+            &["daily", &csv_field(&day.date), "", "", &day_joins, &day_leaves, ""],
+        );
+    }
+    for source in &data.sources {
+        let count = source.count.to_string();
+        push_row(
+            &mut csv,
+            &[
+                "source",
+                "",
+                &csv_field(&source.source),
+                &count,
+                "",
+                "",
+                "",
+            ],
+        );
+    }
+    csv
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct EventFeedDto {
     #[serde(default)]
@@ -2031,6 +2069,36 @@ mod tests {
         assert!(csv.contains(
             "频道\",2026-12-09T10:00:00+00:00,2026-12-09T10:05:00+00:00,300"
         ));
+    }
+
+    #[test]
+    fn member_analytics_csv_has_sections() {
+        let data = MemberAnalyticsDto {
+            days: 30,
+            totals: MemberAnalyticsTotalsDto {
+                joins: 3,
+                leaves: 1,
+                net: 2,
+            },
+            daily: vec![MemberAnalyticsDayDto {
+                date: "2026-12-10".into(),
+                joins: 2,
+                leaves: 1,
+            }],
+            sources: vec![MemberAnalyticsSourceDto {
+                source: "invite".into(),
+                count: 2,
+            }],
+        };
+        let csv = member_analytics_csv(&data);
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(
+            lines[0],
+            "section,date,source,count,joins,leaves,net"
+        );
+        assert_eq!(lines[1], "totals,,,,3,1,2");
+        assert_eq!(lines[2], "daily,2026-12-10,,,2,1,");
+        assert_eq!(lines[3], "source,,invite,2,,,");
     }
 
     #[test]

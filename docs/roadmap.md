@@ -40,6 +40,7 @@
 | M22 | 欢迎语模板 | Welcome Template | `welcome-template-custom` | ✅ 已完成 |
 | M23 | 欢迎语预览 | Template Preview | `welcome-template-preview` | ✅ 已完成 |
 | M24 | 成员增长统计 | Member Growth | `member-growth-analytics` | ✅ 已完成 |
+| M25 | 成员增长导出 | Growth CSV | `member-growth-export` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -181,6 +182,12 @@
 - 记录成员加入/离开事件与加入来源。
 - 增长页新增成员增长卡片：加入、离开、净增、每日趋势与来源排行。
 - 支持 7/30/90 天切换。
+
+### M25 成员增长导出（完成）
+
+- 成员增长卡片支持导出 CSV。
+- 导出含总计、每日趋势与来源排行。
+
 
 
 

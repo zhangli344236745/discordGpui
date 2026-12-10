@@ -4868,6 +4868,15 @@ fn member_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div 
             cx,
         ));
     }
+    if app.member_analytics.is_some() {
+        ranges = ranges.child(filter_chip(
+            crate::i18n::t("导出 CSV"),
+            false,
+            "member-analytics-export",
+            Box::new(|this, _, cx| this.export_member_analytics_csv(cx)),
+            cx,
+        ));
+    }
     card = card.child(ranges);
     let Some(data) = app.member_analytics.as_ref() else {
         return card.child(hint("正在加载成员增长…"));

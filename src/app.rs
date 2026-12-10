@@ -22005,6 +22005,29 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn export_member_analytics_csv(&mut self, cx: &mut Context<Self>) {
+        let Some(data) = self.member_analytics.clone() else {
+            self.automod_notice = Some("暂无可导出的成员增长".into());
+            cx.notify();
+            return;
+        };
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("member-growth.csv")
+            .save_file()
+        else {
+            return;
+        };
+        self.automod_notice = Some(match std::fs::write(
+            &path,
+            crate::net::dto::member_analytics_csv(&data),
+        ) {
+            Ok(_) => format!("已导出成员增长：{}", path.display()),
+            Err(error) => format!("导出失败：{error}"),
+        });
+        cx.notify();
+    }
+
     pub(crate) fn set_member_analytics_days(&mut self, days: u32, cx: &mut Context<Self>) {
         self.member_analytics_days = days.clamp(1, 90);
         self.refresh_member_analytics(cx);
