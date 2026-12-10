@@ -100,6 +100,26 @@ class Role(Base, IdMixin, CreatedAtMixin):
     is_everyone: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
+class MemberEvent(Base, IdMixin):
+    """成员加入/离开事件，用于增长统计。"""
+
+    __tablename__ = "member_events"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (Index("ix_member_events_server_created", "server_id", "created_at"),)
+
+
 class MemberRole(Base):
     __tablename__ = "member_roles"
 

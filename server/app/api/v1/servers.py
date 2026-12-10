@@ -14,6 +14,7 @@ from app.ids import new_id
 from app.models import (
     Category,
     Channel,
+    MemberEvent,
     MemberRole,
     Message,
     PermissionGrant,
@@ -37,7 +38,7 @@ from app.schemas.guild import (
     ServerPatch,
 )
 from app.schemas.guild_admin import OncallIn, OncallShiftIn
-from app.services import audit, guild_admin, member_join, notifications
+from app.services import audit, guild_admin, member_events, member_join, notifications
 from app.services import oncall as oncall_service
 from app.services.permissions import BASE_PERMISSIONS
 from app.services.templates import Template, get_template, list_templates
@@ -168,6 +169,7 @@ async def create_server(
 
     db.add(ServerMember(server_id=server.id, user_id=user.id, nickname=""))
     db.add(MemberRole(server_id=server.id, user_id=user.id, role_id=everyone.id))
+    member_events.record(db, server.id, user.id, "join", "create")
 
     recommended = await _default_layout(db, server.id, template)
     await _provision_welcome(db, server.id, template, recommended)
@@ -289,6 +291,7 @@ async def leave_server(ctx: ServerContext = Depends(server_context), db: AsyncSe
         raise conflict("服务器所有者不能离开，请先转让或解散", "owner_id")
     await db.delete(ctx.member)
     ctx.server.member_count = max(0, ctx.server.member_count - 1)
+    member_events.record(db, ctx.server.id, ctx.user.id, "leave", "leave")
     await db.commit()
     await bus.to_server(ctx.server.id, Event.MEMBER_LEAVE, {"server_id": ctx.server.id, "user_id": ctx.user.id})
 
@@ -302,6 +305,54 @@ async def reorder_server(
     position = int(body.get("position", 0))
     ctx.server.position = position
     await db.commit()
+
+
+@router.get("/{server_id}/member-analytics")
+async def member_analytics(
+    days: int = Query(default=30, ge=1, le=90),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """成员加入/离开趋势与来源统计。"""
+    ctx.require("MANAGE_SERVER")
+    since = utcnow() - timedelta(days=days)
+    rows = list(
+        (
+            await db.scalars(
+                select(MemberEvent)
+                .where(
+                    MemberEvent.server_id == ctx.server.id,
+                    MemberEvent.created_at >= since,
+                )
+                .order_by(MemberEvent.created_at)
+            )
+        ).all()
+    )
+    joins = sum(1 for row in rows if row.kind == "join")
+    leaves = sum(1 for row in rows if row.kind == "leave")
+    daily: dict[str, dict[str, int]] = {}
+    sources: dict[str, int] = {}
+    for row in rows:
+        key = row.created_at.date().isoformat()
+        day = daily.setdefault(key, {"joins": 0, "leaves": 0})
+        if row.kind == "join":
+            day["joins"] += 1
+            sources[row.source or "other"] = sources.get(row.source or "other", 0) + 1
+        elif row.kind == "leave":
+            day["leaves"] += 1
+    return {
+        "days": days,
+        "totals": {"joins": joins, "leaves": leaves, "net": joins - leaves},
+        "daily": [
+            {"date": date, **value} for date, value in sorted(daily.items())
+        ],
+        "sources": [
+            {"source": source, "count": count}
+            for source, count in sorted(
+                sources.items(), key=lambda item: (-item[1], item[0])
+            )
+        ],
+    }
 
 
 @router.get("/{server_id}/templates")
@@ -625,6 +676,7 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
         everyone = await db.scalar(select(Role).where(Role.server_id == server_id, Role.is_everyone.is_(True)))
         if everyone is not None:
             db.add(MemberRole(server_id=server_id, user_id=user.id, role_id=everyone.id))
+        member_events.record(db, server_id, user.id, "join", "discover")
         await member_join.notify_owner(db, server, user, "通过发现页加入了服务器")
         await member_join.send_welcome(db, server, user)
         await db.commit()

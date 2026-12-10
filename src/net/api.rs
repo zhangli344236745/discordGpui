@@ -188,6 +188,13 @@ pub fn event_feed_status(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn member_analytics(server_id: &str, days: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/member-analytics?days={days}"),
+    )
+}
+
 pub fn create_event_feed(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

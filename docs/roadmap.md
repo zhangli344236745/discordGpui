@@ -39,6 +39,7 @@
 | M21 | 入群欢迎消息 | Welcome Message | `server-welcome-message` | ✅ 已完成 |
 | M22 | 欢迎语模板 | Welcome Template | `welcome-template-custom` | ✅ 已完成 |
 | M23 | 欢迎语预览 | Template Preview | `welcome-template-preview` | ✅ 已完成 |
+| M24 | 成员增长统计 | Member Growth | `member-growth-analytics` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -174,6 +175,13 @@
 
 - 模板输入框下方即时预览最终欢迎语。
 - 支持 `{user}`/`{server}` 替换与空模板默认文案。
+
+### M24 成员增长统计（完成）
+
+- 记录成员加入/离开事件与加入来源。
+- 增长页新增成员增长卡片：加入、离开、净增、每日趋势与来源排行。
+- 支持 7/30/90 天切换。
+
 
 
 

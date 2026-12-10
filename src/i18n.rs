@@ -168,7 +168,6 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "上传语音" => "Uploading voice",
         "停止" => "Stop",
         "删除" => "Delete",
-        "匹配" => "Matches",
         "发送" => "Send",
         "取消" => "Cancel",
         "取消中…" => "Cancelling…",
@@ -258,7 +257,12 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "订阅已开启" => "Subscription active",
         "新成员加入通知" => "New member notifications",
         "入群欢迎消息" => "Welcome message",
-        "欢迎语模板，支持 {user} 与 {server}" => "Welcome template, supports {user} and {server}",
+        "成员增长" => "Member growth",
+        "净增" => "Net",
+        "发现页" => "Discover",
+        "其它" => "Other",
+        "正在加载成员增长…" => "Loading member growth…",
+        "暂无成员变动记录。" => "No member changes yet.",
         "欢迎语模板，支持 {user} 与 {server}" => "Welcome template, supports {user} and {server}",
         "即将开始" => "Upcoming",
         "我报名的" => "Going",
@@ -375,7 +379,6 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "摄像头已开启，等待对方画面…" => "Camera on; waiting for the other side…",
         "撤回上架" => "Withdraw listing",
         "撤销封禁" => "Revoke ban",
-        "撤销订阅" => "Cancel subscription",
         "斜杠命令" => "Slash commands",
         "新建分组" => "New group",
         "新建活动" => "New event",
@@ -801,6 +804,7 @@ use crate::app::SettingsSection;
             super::en_ui("欢迎语模板，支持 {user} 与 {server}"),
             Some("Welcome template, supports {user} and {server}")
         );
+        assert_eq!(super::en_ui("成员增长"), Some("Member growth"));
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")

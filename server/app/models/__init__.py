@@ -17,6 +17,7 @@ from app.models.forum import ForumPost, ForumReply, ForumTag
 from app.models.guild import (
     Ban,
     ChannelOverride,
+    MemberEvent,
     MemberRole,
     PermissionChange,
     PermissionGrant,
@@ -176,6 +177,7 @@ __all__ = [
     "SecurityAudit",
     "ServerEmoji",
     "ServerEvent",
+    "MemberEvent",
     "ServerMember",
     "PermissionChange",
     "PermissionTemplate",

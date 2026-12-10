@@ -402,6 +402,46 @@ pub struct ForumPostPageDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct MemberAnalyticsDto {
+    #[serde(default)]
+    pub days: u32,
+    #[serde(default)]
+    pub totals: MemberAnalyticsTotalsDto,
+    #[serde(default)]
+    pub daily: Vec<MemberAnalyticsDayDto>,
+    #[serde(default)]
+    pub sources: Vec<MemberAnalyticsSourceDto>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct MemberAnalyticsTotalsDto {
+    #[serde(default)]
+    pub joins: u32,
+    #[serde(default)]
+    pub leaves: u32,
+    #[serde(default)]
+    pub net: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct MemberAnalyticsDayDto {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub joins: u32,
+    #[serde(default)]
+    pub leaves: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct MemberAnalyticsSourceDto {
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub count: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct EventFeedDto {
     #[serde(default)]
     pub url: String,

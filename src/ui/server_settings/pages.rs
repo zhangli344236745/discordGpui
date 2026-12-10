@@ -4851,6 +4851,126 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 }
 
 
+fn member_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut card = card().child(field_label("成员增长"));
+    let mut ranges = h_flex().gap_2();
+    for days in [7u32, 30, 90] {
+        let label = if crate::i18n::is_en() {
+            format!("Last {days} days")
+        } else {
+            format!("近 {days} 天")
+        };
+        ranges = ranges.child(filter_chip(
+            label,
+            app.member_analytics_days == days,
+            format!("member-analytics-days-{days}"),
+            Box::new(move |this, _, cx| this.set_member_analytics_days(days, cx)),
+            cx,
+        ));
+    }
+    card = card.child(ranges);
+    let Some(data) = app.member_analytics.as_ref() else {
+        return card.child(hint("正在加载成员增长…"));
+    };
+    card = card.child(
+        h_flex()
+            .w_full()
+            .gap_4()
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(field_label("加入"))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .text_color(rgb(palette::success()))
+                            .child(format!("{}", data.totals.joins)),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(field_label("离开"))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .text_color(rgb(palette::danger()))
+                            .child(format!("{}", data.totals.leaves)),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(field_label("净增"))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .text_color(rgb(if data.totals.net >= 0 {
+                                palette::text_primary()
+                            } else {
+                                palette::danger()
+                            }))
+                            .child(format!("{:+}", data.totals.net)),
+                    ),
+            ),
+    );
+    let max = data
+        .daily
+        .iter()
+        .map(|day| day.joins.max(day.leaves))
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    let mut bars = h_flex().items_end().gap(px(2.)).h(px(42.));
+    for day in data.daily.iter().rev().take(30) {
+        let ratio = day.joins as f32 / max as f32;
+        bars = bars.child(
+            div()
+                .w(px(6.))
+                .h(px(4.0 + 38.0 * ratio))
+                .rounded(px(1.))
+                .bg(rgb(palette::accent()))
+                .id(format!("member-growth-day-{}", day.date)),
+        );
+    }
+    if !data.daily.is_empty() {
+        card = card.child(bars);
+    }
+    let mut sources = v_flex().gap_1();
+    for item in data.sources.iter().take(5) {
+        let label = match item.source.as_str() {
+            "create" => crate::i18n::t("创建服务器").to_string(),
+            "invite" => crate::i18n::t("邀请").to_string(),
+            "discover" => crate::i18n::t("发现页").to_string(),
+            _ => crate::i18n::t("其它").to_string(),
+        };
+        sources = sources.child(
+            h_flex()
+                .h(px(24.))
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!("{}", item.count)),
+                ),
+        );
+    }
+    if data.sources.is_empty() {
+        sources = sources.child(hint("暂无成员变动记录。"));
+    }
+    card.child(sources)
+}
+
 fn invite_analytics_card(app: &DiscordApp) -> Div {
     let Some(data) = app.invite_analytics.as_ref() else {
         return v_flex();
@@ -5201,6 +5321,7 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .child(hint("生成后链接直接写入剪贴板")),
                 ),
         )
+        .child(member_analytics_card(app, cx))
         .child(invite_analytics_card(app))
         .child(voice_analytics_card(app, cx))
         .child(
