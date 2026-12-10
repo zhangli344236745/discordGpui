@@ -259,6 +259,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "入群欢迎消息" => "Welcome message",
         "成员增长" => "Member growth",
         "默认排序" => "Default order",
+        "新成员（7 天）" => "New (7d)",
+        "老成员（30 天）" => "Long-term (30d)",
         "最近加入" => "Recently joined",
         "净增" => "Net",
         "发现页" => "Discover",
@@ -815,6 +817,7 @@ use crate::app::SettingsSection;
         );
         assert_eq!(super::en_ui("成员增长"), Some("Member growth"));
         assert_eq!(super::en_ui("最近加入"), Some("Recently joined"));
+        assert_eq!(super::en_ui("新成员（7 天）"), Some("New (7d)"));
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")

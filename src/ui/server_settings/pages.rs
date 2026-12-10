@@ -6096,6 +6096,34 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         }),
         cx,
     ));
+    let recent_label = if crate::i18n::is_en() {
+        format!("New (7d) {}", app.member_count_of(&MemberFilter::Recent))
+    } else {
+        format!("新成员（7 天） {}", app.member_count_of(&MemberFilter::Recent))
+    };
+    filters = filters.child(filter_chip(
+        recent_label,
+        app.member_filter == MemberFilter::Recent,
+        "member-filter-recent",
+        Box::new(|this: &mut DiscordApp, _, cx| {
+            this.set_member_filter(MemberFilter::Recent, cx);
+        }),
+        cx,
+    ));
+    let long_label = if crate::i18n::is_en() {
+        format!("Long-term (30d) {}", app.member_count_of(&MemberFilter::LongTerm))
+    } else {
+        format!("老成员（30 天） {}", app.member_count_of(&MemberFilter::LongTerm))
+    };
+    filters = filters.child(filter_chip(
+        long_label,
+        app.member_filter == MemberFilter::LongTerm,
+        "member-filter-long",
+        Box::new(|this: &mut DiscordApp, _, cx| {
+            this.set_member_filter(MemberFilter::LongTerm, cx);
+        }),
+        cx,
+    ));
     filters = filters.child(filter_chip(
         crate::i18n::t("默认排序"),
         app.member_sort == MemberSort::Default,

@@ -46,6 +46,7 @@
 | M28 | 成员名单导出 | Members CSV | `members-export` | ✅ 已完成 |
 | M29 | 成员最近加入排序 | Recent Members | `member-sort-recent` | ✅ 已完成 |
 | M30 | 成员加入元数据 | Join Metadata | `member-join-metadata` | ✅ 已完成 |
+| M31 | 成员加入时长筛选 | Tenure Filters | `member-tenure-filters` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -217,6 +218,12 @@
 
 - 成员接口返回加入顺序与加入分钟数。
 - 客户端显示真实加入时间，最近加入排序使用服务端顺序。
+
+### M31 成员加入时长筛选（完成）
+
+- 成员页新增「新成员（7 天）」「老成员（30 天）」筛选。
+- 筛选与搜索、排序、CSV 导出叠加。
+
 
 
 

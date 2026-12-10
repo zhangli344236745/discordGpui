@@ -656,6 +656,10 @@ pub(crate) enum MemberFilter {
     All,
     Role(String),
     NoRole,
+    /// 近 7 天加入。
+    Recent,
+    /// 加入超过 30 天。
+    LongTerm,
 }
 
 /// 成员列表排序：默认（角色/在线分组顺序）或最近加入。
@@ -22500,6 +22504,8 @@ impl DiscordApp {
             MemberFilter::All => true,
             MemberFilter::Role(role) => member.role == Some(role.as_str()),
             MemberFilter::NoRole => member.role.is_none(),
+            MemberFilter::Recent => member.joined_minutes <= 7 * 24 * 60,
+            MemberFilter::LongTerm => member.joined_minutes >= 30 * 24 * 60,
         };
         if !by_filter {
             return false;
