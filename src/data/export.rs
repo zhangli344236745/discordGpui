@@ -32,15 +32,16 @@ pub fn audit_csv(entries: &[&AuditEntry]) -> String {
             value.replace('"', "\"\"").replace(['\n', '\r'], " ")
         )
     }
-    let mut out = String::from("\u{feff}序号,类别,操作者,操作,详情\n");
+    let mut out = String::from("\u{feff}序号,类别,操作者,操作,详情,时间\n");
     for entry in entries {
         out.push_str(&format!(
-            "{},{},{},{},{}\n",
+            "{},{},{},{},{},{}\n",
             entry.seq,
             escape(entry.kind.label()),
             escape(&entry.actor),
             escape(&entry.action),
             escape(&entry.detail),
+            escape(&entry.created_at),
         ));
     }
     out
@@ -96,12 +97,14 @@ mod audit_csv_tests {
 
     #[test]
     fn escapes_csv_fields() {
-        let entry = AuditEntry::new(7, AuditKind::Role, "a\"b", "改,名", "第一行\n第二行");
+        let mut entry = AuditEntry::new(7, AuditKind::Role, "a\"b", "改,名", "第一行\n第二行");
+        entry.created_at = "2026-12-10T09:51:00Z".into();
         let csv = audit_csv(&[&entry]);
         assert!(csv.starts_with('\u{feff}'));
         assert!(csv.contains("\"a\"\"b\""));
         assert!(csv.contains("\"改,名\""));
         assert!(csv.contains("\"第一行 第二行\""));
+        assert!(csv.contains("\"2026-12-10T09:51:00Z\""));
         assert_eq!(csv.lines().count(), 2);
     }
 }

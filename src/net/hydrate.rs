@@ -1134,13 +1134,15 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 "boost" => crate::data::AuditKind::Server,
                 _ => crate::data::AuditKind::Server,
             };
-            converted.push(crate::data::AuditEntry::new(
+            let mut audit_entry = crate::data::AuditEntry::new(
                 index as u32,
                 kind,
                 entry.actor.name.clone(),
                 "操作",
                 entry.detail.clone(),
-            ));
+            );
+            audit_entry.created_at = entry.created_at.clone();
+            converted.push(audit_entry);
         }
         converted.reverse();
         audit_by_server.insert(server_name.clone(), converted);

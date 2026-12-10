@@ -5703,7 +5703,7 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .child(entry.actor.clone()),
                                 )
                                 .child("·")
-                                .child(entry.time_label(newest)),
+                                .child(entry.display_time(newest)),
                         ),
                 ),
         );

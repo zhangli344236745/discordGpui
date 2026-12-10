@@ -54,6 +54,7 @@
 | M36 | 成员自我角色 | Self Roles | `server-self-roles` | ✅ 已完成 |
 | M37 | 自我角色审计 | Self Role Audit | `self-role-audit` | ✅ 已完成 |
 | M38 | 审计日志搜索 | Audit Search | `audit-search` | ✅ 已完成 |
+| M39 | 审计真实时间 | Audit Timestamps | `audit-real-time` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -266,6 +267,12 @@
 
 - 审计页支持按操作者、动作与详情搜索。
 - 搜索与类别筛选叠加，导出跟随结果。
+
+### M39 审计真实时间（完成）
+
+- 审计日志显示服务端真实 `MM-DD HH:MM`，本地演示回退相对时间。
+- CSV 导出新增时间列。
+
 
 
 

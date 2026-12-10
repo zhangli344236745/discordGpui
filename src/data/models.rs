@@ -1075,6 +1075,9 @@ pub struct AuditEntry {
     pub action: String,
     /// 具体内容，如「开发者社区 → Dev Community」；允许为空。
     pub detail: String,
+    /// 服务端创建时间（ISO）；本地演示日志为空。
+    #[serde(default)]
+    pub created_at: String,
 }
 
 impl AuditEntry {
@@ -1091,7 +1094,20 @@ impl AuditEntry {
             actor: actor.into(),
             action: action.into(),
             detail: detail.into(),
+            created_at: String::new(),
         }
+    }
+
+    /// 展示时间：有真实创建时间时显示 MM-DD HH:MM，否则回退序号相对时间。
+    pub fn display_time(&self, newest: u32) -> String {
+        if self.created_at.len() >= 16 {
+            return self
+                .created_at
+                .get(5..16)
+                .unwrap_or("")
+                .replace('T', " ");
+        }
+        self.time_label(newest)
     }
 
     /// 相对时间文案：最新一条是「刚刚」，其余按序号差推分钟 / 小时 / 天。
