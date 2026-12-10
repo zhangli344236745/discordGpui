@@ -29,6 +29,7 @@
 | M11 | 活动开始通知 | Event Start Notice | `event-start-live-notification` | ✅ 已完成 |
 | M12 | 活动签到 | Event Check-in | `event-checkin` | ✅ 已完成 |
 | M13 | 活动出席导出 | Attendance Export | `event-attendance-export` | ✅ 已完成 |
+| M14 | 活动结束回顾 | Event Recap | `event-recap-notification` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -110,5 +111,12 @@
 - 报名列表返回签到状态与签到时间。
 - 活动卡片可导出 CSV，包含用户、签到状态、签到时间与报名时间。
 - 离线演示活动不提供导出入口。
+
+### M14 活动结束回顾（完成）
+
+- 活动结束后向报名成员投递一次回顾通知。
+- 回顾包含报名人数与签到人数，幂等标记。
+- 修改开始时间会重置回顾标记。
+
 
 
