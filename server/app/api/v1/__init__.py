@@ -12,6 +12,7 @@ from app.api.v1 import (
     content,
     dms,
     emojis,
+    event_feed,
     event_subscriptions,
     events,
     forums,
@@ -69,6 +70,7 @@ api_router.include_router(content.router)
 api_router.include_router(forums.router)
 api_router.include_router(group_dms.router)
 api_router.include_router(events.router)
+api_router.include_router(event_feed.router)
 api_router.include_router(event_subscriptions.router)
 api_router.include_router(welcome.router)
 api_router.include_router(boosts.router)

@@ -534,6 +534,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             cx,
         ));
     }
+    filters = filters.child(filter_chip(
+        crate::i18n::t("订阅日历"),
+        false,
+        "events-feed",
+        Box::new(|this, _, cx| this.create_event_feed(cx)),
+        cx,
+    ));
 
     let visible = app.visible_events();
     let mut body = v_flex().flex_1().min_h_0().id("events-scroll").overflow_y_scroll();

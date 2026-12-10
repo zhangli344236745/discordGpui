@@ -396,6 +396,12 @@ pub struct ForumPostPageDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct EventFeedDto {
+    #[serde(default)]
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct EventAttendeeDto {
     #[serde(default)]
     pub user_id: String,

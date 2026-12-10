@@ -54,6 +54,10 @@ class Server(Base, IdMixin, CreatedAtMixin):
     oncall_feed_token_hash: Mapped[str | None] = mapped_column(
         String(128), nullable=True
     )
+    # 服务器活动只读 iCal 订阅令牌哈希
+    event_feed_token_hash: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

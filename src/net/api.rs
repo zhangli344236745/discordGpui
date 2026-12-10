@@ -181,6 +181,20 @@ pub fn rsvp_event(
         .with_body(body)
 }
 
+pub fn create_event_feed(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/events/feed-token"),
+    )
+}
+
+pub fn revoke_event_feed(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/events/feed-token"),
+    )
+}
+
 pub fn event_attendees(event_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

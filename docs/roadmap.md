@@ -30,6 +30,7 @@
 | M12 | 活动签到 | Event Check-in | `event-checkin` | ✅ 已完成 |
 | M13 | 活动出席导出 | Attendance Export | `event-attendance-export` | ✅ 已完成 |
 | M14 | 活动结束回顾 | Event Recap | `event-recap-notification` | ✅ 已完成 |
+| M15 | 活动日历订阅 | Event iCal Feed | `event-calendar-feed` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -117,6 +118,13 @@
 - 活动结束后向报名成员投递一次回顾通知。
 - 回顾包含报名人数与签到人数，幂等标记。
 - 修改开始时间会重置回顾标记。
+
+### M15 活动日历订阅（完成）
+
+- 服务器可生成/撤销只读活动 iCal 链接。
+- Feed 输出未来 180 天活动，含标题、描述、频道地点与时间。
+- 活动面板一键生成并复制订阅链接。
+
 
 
 

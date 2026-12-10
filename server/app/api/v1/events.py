@@ -1,11 +1,14 @@
 """服务器日程活动与报名。"""
 
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import get_db, utcnow
 from app.deps import ServerContext, current_user, server_context
 from app.errors import bad_request, forbidden, not_found
@@ -281,3 +284,27 @@ async def list_attendees(
         }
         for attendee, attendee_user in rows
     ]
+
+
+@router.post("/servers/{server_id}/events/feed-token")
+async def create_event_feed_token(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """生成服务器活动只读 iCal 订阅链接。"""
+    ctx.require("MANAGE_SERVER")
+    raw = secrets.token_urlsafe(24)
+    ctx.server.event_feed_token_hash = hashlib.sha256(raw.encode()).hexdigest()
+    await db.commit()
+    url = f"{settings.app_base_url.rstrip('/')}/api/v1/event-feeds/{raw}.ics"
+    return {"url": url}
+
+
+@router.delete("/servers/{server_id}/events/feed-token", status_code=204)
+async def revoke_event_feed_token(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    ctx.require("MANAGE_SERVER")
+    ctx.server.event_feed_token_hash = None
+    await db.commit()
