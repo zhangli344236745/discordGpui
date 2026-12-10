@@ -63,7 +63,7 @@ async def deliver_due(db: AsyncSession, now: datetime | None = None) -> int:
         notifications.create(
             db,
             rsvp.user_id,
-            "reminder",
+            "event",
             "channel",
             channel_id,
             title=f"活动提醒：{event.title}",
@@ -114,7 +114,7 @@ async def deliver_started(db: AsyncSession, now: datetime | None = None) -> int:
         notifications.create(
             db,
             rsvp.user_id,
-            "reminder",
+            "event",
             "channel",
             channel_id,
             title=f"活动已开始：{event.title}",
@@ -190,7 +190,7 @@ async def deliver_ended(db: AsyncSession, now: datetime | None = None) -> int:
         notifications.create(
             db,
             rsvp.user_id,
-            "reminder",
+            "event",
             "channel",
             channel_id,
             title=f"活动回顾：{event.title}",

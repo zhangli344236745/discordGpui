@@ -19,6 +19,7 @@ fn kind_meta(kind: NotificationKind) -> (IconName, &'static str) {
         NotificationKind::FriendRequest => (IconName::UserPlus, "好友请求"),
         NotificationKind::System => (IconName::Bell, "系统"),
         NotificationKind::Reminder => (IconName::AlarmClockPlus, "提醒"),
+        NotificationKind::Event => (IconName::CalendarDays, "活动"),
     }
 }
 
@@ -30,6 +31,7 @@ fn notification_row(
     cx: &mut Context<DiscordApp>,
 ) -> impl IntoElement {
     let (icon, kind_label) = kind_meta(notification.kind);
+    let kind_label = crate::i18n::t(kind_label);
     let author_letter = notification
         .title
         .chars()
@@ -494,7 +496,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .count(),
         };
         filters = filters.child(filter_chip(
-            format!("{} {count}", filter.label()),
+            format!("{} {count}", crate::i18n::t(filter.label())),
             active == filter,
             format!("inbox-filter-{}", filter.label()),
             Box::new(move |this, _, cx| {

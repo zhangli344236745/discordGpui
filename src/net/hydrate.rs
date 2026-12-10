@@ -1201,6 +1201,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             "dm" => NotificationKind::Dm,
             "friend_request" => NotificationKind::FriendRequest,
             "reminder" => NotificationKind::Reminder,
+            "event" => NotificationKind::Event,
             "report" | "system" => NotificationKind::System,
             _ => NotificationKind::UnreadChannel,
         };

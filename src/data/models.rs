@@ -2033,6 +2033,8 @@ pub enum NotificationKind {
     System,
     /// 消息提醒到期。
     Reminder,
+    /// 活动提醒 / 开始 / 回顾。
+    Event,
 }
 
 /// 通知跳转目标。

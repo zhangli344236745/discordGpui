@@ -108,10 +108,11 @@ pub(crate) enum NotificationFilter {
     UnreadChannel,
     FriendRequest,
     System,
+    Event,
 }
 
 impl NotificationFilter {
-    pub(crate) const ALL: [NotificationFilter; 7] = [
+    pub(crate) const ALL: [NotificationFilter; 8] = [
         NotificationFilter::All,
         NotificationFilter::Unread,
         NotificationFilter::Mention,
@@ -119,6 +120,7 @@ impl NotificationFilter {
         NotificationFilter::UnreadChannel,
         NotificationFilter::FriendRequest,
         NotificationFilter::System,
+        NotificationFilter::Event,
     ];
 
     pub(crate) fn label(self) -> &'static str {
@@ -130,6 +132,7 @@ impl NotificationFilter {
             NotificationFilter::UnreadChannel => "频道",
             NotificationFilter::FriendRequest => "好友请求",
             NotificationFilter::System => "系统",
+            NotificationFilter::Event => "活动",
         }
     }
 
@@ -142,6 +145,7 @@ impl NotificationFilter {
             NotificationFilter::UnreadChannel => kind == NotificationKind::UnreadChannel,
             NotificationFilter::FriendRequest => kind == NotificationKind::FriendRequest,
             NotificationFilter::System => kind == NotificationKind::System,
+            NotificationFilter::Event => kind == NotificationKind::Event,
         }
     }
 }
@@ -4300,6 +4304,7 @@ impl DiscordApp {
             "mention" => NotificationKind::Mention,
             "dm" => NotificationKind::Dm,
             "friend_request" => NotificationKind::FriendRequest,
+            "event" => NotificationKind::Event,
             "call" | "report" | "system" => NotificationKind::System,
             _ => NotificationKind::UnreadChannel,
         }
@@ -28889,6 +28894,7 @@ mod tests {
         assert!(!NotificationFilter::Dm.matches_kind(NotificationKind::UnreadChannel));
         assert!(NotificationFilter::UnreadChannel.matches_kind(NotificationKind::UnreadChannel));
         assert!(NotificationFilter::System.matches_kind(NotificationKind::System));
+        assert!(NotificationFilter::Event.matches_kind(NotificationKind::Event));
         assert!(!NotificationFilter::Mention.matches_kind(NotificationKind::FriendRequest));
 
         assert_eq!(
@@ -28898,6 +28904,10 @@ mod tests {
         assert_eq!(
             DiscordApp::backend_notification_kind("report"),
             NotificationKind::System
+        );
+        assert_eq!(
+            DiscordApp::backend_notification_kind("event"),
+            NotificationKind::Event
         );
         assert_eq!(
             DiscordApp::backend_notification_kind("unknown"),

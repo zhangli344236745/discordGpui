@@ -42,6 +42,7 @@
 | M24 | 成员增长统计 | Member Growth | `member-growth-analytics` | ✅ 已完成 |
 | M25 | 成员增长导出 | Growth CSV | `member-growth-export` | ✅ 已完成 |
 | M26 | 成员增长钻取 | Growth Drilldown | `member-growth-source-drilldown` | ✅ 已完成 |
+| M27 | 活动通知类型 | Event Notification | `event-notification-kind` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -193,6 +194,12 @@
 
 - 成员增长支持按加入来源筛选。
 - 点击来源行钻取，显示可清除的筛选 Chip；导出跟随筛选。
+
+### M27 活动通知类型（完成）
+
+- 活动提醒/开始/回顾使用独立 `event` 类型。
+- 收件箱新增「活动」筛选与日历图标，类型标签接入英文。
+
 
 
 

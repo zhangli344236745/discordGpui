@@ -55,7 +55,7 @@ async def test_event_rsvp_reminder_delivery(
     notifications = await client.get("/api/v1/notifications", headers=bob)
     assert notifications.status_code == 200, notifications.text
     assert any(
-        item["kind"] == "reminder" and "提醒测试" in item["title"]
+        item["kind"] == "event" and "提醒测试" in item["title"]
         for item in notifications.json()["items"]
     )
 
@@ -125,6 +125,6 @@ async def test_event_start_notification(client: AsyncClient, world: dict) -> Non
     notifications = await client.get("/api/v1/notifications", headers=bob)
     assert notifications.status_code == 200, notifications.text
     assert any(
-        item["kind"] == "reminder" and "活动已开始" in item["title"]
+        item["kind"] == "event" and "活动已开始" in item["title"]
         for item in notifications.json()["items"]
     )
