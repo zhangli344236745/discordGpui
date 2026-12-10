@@ -35,6 +35,7 @@
 | M17 | 活动订阅状态 | Event Feed Status | `event-feed-status` | ✅ 已完成 |
 | M18 | 新成员加入通知 | Join Notifications | `server-join-notify` | ✅ 已完成 |
 | M19 | 活动个人筛选 | My Events | `event-personal-filters` | ✅ 已完成 |
+| M20 | 活动搜索 | Event Search | `event-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -149,6 +150,12 @@
 
 - 活动面板新增「我报名的」「我签到的」筛选与实时计数。
 - 筛选标签接入英文翻译；离线演示同样生效。
+
+### M20 活动搜索（完成）
+
+- 活动面板新增搜索框，匹配标题、描述、频道与发起人。
+- 搜索与状态/个人筛选叠加，无结果有专用空状态。
+
 
 
 

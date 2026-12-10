@@ -559,6 +559,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         Box::new(|this, _, cx| this.revoke_event_feed(cx)),
         cx,
     ));
+    filters = filters.child(
+        <Input as Sizable>::with_size(Input::new(&app.event_search_input), Size::Small)
+            .w(px(150.)),
+    );
     if app.event_feed_enabled {
         let date = app
             .event_feed_created_at
@@ -579,7 +583,25 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         ));
     }
 
-    let visible = app.visible_events();
+    let query = app
+        .event_search_input
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible: Vec<_> = app
+        .visible_events()
+        .into_iter()
+        .filter(|event| {
+            query.is_empty()
+                || format!(
+                    "{} {} {} {}",
+                    event.title, event.description, event.channel, event.host
+                )
+                .to_lowercase()
+                .contains(&query)
+        })
+        .collect();
     let mut body = v_flex().flex_1().min_h_0().id("events-scroll").overflow_y_scroll();
 
     if let Some(notice) = &app.event_notice {
@@ -626,7 +648,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(
                     div()
                         .text_size(px(13.))
-                        .child(crate::i18n::t("这个筛选下还没有活动")),
+                        .child(if query.is_empty() {
+                            crate::i18n::t("这个筛选下还没有活动")
+                        } else {
+                            crate::i18n::t("没有匹配的活动")
+                        }),
                 ),
         );
     }

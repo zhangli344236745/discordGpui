@@ -260,6 +260,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "即将开始" => "Upcoming",
         "我报名的" => "Going",
         "我签到的" => "Checked in",
+        "搜索活动…" => "Search events…",
+        "没有匹配的活动" => "No matching events",
         "可配置" => "Configurable",
         "新建规则并添加关键词后即可生效；变更写入审核日志。" => "New rules take effect once keywords are added; changes are written to the audit log.",
         "未设置；新举报将只通知有处理权限的成员" => "Not set; new reports only notify members who can handle them",
@@ -790,6 +792,7 @@ use crate::app::SettingsSection;
             Some("New member notifications")
         );
         assert_eq!(super::en_ui("我报名的"), Some("Going"));
+        assert_eq!(super::en_ui("搜索活动…"), Some("Search events…"));
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")

@@ -764,6 +764,7 @@ pub struct DiscordApp {
     pub(crate) event_feed_created_at: Option<String>,
     // 创建活动草稿：标题/描述输入 + 落地频道/分类 + 开始偏移/时长/是否显示表单。
     pub(crate) show_event_create: bool,
+    pub(crate) event_search_input: Entity<InputState>,
     pub(crate) event_title_edit: Entity<InputState>,
     pub(crate) event_desc_edit: Entity<InputState>,
     pub(crate) event_channel: String,
@@ -2670,6 +2671,7 @@ impl DiscordApp {
         let gif_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索 GIF 标签…"));
         let poll_question_edit = cx.new(|cx| InputState::new(window, cx).placeholder("投票问题…"));
         let poll_option_edit = cx.new(|cx| InputState::new(window, cx).placeholder("添加一个选项"));
+        let event_search_input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索活动…"));
         let event_title_edit = cx.new(|cx| InputState::new(window, cx).placeholder("活动标题"));
         let event_desc_edit = cx.new(|cx| InputState::new(window, cx).placeholder("简单介绍一下这个活动…"));
         // 论坛：搜索 / 发帖标题正文标签 / 回帖输入。
@@ -3062,6 +3064,14 @@ impl DiscordApp {
         )
         .detach();
 
+        // 日程：搜索框变更即时刷新。
+        cx.subscribe_in(&event_search_input, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+
         // 日程：标题框回车创建活动。
         cx.subscribe_in(
             &event_title_edit,
@@ -3151,6 +3161,7 @@ impl DiscordApp {
             event_feed_enabled: false,
             event_feed_created_at: None,
             show_event_create: false,
+            event_search_input,
             event_title_edit,
             event_desc_edit,
             event_channel: "一般".into(),
