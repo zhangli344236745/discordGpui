@@ -81,6 +81,8 @@ pub(crate) enum EventFilter {
     Upcoming,
     Live,
     Ended,
+    Going,
+    CheckedIn,
 }
 
 impl EventFilter {
@@ -90,6 +92,8 @@ impl EventFilter {
             EventFilter::Upcoming => "即将开始",
             EventFilter::Live => "进行中",
             EventFilter::Ended => "已结束",
+            EventFilter::Going => "我报名的",
+            EventFilter::CheckedIn => "我签到的",
         }
     }
 }
@@ -11852,6 +11856,8 @@ impl DiscordApp {
                     EventFilter::Upcoming => !live && !ended,
                     EventFilter::Live => live,
                     EventFilter::Ended => ended,
+                    EventFilter::Going => event.is_attending("你"),
+                    EventFilter::CheckedIn => event.checked_in,
                     EventFilter::All => true,
                 }
             })

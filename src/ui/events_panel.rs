@@ -514,16 +514,27 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .filter(|event| event.status() == ServerEventStatus::Live)
         .count();
     let ended = all.len() - upcoming - live;
+    let going = all.iter().filter(|event| event.is_attending("你")).count();
+    let checked_in = all.iter().filter(|event| event.checked_in).count();
 
     let mut filters = h_flex().gap_1().flex_wrap();
-    for filter in [EventFilter::All, EventFilter::Upcoming, EventFilter::Live, EventFilter::Ended] {
+    for filter in [
+        EventFilter::All,
+        EventFilter::Upcoming,
+        EventFilter::Live,
+        EventFilter::Ended,
+        EventFilter::Going,
+        EventFilter::CheckedIn,
+    ] {
         let count = match filter {
             EventFilter::All => all.len(),
             EventFilter::Upcoming => upcoming,
             EventFilter::Live => live,
             EventFilter::Ended => ended,
+            EventFilter::Going => going,
+            EventFilter::CheckedIn => checked_in,
         };
-        let label = format!("{} {}", filter.label(), count);
+        let label = format!("{} {}", crate::i18n::t(filter.label()), count);
         filters = filters.child(filter_chip(
             label,
             app.event_filter == filter,

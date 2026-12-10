@@ -34,6 +34,7 @@
 | M16 | 活动订阅撤销 | Revoke Event Feed | `event-calendar-revoke` | ✅ 已完成 |
 | M17 | 活动订阅状态 | Event Feed Status | `event-feed-status` | ✅ 已完成 |
 | M18 | 新成员加入通知 | Join Notifications | `server-join-notify` | ✅ 已完成 |
+| M19 | 活动个人筛选 | My Events | `event-personal-filters` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -143,6 +144,12 @@
 - 服务器所有者可开启/关闭新成员加入通知。
 - 通过邀请或发现页加入时，向所有者发送含成员名与来源的通知。
 - 通知目标为服务器第一个频道。
+
+### M19 活动个人筛选（完成）
+
+- 活动面板新增「我报名的」「我签到的」筛选与实时计数。
+- 筛选标签接入英文翻译；离线演示同样生效。
+
 
 
 
