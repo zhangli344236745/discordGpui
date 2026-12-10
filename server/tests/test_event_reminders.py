@@ -86,3 +86,45 @@ async def test_event_rsvp_reminder_delivery(
     )
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["reminder_minutes"] == 0
+
+
+async def test_event_start_notification(client: AsyncClient, world: dict) -> None:
+    alice, bob = world["alice"], world["bob"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    await add_member(server_id, world["bob_user"]["id"])
+
+    starts = datetime.now(UTC) + timedelta(minutes=10)
+    created = await client.post(
+        f"/api/v1/servers/{server_id}/events",
+        headers=alice,
+        json={
+            "title": "开始通知测试",
+            "channel_id": channel_id,
+            "starts_at": starts.isoformat(),
+            "duration_minutes": 60,
+        },
+    )
+    assert created.status_code == 201, created.text
+    event = created.json()
+    rsvp = await client.put(
+        f"/api/v1/events/{event['id']}/rsvp",
+        headers=bob,
+        json={"going": True, "reminder_minutes": 0},
+    )
+    assert rsvp.status_code == 200, rsvp.text
+
+    async with SessionLocal() as db:
+        assert await event_reminders.deliver_started(db) == 0
+
+    later = datetime.now(UTC) + timedelta(minutes=15)
+    async with SessionLocal() as db:
+        assert await event_reminders.deliver_started(db, later) == 1
+        assert await event_reminders.deliver_started(db, later) == 0
+
+    notifications = await client.get("/api/v1/notifications", headers=bob)
+    assert notifications.status_code == 200, notifications.text
+    assert any(
+        item["kind"] == "reminder" and "活动已开始" in item["title"]
+        for item in notifications.json()["items"]
+    )

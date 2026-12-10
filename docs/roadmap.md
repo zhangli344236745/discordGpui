@@ -26,6 +26,7 @@
 | M8 | 订阅计费 / Boost | Premium / Boost | 暂缓 | 暂停（需商业决策，需用户明确恢复） |
 | M9 | 定时消息 | Scheduled Messages | `scheduled-messages` | ✅ 已完成 |
 | M10 | 活动开始提醒 | Event Reminders | `event-start-reminders` | ✅ 已完成 |
+| M11 | 活动开始通知 | Event Start Notice | `event-start-live-notification` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -89,3 +90,9 @@
 - 报名记录支持 15 分钟 / 1 小时 / 不提醒。
 - 后台扫描在提醒窗口内投递通知，幂等标记；修改开始时间可重新提醒。
 - 客户端活动卡片显示提醒档位，支持离线演示。
+
+### M11 活动开始通知（完成）
+
+- 活动开始后为已报名成员投递一次通知，幂等标记。
+- 与「开始前不提醒」相互独立，保证开场仍可触达。
+- 修改开始时间会重置开始通知标记。

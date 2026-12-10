@@ -160,7 +160,7 @@ async def patch_event(
         await db.execute(
             update(EventRsvp)
             .where(EventRsvp.event_id == event.id)
-            .values(reminded_at=None)
+            .values(reminded_at=None, start_notified_at=None)
         )
     if body.duration_minutes is not None:
         event.duration_minutes = body.duration_minutes
