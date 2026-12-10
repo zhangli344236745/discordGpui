@@ -24,6 +24,12 @@ async def test_event_feed_token_and_ics(client: AsyncClient, world: dict) -> Non
     )
     assert created.status_code == 201, created.text
 
+    status = await client.get(
+        f"/api/v1/servers/{server_id}/events/feed-token", headers=alice
+    )
+    assert status.status_code == 200, status.text
+    assert status.json() == {"enabled": False, "created_at": None}
+
     denied = await client.post(
         f"/api/v1/servers/{server_id}/events/feed-token", headers=bob
     )
@@ -35,6 +41,13 @@ async def test_event_feed_token_and_ics(client: AsyncClient, world: dict) -> Non
     assert token.status_code == 200, token.text
     url = token.json()["url"]
     assert "/api/v1/event-feeds/" in url and url.endswith(".ics")
+
+    status = await client.get(
+        f"/api/v1/servers/{server_id}/events/feed-token", headers=alice
+    )
+    assert status.status_code == 200, status.text
+    assert status.json()["enabled"] is True
+    assert status.json()["created_at"]
 
     path = url.split("/api/v1", 1)[1]
     feed = await client.get(f"/api/v1{path}")
@@ -53,3 +66,7 @@ async def test_event_feed_token_and_ics(client: AsyncClient, world: dict) -> Non
     assert revoked.status_code == 204
     gone = await client.get(f"/api/v1{path}")
     assert gone.status_code == 404
+    status = await client.get(
+        f"/api/v1/servers/{server_id}/events/feed-token", headers=alice
+    )
+    assert status.json() == {"enabled": False, "created_at": None}

@@ -295,9 +295,24 @@ async def create_event_feed_token(
     ctx.require("MANAGE_SERVER")
     raw = secrets.token_urlsafe(24)
     ctx.server.event_feed_token_hash = hashlib.sha256(raw.encode()).hexdigest()
+    ctx.server.event_feed_created_at = utcnow()
     await db.commit()
     url = f"{settings.app_base_url.rstrip('/')}/api/v1/event-feeds/{raw}.ics"
     return {"url": url}
+
+
+@router.get("/servers/{server_id}/events/feed-token")
+async def event_feed_status(
+    ctx: ServerContext = Depends(server_context),
+) -> dict:
+    """活动订阅状态。"""
+    ctx.require("MANAGE_SERVER")
+    return {
+        "enabled": ctx.server.event_feed_token_hash is not None,
+        "created_at": content_service.iso(ctx.server.event_feed_created_at)
+        if ctx.server.event_feed_created_at
+        else None,
+    }
 
 
 @router.delete("/servers/{server_id}/events/feed-token", status_code=204)
@@ -307,4 +322,5 @@ async def revoke_event_feed_token(
 ) -> None:
     ctx.require("MANAGE_SERVER")
     ctx.server.event_feed_token_hash = None
+    ctx.server.event_feed_created_at = None
     await db.commit()

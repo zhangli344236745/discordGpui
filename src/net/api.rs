@@ -181,6 +181,13 @@ pub fn rsvp_event(
         .with_body(body)
 }
 
+pub fn event_feed_status(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/events/feed-token"),
+    )
+}
+
 pub fn create_event_feed(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

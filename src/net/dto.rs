@@ -402,6 +402,14 @@ pub struct EventFeedDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct EventFeedStatusDto {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub created_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct EventAttendeeDto {
     #[serde(default)]
     pub user_id: String,

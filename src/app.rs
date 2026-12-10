@@ -756,6 +756,8 @@ pub struct DiscordApp {
     pub(crate) event_filter: EventFilter,
     pub(crate) selected_event: Option<String>,
     pub(crate) event_notice: Option<String>,
+    pub(crate) event_feed_enabled: bool,
+    pub(crate) event_feed_created_at: Option<String>,
     // 创建活动草稿：标题/描述输入 + 落地频道/分类 + 开始偏移/时长/是否显示表单。
     pub(crate) show_event_create: bool,
     pub(crate) event_title_edit: Entity<InputState>,
@@ -3142,6 +3144,8 @@ impl DiscordApp {
             event_filter: EventFilter::All,
             selected_event: None,
             event_notice: None,
+            event_feed_enabled: false,
+            event_feed_created_at: None,
             show_event_create: false,
             event_title_edit,
             event_desc_edit,
@@ -4844,6 +4848,8 @@ impl DiscordApp {
         self.voice_sessions_export_notice = None;
         self.voice_analytics_notice = None;
         self.voice_analytics_export_notice = None;
+        self.event_feed_enabled = false;
+        self.event_feed_created_at = None;
         self.active_channel = self.first_text_channel().unwrap_or_default();
         self.sync_invite_channel();
         self.reset_session(window, cx);
@@ -11861,6 +11867,7 @@ impl DiscordApp {
             self.show_message_requests = false;
             self.show_bookmarks = false;
             self.event_notice = None;
+            self.refresh_event_feed_status(cx);
         } else {
             self.show_event_create = false;
         }
@@ -12150,6 +12157,39 @@ impl DiscordApp {
         }
     }
 
+    /// 刷新活动订阅状态。
+    pub(crate) fn refresh_event_feed_status(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            self.event_feed_enabled = false;
+            self.event_feed_created_at = None;
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::EventFeedStatusDto>(
+                    api::event_feed_status(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(status) = result {
+                    app.event_feed_enabled = status.enabled;
+                    app.event_feed_created_at = status.created_at;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     /// 生成并复制服务器活动 iCal 订阅链接。
     pub(crate) fn create_event_feed(&mut self, cx: &mut Context<Self>) {
         let Some(server_id) = self
@@ -12176,7 +12216,7 @@ impl DiscordApp {
                 Ok(feed) => {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(feed.url.clone()));
                     app.event_notice = Some(format!("活动订阅链接已复制：{}", feed.url));
-                    cx.notify();
+                    app.refresh_event_feed_status(cx);
                 }
                 Err(error) => {
                     app.event_notice =
@@ -12208,6 +12248,8 @@ impl DiscordApp {
             let _ = this.update(cx, |app, cx| match result {
                 Ok(_) => {
                     app.event_notice = Some("活动订阅链接已撤销".into());
+                    app.event_feed_enabled = false;
+                    app.event_feed_created_at = None;
                     cx.notify();
                 }
                 Err(error) => {

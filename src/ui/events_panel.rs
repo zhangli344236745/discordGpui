@@ -548,6 +548,25 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         Box::new(|this, _, cx| this.revoke_event_feed(cx)),
         cx,
     ));
+    if app.event_feed_enabled {
+        let date = app
+            .event_feed_created_at
+            .as_deref()
+            .and_then(|value| value.get(0..10))
+            .unwrap_or("");
+        let label = if date.is_empty() {
+            crate::i18n::t("订阅已开启").to_string()
+        } else {
+            format!("{} · {date}", crate::i18n::t("订阅已开启"))
+        };
+        filters = filters.child(filter_chip(
+            label,
+            true,
+            "events-feed-status",
+            Box::new(|this, _, cx| this.refresh_event_feed_status(cx)),
+            cx,
+        ));
+    }
 
     let visible = app.visible_events();
     let mut body = v_flex().flex_1().min_h_0().id("events-scroll").overflow_y_scroll();

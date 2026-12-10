@@ -58,6 +58,9 @@ class Server(Base, IdMixin, CreatedAtMixin):
     event_feed_token_hash: Mapped[str | None] = mapped_column(
         String(128), nullable=True
     )
+    event_feed_created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

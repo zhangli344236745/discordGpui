@@ -32,6 +32,7 @@
 | M14 | 活动结束回顾 | Event Recap | `event-recap-notification` | ✅ 已完成 |
 | M15 | 活动日历订阅 | Event iCal Feed | `event-calendar-feed` | ✅ 已完成 |
 | M16 | 活动订阅撤销 | Revoke Event Feed | `event-calendar-revoke` | ✅ 已完成 |
+| M17 | 活动订阅状态 | Event Feed Status | `event-feed-status` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -130,6 +131,12 @@
 
 - 活动面板新增「撤销订阅」，调用既有删除接口。
 - 撤销后旧链接立即 404；离线模式给出提示。
+
+### M17 活动订阅状态（完成）
+
+- 新增订阅状态接口，返回是否开启与生成时间。
+- 活动面板显示「订阅已开启 · 日期」，生成/撤销后自动刷新。
+
 
 
 
