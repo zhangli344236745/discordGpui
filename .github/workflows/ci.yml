@@ -35,6 +35,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Check
         run: cargo check --quiet
+      - name: Warnings
+        run: ./scripts/check-warnings.sh
       - name: Unit tests
         run: cargo test --quiet
 

@@ -767,9 +767,8 @@ pub fn settings_section_label(language: Language, section: SettingsSection) -> &
 #[cfg(test)]
 mod tests {
     use super::{Language, settings_section_label, tr};
-    use std::sync::atomic::{AtomicU8, Ordering};
 
-use crate::app::SettingsSection;
+    use crate::app::SettingsSection;
 
     #[test]
     fn language_keys_roundtrip() {

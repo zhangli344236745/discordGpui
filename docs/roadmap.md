@@ -48,6 +48,7 @@
 | M30 | 成员加入元数据 | Join Metadata | `member-join-metadata` | ✅ 已完成 |
 | M31 | 成员加入时长筛选 | Tenure Filters | `member-tenure-filters` | ✅ 已完成 |
 | M32 | 客户端零告警清理 | Warning Cleanup | `client-warning-cleanup` | ✅ 已完成 |
+| M33 | CI 零告警门禁 | Warning Gate | `ci-warning-gate` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -230,6 +231,12 @@
 - 默认 `cargo check` 零告警。
 - 删除未读字段与重复函数，特性专用函数按条件允许。
 - 修正原生屏幕音频 `@available` 写法；仅剩第三方 libwebrtc 链接器告警。
+
+### M33 CI 零告警门禁（完成）
+
+- 新增 `scripts/check-warnings.sh`，检查普通构建与测试目标。
+- macOS 客户端 CI 在 Check 后执行零告警检查。
+
 
 
 
