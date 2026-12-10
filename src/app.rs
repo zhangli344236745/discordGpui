@@ -12188,6 +12188,38 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 撤销服务器活动 iCal 订阅链接。
+    pub(crate) fn revoke_event_feed(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            self.event_notice = Some("离线模式下无法撤销订阅链接".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::revoke_event_feed(&server_id), true).await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.event_notice = Some("活动订阅链接已撤销".into());
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.event_notice =
+                        Some(format!("撤销活动订阅失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     /// 导出活动出席明细为 CSV。
     pub(crate) fn export_event_attendees_csv(
         &mut self,

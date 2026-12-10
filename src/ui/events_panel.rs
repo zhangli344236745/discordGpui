@@ -541,6 +541,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         Box::new(|this, _, cx| this.create_event_feed(cx)),
         cx,
     ));
+    filters = filters.child(filter_chip(
+        crate::i18n::t("撤销订阅"),
+        false,
+        "events-feed-revoke",
+        Box::new(|this, _, cx| this.revoke_event_feed(cx)),
+        cx,
+    ));
 
     let visible = app.visible_events();
     let mut body = v_flex().flex_1().min_h_0().id("events-scroll").overflow_y_scroll();

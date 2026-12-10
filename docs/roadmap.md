@@ -31,6 +31,7 @@
 | M13 | 活动出席导出 | Attendance Export | `event-attendance-export` | ✅ 已完成 |
 | M14 | 活动结束回顾 | Event Recap | `event-recap-notification` | ✅ 已完成 |
 | M15 | 活动日历订阅 | Event iCal Feed | `event-calendar-feed` | ✅ 已完成 |
+| M16 | 活动订阅撤销 | Revoke Event Feed | `event-calendar-revoke` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -124,6 +125,12 @@
 - 服务器可生成/撤销只读活动 iCal 链接。
 - Feed 输出未来 180 天活动，含标题、描述、频道地点与时间。
 - 活动面板一键生成并复制订阅链接。
+
+### M16 活动订阅撤销（完成）
+
+- 活动面板新增「撤销订阅」，调用既有删除接口。
+- 撤销后旧链接立即 404；离线模式给出提示。
+
 
 
 
