@@ -1272,6 +1272,7 @@ pub struct DiscordApp {
     pub(crate) invite_analytics: Option<crate::net::dto::InviteAnalyticsDto>,
     pub(crate) member_analytics: Option<crate::net::dto::MemberAnalyticsDto>,
     pub(crate) member_analytics_days: u32,
+    pub(crate) member_analytics_source: Option<String>,
     pub(crate) voice_analytics: Option<crate::net::dto::VoiceAnalyticsDto>,
     pub(crate) voice_analytics_days: u32,
     pub(crate) voice_analytics_channel: Option<String>,
@@ -3602,6 +3603,7 @@ impl DiscordApp {
             invite_analytics: None,
             member_analytics: None,
             member_analytics_days: 30,
+            member_analytics_source: None,
             voice_analytics: None,
             voice_analytics_days: 7,
             voice_analytics_channel: None,
@@ -4881,6 +4883,7 @@ impl DiscordApp {
         self.voice_analytics_export_notice = None;
         self.event_feed_enabled = false;
         self.event_feed_created_at = None;
+        self.member_analytics_source = None;
         self.active_channel = self.first_text_channel().unwrap_or_default();
         self.sync_invite_channel();
         self.reset_session(window, cx);
@@ -21988,10 +21991,11 @@ impl DiscordApp {
             return;
         };
         let days = self.member_analytics_days;
+        let source = self.member_analytics_source.clone();
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<crate::net::dto::MemberAnalyticsDto>(
-                    api::member_analytics(&server_id, days),
+                    api::member_analytics(&server_id, days, source.as_deref()),
                     true,
                 )
                 .await;
@@ -22003,6 +22007,22 @@ impl DiscordApp {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn filter_member_analytics_source(
+        &mut self,
+        source: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.member_analytics_source = Some(source);
+        self.refresh_member_analytics(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn clear_member_analytics_source(&mut self, cx: &mut Context<Self>) {
+        self.member_analytics_source = None;
+        self.refresh_member_analytics(cx);
+        cx.notify();
     }
 
     pub(crate) fn export_member_analytics_csv(&mut self, cx: &mut Context<Self>) {

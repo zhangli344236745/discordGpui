@@ -41,6 +41,7 @@
 | M23 | 欢迎语预览 | Template Preview | `welcome-template-preview` | ✅ 已完成 |
 | M24 | 成员增长统计 | Member Growth | `member-growth-analytics` | ✅ 已完成 |
 | M25 | 成员增长导出 | Growth CSV | `member-growth-export` | ✅ 已完成 |
+| M26 | 成员增长钻取 | Growth Drilldown | `member-growth-source-drilldown` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -187,6 +188,12 @@
 
 - 成员增长卡片支持导出 CSV。
 - 导出含总计、每日趋势与来源排行。
+
+### M26 成员增长钻取（完成）
+
+- 成员增长支持按加入来源筛选。
+- 点击来源行钻取，显示可清除的筛选 Chip；导出跟随筛选。
+
 
 
 

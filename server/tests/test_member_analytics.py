@@ -32,6 +32,16 @@ async def test_member_analytics_join_leave_and_sources(
     assert sources.get("invite", 0) >= 1
     assert data["daily"]
 
+    filtered = await client.get(
+        f"/api/v1/servers/{server_id}/member-analytics?days=30&source=invite",
+        headers=alice,
+    )
+    assert filtered.status_code == 200, filtered.text
+    filtered_data = filtered.json()
+    assert filtered_data["totals"]["joins"] == 1
+    assert filtered_data["totals"]["leaves"] == 0
+    assert filtered_data["sources"] == [{"source": "invite", "count": 1}]
+
     left = await client.post(f"/api/v1/servers/{server_id}/leave", headers=carol)
     assert left.status_code == 204, left.text
     analytics = await client.get(

@@ -310,22 +310,25 @@ async def reorder_server(
 @router.get("/{server_id}/member-analytics")
 async def member_analytics(
     days: int = Query(default=30, ge=1, le=90),
+    source: str | None = Query(default=None, max_length=16),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """成员加入/离开趋势与来源统计。"""
+    """成员加入/离开趋势与来源统计，可按加入来源钻取。"""
     ctx.require("MANAGE_SERVER")
     since = utcnow() - timedelta(days=days)
+    stmt = select(MemberEvent).where(
+        MemberEvent.server_id == ctx.server.id,
+        MemberEvent.created_at >= since,
+    )
+    if source:
+        stmt = stmt.where(
+            MemberEvent.kind == "join",
+            MemberEvent.source == source,
+        )
     rows = list(
         (
-            await db.scalars(
-                select(MemberEvent)
-                .where(
-                    MemberEvent.server_id == ctx.server.id,
-                    MemberEvent.created_at >= since,
-                )
-                .order_by(MemberEvent.created_at)
-            )
+            await db.scalars(stmt.order_by(MemberEvent.created_at))
         ).all()
     )
     joins = sum(1 for row in rows if row.kind == "join")

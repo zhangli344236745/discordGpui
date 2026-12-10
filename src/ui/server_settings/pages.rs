@@ -4851,6 +4851,15 @@ fn voice_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 }
 
 
+fn member_source_label(source: &str) -> String {
+    match source {
+        "create" => crate::i18n::t("创建服务器").to_string(),
+        "invite" => crate::i18n::t("邀请").to_string(),
+        "discover" => crate::i18n::t("发现页").to_string(),
+        _ => crate::i18n::t("其它").to_string(),
+    }
+}
+
 fn member_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let mut card = card().child(field_label("成员增长"));
     let mut ranges = h_flex().gap_2();
@@ -4865,6 +4874,15 @@ fn member_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div 
             app.member_analytics_days == days,
             format!("member-analytics-days-{days}"),
             Box::new(move |this, _, cx| this.set_member_analytics_days(days, cx)),
+            cx,
+        ));
+    }
+    if let Some(source) = &app.member_analytics_source {
+        ranges = ranges.child(filter_chip(
+            format!("{}: {} ×", crate::i18n::t("筛选"), member_source_label(source)),
+            true,
+            "member-analytics-source-clear",
+            Box::new(|this, _, cx| this.clear_member_analytics_source(cx)),
             cx,
         ));
     }
@@ -4947,17 +4965,19 @@ fn member_analytics_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div 
     }
     let mut sources = v_flex().gap_1();
     for item in data.sources.iter().take(5) {
-        let label = match item.source.as_str() {
-            "create" => crate::i18n::t("创建服务器").to_string(),
-            "invite" => crate::i18n::t("邀请").to_string(),
-            "discover" => crate::i18n::t("发现页").to_string(),
-            _ => crate::i18n::t("其它").to_string(),
-        };
+        let label = member_source_label(&item.source);
+        let source = item.source.clone();
         sources = sources.child(
             h_flex()
                 .h(px(24.))
                 .gap_2()
                 .items_center()
+                .id(format!("member-source-{}", item.source))
+                .cursor_pointer()
+                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.filter_member_analytics_source(source.clone(), cx);
+                }))
                 .child(
                     div()
                         .flex_1()
