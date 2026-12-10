@@ -38,6 +38,7 @@
 | M20 | 活动搜索 | Event Search | `event-search` | ✅ 已完成 |
 | M21 | 入群欢迎消息 | Welcome Message | `server-welcome-message` | ✅ 已完成 |
 | M22 | 欢迎语模板 | Welcome Template | `welcome-template-custom` | ✅ 已完成 |
+| M23 | 欢迎语预览 | Template Preview | `welcome-template-preview` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -168,6 +169,12 @@
 
 - 欢迎语支持 `{user}` 与 `{server}` 占位符，空模板使用默认文案。
 - 概览页提供模板输入与保存；失败回滚。
+
+### M23 欢迎语预览（完成）
+
+- 模板输入框下方即时预览最终欢迎语。
+- 支持 `{user}`/`{server}` 替换与空模板默认文案。
+
 
 
 

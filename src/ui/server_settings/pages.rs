@@ -355,6 +355,29 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         cx,
                     )),
             )
+            .child({
+                let server = app.active_server_ref().name.clone();
+                let template = app.welcome_template_edit.read(cx).value().trim().to_string();
+                let preview = if template.is_empty() {
+                    if crate::i18n::is_en() {
+                        format!("Welcome 你 to {server}!")
+                    } else {
+                        format!("欢迎 你 加入 {server}！")
+                    }
+                } else {
+                    template
+                        .replace("{user}", "你")
+                        .replace("{server}", &server)
+                };
+                div()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_rail()))
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(format!("{}: {preview}", crate::i18n::t("预览")))
+            })
             .child(hint("留空使用默认欢迎语；支持 {user} 与 {server}。"))
     })
     .child({

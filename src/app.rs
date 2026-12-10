@@ -2927,6 +2927,13 @@ impl DiscordApp {
         })
         .detach();
 
+        cx.subscribe_in(&welcome_template_edit, window, |this, _, event: &InputEvent, _, cx| match event {
+            InputEvent::Change => cx.notify(),
+            InputEvent::PressEnter { secondary: false, .. } => this.save_server_welcome_template(cx),
+            _ => {}
+        })
+        .detach();
+
         // 昵称输入框按 Enter 保存（空值表示清除昵称）。
         cx.subscribe_in(&member_nick_input, window, |this, _, event: &InputEvent, window, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
