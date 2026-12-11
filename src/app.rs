@@ -575,7 +575,7 @@ pub(crate) struct FriendGroupPickerState {
 }
 
 /// 用户设置页左侧分类。仅作为选择状态，展示与文案在 ui/settings 中映射。
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum SettingsSection {
     Account,
     Privacy,
@@ -630,7 +630,7 @@ impl ThemeChoice {
 }
 
 /// 服务器设置页左侧分类。
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum ServerSettingsSection {
     Overview,
     Roles,
@@ -27130,6 +27130,8 @@ impl DiscordApp {
             blocked_users: self.blocked_users.clone(),
             call_history: self.call_history.clone(),
             voice_history: self.voice_history.clone(),
+            settings_recent: self.settings_recent.clone(),
+            server_settings_recent: self.server_settings_recent.clone(),
             me: self.me.clone(),
             active_server: self.active_server,
             active_channel: self.active_channel.clone(),
@@ -27198,6 +27200,10 @@ impl DiscordApp {
             self.voice_history = saved.voice_history;
             self.voice_history.truncate(30);
         }
+        self.settings_recent = saved.settings_recent;
+        self.settings_recent.truncate(4);
+        self.server_settings_recent = saved.server_settings_recent;
+        self.server_settings_recent.truncate(4);
         // 旧快照没有 invites 字段时保留种子邀请，而不是清空。
         if let Some(invites) = saved.invites {
             self.invites = invites;

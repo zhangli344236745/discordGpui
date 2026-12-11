@@ -95,6 +95,10 @@ pub struct Snapshot {
     #[serde(default)]
     pub voice_history: Vec<super::models::VoiceHistoryRecord>,
     #[serde(default)]
+    pub settings_recent: Vec<crate::app::SettingsSection>,
+    #[serde(default)]
+    pub server_settings_recent: Vec<crate::app::ServerSettingsSection>,
+    #[serde(default)]
     pub me: MyProfile,
     #[serde(default)]
     pub active_server: usize,
