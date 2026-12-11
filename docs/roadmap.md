@@ -65,6 +65,7 @@
 | M47 | 资料卡角色样式 | Role Styles | `profile-role-styles` | ✅ 已完成 |
 | M48 | 资料卡角色钻取 | Role Drilldown | `profile-role-drilldown` | ✅ 已完成 |
 | M49 | 服务器图标上传 | Server Icon | `server-icon-upload` | ✅ 已完成 |
+| M50 | 发现页服务器图标 | Discover Icons | `discover-server-icons` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -332,6 +333,12 @@
 
 - 管理员可上传/移除服务器图标，服务器栏与概览预览渲染图片。
 - 空图标回退首字符徽标；上传复用附件存储与图片缓存。
+
+### M50 发现页服务器图标（完成）
+
+- 发现页网格、推荐与详情统一渲染上传图标。
+- 加载中/无图时显示徽标占位。
+
 
 
 

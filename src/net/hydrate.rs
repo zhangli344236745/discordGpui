@@ -121,6 +121,7 @@ pub(crate) fn discover_server_from(dto: &DiscoverServerDto) -> DiscoverServer {
         name: dto.name.clone(),
         badge: dto.name.chars().next().unwrap_or('?').to_string(),
         color: dto.icon_color,
+        icon_url: dto.icon_url.clone(),
         category: leak(dto.category.clone()),
         members: dto.member_count as usize,
         description: dto.description.clone(),

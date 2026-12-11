@@ -17677,6 +17677,7 @@ impl DiscordApp {
                             id: dto.id,
                             name: dto.name,
                             color: dto.icon_color,
+                            icon_url: dto.icon_url,
                             description: dto.description,
                             category: dto.category,
                             tags: dto.tags,
