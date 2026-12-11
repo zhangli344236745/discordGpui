@@ -84,6 +84,14 @@ fn bookmark_card(marker: &Bookmark, cx: &mut Context<DiscordApp>) -> impl IntoEl
                         .text_size(px(12.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(marker.color))
+                        .hover(|el| el.text_color(rgb(palette::accent())))
+                        .id(format!("bookmark-author-{author}"))
+                        .on_click(cx.listener({
+                            let author = author.clone();
+                            move |this, _, _, cx| {
+                                this.set_bookmark_author(Some(author.clone()), cx)
+                            }
+                        }))
                         .child(author),
                 )
                 .child(
@@ -222,7 +230,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .min_w_0(),
         );
 
-    let filters = h_flex().flex_wrap().gap_1().mx_2().mb_1().children(
+    let mut filters = h_flex().flex_wrap().gap_1().mx_2().mb_1().children(
         BookmarkFilter::ALL.into_iter().map(|filter| {
             filter_chip(
                 crate::i18n::t(filter.label()),
@@ -233,6 +241,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             )
         }),
     );
+    if let Some(author) = &app.bookmark_author {
+        filters = filters.child(filter_chip(
+            format!("{}: {author} ×", crate::i18n::t("筛选")),
+            true,
+            "bookmarks-author-clear",
+            Box::new(|this, _, cx| this.set_bookmark_author(None, cx)),
+            cx,
+        ));
+    }
 
     let mut body = v_flex()
         .flex_1()

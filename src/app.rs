@@ -996,6 +996,7 @@ pub struct DiscordApp {
     pub(crate) show_bookmarks: bool,
     pub(crate) bookmark_query: String,
     pub(crate) bookmark_filter: BookmarkFilter,
+    pub(crate) bookmark_author: Option<String>,
     pub(crate) bookmark_search: Entity<InputState>,
     pub(crate) bookmark_notice: Option<String>,
 
@@ -3479,6 +3480,7 @@ impl DiscordApp {
             show_bookmarks: false,
             bookmark_query: String::new(),
             bookmark_filter: BookmarkFilter::All,
+            bookmark_author: None,
             bookmark_search,
             bookmark_notice: None,
             welcome_screens: seed_welcome_screens(),
@@ -13745,6 +13747,15 @@ impl DiscordApp {
     }
 
     /// 面板列表：按关键词过滤，保持「最近保存在前」的顺序。
+    pub(crate) fn set_bookmark_author(
+        &mut self,
+        author: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.bookmark_author = author;
+        cx.notify();
+    }
+
     pub(crate) fn set_bookmark_filter(
         &mut self,
         filter: BookmarkFilter,
@@ -13759,6 +13770,11 @@ impl DiscordApp {
         self.bookmarks
             .iter()
             .filter(|b| b.matches(&query))
+            .filter(|bookmark| {
+                self.bookmark_author
+                    .as_deref()
+                    .is_none_or(|author| bookmark.author == author)
+            })
             .filter(|bookmark| match self.bookmark_filter {
                 BookmarkFilter::All => true,
                 BookmarkFilter::Channel => !bookmark.is_dm,

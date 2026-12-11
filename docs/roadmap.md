@@ -83,6 +83,7 @@
 | M65 | 欢迎屏幕横幅 | Welcome Banner | `welcome-banner` | ✅ 已完成 |
 | M66 | 书签 CSV 导出 | Bookmarks CSV | `bookmarks-csv-export` | ✅ 已完成 |
 | M67 | 书签来源/时间筛选 | Bookmarks Filter | `bookmarks-filter` | ✅ 已完成 |
+| M68 | 书签按作者筛选 | Bookmarks Author | `bookmarks-author-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -440,6 +441,12 @@
 
 - 书签支持频道/私信与 7/30 天筛选。
 - 与搜索叠加，导出跟随结果。
+
+### M68 书签按作者筛选（完成）
+
+- 点击书签作者按作者筛选，支持 Chip 清除。
+- 与搜索、来源、时间叠加，导出跟随结果。
+
 
 
 
