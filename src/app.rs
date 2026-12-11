@@ -1491,6 +1491,8 @@ pub struct DiscordApp {
     pub(crate) call_history: Vec<crate::data::CallRecord>,
     pub(crate) call_history_notice: Option<String>,
     pub(crate) call_history_range: CallRange,
+    pub(crate) call_history_search: Entity<InputState>,
+    pub(crate) call_history_query: String,
     pub(crate) show_call_history: bool,
     /// 服务器斜杠命令缓存（服务器名 → 命令列表）。
     pub(crate) commands_by_server: HashMap<String, Vec<crate::net::dto::SlashCommandDto>>,
@@ -2669,6 +2671,8 @@ impl DiscordApp {
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索"));
         let inbox_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索通知"));
+        let call_history_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索通话记录"));
         let audit_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索审计日志"));
         let dm_search = cx.new(|cx| InputState::new(window, cx).placeholder("查找或开始对话"));
         let group_name_input =
@@ -2871,6 +2875,15 @@ impl DiscordApp {
         cx.subscribe_in(&audit_search, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.audit_query = this.audit_search.read(cx).value().trim().to_string();
+                cx.notify();
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&call_history_search, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.call_history_query =
+                    this.call_history_search.read(cx).value().trim().to_lowercase();
                 cx.notify();
             }
         })
@@ -3278,6 +3291,7 @@ impl DiscordApp {
             search,
             search_query: String::new(),
             inbox_search,
+            call_history_search,
             audit_search,
             inbox_query: String::new(),
             dm_search,
@@ -3803,6 +3817,7 @@ impl DiscordApp {
             call_history: Vec::new(),
             call_history_notice: None,
             call_history_range: CallRange::All,
+            call_history_query: String::new(),
             show_call_history: false,
             commands_by_server: HashMap::new(),
             command_usage_range: CommandUsageRange::All,
@@ -16690,6 +16705,8 @@ impl DiscordApp {
                 self.call_history_range
                     .seconds()
                     .is_none_or(|limit| now.saturating_sub(record.at) <= limit)
+                    && (self.call_history_query.is_empty()
+                        || record.friend.to_lowercase().contains(&self.call_history_query))
             })
             .collect()
     }

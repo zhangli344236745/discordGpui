@@ -9,7 +9,8 @@ use crate::ui::theme::palette;
 use crate::ui::{avatar, ico};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 /// 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前。
@@ -248,6 +249,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 })),
                         ),
                 ),
+        )
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.call_history_search), Size::Small)
+                .w_full(),
         )
         .child(
             h_flex()

@@ -71,6 +71,7 @@
 | M53 | 通话/语音记录导出 | History CSV | `history-csv-export` | ✅ 已完成 |
 | M54 | 通话记录时间筛选 | Call Range | `call-history-range` | ✅ 已完成 |
 | M55 | 语音记录时间筛选 | Voice Range | `voice-history-range` | ✅ 已完成 |
+| M56 | 通话记录搜索 | Call Search | `call-history-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -368,6 +369,12 @@
 
 - 语音记录新增今天 / 7 天 / 30 天筛选。
 - 进行中记录不受筛选影响，导出跟随范围。
+
+### M56 通话记录搜索（完成）
+
+- 通话记录支持按好友/群组名称搜索。
+- 与时间范围叠加，导出跟随搜索结果。
+
 
 
 
