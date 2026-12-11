@@ -75,6 +75,7 @@
 | M57 | 语音记录范围 | Voice Scope | `voice-history-scope` | ✅ 已完成 |
 | M58 | 语音记录搜索 | Voice Search | `voice-history-search` | ✅ 已完成 |
 | M59 | 服务器设置搜索 | Settings Search | `server-settings-search` | ✅ 已完成 |
+| M60 | 用户设置搜索 | User Settings Search | `user-settings-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -392,6 +393,12 @@
 
 - 服务器设置侧栏新增分类搜索，支持中英文名。
 - 无匹配提示，清空恢复全部。
+
+### M60 用户设置搜索（完成）
+
+- 用户设置侧栏新增分类搜索，按当前语言分类名过滤。
+- 非管理员分类仍隐藏，无匹配提示。
+
 
 
 

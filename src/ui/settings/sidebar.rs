@@ -2,7 +2,8 @@
 
 use gpui_kit::*;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::DiscordApp;
@@ -31,6 +32,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(crate::i18n::t("用户设置")),
         );
 
+    column = column.child(
+        <Input as Sizable>::with_size(Input::new(&app.settings_search), Size::Small)
+            .mx_2()
+            .mb_2(),
+    );
+
+    let mut matches = 0usize;
     for (index, (section, _label, icon)) in SECTIONS.iter().enumerate() {
         if (*section == crate::app::SettingsSection::AppReview
             || *section == crate::app::SettingsSection::ServerReview
@@ -40,6 +48,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             continue;
         }
         let label = crate::i18n::settings_section_label(app.language, *section);
+        if !app.settings_query.is_empty()
+            && !label.to_lowercase().contains(&app.settings_query)
+        {
+            continue;
+        }
+        matches += 1;
         let active = app.settings_section == *section;
         let value = *section;
         let id = format!("settings-section-{index}");
@@ -80,6 +94,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     this.select_settings_section(value, cx);
                     cx.notify();
                 })),
+        );
+    }
+    if matches == 0 {
+        column = column.child(
+            div()
+                .px_3()
+                .py_2()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的设置")),
         );
     }
 

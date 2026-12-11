@@ -1094,6 +1094,8 @@ pub struct DiscordApp {
     // 用户设置页：覆盖主界面的独立视图。
     pub(crate) show_settings: bool,
     pub(crate) settings_section: SettingsSection,
+    pub(crate) settings_search: Entity<InputState>,
+    pub(crate) settings_query: String,
     pub(crate) theme_choice: ThemeChoice,
     pub(crate) language: crate::i18n::Language,
     pub(crate) compact_messages: bool,
@@ -2821,6 +2823,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("用一两句话介绍这个服务器"));
         let server_settings_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索设置"));
+        let settings_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索设置"));
         let welcome_template_edit = cx.new(|cx| {
             InputState::new(window, cx).placeholder("欢迎语模板，支持 {user} 与 {server}")
         });
@@ -3111,6 +3115,15 @@ impl DiscordApp {
         cx.subscribe_in(&server_desc_edit, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.save_server_overview(cx);
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&settings_search, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.settings_query =
+                    this.settings_search.read(cx).value().trim().to_lowercase();
+                cx.notify();
             }
         })
         .detach();
@@ -3541,6 +3554,8 @@ impl DiscordApp {
             editing_message: None,
             show_settings: false,
             settings_section: SettingsSection::Account,
+            settings_search,
+            settings_query: String::new(),
             theme_choice: ThemeChoice::Dark,
             language: crate::i18n::Language::Zh,
             compact_messages: false,
