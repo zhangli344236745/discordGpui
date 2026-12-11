@@ -60,6 +60,7 @@
 | M42 | 审计按成员筛选 | Audit Actor Filter | `audit-actor-filter` | ✅ 已完成 |
 | M43 | 审计按时间清理 | Audit Retention | `audit-retention-cleanup` | ✅ 已完成 |
 | M44 | 资料卡加入时间 | Join Time | `profile-join-time` | ✅ 已完成 |
+| M45 | 资料卡复制 ID | Copy ID | `profile-copy-id` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -302,6 +303,12 @@
 
 - 成员资料卡显示真实加入时长，支持中英文。
 - 非成员资料不显示该行。
+
+### M45 资料卡复制 ID（完成）
+
+- 资料卡显示「复制 ID」，从成员/人员索引解析用户 ID。
+- 无 ID 时隐藏，支持中英文。
+
 
 
 

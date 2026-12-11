@@ -260,6 +260,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "入群自动角色" => "Auto roles on join",
         "入群预览" => "Join preview",
         "自我角色" => "Self roles",
+        "复制 ID" => "Copy ID",
         "搜索审计日志" => "Search audit log",
         "清理 30 天前" => "Prune older than 30d",
         "24 小时" => "24 hours",
@@ -832,6 +833,7 @@ mod tests {
         assert_eq!(super::en_ui("入群自动角色"), Some("Auto roles on join"));
         assert_eq!(super::en_ui("入群预览"), Some("Join preview"));
         assert_eq!(super::en_ui("自我角色"), Some("Self roles"));
+        assert_eq!(super::en_ui("复制 ID"), Some("Copy ID"));
         assert_eq!(super::en_ui("搜索审计日志"), Some("Search audit log"));
         assert_eq!(
             super::en_ui("清理 30 天前"),

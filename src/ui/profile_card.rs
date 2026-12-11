@@ -111,6 +111,24 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .child(info.joined.clone().unwrap_or_default()),
                     )
                 })
+                .when(info.user_id.is_some(), |el| {
+                    let user_id = info.user_id.clone().unwrap_or_default();
+                    el.child(
+                        h_flex()
+                            .gap_1()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_dim()))
+                            .hover(|el| el.text_color(rgb(palette::text_link())))
+                            .id("profile-copy-id")
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                    user_id.clone(),
+                                ));
+                            }))
+                            .child(ico(IconName::Copy, Size::XSmall))
+                            .child(crate::i18n::t("复制 ID")),
+                    )
+                })
                 .child(
                     h_flex()
                         .gap_2()

@@ -2094,6 +2094,7 @@ pub(crate) struct ProfileInfo {
     pub(crate) activity: &'static str,
     pub(crate) role: &'static str,
     pub(crate) joined: Option<String>,
+    pub(crate) user_id: Option<String>,
 }
 
 /// 计算未读分隔线位置：优先用最后已读消息 id，否则按未读条数从底部推算。
@@ -4193,6 +4194,12 @@ impl DiscordApp {
             })
             .unwrap_or(if online { "正在使用 GPUI Kit" } else { "离线" });
         let role = member.and_then(|m| m.role).unwrap_or("成员");
+        let user_id = self
+            .remote
+            .members
+            .get(&format!("{}/{}", self.active_server_name(), base))
+            .cloned()
+            .or_else(|| self.remote.people.get(base).cloned());
 
         ProfileInfo {
             name: base,
@@ -4201,6 +4208,7 @@ impl DiscordApp {
             activity,
             role,
             joined: member.map(|m| m.joined_label()),
+            user_id,
         }
     }
 
