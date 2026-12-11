@@ -138,7 +138,7 @@ fn list(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .bottom_0()
         .child(
             v_flex()
-                .h(px(96.))
+                .h(px(132.))
                 .flex_shrink_0()
                 .px_6()
                 .pt_4()
@@ -183,7 +183,38 @@ fn list(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 cx,
                             )
                         })),
-                ),
+                )
+                .child({
+                    let tags = app.forum_tags();
+                    let mut row = h_flex().gap_2().items_center().flex_wrap();
+                    row = row.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(palette::text_muted()))
+                            .child(crate::i18n::t("标签")),
+                    );
+                    row = row.child(filter_chip(
+                        crate::i18n::t("全部"),
+                        app.forum_tag_filter.is_none(),
+                        "forum-tag-all",
+                        Box::new(|this, _, cx| this.set_forum_tag_filter(None, cx)),
+                        cx,
+                    ));
+                    for tag in tags {
+                        let value = tag.clone();
+                        let active = app.forum_tag_filter.as_deref() == Some(tag.as_str());
+                        row = row.child(filter_chip(
+                            tag,
+                            active,
+                            format!("forum-tag-{value}"),
+                            Box::new(move |this, _, cx| {
+                                this.set_forum_tag_filter(Some(value.clone()), cx);
+                            }),
+                            cx,
+                        ));
+                    }
+                    row
+                }),
         )
         .child(
             v_flex()

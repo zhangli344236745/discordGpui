@@ -67,6 +67,7 @@
 | M49 | 服务器图标上传 | Server Icon | `server-icon-upload` | ✅ 已完成 |
 | M50 | 发现页服务器图标 | Discover Icons | `discover-server-icons` | ✅ 已完成 |
 | M51 | 统一服务器图标组件 | Icon Component | `server-icon-component` | ✅ 已完成 |
+| M52 | 论坛标签筛选 | Forum Tags | `forum-tag-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -344,6 +345,12 @@
 
 - 新增 `ui::server_icon`，统一图片/徽标、圆角、裁切与占位。
 - 服务器栏、设置、发现页与服务器菜单全部复用。
+
+### M52 论坛标签筛选（完成）
+
+- 论坛列表新增标签筛选行，与搜索、排序叠加。
+- 标签来自当前频道帖子去重，支持「全部」清除。
+
 
 
 

@@ -871,6 +871,7 @@ pub struct DiscordApp {
     pub(crate) forum_posts: Vec<ForumPost>,
     pub(crate) forum_open: Option<String>,
     pub(crate) forum_sort: ForumSort,
+    pub(crate) forum_tag_filter: Option<String>,
     pub(crate) forum_query: String,
     pub(crate) forum_search: Entity<InputState>,
     pub(crate) show_forum_composer: bool,
@@ -3293,6 +3294,7 @@ impl DiscordApp {
             forum_posts: seed_forum_posts(),
             forum_open: None,
             forum_sort: ForumSort::Recent,
+            forum_tag_filter: None,
             forum_query: String::new(),
             forum_search,
             show_forum_composer: false,
@@ -13042,7 +13044,15 @@ impl DiscordApp {
         let mut posts: Vec<ForumPost> = self
             .forum_posts
             .iter()
-            .filter(|post| post.server == server && post.channel == channel && post.matches(&query))
+            .filter(|post| {
+                post.server == server
+                    && post.channel == channel
+                    && post.matches(&query)
+                    && self
+                        .forum_tag_filter
+                        .as_deref()
+                        .is_none_or(|tag| post.tags.iter().any(|value| value == tag))
+            })
             .cloned()
             .collect();
         // 未回应筛选：只保留零回帖的帖子。
@@ -13066,6 +13076,32 @@ impl DiscordApp {
     pub(crate) fn forum_open_post(&self) -> Option<ForumPost> {
         let id = self.forum_open.as_deref()?;
         self.forum_posts.iter().find(|post| post.id == id).cloned()
+    }
+
+    pub(crate) fn forum_tags(&self) -> Vec<String> {
+        let (server, channel) = self.forum_key();
+        let mut tags: Vec<String> = Vec::new();
+        for post in self
+            .forum_posts
+            .iter()
+            .filter(|post| post.server == server && post.channel == channel)
+        {
+            for tag in &post.tags {
+                if !tags.iter().any(|value| value == tag) {
+                    tags.push(tag.clone());
+                }
+            }
+        }
+        tags
+    }
+
+    pub(crate) fn set_forum_tag_filter(
+        &mut self,
+        tag: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.forum_tag_filter = tag;
+        cx.notify();
     }
 
     pub(crate) fn set_forum_sort(&mut self, sort: ForumSort, cx: &mut Context<Self>) {
