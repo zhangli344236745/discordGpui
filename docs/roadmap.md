@@ -70,6 +70,7 @@
 | M52 | 论坛标签筛选 | Forum Tags | `forum-tag-filter` | ✅ 已完成 |
 | M53 | 通话/语音记录导出 | History CSV | `history-csv-export` | ✅ 已完成 |
 | M54 | 通话记录时间筛选 | Call Range | `call-history-range` | ✅ 已完成 |
+| M55 | 语音记录时间筛选 | Voice Range | `voice-history-range` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -362,6 +363,12 @@
 
 - 通话记录新增今天 / 7 天 / 30 天筛选。
 - 导出跟随当前时间范围。
+
+### M55 语音记录时间筛选（完成）
+
+- 语音记录新增今天 / 7 天 / 30 天筛选。
+- 进行中记录不受筛选影响，导出跟随范围。
+
 
 
 

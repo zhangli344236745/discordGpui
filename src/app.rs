@@ -669,6 +669,42 @@ pub(crate) enum MemberSort {
     Recent,
 }
 
+/// 语音记录时间范围。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VoiceHistoryRange {
+    All,
+    Today,
+    Week,
+    Month,
+}
+
+impl VoiceHistoryRange {
+    pub(crate) const ALL: [VoiceHistoryRange; 4] = [
+        VoiceHistoryRange::All,
+        VoiceHistoryRange::Today,
+        VoiceHistoryRange::Week,
+        VoiceHistoryRange::Month,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            VoiceHistoryRange::All => "全部",
+            VoiceHistoryRange::Today => "今天",
+            VoiceHistoryRange::Week => "7 天",
+            VoiceHistoryRange::Month => "30 天",
+        }
+    }
+
+    fn seconds(self) -> Option<u64> {
+        match self {
+            VoiceHistoryRange::All => None,
+            VoiceHistoryRange::Today => Some(86_400),
+            VoiceHistoryRange::Week => Some(7 * 86_400),
+            VoiceHistoryRange::Month => Some(30 * 86_400),
+        }
+    }
+}
+
 /// 通话记录时间范围。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CallRange {
@@ -1391,6 +1427,7 @@ pub struct DiscordApp {
     /// 本地语音频道会话记录与当前加入时刻。
     pub(crate) voice_history: Vec<crate::data::VoiceHistoryRecord>,
     pub(crate) voice_history_notice: Option<String>,
+    pub(crate) voice_history_range: VoiceHistoryRange,
     pub(crate) show_voice_history: bool,
     pub(crate) voice_joined_at: Option<std::time::Instant>,
     /// 本地静音的远端参与者显示名。
@@ -3742,6 +3779,7 @@ impl DiscordApp {
             voice_device_note: None,
             voice_history: Vec::new(),
             voice_history_notice: None,
+            voice_history_range: VoiceHistoryRange::All,
             show_voice_history: false,
             voice_joined_at: None,
             voice_local_muted: std::collections::HashSet::new(),
@@ -16572,11 +16610,33 @@ impl DiscordApp {
             return Vec::new();
         }
         let server = self.active_server_name();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
         self.voice_history
             .iter()
-            .filter(|record| record.server == server && record.channel == self.active_channel)
+            .filter(|record| {
+                record.server == server
+                    && record.channel == self.active_channel
+                    && self
+                        .voice_history_range
+                        .seconds()
+                        .is_none_or(|limit| {
+                            now.saturating_sub(record.joined_at) <= limit
+                        })
+            })
             .cloned()
             .collect()
+    }
+
+    pub(crate) fn set_voice_history_range(
+        &mut self,
+        range: VoiceHistoryRange,
+        cx: &mut Context<Self>,
+    ) {
+        self.voice_history_range = range;
+        cx.notify();
     }
 
     pub(crate) fn toggle_voice_history(&mut self, cx: &mut Context<Self>) {

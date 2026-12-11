@@ -4,7 +4,8 @@
 
 use gpui_kit::*;
 
-use crate::app::DiscordApp;
+use crate::app::{DiscordApp, VoiceHistoryRange};
+use crate::ui::filter_chip;
 use crate::data::VoiceHistoryRecord;
 use crate::ui::theme::palette;
 use crate::ui::ico;
@@ -320,6 +321,22 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                 })),
                                         ),
                                 ),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .px_1()
+                                .children(VoiceHistoryRange::ALL.into_iter().map(|range| {
+                                    filter_chip(
+                                        crate::i18n::t(range.label()),
+                                        app.voice_history_range == range,
+                                        format!("voice-range-{}", range.label()),
+                                        Box::new(move |this, _, cx| {
+                                            this.set_voice_history_range(range, cx)
+                                        }),
+                                        cx,
+                                    )
+                                })),
                         )
                         .child(list),
                 ),
