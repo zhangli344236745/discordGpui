@@ -2093,6 +2093,7 @@ pub(crate) struct ProfileInfo {
     pub(crate) online: bool,
     pub(crate) activity: &'static str,
     pub(crate) role: &'static str,
+    pub(crate) joined: Option<String>,
 }
 
 /// 计算未读分隔线位置：优先用最后已读消息 id，否则按未读条数从底部推算。
@@ -4199,6 +4200,7 @@ impl DiscordApp {
             online,
             activity,
             role,
+            joined: member.map(|m| m.joined_label()),
         }
     }
 

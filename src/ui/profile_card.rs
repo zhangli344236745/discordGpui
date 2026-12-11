@@ -6,6 +6,7 @@ use crate::ui::{avatar, ico, icon_button};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::prelude::FluentBuilder as _;
 
 /// 用户资料卡弹层：点击消息作者或成员弹出，展示身份信息并提供私信入口。
 /// 绝对定位，由 app 顶层 Render 挂到相对定位的根容器上。
@@ -100,6 +101,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::text_secondary()))
                         .child(info.activity),
                 )
+                .when(info.joined.is_some(), |el| {
+                    el.child(
+                        h_flex()
+                            .gap_1()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(ico(IconName::CalendarDays, Size::XSmall))
+                            .child(info.joined.clone().unwrap_or_default()),
+                    )
+                })
                 .child(
                     h_flex()
                         .gap_2()

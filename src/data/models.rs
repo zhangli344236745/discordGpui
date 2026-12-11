@@ -1897,6 +1897,17 @@ impl Member {
     /// 加入时间文案：刚刚 / 分钟 / 小时 / 天。
     pub fn joined_label(&self) -> String {
         let minutes = self.joined_minutes;
+        if crate::i18n::is_en() {
+            return if minutes == 0 {
+                "joined just now".into()
+            } else if minutes < 60 {
+                format!("joined {minutes} min ago")
+            } else if minutes < 24 * 60 {
+                format!("joined {} h ago", minutes / 60)
+            } else {
+                format!("joined {} d ago", minutes / (24 * 60))
+            };
+        }
         if minutes == 0 {
             "刚刚加入".into()
         } else if minutes < 60 {
