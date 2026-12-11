@@ -376,6 +376,7 @@ async def toggle_self_role(
             ctx.user.id,
             audit.KIND_ROLE,
             f"领取了自我角色 / {role.name}",
+            target=role.id,
         )
     elif not body.assigned and existing is not None:
         await db.delete(existing)
@@ -385,6 +386,7 @@ async def toggle_self_role(
             ctx.user.id,
             audit.KIND_ROLE,
             f"取消了自我角色 / {role.name}",
+            target=role.id,
         )
     await db.commit()
     return {"id": role.id, "assigned": body.assigned}

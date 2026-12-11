@@ -24055,6 +24055,7 @@ impl DiscordApp {
                     || entry.actor.to_lowercase().contains(&query)
                     || entry.action.to_lowercase().contains(&query)
                     || entry.detail.to_lowercase().contains(&query)
+                    || entry.target.to_lowercase().contains(&query)
             })
             .collect()
     }

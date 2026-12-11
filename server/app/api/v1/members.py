@@ -175,7 +175,7 @@ async def patch_member(
         ctx.require("MANAGE_SERVER")
     member = await guild_admin.get_member(db, server_id, user_id)
     member.nickname = body.nickname.strip()
-    audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"修改了成员昵称 / {user_id}")
+    audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"修改了成员昵称 / {user_id}", target=user_id)
     payload = await _member_out(db, server_id, user_id, ctx.server.owner_id)
     outbox.queue(db, "server", server_id, Event.MEMBER_UPDATE, payload)
     await db.commit()
@@ -211,7 +211,7 @@ async def timeout_member(
         target.timeout_reason = body.reason.strip()
         target.timeout_by = ctx.user.id
         detail = f"禁言成员 {body.minutes} 分钟"
-    audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"{detail} / {user_id}")
+    audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"{detail} / {user_id}", target=user_id)
     payload = await _member_out(db, server_id, user_id, ctx.server.owner_id)
     outbox.queue(db, "server", server_id, Event.MEMBER_UPDATE, payload)
     await db.commit()
@@ -236,7 +236,7 @@ async def kick_member(
     await db.delete(target)
     await db.execute(delete(MemberRole).where(MemberRole.server_id == server_id, MemberRole.user_id == user_id))
     ctx.server.member_count = max(0, ctx.server.member_count - 1)
-    audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"移出了成员 / {user_id}")
+    audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"移出了成员 / {user_id}", target=user_id)
     outbox.queue(db, "server", server_id, Event.MEMBER_LEAVE, _member_event(server_id, user_id))
     await db.commit()
     return {"removed": True, "user_id": user_id}
@@ -282,7 +282,7 @@ async def create_role(
     )
     db.add(role)
     await db.flush()
-    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_ROLE, f"创建了角色 / {role.name}")
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_ROLE, f"创建了角色 / {role.name}", target=role.id)
     payload = _role_out(role)
     outbox.queue(db, "server", ctx.server.id, Event.ROLE_CREATE, payload)
     await db.commit()
@@ -344,6 +344,7 @@ async def bulk_assign_role(
         ctx.user.id,
         audit.KIND_ROLE,
         f"{'批量授予' if body.assigned else '批量移除'}角色 / {role.name}",
+        target=role.id,
     )
     await db.commit()
     return {"updated": updated, "assigned": body.assigned}
@@ -438,7 +439,7 @@ async def patch_role(
     if body.icon is not None:
         role.icon = body.icon.strip()
 
-    audit.log(db, server.id, user.id, audit.KIND_ROLE, f"更新了角色 / {role.name}")
+    audit.log(db, server.id, user.id, audit.KIND_ROLE, f"更新了角色 / {role.name}", target=role.id)
     payload = _role_out(role)
     outbox.queue(db, "server", server.id, Event.ROLE_UPDATE, payload)
     await db.commit()
@@ -463,7 +464,7 @@ async def delete_role(
     await db.execute(delete(PermissionGrant).where(PermissionGrant.role_id == role.id))
     await db.execute(delete(ChannelOverride).where(ChannelOverride.role_id == role.id))
     await db.delete(role)
-    audit.log(db, server.id, user.id, audit.KIND_ROLE, f"删除了角色 / {role.name}")
+    audit.log(db, server.id, user.id, audit.KIND_ROLE, f"删除了角色 / {role.name}", target=role.id)
     outbox.queue(db, "server", server.id, Event.ROLE_DELETE, {"id": role_id, "server_id": server.id})
     await db.commit()
     return {"deleted": True}
@@ -498,6 +499,7 @@ async def assign_role(
         ctx.user.id,
         audit.KIND_ROLE,
         f"{'授予' if body.assigned else '移除'}角色 / {role.name} → {user_id}",
+        target=user_id,
     )
     payload = await _member_out(db, server_id, user_id, ctx.server.owner_id)
     outbox.queue(db, "server", server_id, Event.MEMBER_UPDATE, payload)
@@ -1489,7 +1491,7 @@ async def create_ban(
     deleted = await guild_admin.soft_delete_recent_messages(
         db, ctx.server.id, body.user_id, body.delete_days
     )
-    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_MEMBER, f"封禁了成员 / {target.username}")
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_MEMBER, f"封禁了成员 / {target.username}", target=body.user_id)
     outbox.queue(db, "server", ctx.server.id, Event.MEMBER_LEAVE, _member_event(ctx.server.id, body.user_id))
     await db.commit()
     return {
@@ -1512,6 +1514,6 @@ async def remove_ban(
     ban = await db.get(Ban, (server_id, user_id))
     if ban is not None:
         await db.delete(ban)
-        audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"撤销封禁 / {user_id}")
+        audit.log(db, server_id, ctx.user.id, audit.KIND_MEMBER, f"撤销封禁 / {user_id}", target=user_id)
         await db.commit()
     return {"user_id": user_id, "banned": False}

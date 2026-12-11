@@ -676,6 +676,8 @@ pub struct AuditDto {
     #[serde(default)]
     pub detail: String,
     #[serde(default)]
+    pub target: String,
+    #[serde(default)]
     pub created_at: String,
     #[serde(default)]
     pub minutes_ago: u32,

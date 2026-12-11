@@ -1085,6 +1085,9 @@ pub struct AuditEntry {
     pub action: String,
     /// 具体内容，如「开发者社区 → Dev Community」；允许为空。
     pub detail: String,
+    /// 关联目标 ID（成员/角色/频道）；可为空。
+    #[serde(default)]
+    pub target: String,
     /// 服务端创建时间（ISO）；本地演示日志为空。
     #[serde(default)]
     pub created_at: String,
@@ -1108,6 +1111,7 @@ impl AuditEntry {
             actor: actor.into(),
             action: action.into(),
             detail: detail.into(),
+            target: String::new(),
             created_at: String::new(),
             minutes_ago: 0,
         }

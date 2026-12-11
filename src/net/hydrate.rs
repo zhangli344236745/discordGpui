@@ -654,6 +654,7 @@ pub fn audit_entry_from_dto(entry: &AuditDto, seq: u32) -> crate::data::AuditEnt
         detail,
     );
     audit_entry.id = entry.id.clone();
+    audit_entry.target = entry.target.clone();
     audit_entry.created_at = entry.created_at.clone();
     audit_entry.minutes_ago = entry.minutes_ago;
     audit_entry

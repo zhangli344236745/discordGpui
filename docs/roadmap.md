@@ -86,6 +86,7 @@
 | M68 | 书签按作者筛选 | Bookmarks Author | `bookmarks-author-filter` | ✅ 已完成 |
 | M69 | 目标平台验收工具 | Platform Smoke | `platform-verification-kit` | ✅ 已完成 |
 | M70 | 审计动作拆分 | Audit Action | `audit-action-split` | ✅ 已完成 |
+| M71 | 审计目标记录 | Audit Target | `audit-target-recording` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -458,6 +459,12 @@
 
 - 服务端 detail 按 ` / ` 拆为动作与补充内容。
 - 审计页不再统一显示「操作」，搜索可匹配动作。
+
+### M71 审计目标记录（完成）
+
+- 角色/成员关键操作写入审计 target。
+- 客户端保存 target 并纳入搜索。
+
 
 
 
