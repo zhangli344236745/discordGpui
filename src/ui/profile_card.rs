@@ -62,16 +62,25 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .child(info.name),
                     )
                     .child(
-                        h_flex().gap_2().items_center().child(
-                            div()
-                                .px_2()
-                                .py(px(2.))
-                                .rounded(px(4.))
-                                .bg(rgb(palette::bg_channel_selected()))
-                                .text_size(px(11.))
-                                .text_color(rgb(palette::text_secondary()))
-                                .child(info.role),
-                        )
+                        h_flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .items_center()
+                            .child(
+                                h_flex()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .children(info.roles.iter().map(|role| {
+                                        div()
+                                            .px_2()
+                                            .py(px(2.))
+                                            .rounded(px(4.))
+                                            .bg(rgb(palette::bg_channel_selected()))
+                                            .text_size(px(11.))
+                                            .text_color(rgb(palette::text_secondary()))
+                                            .child(*role)
+                                    })),
+                            )
                         .child(
                             h_flex()
                                 .gap_1()

@@ -1848,6 +1848,8 @@ pub struct Member {
     pub online: bool,
     #[serde(with = "crate::data::persist::opt_leaked_str")]
     pub role: Option<&'static str>,
+    /// 成员的全部角色名（服务端 role_ids 解析）。
+    pub roles: &'static [&'static str],
     #[serde(with = "crate::data::persist::opt_leaked_str")]
     pub nick: Option<&'static str>,
     /// 加入于多少分钟前（演示值是静态的）。
@@ -2907,6 +2909,7 @@ mod tests {
             color: 0x00a8fc,
             online: true,
             role: None,
+            roles: &[],
             nick: None,
             joined_minutes: minutes,
             timeout_until: None,
@@ -3270,6 +3273,7 @@ mod tests {
                 color: 0,
                 online: true,
                 role: Some("管理员"),
+                roles: &["管理员"],
                 nick: Some("岚, \"岚\""),
                 joined_minutes: 5,
                 timeout_until: None,
@@ -3282,6 +3286,7 @@ mod tests {
                 color: 0,
                 online: false,
                 role: None,
+                roles: &[],
                 nick: None,
                 joined_minutes: 60,
                 timeout_until: None,

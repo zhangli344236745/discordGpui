@@ -2093,6 +2093,7 @@ pub(crate) struct ProfileInfo {
     pub(crate) online: bool,
     pub(crate) activity: &'static str,
     pub(crate) role: &'static str,
+    pub(crate) roles: Vec<&'static str>,
     pub(crate) joined: Option<String>,
     pub(crate) user_id: Option<String>,
 }
@@ -4194,6 +4195,10 @@ impl DiscordApp {
             })
             .unwrap_or(if online { "正在使用 GPUI Kit" } else { "离线" });
         let role = member.and_then(|m| m.role).unwrap_or("成员");
+        let roles = member
+            .map(|m| m.roles.to_vec())
+            .filter(|roles| !roles.is_empty())
+            .unwrap_or_else(|| vec![role]);
         let user_id = self
             .remote
             .members
@@ -4207,6 +4212,7 @@ impl DiscordApp {
             online,
             activity,
             role,
+            roles,
             joined: member.map(|m| m.joined_label()),
             user_id,
         }

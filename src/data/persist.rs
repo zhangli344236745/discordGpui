@@ -603,6 +603,8 @@ pub struct MemberOwned {
     #[serde(default)]
     pub role: Option<String>,
     #[serde(default)]
+    pub roles: Vec<String>,
+    #[serde(default)]
     pub nick: Option<String>,
     #[serde(default)]
     pub joined_minutes: u32,
@@ -622,6 +624,14 @@ impl From<MemberOwned> for super::models::Member {
             color: value.color,
             online: value.online,
             role: value.role.map(leak),
+            roles: Box::leak(
+                value
+                    .roles
+                    .into_iter()
+                    .map(leak)
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            ),
             nick: value.nick.map(leak),
             joined_minutes: value.joined_minutes,
             timeout_until: value.timeout_until.map(leak),

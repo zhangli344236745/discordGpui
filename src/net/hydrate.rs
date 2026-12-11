@@ -753,17 +753,21 @@ pub fn hydrate(data: BootData) -> Hydrated {
                         .people
                         .insert(member.display_name.clone(), member.user_id.clone());
                 }
-                let role = member
+                let role_names: Vec<&'static str> = member
                     .role_ids
                     .iter()
-                    .find_map(|role_id| member_role_names.get(role_id.as_str()).copied())
-                    .map(|name| leak(name.to_string()));
+                    .filter_map(|role_id| member_role_names.get(role_id.as_str()).copied())
+                    .map(|name| leak(name.to_string()))
+                    .collect();
+                let role = role_names.first().copied();
+                let roles = Box::leak(role_names.into_boxed_slice());
                 Member {
                     name: leak(member.username.clone()),
                     custom_status: leak(member.custom_status.clone()),
                     color: member.avatar_color,
                     online: online(&member.status) || member.is_owner,
                     role,
+                    roles,
                     nick: if display == member.display_name {
                         None
                     } else {

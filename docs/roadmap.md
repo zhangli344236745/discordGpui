@@ -61,6 +61,7 @@
 | M43 | 审计按时间清理 | Audit Retention | `audit-retention-cleanup` | ✅ 已完成 |
 | M44 | 资料卡加入时间 | Join Time | `profile-join-time` | ✅ 已完成 |
 | M45 | 资料卡复制 ID | Copy ID | `profile-copy-id` | ✅ 已完成 |
+| M46 | 资料卡全部角色 | All Roles | `profile-all-roles` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -308,6 +309,12 @@
 
 - 资料卡显示「复制 ID」，从成员/人员索引解析用户 ID。
 - 无 ID 时隐藏，支持中英文。
+
+### M46 资料卡全部角色（完成）
+
+- 成员模型保存全部角色名，资料卡以 Chip 展示。
+- 无角色回退「成员」，旧快照兼容。
+
 
 
 
