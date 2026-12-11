@@ -79,6 +79,7 @@
 | M61 | 设置最近访问 | Recent Sections | `settings-recent-sections` | ✅ 已完成 |
 | M62 | 设置最近访问持久化 | Recent Persist | `settings-recent-persist` | ✅ 已完成 |
 | M63 | 服务器横幅上传 | Server Banner | `server-banner-upload` | ✅ 已完成 |
+| M64 | 邀请弹层横幅 | Invite Banner | `invite-banner` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -416,6 +417,12 @@
 
 - 管理员可上传/移除服务器横幅，概览页预览。
 - 发现页服务器详情顶部展示横幅。
+
+### M64 邀请弹层横幅（完成）
+
+- 邀请弹层标题下展示服务器横幅。
+- 通用对话框支持可选横幅，无横幅不占位。
+
 
 
 

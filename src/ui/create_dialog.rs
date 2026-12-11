@@ -383,6 +383,72 @@ where
     Submit: Fn(&mut DiscordApp, &mut Window, &mut Context<DiscordApp>) + 'static,
     Cancel: Fn(&mut DiscordApp, &mut Window, &mut Context<DiscordApp>) + 'static,
 {
+    dialog_inner(
+        title,
+        subtitle,
+        input_placeholder,
+        submit_label,
+        icon,
+        input,
+        id_prefix,
+        submit,
+        cancel,
+        None,
+        cx,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dialog_with_banner<Submit, Cancel>(
+    title: impl Into<SharedString>,
+    subtitle: impl Into<SharedString>,
+    input_placeholder: &'static str,
+    submit_label: &'static str,
+    icon: IconName,
+    input: impl IntoElement,
+    id_prefix: &'static str,
+    banner: AnyElement,
+    submit: Submit,
+    cancel: Cancel,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement
+where
+    Submit: Fn(&mut DiscordApp, &mut Window, &mut Context<DiscordApp>) + 'static,
+    Cancel: Fn(&mut DiscordApp, &mut Window, &mut Context<DiscordApp>) + 'static,
+{
+    dialog_inner(
+        title,
+        subtitle,
+        input_placeholder,
+        submit_label,
+        icon,
+        input,
+        id_prefix,
+        submit,
+        cancel,
+        Some(banner),
+        cx,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dialog_inner<Submit, Cancel>(
+    title: impl Into<SharedString>,
+    subtitle: impl Into<SharedString>,
+    input_placeholder: &'static str,
+    submit_label: &'static str,
+    icon: IconName,
+    input: impl IntoElement,
+    id_prefix: &'static str,
+    submit: Submit,
+    cancel: Cancel,
+    banner: Option<AnyElement>,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement
+where
+    Submit: Fn(&mut DiscordApp, &mut Window, &mut Context<DiscordApp>) + 'static,
+    Cancel: Fn(&mut DiscordApp, &mut Window, &mut Context<DiscordApp>) + 'static,
+{
     let _ = input_placeholder;
     let title = title.into();
     let subtitle = subtitle.into();
@@ -453,6 +519,7 @@ where
                             cx,
                         )),
                 )
+                .child(banner.unwrap_or_else(|| div().into_any_element()))
                 .child(
                     div()
                         .text_size(px(13.))
