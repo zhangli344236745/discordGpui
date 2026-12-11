@@ -55,6 +55,7 @@
 | M37 | 自我角色审计 | Self Role Audit | `self-role-audit` | ✅ 已完成 |
 | M38 | 审计日志搜索 | Audit Search | `audit-search` | ✅ 已完成 |
 | M39 | 审计真实时间 | Audit Timestamps | `audit-real-time` | ✅ 已完成 |
+| M40 | 审计时间筛选 | Audit Time Range | `audit-time-range` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -272,6 +273,12 @@
 
 - 审计日志显示服务端真实 `MM-DD HH:MM`，本地演示回退相对时间。
 - CSV 导出新增时间列。
+
+### M40 审计时间筛选（完成）
+
+- 审计页新增 24 小时 / 7 天 / 30 天筛选。
+- 与类别、搜索叠加，导出跟随结果。
+
 
 
 

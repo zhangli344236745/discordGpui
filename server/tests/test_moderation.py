@@ -1457,6 +1457,7 @@ async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dic
 
     logs = (await client.get(f"/api/v1/servers/{server_id}/audit", headers=alice)).json()
     assert logs["items"] and all("created_at" in item for item in logs["items"])
+    assert all(item["minutes_ago"] >= 0 for item in logs["items"])
 
     filtered = (await client.get(f"/api/v1/servers/{server_id}/audit?kind=server", headers=alice)).json()
     assert all(item["kind"] == "server" for item in filtered["items"])

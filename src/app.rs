@@ -669,6 +669,42 @@ pub(crate) enum MemberSort {
     Recent,
 }
 
+/// 审计时间范围：全部 / 近 24 小时 / 近 7 天 / 近 30 天。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AuditRange {
+    All,
+    Day,
+    Week,
+    Month,
+}
+
+impl AuditRange {
+    pub(crate) const ALL: [AuditRange; 4] = [
+        AuditRange::All,
+        AuditRange::Day,
+        AuditRange::Week,
+        AuditRange::Month,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            AuditRange::All => "全部",
+            AuditRange::Day => "24 小时",
+            AuditRange::Week => "7 天",
+            AuditRange::Month => "30 天",
+        }
+    }
+
+    fn minutes(self) -> Option<u32> {
+        match self {
+            AuditRange::All => None,
+            AuditRange::Day => Some(24 * 60),
+            AuditRange::Week => Some(7 * 24 * 60),
+            AuditRange::Month => Some(30 * 24 * 60),
+        }
+    }
+}
+
 /// 审核日志最多保留的条数：超出后丢最旧的，避免快照无限膨胀。
 pub(crate) const AUDIT_LIMIT: usize = 200;
 
@@ -1228,6 +1264,7 @@ pub struct DiscordApp {
     // 审核日志：按 seq 升序的条目 + 当前筛选类别（None = 全部）。
     pub(crate) audit: Vec<AuditEntry>,
     pub(crate) audit_filter: Option<AuditKind>,
+    pub(crate) audit_range: AuditRange,
     pub(crate) audit_export_notice: Option<String>,
     pub(crate) audit_search: Entity<InputState>,
     pub(crate) audit_query: String,
@@ -3579,6 +3616,7 @@ impl DiscordApp {
             member_nick_input,
             audit: seed_audit(),
             audit_filter: None,
+            audit_range: AuditRange::All,
             audit_export_notice: None,
             audit_query: String::new(),
             permission_changes: Vec::new(),
@@ -23314,6 +23352,11 @@ impl DiscordApp {
             .rev()
             .filter(|entry| self.audit_filter.is_none_or(|kind| entry.kind == kind))
             .filter(|entry| {
+                self.audit_range
+                    .minutes()
+                    .is_none_or(|limit| entry.minutes_ago <= limit)
+            })
+            .filter(|entry| {
                 query.is_empty()
                     || entry.actor.to_lowercase().contains(&query)
                     || entry.action.to_lowercase().contains(&query)
@@ -23356,6 +23399,11 @@ impl DiscordApp {
             Ok(_) => format!("审计日志已导出到 {}", path.display()),
             Err(error) => format!("导出失败：{error}"),
         });
+        cx.notify();
+    }
+
+    pub(crate) fn set_audit_range(&mut self, range: AuditRange, cx: &mut Context<Self>) {
+        self.audit_range = range;
         cx.notify();
     }
 

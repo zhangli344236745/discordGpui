@@ -7,7 +7,8 @@ use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::{
-    CommandUsageRange, DiscordApp, MemberFilter, MemberSort, ROLE_COLORS, ServerSettingsSection,
+    AuditRange, CommandUsageRange, DiscordApp, MemberFilter, MemberSort, ROLE_COLORS,
+    ServerSettingsSection,
 };
 use crate::data::{
     AuditKind, AutoModAction, InviteExpiry, PermissionGroup, PermissionState,
@@ -5547,6 +5548,17 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             format!("audit-filter-{index}"),
             Box::new(move |this: &mut DiscordApp, _, cx| {
                 this.set_audit_filter(Some(kind), cx);
+            }),
+            cx,
+        ));
+    }
+    for (index, range) in AuditRange::ALL.into_iter().enumerate() {
+        filters = filters.child(filter_chip(
+            crate::i18n::t(range.label()),
+            app.audit_range == range,
+            format!("audit-range-{index}"),
+            Box::new(move |this: &mut DiscordApp, _, cx| {
+                this.set_audit_range(range, cx);
             }),
             cx,
         ));

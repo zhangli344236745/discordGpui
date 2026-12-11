@@ -671,6 +671,8 @@ pub struct AuditDto {
     pub detail: String,
     #[serde(default)]
     pub created_at: String,
+    #[serde(default)]
+    pub minutes_ago: u32,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

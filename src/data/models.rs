@@ -1078,6 +1078,9 @@ pub struct AuditEntry {
     /// 服务端创建时间（ISO）；本地演示日志为空。
     #[serde(default)]
     pub created_at: String,
+    /// 距创建时间的分钟数，用于时间范围筛选。
+    #[serde(default)]
+    pub minutes_ago: u32,
 }
 
 impl AuditEntry {
@@ -1095,6 +1098,7 @@ impl AuditEntry {
             action: action.into(),
             detail: detail.into(),
             created_at: String::new(),
+            minutes_ago: 0,
         }
     }
 

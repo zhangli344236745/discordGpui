@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import ServerContext, current_user, server_context
 from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
 from app.ids import new_id
@@ -623,6 +623,7 @@ async def list_audit(
     rows = (await db.execute(stmt.order_by(AuditEntry.id.desc()).limit(limit + 1))).all()
     has_more = len(rows) > limit
     rows = rows[:limit]
+    now = utcnow()
     return {
         "items": [
             {
@@ -637,6 +638,20 @@ async def list_audit(
                 "detail": entry.detail,
                 "target": entry.target,
                 "created_at": guild_admin.iso(entry.created_at),
+                "minutes_ago": max(
+                    0,
+                    int(
+                        (
+                            now
+                            - (
+                                entry.created_at.replace(tzinfo=now.tzinfo)
+                                if entry.created_at.tzinfo is None
+                                else entry.created_at
+                            )
+                        ).total_seconds()
+                        // 60
+                    ),
+                ),
             }
             for entry, actor in rows
         ],

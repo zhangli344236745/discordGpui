@@ -1142,6 +1142,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 entry.detail.clone(),
             );
             audit_entry.created_at = entry.created_at.clone();
+            audit_entry.minutes_ago = entry.minutes_ago;
             converted.push(audit_entry);
         }
         converted.reverse();
