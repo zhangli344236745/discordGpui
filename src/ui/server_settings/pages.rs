@@ -5588,6 +5588,39 @@ fn audit_icon(kind: AuditKind) -> IconName {
     }
 }
 
+fn audit_target_label(app: &DiscordApp, entry: &crate::data::AuditEntry) -> Option<String> {
+    if entry.target.is_empty() {
+        return None;
+    }
+    match entry.kind {
+        crate::data::AuditKind::Role => app
+            .roles
+            .iter()
+            .find(|role| role.id == entry.target)
+            .map(|role| role.name.clone()),
+        crate::data::AuditKind::Channel => app
+            .remote
+            .channels
+            .iter()
+            .find_map(|(key, value)| {
+                (value == &entry.target)
+                    .then(|| key.split_once('/').map(|(_, name)| name.to_string()))
+                    .flatten()
+            }),
+        crate::data::AuditKind::Member => app
+            .remote
+            .members
+            .iter()
+            .find_map(|(key, value)| {
+                (value == &entry.target)
+                    .then(|| key.split_once('/').map(|(_, name)| name.to_string()))
+                    .flatten()
+            }),
+        _ => None,
+    }
+    .or_else(|| Some(entry.target.clone()))
+}
+
 fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let newest = app.audit_newest_seq();
     let total = app.audit_count(None);
@@ -5626,6 +5659,23 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             format!("audit-range-{index}"),
             Box::new(move |this: &mut DiscordApp, _, cx| {
                 this.set_audit_range(range, cx);
+            }),
+            cx,
+        ));
+    }
+    if let Some(target) = &app.audit_target_filter {
+        let label = app
+            .audit
+            .iter()
+            .find(|entry| &entry.target == target)
+            .and_then(|entry| audit_target_label(app, entry))
+            .unwrap_or_else(|| target.clone());
+        filters = filters.child(filter_chip(
+            format!("{}: {label} ×", crate::i18n::t("筛选")),
+            true,
+            "audit-target-clear",
+            Box::new(|this: &mut DiscordApp, _, cx| {
+                this.set_audit_target_filter(None, cx);
             }),
             cx,
         ));
@@ -5821,7 +5871,25 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .child(entry.actor.clone()),
                                 )
                                 .child("·")
-                                .child(entry.display_time(newest)),
+                                .child(entry.display_time(newest))
+                                .when(!entry.target.is_empty(), |el| {
+                                    let label = audit_target_label(app, entry)
+                                        .unwrap_or_else(|| entry.target.clone());
+                                    let target = entry.target.clone();
+                                    el.child("·").child(
+                                        div()
+                                            .text_color(rgb(palette::text_link()))
+                                            .hover(|el| el.text_color(rgb(palette::accent())))
+                                            .id(format!("audit-target-{entry_index}"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.set_audit_target_filter(
+                                                    Some(target.clone()),
+                                                    cx,
+                                                );
+                                            }))
+                                            .child(label),
+                                    )
+                                }),
                         ),
                 ),
         );

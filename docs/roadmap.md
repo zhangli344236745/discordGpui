@@ -87,6 +87,7 @@
 | M69 | 目标平台验收工具 | Platform Smoke | `platform-verification-kit` | ✅ 已完成 |
 | M70 | 审计动作拆分 | Audit Action | `audit-action-split` | ✅ 已完成 |
 | M71 | 审计目标记录 | Audit Target | `audit-target-recording` | ✅ 已完成 |
+| M72 | 审计目标筛选 | Audit Target Filter | `audit-target-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -464,6 +465,12 @@
 
 - 角色/成员关键操作写入审计 target。
 - 客户端保存 target 并纳入搜索。
+
+### M72 审计目标筛选（完成）
+
+- 审计行展示角色/成员/频道目标名称，点击按目标筛选。
+- 与类别、成员、时间、搜索叠加，导出跟随筛选。
+
 
 
 

@@ -1389,6 +1389,7 @@ pub struct DiscordApp {
     pub(crate) audit_has_more: bool,
     pub(crate) audit_loading: bool,
     pub(crate) audit_actor_filter: Option<String>,
+    pub(crate) audit_target_filter: Option<String>,
     pub(crate) permission_changes: Vec<crate::net::dto::PermissionChangeDto>,
     pub(crate) permission_change_notice: Option<String>,
     pub(crate) permission_template_notice: Option<String>,
@@ -3810,6 +3811,7 @@ impl DiscordApp {
             audit_has_more: false,
             audit_loading: false,
             audit_actor_filter: None,
+            audit_target_filter: None,
             permission_changes: Vec::new(),
             permission_change_notice: None,
             permission_template_notice: None,
@@ -5151,6 +5153,7 @@ impl DiscordApp {
             self.audit = entries.clone();
             self.audit_has_more = entries.len() >= 50;
             self.audit_actor_filter = None;
+            self.audit_target_filter = None;
             self.audit_query.clear();
         }
         self.voice_analytics = None;
@@ -24046,6 +24049,11 @@ impl DiscordApp {
                     .is_none_or(|actor| entry.actor == actor)
             })
             .filter(|entry| {
+                self.audit_target_filter
+                    .as_deref()
+                    .is_none_or(|target| entry.target == target)
+            })
+            .filter(|entry| {
                 self.audit_range
                     .minutes()
                     .is_none_or(|limit| entry.minutes_ago <= limit)
@@ -24103,6 +24111,15 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.audit_actor_filter = actor;
+        cx.notify();
+    }
+
+    pub(crate) fn set_audit_target_filter(
+        &mut self,
+        target: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.audit_target_filter = target;
         cx.notify();
     }
 
