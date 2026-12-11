@@ -1,6 +1,6 @@
 """自动审核规则与审核日志。"""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import delete, func, select
@@ -661,10 +661,26 @@ async def list_audit(
 
 @router.delete("/servers/{server_id}/audit")
 async def clear_audit(
-    ctx: ServerContext = Depends(server_context), db: AsyncSession = Depends(get_db)
+    older_than_days: int | None = Query(default=None, ge=1, le=365),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
 ) -> dict:
     if not ctx.is_owner:
         raise forbidden("MANAGE_SERVER")
-    result = await db.execute(delete(AuditEntry).where(AuditEntry.server_id == ctx.server.id))
+    stmt = delete(AuditEntry).where(AuditEntry.server_id == ctx.server.id)
+    if older_than_days is not None:
+        stmt = stmt.where(
+            AuditEntry.created_at < utcnow() - timedelta(days=older_than_days)
+        )
+    result = await db.execute(stmt)
+    deleted = result.rowcount or 0
+    if older_than_days is not None:
+        audit.log(
+            db,
+            ctx.server.id,
+            ctx.user.id,
+            audit.KIND_SERVER,
+            f"清理了 {older_than_days} 天前的审计日志 / {deleted} 条",
+        )
     await db.commit()
-    return {"deleted": result.rowcount or 0}
+    return {"deleted": deleted}

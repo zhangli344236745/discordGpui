@@ -23494,6 +23494,36 @@ impl DiscordApp {
     }
 
     /// 清空日志（不可撤销）。
+    pub(crate) fn prune_audit(&mut self, days: u32, cx: &mut Context<Self>) {
+        if self.is_online()
+            && let (Some(server_id), Some(net)) = (
+                self.remote.servers.get(&self.active_server_name()).cloned(),
+                self.net.clone(),
+            )
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::clear_audit_before(&server_id, days), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| match result {
+                    Ok(_) => app.refresh_structure(cx),
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("清理审计失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        let limit = days.saturating_mul(24 * 60);
+        self.audit.retain(|entry| entry.minutes_ago <= limit);
+        self.audit_has_more = false;
+        self.automod_notice = Some(format!("已清理 {days} 天前的本地审计日志"));
+        cx.notify();
+    }
+
     pub(crate) fn clear_audit(&mut self, cx: &mut Context<Self>) {
         if self.is_online()
             && let (Some(server_id), Some(net)) = (

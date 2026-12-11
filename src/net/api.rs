@@ -1114,6 +1114,13 @@ pub fn server_audit_before(server_id: &str, before: &str) -> ApiRequest {
     )
 }
 
+pub fn clear_audit_before(server_id: &str, days: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/audit?older_than_days={days}"),
+    )
+}
+
 pub fn clear_audit(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/servers/{server_id}/audit"))
 }

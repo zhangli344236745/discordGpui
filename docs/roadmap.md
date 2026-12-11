@@ -58,6 +58,7 @@
 | M40 | 审计时间筛选 | Audit Time Range | `audit-time-range` | ✅ 已完成 |
 | M41 | 审计分页加载 | Audit Pagination | `audit-pagination` | ✅ 已完成 |
 | M42 | 审计按成员筛选 | Audit Actor Filter | `audit-actor-filter` | ✅ 已完成 |
+| M43 | 审计按时间清理 | Audit Retention | `audit-retention-cleanup` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -290,6 +291,12 @@
 
 - 点击日志操作者按成员筛选，支持 Chip 清除。
 - 与类别、时间、关键词叠加；切换服务器清理。
+
+### M43 审计按时间清理（完成）
+
+- 支持只清理指定天数之前的审计日志，并记录清理审计。
+- 审计页新增「清理 30 天前」；离线按分钟数本地清理。
+
 
 
 

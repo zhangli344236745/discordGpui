@@ -1473,6 +1473,13 @@ async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dic
     assert (await client.get(f"/api/v1/servers/{server_id}/audit", headers=bob)).status_code == 403
     assert (await client.delete(f"/api/v1/servers/{server_id}/audit", headers=bob)).status_code == 403
 
+    pruned = await client.delete(
+        f"/api/v1/servers/{server_id}/audit?older_than_days=30", headers=alice
+    )
+    assert pruned.status_code == 200 and pruned.json()["deleted"] == 0
+    after_prune = (await client.get(f"/api/v1/servers/{server_id}/audit", headers=alice)).json()
+    assert any("清理了 30 天前" in item["detail"] for item in after_prune["items"])
+
     cleared = await client.delete(f"/api/v1/servers/{server_id}/audit", headers=alice)
     assert cleared.status_code == 200
     assert (await client.get(f"/api/v1/servers/{server_id}/audit", headers=alice)).json()["items"] == []

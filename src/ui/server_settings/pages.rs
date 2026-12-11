@@ -5646,6 +5646,23 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     this.clear_audit(cx);
                 })),
         );
+        actions = actions.child(
+            h_flex()
+                .h(px(28.))
+                .px_2()
+                .gap_1()
+                .items_center()
+                .rounded(px(4.))
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_secondary()))
+                .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .child(ico(IconName::Trash, Size::XSmall))
+                .child(crate::i18n::t("清理 30 天前"))
+                .id("audit-prune")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.prune_audit(30, cx);
+                })),
+        );
     }
     header = header.child(actions);
 

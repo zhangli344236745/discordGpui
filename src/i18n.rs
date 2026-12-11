@@ -261,6 +261,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "入群预览" => "Join preview",
         "自我角色" => "Self roles",
         "搜索审计日志" => "Search audit log",
+        "清理 30 天前" => "Prune older than 30d",
         "24 小时" => "24 hours",
         "7 天" => "7 days",
         "30 天" => "30 days",
@@ -832,6 +833,10 @@ mod tests {
         assert_eq!(super::en_ui("入群预览"), Some("Join preview"));
         assert_eq!(super::en_ui("自我角色"), Some("Self roles"));
         assert_eq!(super::en_ui("搜索审计日志"), Some("Search audit log"));
+        assert_eq!(
+            super::en_ui("清理 30 天前"),
+            Some("Prune older than 30d")
+        );
         assert_eq!(
             super::en_ui("先输入要定时的消息内容"),
             Some("Enter the message to schedule first")
