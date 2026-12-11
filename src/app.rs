@@ -1094,6 +1094,7 @@ pub struct DiscordApp {
     // 用户设置页：覆盖主界面的独立视图。
     pub(crate) show_settings: bool,
     pub(crate) settings_section: SettingsSection,
+    pub(crate) settings_recent: Vec<SettingsSection>,
     pub(crate) settings_search: Entity<InputState>,
     pub(crate) settings_query: String,
     pub(crate) theme_choice: ThemeChoice,
@@ -1229,6 +1230,7 @@ pub struct DiscordApp {
     // 服务器设置页：整屏覆盖主界面，与用户设置页互斥。
     pub(crate) show_server_settings: bool,
     pub(crate) server_settings_section: ServerSettingsSection,
+    pub(crate) server_settings_recent: Vec<ServerSettingsSection>,
     pub(crate) server_settings_search: Entity<InputState>,
     pub(crate) server_settings_query: String,
     pub(crate) server_name_edit: Entity<InputState>,
@@ -3554,6 +3556,7 @@ impl DiscordApp {
             editing_message: None,
             show_settings: false,
             settings_section: SettingsSection::Account,
+            settings_recent: Vec::new(),
             settings_search,
             settings_query: String::new(),
             theme_choice: ThemeChoice::Dark,
@@ -3653,6 +3656,7 @@ impl DiscordApp {
             poll_multiple: false,
             show_server_settings: false,
             server_settings_section: ServerSettingsSection::Overview,
+            server_settings_recent: Vec::new(),
             server_settings_search,
             server_settings_query: String::new(),
             server_name_edit,
@@ -18355,6 +18359,9 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.server_settings_section = section;
+        self.server_settings_recent.retain(|value| *value != section);
+        self.server_settings_recent.insert(0, section);
+        self.server_settings_recent.truncate(4);
         self.invite_copied_code = None;
         self.role_notice = None;
         self.permission_notice = None;
@@ -24394,6 +24401,9 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.settings_section = section;
+        self.settings_recent.retain(|value| *value != section);
+        self.settings_recent.insert(0, section);
+        self.settings_recent.truncate(4);
         self.security_notice = None;
         if section == SettingsSection::Privacy {
             self.refresh_security(cx);

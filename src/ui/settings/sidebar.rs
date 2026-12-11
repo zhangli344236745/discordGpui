@@ -3,11 +3,11 @@
 use gpui_kit::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{v_flex, Size, Sizable};
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::DiscordApp;
-use crate::ui::ico;
+use crate::ui::{filter_chip, ico};
 use crate::ui::theme::palette;
 
 use super::SECTIONS;
@@ -37,6 +37,29 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             .mx_2()
             .mb_2(),
     );
+
+    if !app.settings_recent.is_empty() {
+        let mut row = h_flex().flex_wrap().gap_1().mx_2().mb_2();
+        for (index, section) in app.settings_recent.iter().take(4).enumerate() {
+            let value = *section;
+            row = row.child(filter_chip(
+                crate::i18n::settings_section_label(app.language, value),
+                app.settings_section == value,
+                format!("settings-recent-{index}"),
+                Box::new(move |this, _, cx| this.select_settings_section(value, cx)),
+                cx,
+            ));
+        }
+        column = column.child(
+            div()
+                .px_3()
+                .pb_1()
+                .text_size(px(10.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("最近访问")),
+        );
+        column = column.child(row);
+    }
 
     let mut matches = 0usize;
     for (index, (section, _label, icon)) in SECTIONS.iter().enumerate() {

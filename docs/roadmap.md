@@ -76,6 +76,7 @@
 | M58 | 语音记录搜索 | Voice Search | `voice-history-search` | ✅ 已完成 |
 | M59 | 服务器设置搜索 | Settings Search | `server-settings-search` | ✅ 已完成 |
 | M60 | 用户设置搜索 | User Settings Search | `user-settings-search` | ✅ 已完成 |
+| M61 | 设置最近访问 | Recent Sections | `settings-recent-sections` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -398,6 +399,12 @@
 
 - 用户设置侧栏新增分类搜索，按当前语言分类名过滤。
 - 非管理员分类仍隐藏，无匹配提示。
+
+### M61 设置最近访问（完成）
+
+- 用户/服务器设置记录最近访问的 4 个分类并置顶展示。
+- 去重、最新在前，点击直接跳转。
+
 
 
 
