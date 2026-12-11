@@ -5,10 +5,10 @@
 
 use gpui_kit::*;
 
-use crate::app::DiscordApp;
+use crate::app::{BookmarkFilter, DiscordApp};
 use crate::data::Bookmark;
 use crate::ui::theme::palette;
-use crate::ui::{avatar, ico};
+use crate::ui::{avatar, filter_chip, ico};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
@@ -222,6 +222,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .min_w_0(),
         );
 
+    let filters = h_flex().flex_wrap().gap_1().mx_2().mb_1().children(
+        BookmarkFilter::ALL.into_iter().map(|filter| {
+            filter_chip(
+                crate::i18n::t(filter.label()),
+                app.bookmark_filter == filter,
+                format!("bookmark-filter-{}", filter.label()),
+                Box::new(move |this, _, cx| this.set_bookmark_filter(filter, cx)),
+                cx,
+            )
+        }),
+    );
+
     let mut body = v_flex()
         .flex_1()
         .min_h_0()
@@ -302,5 +314,6 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .shadow_lg()
         .child(header)
         .child(search_row)
+        .child(filters)
         .child(body)
 }

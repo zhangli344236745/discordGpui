@@ -82,6 +82,7 @@
 | M64 | 邀请弹层横幅 | Invite Banner | `invite-banner` | ✅ 已完成 |
 | M65 | 欢迎屏幕横幅 | Welcome Banner | `welcome-banner` | ✅ 已完成 |
 | M66 | 书签 CSV 导出 | Bookmarks CSV | `bookmarks-csv-export` | ✅ 已完成 |
+| M67 | 书签来源/时间筛选 | Bookmarks Filter | `bookmarks-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -434,6 +435,12 @@
 
 - 书签面板支持导出当前搜索结果的 CSV。
 - 含来源、作者、正文、保存时长与消息时间。
+
+### M67 书签来源/时间筛选（完成）
+
+- 书签支持频道/私信与 7/30 天筛选。
+- 与搜索叠加，导出跟随结果。
+
 
 
 

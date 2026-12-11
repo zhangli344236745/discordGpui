@@ -669,6 +669,36 @@ pub(crate) enum MemberSort {
     Recent,
 }
 
+/// 书签筛选：全部 / 频道 / 私信 / 近 7 天 / 近 30 天。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BookmarkFilter {
+    All,
+    Channel,
+    Dm,
+    Week,
+    Month,
+}
+
+impl BookmarkFilter {
+    pub(crate) const ALL: [BookmarkFilter; 5] = [
+        BookmarkFilter::All,
+        BookmarkFilter::Channel,
+        BookmarkFilter::Dm,
+        BookmarkFilter::Week,
+        BookmarkFilter::Month,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            BookmarkFilter::All => "全部",
+            BookmarkFilter::Channel => "频道",
+            BookmarkFilter::Dm => "私信",
+            BookmarkFilter::Week => "7 天",
+            BookmarkFilter::Month => "30 天",
+        }
+    }
+}
+
 /// 语音记录范围：当前频道 / 全部频道。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VoiceHistoryScope {
@@ -965,6 +995,7 @@ pub struct DiscordApp {
     pub(crate) bookmarks: Vec<Bookmark>,
     pub(crate) show_bookmarks: bool,
     pub(crate) bookmark_query: String,
+    pub(crate) bookmark_filter: BookmarkFilter,
     pub(crate) bookmark_search: Entity<InputState>,
     pub(crate) bookmark_notice: Option<String>,
 
@@ -3447,6 +3478,7 @@ impl DiscordApp {
             bookmarks: seed_bookmarks(),
             show_bookmarks: false,
             bookmark_query: String::new(),
+            bookmark_filter: BookmarkFilter::All,
             bookmark_search,
             bookmark_notice: None,
             welcome_screens: seed_welcome_screens(),
@@ -13713,11 +13745,27 @@ impl DiscordApp {
     }
 
     /// 面板列表：按关键词过滤，保持「最近保存在前」的顺序。
+    pub(crate) fn set_bookmark_filter(
+        &mut self,
+        filter: BookmarkFilter,
+        cx: &mut Context<Self>,
+    ) {
+        self.bookmark_filter = filter;
+        cx.notify();
+    }
+
     pub(crate) fn visible_bookmarks(&self) -> Vec<Bookmark> {
         let query = self.bookmark_query.to_lowercase();
         self.bookmarks
             .iter()
             .filter(|b| b.matches(&query))
+            .filter(|bookmark| match self.bookmark_filter {
+                BookmarkFilter::All => true,
+                BookmarkFilter::Channel => !bookmark.is_dm,
+                BookmarkFilter::Dm => bookmark.is_dm,
+                BookmarkFilter::Week => bookmark.saved_minutes_ago <= 7 * 24 * 60,
+                BookmarkFilter::Month => bookmark.saved_minutes_ago <= 30 * 24 * 60,
+            })
             .cloned()
             .collect()
     }
