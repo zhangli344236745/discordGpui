@@ -268,6 +268,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "今天" => "Today",
         "搜索通话记录" => "Search call history",
         "全部频道" => "All channels",
+        "搜索语音记录" => "Search voice history",
         "当前频道" => "Current channel",
         "清理 30 天前" => "Prune older than 30d",
         "24 小时" => "24 hours",
@@ -845,6 +846,10 @@ mod tests {
         assert_eq!(super::en_ui("标签"), Some("Tags"));
         assert_eq!(super::en_ui("今天"), Some("Today"));
         assert_eq!(super::en_ui("全部频道"), Some("All channels"));
+        assert_eq!(
+            super::en_ui("搜索语音记录"),
+            Some("Search voice history")
+        );
         assert_eq!(
             super::en_ui("搜索通话记录"),
             Some("Search call history")

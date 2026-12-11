@@ -1436,6 +1436,8 @@ pub struct DiscordApp {
     pub(crate) voice_history_notice: Option<String>,
     pub(crate) voice_history_range: VoiceHistoryRange,
     pub(crate) voice_history_scope: VoiceHistoryScope,
+    pub(crate) voice_history_search: Entity<InputState>,
+    pub(crate) voice_history_query: String,
     pub(crate) show_voice_history: bool,
     pub(crate) voice_joined_at: Option<std::time::Instant>,
     /// 本地静音的远端参与者显示名。
@@ -2681,6 +2683,8 @@ impl DiscordApp {
         let inbox_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索通知"));
         let call_history_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索通话记录"));
+        let voice_history_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索语音记录"));
         let audit_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索审计日志"));
         let dm_search = cx.new(|cx| InputState::new(window, cx).placeholder("查找或开始对话"));
         let group_name_input =
@@ -2892,6 +2896,15 @@ impl DiscordApp {
             if matches!(event, InputEvent::Change) {
                 this.call_history_query =
                     this.call_history_search.read(cx).value().trim().to_lowercase();
+                cx.notify();
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&voice_history_search, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.voice_history_query =
+                    this.voice_history_search.read(cx).value().trim().to_lowercase();
                 cx.notify();
             }
         })
@@ -3300,6 +3313,7 @@ impl DiscordApp {
             search_query: String::new(),
             inbox_search,
             call_history_search,
+            voice_history_search,
             audit_search,
             inbox_query: String::new(),
             dm_search,
@@ -3803,6 +3817,7 @@ impl DiscordApp {
             voice_history_notice: None,
             voice_history_range: VoiceHistoryRange::All,
             voice_history_scope: VoiceHistoryScope::Current,
+            voice_history_query: String::new(),
             show_voice_history: false,
             voice_joined_at: None,
             voice_local_muted: std::collections::HashSet::new(),
@@ -16645,6 +16660,10 @@ impl DiscordApp {
             .filter(|record| {
                 (self.voice_history_scope == VoiceHistoryScope::All
                     || (record.server == server && record.channel == channel))
+                    && (self.voice_history_query.is_empty()
+                        || format!("{} {}", record.server, record.channel)
+                            .to_lowercase()
+                            .contains(&self.voice_history_query))
                     && self
                         .voice_history_range
                         .seconds()

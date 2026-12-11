@@ -73,6 +73,7 @@
 | M55 | 语音记录时间筛选 | Voice Range | `voice-history-range` | ✅ 已完成 |
 | M56 | 通话记录搜索 | Call Search | `call-history-search` | ✅ 已完成 |
 | M57 | 语音记录范围 | Voice Scope | `voice-history-scope` | ✅ 已完成 |
+| M58 | 语音记录搜索 | Voice Search | `voice-history-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -380,6 +381,12 @@
 
 - 语音记录支持「当前频道 / 全部频道」切换。
 - 全部频道按时间倒序，与时间筛选叠加，导出跟随范围。
+
+### M58 语音记录搜索（完成）
+
+- 语音记录支持按服务器/频道名称搜索。
+- 与范围、时间筛选叠加，导出跟随结果。
+
 
 
 

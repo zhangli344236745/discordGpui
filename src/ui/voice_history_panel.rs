@@ -11,7 +11,8 @@ use crate::ui::theme::palette;
 use crate::ui::ico;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 
 fn relative_time(at: u64) -> String {
     let now = std::time::SystemTime::now()
@@ -321,6 +322,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                 })),
                                         ),
                                 ),
+                        )
+                        .child(
+                            <Input as Sizable>::with_size(
+                                Input::new(&app.voice_history_search),
+                                Size::Small,
+                            )
+                            .w_full(),
                         )
                         .child(
                             h_flex()
