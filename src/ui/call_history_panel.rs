@@ -9,6 +9,7 @@ use crate::ui::{avatar, ico};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::prelude::FluentBuilder as _;
 
 /// 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前。
 fn relative_time(at: u64) -> String {
@@ -209,6 +210,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .py_1()
                                 .rounded(px(4.))
                                 .text_size(px(11.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .child(crate::i18n::t("导出 CSV"))
+                                .id("call-history-export")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.export_call_history_csv(cx);
+                                })),
+                        )
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.))
+                                .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))
                                 .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
                                 .child(crate::i18n::t("清空"))
@@ -233,6 +248,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 ),
         )
         .child(list)
+        .when(app.call_history_notice.is_some(), |el| {
+            el.child(
+                div()
+                    .px_1()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(app.call_history_notice.clone().unwrap_or_default()),
+            )
+        })
         .into_any_element()
 }
 

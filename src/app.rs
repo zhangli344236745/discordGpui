@@ -1354,6 +1354,7 @@ pub struct DiscordApp {
     /// 摄像头列表、选择与画质。
     /// 本地语音频道会话记录与当前加入时刻。
     pub(crate) voice_history: Vec<crate::data::VoiceHistoryRecord>,
+    pub(crate) voice_history_notice: Option<String>,
     pub(crate) show_voice_history: bool,
     pub(crate) voice_joined_at: Option<std::time::Instant>,
     /// 本地静音的远端参与者显示名。
@@ -1415,6 +1416,7 @@ pub struct DiscordApp {
     pub(crate) pending_jump: Option<(String, String)>,
     /// 本地通话记录（最新在前，最多 30 条）与面板显隐。
     pub(crate) call_history: Vec<crate::data::CallRecord>,
+    pub(crate) call_history_notice: Option<String>,
     pub(crate) show_call_history: bool,
     /// 服务器斜杠命令缓存（服务器名 → 命令列表）。
     pub(crate) commands_by_server: HashMap<String, Vec<crate::net::dto::SlashCommandDto>>,
@@ -3702,6 +3704,7 @@ impl DiscordApp {
             voice_output_device: None,
             voice_device_note: None,
             voice_history: Vec::new(),
+            voice_history_notice: None,
             show_voice_history: false,
             voice_joined_at: None,
             voice_local_muted: std::collections::HashSet::new(),
@@ -3723,6 +3726,7 @@ impl DiscordApp {
             video_fullscreen: false,
             pending_jump: None,
             call_history: Vec::new(),
+            call_history_notice: None,
             show_call_history: false,
             commands_by_server: HashMap::new(),
             command_usage_range: CommandUsageRange::All,
@@ -16574,6 +16578,54 @@ impl DiscordApp {
                     muted,
                 });
         }
+        cx.notify();
+    }
+
+    pub(crate) fn export_call_history_csv(&mut self, cx: &mut Context<Self>) {
+        if self.call_history.is_empty() {
+            self.call_history_notice = Some("还没有可导出的通话记录".into());
+            cx.notify();
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("call-history.csv")
+            .save_file()
+        else {
+            return;
+        };
+        self.call_history_notice = Some(match std::fs::write(
+            &path,
+            crate::data::export::call_history_csv(&self.call_history),
+        ) {
+            Ok(_) => format!("已导出通话记录：{}", path.display()),
+            Err(error) => format!("导出通话记录失败：{error}"),
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn export_voice_history_csv(&mut self, cx: &mut Context<Self>) {
+        let records = self.active_voice_history();
+        if records.is_empty() {
+            self.voice_history_notice = Some("还没有可导出的语音记录".into());
+            cx.notify();
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("voice-history.csv")
+            .save_file()
+        else {
+            return;
+        };
+        let refs: Vec<&crate::data::VoiceHistoryRecord> = records.iter().collect();
+        self.voice_history_notice = Some(match std::fs::write(
+            &path,
+            crate::data::export::voice_history_csv(&refs),
+        ) {
+            Ok(_) => format!("已导出语音记录：{}", path.display()),
+            Err(error) => format!("导出语音记录失败：{error}"),
+        });
         cx.notify();
     }
 

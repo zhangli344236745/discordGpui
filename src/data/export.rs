@@ -3,7 +3,7 @@
 //! 在线导出的数据由服务端生成；离线/演示模式使用客户端已加载的消息，
 //! 结构与服务端保持同样的顶层字段，便于后续工具复用。
 
-use crate::data::{AuditEntry, Message};
+use crate::data::{AuditEntry, CallRecord, Message, VoiceHistoryRecord};
 
 /// 默认导出文件名：`dgpui-<类型>-<会话名>-<unix秒>.json`。
 pub fn default_filename(kind: &str, name: &str, stamp: u64) -> String {
@@ -45,6 +45,47 @@ pub fn audit_csv(entries: &[&AuditEntry]) -> String {
         ));
     }
     out
+}
+
+fn csv_escape(value: &str) -> String {
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+/// 通话记录 CSV。
+pub fn call_history_csv(records: &[CallRecord]) -> String {
+    let mut csv = String::from("friend,kind,type,incoming,outcome,duration_seconds,at\n");
+    for record in records {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            csv_escape(&record.friend),
+            csv_escape(if record.kind.is_empty() { "dm" } else { &record.kind }),
+            if record.video { "video" } else { "voice" },
+            if record.incoming { "yes" } else { "no" },
+            csv_escape(&record.outcome),
+            record.duration_secs,
+            record.at
+        ));
+    }
+    csv
+}
+
+/// 语音频道记录 CSV。
+pub fn voice_history_csv(records: &[&VoiceHistoryRecord]) -> String {
+    let mut csv = String::from("server,channel,joined_at,duration_seconds\n");
+    for record in records {
+        csv.push_str(&format!(
+            "{},{},{},{}\n",
+            csv_escape(&record.server),
+            csv_escape(&record.channel),
+            record.joined_at,
+            record.duration_secs
+        ));
+    }
+    csv
 }
 
 /// 离线快照：包含顶层元信息与客户端消息列表。
@@ -106,5 +147,48 @@ mod audit_csv_tests {
         assert!(csv.contains("\"第一行 第二行\""));
         assert!(csv.contains("\"2026-12-10T09:51:00Z\""));
         assert_eq!(csv.lines().count(), 2);
+    }
+}
+
+
+#[cfg(test)]
+mod history_csv_tests {
+    use super::{call_history_csv, voice_history_csv};
+    use crate::data::{CallRecord, VoiceHistoryRecord};
+
+    #[test]
+    fn call_history_csv_has_header_and_rows() {
+        let records = vec![CallRecord {
+            friend: "阿岚".into(),
+            color: 0,
+            video: false,
+            incoming: true,
+            outcome: "missed".into(),
+            at: 1_800_000_000,
+            kind: "group".into(),
+            duration_secs: 0,
+            group_id: Some("g1".into()),
+        }];
+        let csv = call_history_csv(&records);
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(
+            lines[0],
+            "friend,kind,type,incoming,outcome,duration_seconds,at"
+        );
+        assert_eq!(lines[1], "阿岚,group,voice,yes,missed,0,1800000000");
+    }
+
+    #[test]
+    fn voice_history_csv_escapes_fields() {
+        let record = VoiceHistoryRecord {
+            server: "开发,社区".into(),
+            channel: "闲聊".into(),
+            joined_at: 1_800_000_000,
+            duration_secs: 120,
+        };
+        let csv = voice_history_csv(&[&record]);
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(lines[0], "server,channel,joined_at,duration_seconds");
+        assert_eq!(lines[1], "\"开发,社区\",闲聊,1800000000,120");
     }
 }

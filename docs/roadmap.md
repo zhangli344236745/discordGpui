@@ -68,6 +68,7 @@
 | M50 | 发现页服务器图标 | Discover Icons | `discover-server-icons` | ✅ 已完成 |
 | M51 | 统一服务器图标组件 | Icon Component | `server-icon-component` | ✅ 已完成 |
 | M52 | 论坛标签筛选 | Forum Tags | `forum-tag-filter` | ✅ 已完成 |
+| M53 | 通话/语音记录导出 | History CSV | `history-csv-export` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -350,6 +351,12 @@
 
 - 论坛列表新增标签筛选行，与搜索、排序叠加。
 - 标签来自当前频道帖子去重，支持「全部」清除。
+
+### M53 通话/语音记录导出（完成）
+
+- 通话记录与语音记录面板新增 CSV 导出。
+- 成功/失败在面板内提示，空数据给出说明。
+
 
 
 

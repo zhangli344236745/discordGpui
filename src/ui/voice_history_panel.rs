@@ -196,6 +196,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     for record in &records {
         list = list.child(row(record));
     }
+    if let Some(note) = &app.voice_history_notice {
+        list = list.child(
+            div()
+                .px_2()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(note.clone()),
+        );
+    }
 
     v_flex()
         .absolute()
@@ -265,6 +274,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .child(
                                     h_flex()
                                         .gap_1()
+                                        .child(
+                                            div()
+                                                .id("voice-history-export")
+                                                .px_2()
+                                                .py_1()
+                                                .rounded(px(4.))
+                                                .text_size(px(11.))
+                                                .text_color(rgb(palette::text_secondary()))
+                                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                                .child(crate::i18n::t("导出 CSV"))
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.export_voice_history_csv(cx)
+                                                })),
+                                        )
                                         .child(
                                             div()
                                                 .id("voice-history-clear")
