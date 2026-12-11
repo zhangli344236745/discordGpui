@@ -84,6 +84,7 @@
 | M66 | 书签 CSV 导出 | Bookmarks CSV | `bookmarks-csv-export` | ✅ 已完成 |
 | M67 | 书签来源/时间筛选 | Bookmarks Filter | `bookmarks-filter` | ✅ 已完成 |
 | M68 | 书签按作者筛选 | Bookmarks Author | `bookmarks-author-filter` | ✅ 已完成 |
+| M69 | 目标平台验收工具 | Platform Smoke | `platform-verification-kit` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -446,6 +447,12 @@
 
 - 点击书签作者按作者筛选，支持 Chip 清除。
 - 与搜索、来源、时间叠加，导出跟随结果。
+
+### M69 目标平台验收工具（完成）
+
+- 新增 Windows/Linux 冒烟脚本与实机验收清单。
+- 覆盖产物、媒体依赖、配置目录、后端健康与人工音视频/更新检查。
+
 
 
 
