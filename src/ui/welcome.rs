@@ -27,6 +27,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     };
     let badge = info.badge.clone();
     let color = info.color;
+    let icon_url = info.icon_url.clone();
+    let banner_url = info.banner_url.clone();
     let agreed = app.welcome_rule_agreed;
     let can_confirm = app.welcome_can_confirm();
     let selected_count = app.welcome_selected.len();
@@ -42,25 +44,31 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         .border_color(rgb(palette::border_default()))
         .shadow_lg()
         .id("welcome-card")
+        .when(!banner_url.is_empty(), |el| {
+            if let Some(render) = app.ensure_image(&banner_url, cx) {
+                el.child(
+                    img(ImageSource::Render(render))
+                        .w_full()
+                        .h(px(160.))
+                        .rounded(px(8.))
+                        .object_fit(ObjectFit::Cover),
+                )
+            } else {
+                el
+            }
+        })
         .child(
             h_flex()
                 .gap_4()
                 .items_start()
-                .child(
-                    div()
-                        .w(px(56.))
-                        .h(px(56.))
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(14.))
-                        .bg(rgb(color))
-                        .text_color(rgb(palette::WHITE))
-                        .text_size(px(22.))
-                        .font_weight(FontWeight::BOLD)
-                        .child(badge),
-                )
+                .child(crate::ui::server_icon(
+                    app,
+                    &icon_url,
+                    &badge,
+                    color,
+                    px(56.),
+                    cx,
+                ))
                 .child(
                     v_flex()
                         .flex_1()

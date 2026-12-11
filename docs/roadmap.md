@@ -80,6 +80,7 @@
 | M62 | 设置最近访问持久化 | Recent Persist | `settings-recent-persist` | ✅ 已完成 |
 | M63 | 服务器横幅上传 | Server Banner | `server-banner-upload` | ✅ 已完成 |
 | M64 | 邀请弹层横幅 | Invite Banner | `invite-banner` | ✅ 已完成 |
+| M65 | 欢迎屏幕横幅 | Welcome Banner | `welcome-banner` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -422,6 +423,12 @@
 
 - 邀请弹层标题下展示服务器横幅。
 - 通用对话框支持可选横幅，无横幅不占位。
+
+### M65 欢迎屏幕横幅（完成）
+
+- 欢迎屏幕顶部展示服务器横幅，头部使用统一图标组件。
+- 无图时保持原占位布局。
+
 
 
 
