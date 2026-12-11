@@ -78,6 +78,7 @@
 | M60 | 用户设置搜索 | User Settings Search | `user-settings-search` | ✅ 已完成 |
 | M61 | 设置最近访问 | Recent Sections | `settings-recent-sections` | ✅ 已完成 |
 | M62 | 设置最近访问持久化 | Recent Persist | `settings-recent-persist` | ✅ 已完成 |
+| M63 | 服务器横幅上传 | Server Banner | `server-banner-upload` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -410,6 +411,12 @@
 
 - 最近访问分类写入客户端快照，重启后恢复并截断为 4 个。
 - 旧快照缺字段默认空。
+
+### M63 服务器横幅上传（完成）
+
+- 管理员可上传/移除服务器横幅，概览页预览。
+- 发现页服务器详情顶部展示横幅。
+
 
 
 

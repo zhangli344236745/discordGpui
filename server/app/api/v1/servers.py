@@ -438,6 +438,48 @@ async def set_server_icon(
     return {"icon_url": ctx.server.icon_url}
 
 
+@router.post("/{server_id}/banner")
+async def set_server_banner(
+    body: ServerIconIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    attachment = await db.get(Attachment, body.attachment_id)
+    if (
+        attachment is None
+        or not attachment.uploaded
+        or attachment.owner_id != ctx.user.id
+        or not attachment.mime.startswith("image/")
+    ):
+        raise not_found("图片附件")
+    ctx.server.banner_url = storage_service.storage.url_for(attachment.storage_key)[:500]
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_SERVER, "更新了服务器横幅")
+    await db.commit()
+    await bus.to_server(
+        ctx.server.id,
+        Event.SERVER_UPDATE,
+        {"server": ServerOut.model_validate(ctx.server).model_dump()},
+    )
+    return {"banner_url": ctx.server.banner_url}
+
+
+@router.delete("/{server_id}/banner", status_code=status.HTTP_204_NO_CONTENT)
+async def clear_server_banner(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    ctx.require("MANAGE_SERVER")
+    ctx.server.banner_url = ""
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_SERVER, "移除了服务器横幅")
+    await db.commit()
+    await bus.to_server(
+        ctx.server.id,
+        Event.SERVER_UPDATE,
+        {"server": ServerOut.model_validate(ctx.server).model_dump()},
+    )
+
+
 @router.delete("/{server_id}/icon", status_code=status.HTTP_204_NO_CONTENT)
 async def clear_server_icon(
     ctx: ServerContext = Depends(server_context),

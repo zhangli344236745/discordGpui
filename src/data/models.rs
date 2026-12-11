@@ -843,6 +843,8 @@ pub struct Server {
     /// 上传的服务器图标 URL；空时使用首字符徽标。
     #[serde(default)]
     pub icon_url: String,
+    #[serde(default)]
+    pub banner_url: String,
     /// 服务器默认通知级别：频道选「跟随服务器」时继承这个值；`Nothing` 等同服务器静音。
     pub notify: NotifyLevel,
     /// 服务器简介，在服务器设置「概览」里展示与编辑。
@@ -878,6 +880,7 @@ impl Server {
             badge,
             color,
             icon_url: String::new(),
+            banner_url: String::new(),
             notify: NotifyLevel::All,
             description: "刚创建的新服务器，快去邀请朋友吧。".into(),
             verification_level: 0,
@@ -2668,6 +2671,7 @@ impl ServerTemplate {
             badge: self.badge.to_string(),
             color: self.color,
             icon_url: String::new(),
+            banner_url: String::new(),
             notify: NotifyLevel::All,
             description: self.tagline.to_string(),
             verification_level: 0,
@@ -3548,6 +3552,7 @@ pub struct DiscoverDetail {
     pub name: String,
     pub color: u32,
     pub icon_url: String,
+    pub banner_url: String,
     pub description: String,
     pub category: String,
     pub tags: Vec<String>,

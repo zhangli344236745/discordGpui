@@ -1352,6 +1352,15 @@ pub fn set_server_icon(server_id: &str, attachment_id: &str) -> ApiRequest {
         .with_body(json!({ "attachment_id": attachment_id }))
 }
 
+pub fn set_server_banner(server_id: &str, attachment_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/servers/{server_id}/banner"))
+        .with_body(json!({ "attachment_id": attachment_id }))
+}
+
+pub fn clear_server_banner(server_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Delete, format!("/api/v1/servers/{server_id}/banner"))
+}
+
 pub fn clear_server_icon(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/servers/{server_id}/icon"))
 }

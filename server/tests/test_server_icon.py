@@ -54,3 +54,28 @@ async def test_server_icon_upload_and_remove(client: AsyncClient, world: dict) -
         if item["id"] == server_id
     )
     assert server["icon_url"] == ""
+
+    banner = await client.post(
+        f"/api/v1/servers/{server_id}/banner",
+        headers=alice,
+        json={"attachment_id": init.json()["file_id"]},
+    )
+    assert banner.status_code == 200, banner.text
+    assert banner.json()["banner_url"].startswith("http")
+    server = next(
+        item
+        for item in (await client.get("/api/v1/servers", headers=alice)).json()
+        if item["id"] == server_id
+    )
+    assert server["banner_url"] == banner.json()["banner_url"]
+
+    cleared = await client.delete(
+        f"/api/v1/servers/{server_id}/banner", headers=alice
+    )
+    assert cleared.status_code == 204
+    server = next(
+        item
+        for item in (await client.get("/api/v1/servers", headers=alice)).json()
+        if item["id"] == server_id
+    )
+    assert server["banner_url"] == ""

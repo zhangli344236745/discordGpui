@@ -261,6 +261,10 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "入群预览" => "Join preview",
         "自我角色" => "Self roles",
         "上传图标" => "Upload icon",
+        "服务器横幅" => "Server banner",
+        "上传横幅" => "Upload banner",
+        "未设置横幅" => "No banner set",
+        "移除横幅" => "Remove banner",
         "移除图标" => "Remove icon",
         "复制 ID" => "Copy ID",
         "搜索审计日志" => "Search audit log",
@@ -846,6 +850,7 @@ mod tests {
         assert_eq!(super::en_ui("自我角色"), Some("Self roles"));
         assert_eq!(super::en_ui("复制 ID"), Some("Copy ID"));
         assert_eq!(super::en_ui("上传图标"), Some("Upload icon"));
+        assert_eq!(super::en_ui("服务器横幅"), Some("Server banner"));
         assert_eq!(super::en_ui("标签"), Some("Tags"));
         assert_eq!(super::en_ui("今天"), Some("Today"));
         assert_eq!(super::en_ui("全部频道"), Some("All channels"));

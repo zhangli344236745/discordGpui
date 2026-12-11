@@ -272,6 +272,59 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(hint("点击色块立即生效，无需保存")),
     )
     .child({
+        let banner_url = app.active_server_ref().banner_url.clone();
+        let has_banner = !banner_url.is_empty();
+        let preview: AnyElement = if let Some(render) = app.ensure_image(&banner_url, cx) {
+            img(ImageSource::Render(render))
+                .w_full()
+                .h(px(100.))
+                .rounded(px(8.))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element()
+        } else {
+            div()
+                .w_full()
+                .h(px(100.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_rail()))
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("未设置横幅"))
+                .into_any_element()
+        };
+        card()
+            .child(field_label("服务器横幅"))
+            .child(preview)
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(filter_chip(
+                        crate::i18n::t("上传横幅"),
+                        false,
+                        "server-banner-upload",
+                        Box::new(|this: &mut DiscordApp, _, cx| {
+                            this.upload_server_banner(cx);
+                        }),
+                        cx,
+                    ))
+                    .when(has_banner, |el| {
+                        el.child(filter_chip(
+                            crate::i18n::t("移除横幅"),
+                            false,
+                            "server-banner-remove",
+                            Box::new(|this: &mut DiscordApp, _, cx| {
+                                this.remove_server_banner(cx);
+                            }),
+                            cx,
+                        ))
+                    }),
+            )
+            .child(hint("横幅展示在发现页服务器详情顶部。"))
+    })
+    .child({
         let current = app.active_server_ref().verification_level;
         let mut chips = h_flex().flex_wrap().gap_2();
         for (level, label) in [

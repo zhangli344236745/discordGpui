@@ -98,6 +98,8 @@ pub struct ServerDto {
     #[serde(default)]
     pub icon_url: String,
     #[serde(default)]
+    pub banner_url: String,
+    #[serde(default)]
     pub description: String,
     #[serde(default)]
     pub owner_id: String,
@@ -2390,6 +2392,8 @@ pub struct DiscoverServerDetailDto {
     pub icon_color: u32,
     #[serde(default)]
     pub icon_url: String,
+    #[serde(default)]
+    pub banner_url: String,
     #[serde(default)]
     pub description: String,
     #[serde(default)]

@@ -8,6 +8,7 @@ class ServerOut(BaseModel):
     name: str
     icon_color: int
     icon_url: str = ""
+    banner_url: str = ""
     description: str
     owner_id: str
     is_public: bool

@@ -327,6 +327,19 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .bg(rgb(palette::bg_sidebar()))
         .border_1()
         .border_color(rgb(palette::border_default()))
+        .when(!detail.banner_url.is_empty(), |el| {
+            if let Some(render) = app.ensure_image(&detail.banner_url, cx) {
+                el.child(
+                    img(ImageSource::Render(render))
+                        .w_full()
+                        .h(px(96.))
+                        .rounded(px(8.))
+                        .object_fit(ObjectFit::Cover),
+                )
+            } else {
+                el
+            }
+        })
         .child(
             h_flex()
                 .gap_3()

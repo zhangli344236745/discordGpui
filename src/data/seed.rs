@@ -23,6 +23,7 @@ pub fn seed_servers() -> Vec<Server> {
             badge: "开".into(),
             color: 0x5865f2,
             icon_url: String::new(),
+            banner_url: String::new(),
             notify: NotifyLevel::All,
             description: "一个聊 Rust、前端与工具链的开发者聚集地，欢迎分享作品与踩坑记录。".into(),
             categories: vec![
@@ -71,6 +72,7 @@ pub fn seed_servers() -> Vec<Server> {
             badge: "设".into(),
             color: 0xeb459e,
             icon_url: String::new(),
+            banner_url: String::new(),
             notify: NotifyLevel::All,
             description: "视觉与交互设计的交流空间，随手发灵感、互评设计稿。".into(),
             categories: vec![
@@ -99,6 +101,7 @@ pub fn seed_servers() -> Vec<Server> {
             badge: "音".into(),
             color: 0x57f287,
             icon_url: String::new(),
+            banner_url: String::new(),
             notify: NotifyLevel::All,
             description: "一起听歌、聊编曲与设备的地方，语音频道常驻。".into(),
             categories: vec![Category {
@@ -120,6 +123,7 @@ pub fn seed_servers() -> Vec<Server> {
             badge: "游".into(),
             color: 0xfee75c,
             icon_url: String::new(),
+            banner_url: String::new(),
             notify: NotifyLevel::All,
             description: "开黑、组队与赛事讨论，晚上语音房最热闹。".into(),
             categories: vec![Category {
