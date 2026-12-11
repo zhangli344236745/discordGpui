@@ -629,6 +629,30 @@ fn channel_from(dto: &ChannelDto, unread: u32) -> Channel {
     }
 }
 
+pub fn audit_entry_from_dto(entry: &AuditDto, seq: u32) -> crate::data::AuditEntry {
+    let kind = match entry.kind.as_str() {
+        "server" => crate::data::AuditKind::Server,
+        "channel" => crate::data::AuditKind::Channel,
+        "role" => crate::data::AuditKind::Role,
+        "member" => crate::data::AuditKind::Member,
+        "invite" => crate::data::AuditKind::Invite,
+        "message" => crate::data::AuditKind::Channel,
+        "boost" => crate::data::AuditKind::Server,
+        _ => crate::data::AuditKind::Server,
+    };
+    let mut audit_entry = crate::data::AuditEntry::new(
+        seq,
+        kind,
+        entry.actor.name.clone(),
+        "操作",
+        entry.detail.clone(),
+    );
+    audit_entry.id = entry.id.clone();
+    audit_entry.created_at = entry.created_at.clone();
+    audit_entry.minutes_ago = entry.minutes_ago;
+    audit_entry
+}
+
 pub fn hydrate(data: BootData) -> Hydrated {
     let mut index = RemoteIndex {
         me_id: data.me.id.clone(),
@@ -1124,26 +1148,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
     for (server_name, entries) in &data.audit {
         let mut converted: Vec<crate::data::AuditEntry> = Vec::new();
         for (index, entry) in entries.iter().enumerate() {
-            let kind = match entry.kind.as_str() {
-                "server" => crate::data::AuditKind::Server,
-                "channel" => crate::data::AuditKind::Channel,
-                "role" => crate::data::AuditKind::Role,
-                "member" => crate::data::AuditKind::Member,
-                "invite" => crate::data::AuditKind::Invite,
-                "message" => crate::data::AuditKind::Channel,
-                "boost" => crate::data::AuditKind::Server,
-                _ => crate::data::AuditKind::Server,
-            };
-            let mut audit_entry = crate::data::AuditEntry::new(
-                index as u32,
-                kind,
-                entry.actor.name.clone(),
-                "操作",
-                entry.detail.clone(),
-            );
-            audit_entry.created_at = entry.created_at.clone();
-            audit_entry.minutes_ago = entry.minutes_ago;
-            converted.push(audit_entry);
+            converted.push(audit_entry_from_dto(entry, index as u32));
         }
         converted.reverse();
         audit_by_server.insert(server_name.clone(), converted);

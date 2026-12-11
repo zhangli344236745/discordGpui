@@ -5721,6 +5721,21 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
+    if app.audit_has_more {
+        let label = if app.audit_loading {
+            crate::i18n::t("正在加载…").to_string()
+        } else {
+            format!("{} ({})", crate::i18n::t("加载更多"), entries.len())
+        };
+        rows = rows.child(filter_chip(
+            label,
+            false,
+            "audit-load-more",
+            Box::new(|this, _, cx| this.load_more_audit(cx)),
+            cx,
+        ));
+    }
+
     let mut permission_rows = v_flex().gap_1();
     for (index, entry) in app.permission_changes.iter().take(20).enumerate() {
         let scope = if entry.scope == "channel" {

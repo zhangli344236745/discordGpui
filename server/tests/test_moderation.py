@@ -1462,6 +1462,14 @@ async def test_automod_permissions_and_audit_log(client: AsyncClient, world: dic
     filtered = (await client.get(f"/api/v1/servers/{server_id}/audit?kind=server", headers=alice)).json()
     assert all(item["kind"] == "server" for item in filtered["items"])
 
+    oldest = logs["items"][-1]["id"]
+    older = (
+        await client.get(
+            f"/api/v1/servers/{server_id}/audit?before={oldest}", headers=alice
+        )
+    ).json()
+    assert older["items"] == [] and older["has_more"] is False
+
     assert (await client.get(f"/api/v1/servers/{server_id}/audit", headers=bob)).status_code == 403
     assert (await client.delete(f"/api/v1/servers/{server_id}/audit", headers=bob)).status_code == 403
 

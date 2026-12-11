@@ -1066,6 +1066,9 @@ impl AuditKind {
 /// 一条审核日志。全部字段都是自有 String，可直接派发 serde，无需 `*Owned` 镜像。
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct AuditEntry {
+    /// 服务端条目 ID，用于分页游标；本地演示为空。
+    #[serde(default)]
+    pub id: String,
     /// 全局递增序号：越大越新，同时用来推算「多久以前」。
     pub seq: u32,
     pub kind: AuditKind,
@@ -1092,6 +1095,7 @@ impl AuditEntry {
         detail: impl Into<String>,
     ) -> Self {
         Self {
+            id: String::new(),
             seq,
             kind,
             actor: actor.into(),

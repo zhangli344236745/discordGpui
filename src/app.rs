@@ -1268,6 +1268,8 @@ pub struct DiscordApp {
     pub(crate) audit_export_notice: Option<String>,
     pub(crate) audit_search: Entity<InputState>,
     pub(crate) audit_query: String,
+    pub(crate) audit_has_more: bool,
+    pub(crate) audit_loading: bool,
     pub(crate) permission_changes: Vec<crate::net::dto::PermissionChangeDto>,
     pub(crate) permission_change_notice: Option<String>,
     pub(crate) permission_template_notice: Option<String>,
@@ -3619,6 +3621,8 @@ impl DiscordApp {
             audit_range: AuditRange::All,
             audit_export_notice: None,
             audit_query: String::new(),
+            audit_has_more: false,
+            audit_loading: false,
             permission_changes: Vec::new(),
             permission_change_notice: None,
             permission_template_notice: None,
@@ -4938,6 +4942,7 @@ impl DiscordApp {
         }
         if let Some(entries) = self.audit_by_server.get(&server_name) {
             self.audit = entries.clone();
+            self.audit_has_more = entries.len() >= 50;
         }
         self.voice_analytics = None;
         self.voice_analytics_channel = None;
@@ -23345,6 +23350,64 @@ impl DiscordApp {
     }
 
     /// 当前筛选下的日志，最新的排在最前面。
+    pub(crate) fn load_more_audit(&mut self, cx: &mut Context<Self>) {
+        if self.audit_loading || !self.audit_has_more {
+            return;
+        }
+        let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&self.active_server_name()).cloned(),
+            self.net.clone(),
+        ) else {
+            return;
+        };
+        let Some(before) = self.audit.first().map(|entry| entry.id.clone()) else {
+            self.audit_has_more = false;
+            return;
+        };
+        if before.is_empty() {
+            self.audit_has_more = false;
+            return;
+        }
+        self.audit_loading = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::AuditPageDto>(
+                    api::server_audit_before(&server_id, &before),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.audit_loading = false;
+                match result {
+                    Ok(page) => {
+                        let mut older: Vec<AuditEntry> = page
+                            .items
+                            .iter()
+                            .rev()
+                            .enumerate()
+                            .map(|(index, entry)| {
+                                crate::net::hydrate::audit_entry_from_dto(entry, index as u32)
+                            })
+                            .collect();
+                        older.extend(app.audit.iter().cloned());
+                        app.audit = older;
+                        app.audit_has_more = page.has_more;
+                        let name = app.active_server_name();
+                        app.audit_by_server.insert(name, app.audit.clone());
+                        cx.notify();
+                    }
+                    Err(error) => {
+                        app.audit_export_notice =
+                            Some(format!("加载更多审计失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn audit_visible(&self) -> Vec<&AuditEntry> {
         let query = self.audit_query.to_lowercase();
         self.audit
@@ -23426,6 +23489,7 @@ impl DiscordApp {
                     Ok(_) => {
                         app.audit.clear();
                         app.audit_filter = None;
+                        app.audit_has_more = false;
                         cx.notify();
                     }
                     Err(error) => {
@@ -23439,6 +23503,7 @@ impl DiscordApp {
         }
         self.audit.clear();
         self.audit_filter = None;
+        self.audit_has_more = false;
         cx.notify();
     }
 
@@ -26381,6 +26446,8 @@ impl DiscordApp {
             .get(&self.active_server_name())
             .cloned()
             .unwrap_or_default();
+        self.audit_has_more = self.audit.len() >= 50;
+        self.audit_loading = false;
         self.dm_conversations = data.dm_conversations;
         self.active_dm = if keep_view
             && previous_dm

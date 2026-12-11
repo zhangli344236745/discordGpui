@@ -56,6 +56,7 @@
 | M38 | 审计日志搜索 | Audit Search | `audit-search` | ✅ 已完成 |
 | M39 | 审计真实时间 | Audit Timestamps | `audit-real-time` | ✅ 已完成 |
 | M40 | 审计时间筛选 | Audit Time Range | `audit-time-range` | ✅ 已完成 |
+| M41 | 审计分页加载 | Audit Pagination | `audit-pagination` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -278,6 +279,12 @@
 
 - 审计页新增 24 小时 / 7 天 / 30 天筛选。
 - 与类别、搜索叠加，导出跟随结果。
+
+### M41 审计分页加载（完成）
+
+- 审计条目保存服务端 ID，支持 `before` 游标加载更早日志。
+- 加载后前插、去重并更新 has_more；清空后隐藏入口。
+
 
 
 

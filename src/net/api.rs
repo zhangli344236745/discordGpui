@@ -1107,6 +1107,13 @@ pub fn server_audit(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/audit"))
 }
 
+pub fn server_audit_before(server_id: &str, before: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/audit?before={before}&limit=50"),
+    )
+}
+
 pub fn clear_audit(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/servers/{server_id}/audit"))
 }
