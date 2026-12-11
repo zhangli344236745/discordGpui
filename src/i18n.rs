@@ -265,6 +265,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "复制 ID" => "Copy ID",
         "搜索审计日志" => "Search audit log",
         "标签" => "Tags",
+        "搜索设置" => "Search settings",
+        "没有匹配的设置" => "No matching settings",
         "今天" => "Today",
         "搜索通话记录" => "Search call history",
         "全部频道" => "All channels",
@@ -850,6 +852,7 @@ mod tests {
             super::en_ui("搜索语音记录"),
             Some("Search voice history")
         );
+        assert_eq!(super::en_ui("搜索设置"), Some("Search settings"));
         assert_eq!(
             super::en_ui("搜索通话记录"),
             Some("Search call history")

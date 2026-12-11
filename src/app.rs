@@ -1227,6 +1227,8 @@ pub struct DiscordApp {
     // 服务器设置页：整屏覆盖主界面，与用户设置页互斥。
     pub(crate) show_server_settings: bool,
     pub(crate) server_settings_section: ServerSettingsSection,
+    pub(crate) server_settings_search: Entity<InputState>,
+    pub(crate) server_settings_query: String,
     pub(crate) server_name_edit: Entity<InputState>,
     pub(crate) server_desc_edit: Entity<InputState>,
     pub(crate) welcome_template_edit: Entity<InputState>,
@@ -2817,6 +2819,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器昵称"));
         let server_desc_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("用一两句话介绍这个服务器"));
+        let server_settings_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索设置"));
         let welcome_template_edit = cx.new(|cx| {
             InputState::new(window, cx).placeholder("欢迎语模板，支持 {user} 与 {server}")
         });
@@ -3107,6 +3111,15 @@ impl DiscordApp {
         cx.subscribe_in(&server_desc_edit, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.save_server_overview(cx);
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&server_settings_search, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.server_settings_query =
+                    this.server_settings_search.read(cx).value().trim().to_lowercase();
+                cx.notify();
             }
         })
         .detach();
@@ -3625,6 +3638,8 @@ impl DiscordApp {
             poll_multiple: false,
             show_server_settings: false,
             server_settings_section: ServerSettingsSection::Overview,
+            server_settings_search,
+            server_settings_query: String::new(),
             server_name_edit,
             server_desc_edit,
             welcome_template_edit,

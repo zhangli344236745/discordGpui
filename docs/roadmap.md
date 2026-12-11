@@ -74,6 +74,7 @@
 | M56 | 通话记录搜索 | Call Search | `call-history-search` | ✅ 已完成 |
 | M57 | 语音记录范围 | Voice Scope | `voice-history-scope` | ✅ 已完成 |
 | M58 | 语音记录搜索 | Voice Search | `voice-history-search` | ✅ 已完成 |
+| M59 | 服务器设置搜索 | Settings Search | `server-settings-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -386,6 +387,12 @@
 
 - 语音记录支持按服务器/频道名称搜索。
 - 与范围、时间筛选叠加，导出跟随结果。
+
+### M59 服务器设置搜索（完成）
+
+- 服务器设置侧栏新增分类搜索，支持中英文名。
+- 无匹配提示，清空恢复全部。
+
 
 
 
