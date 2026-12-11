@@ -4,7 +4,7 @@
 
 use gpui_kit::*;
 
-use crate::app::{DiscordApp, VoiceHistoryRange};
+use crate::app::{DiscordApp, VoiceHistoryRange, VoiceHistoryScope};
 use crate::ui::filter_chip;
 use crate::data::VoiceHistoryRecord;
 use crate::ui::theme::palette;
@@ -326,6 +326,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             h_flex()
                                 .gap_1()
                                 .px_1()
+                                .flex_wrap()
                                 .children(VoiceHistoryRange::ALL.into_iter().map(|range| {
                                     filter_chip(
                                         crate::i18n::t(range.label()),
@@ -336,7 +337,31 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         }),
                                         cx,
                                     )
-                                })),
+                                }))
+                                .child(filter_chip(
+                                    crate::i18n::t("全部频道"),
+                                    app.voice_history_scope == VoiceHistoryScope::All,
+                                    "voice-scope-all",
+                                    Box::new(|this, _, cx| {
+                                        this.set_voice_history_scope(
+                                            VoiceHistoryScope::All,
+                                            cx,
+                                        )
+                                    }),
+                                    cx,
+                                ))
+                                .child(filter_chip(
+                                    crate::i18n::t("当前频道"),
+                                    app.voice_history_scope == VoiceHistoryScope::Current,
+                                    "voice-scope-current",
+                                    Box::new(|this, _, cx| {
+                                        this.set_voice_history_scope(
+                                            VoiceHistoryScope::Current,
+                                            cx,
+                                        )
+                                    }),
+                                    cx,
+                                )),
                         )
                         .child(list),
                 ),

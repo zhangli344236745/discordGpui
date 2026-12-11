@@ -669,6 +669,13 @@ pub(crate) enum MemberSort {
     Recent,
 }
 
+/// 语音记录范围：当前频道 / 全部频道。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VoiceHistoryScope {
+    Current,
+    All,
+}
+
 /// 语音记录时间范围。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VoiceHistoryRange {
@@ -1428,6 +1435,7 @@ pub struct DiscordApp {
     pub(crate) voice_history: Vec<crate::data::VoiceHistoryRecord>,
     pub(crate) voice_history_notice: Option<String>,
     pub(crate) voice_history_range: VoiceHistoryRange,
+    pub(crate) voice_history_scope: VoiceHistoryScope,
     pub(crate) show_voice_history: bool,
     pub(crate) voice_joined_at: Option<std::time::Instant>,
     /// 本地静音的远端参与者显示名。
@@ -3794,6 +3802,7 @@ impl DiscordApp {
             voice_history: Vec::new(),
             voice_history_notice: None,
             voice_history_range: VoiceHistoryRange::All,
+            voice_history_scope: VoiceHistoryScope::Current,
             show_voice_history: false,
             voice_joined_at: None,
             voice_local_muted: std::collections::HashSet::new(),
@@ -16625,15 +16634,17 @@ impl DiscordApp {
             return Vec::new();
         }
         let server = self.active_server_name();
+        let channel = self.active_channel.clone();
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.as_secs())
             .unwrap_or(0);
-        self.voice_history
+        let mut records: Vec<_> = self
+            .voice_history
             .iter()
             .filter(|record| {
-                record.server == server
-                    && record.channel == self.active_channel
+                (self.voice_history_scope == VoiceHistoryScope::All
+                    || (record.server == server && record.channel == channel))
                     && self
                         .voice_history_range
                         .seconds()
@@ -16642,7 +16653,18 @@ impl DiscordApp {
                         })
             })
             .cloned()
-            .collect()
+            .collect();
+        records.sort_by(|a, b| b.joined_at.cmp(&a.joined_at));
+        records
+    }
+
+    pub(crate) fn set_voice_history_scope(
+        &mut self,
+        scope: VoiceHistoryScope,
+        cx: &mut Context<Self>,
+    ) {
+        self.voice_history_scope = scope;
+        cx.notify();
     }
 
     pub(crate) fn set_voice_history_range(
