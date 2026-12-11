@@ -71,14 +71,25 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                     .flex_wrap()
                                     .gap_1()
                                     .children(info.roles.iter().map(|role| {
+                                        let color = app.role_color(role);
+                                        let icon = app
+                                            .roles
+                                            .iter()
+                                            .find(|item| item.name == *role)
+                                            .map(|item| item.icon.as_str())
+                                            .unwrap_or("");
                                         div()
                                             .px_2()
                                             .py(px(2.))
                                             .rounded(px(4.))
                                             .bg(rgb(palette::bg_channel_selected()))
                                             .text_size(px(11.))
-                                            .text_color(rgb(palette::text_secondary()))
-                                            .child(*role)
+                                            .text_color(rgb(color))
+                                            .child(if icon.is_empty() {
+                                                (*role).to_string()
+                                            } else {
+                                                format!("{icon} {role}")
+                                            })
                                     })),
                             )
                         .child(

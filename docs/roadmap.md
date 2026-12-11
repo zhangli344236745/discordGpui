@@ -62,6 +62,7 @@
 | M44 | 资料卡加入时间 | Join Time | `profile-join-time` | ✅ 已完成 |
 | M45 | 资料卡复制 ID | Copy ID | `profile-copy-id` | ✅ 已完成 |
 | M46 | 资料卡全部角色 | All Roles | `profile-all-roles` | ✅ 已完成 |
+| M47 | 资料卡角色样式 | Role Styles | `profile-role-styles` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -314,6 +315,12 @@
 
 - 成员模型保存全部角色名，资料卡以 Chip 展示。
 - 无角色回退「成员」，旧快照兼容。
+
+### M47 资料卡角色样式（完成）
+
+- 角色 Chip 使用角色颜色与图标。
+- 未定义角色回退默认样式。
+
 
 
 
