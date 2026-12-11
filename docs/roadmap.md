@@ -81,6 +81,7 @@
 | M63 | 服务器横幅上传 | Server Banner | `server-banner-upload` | ✅ 已完成 |
 | M64 | 邀请弹层横幅 | Invite Banner | `invite-banner` | ✅ 已完成 |
 | M65 | 欢迎屏幕横幅 | Welcome Banner | `welcome-banner` | ✅ 已完成 |
+| M66 | 书签 CSV 导出 | Bookmarks CSV | `bookmarks-csv-export` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -428,6 +429,12 @@
 
 - 欢迎屏幕顶部展示服务器横幅，头部使用统一图标组件。
 - 无图时保持原占位布局。
+
+### M66 书签 CSV 导出（完成）
+
+- 书签面板支持导出当前搜索结果的 CSV。
+- 含来源、作者、正文、保存时长与消息时间。
+
 
 
 

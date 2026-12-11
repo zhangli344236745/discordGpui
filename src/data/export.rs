@@ -3,7 +3,7 @@
 //! 在线导出的数据由服务端生成；离线/演示模式使用客户端已加载的消息，
 //! 结构与服务端保持同样的顶层字段，便于后续工具复用。
 
-use crate::data::{AuditEntry, CallRecord, Message, VoiceHistoryRecord};
+use crate::data::{AuditEntry, Bookmark, CallRecord, Message, VoiceHistoryRecord};
 
 /// 默认导出文件名：`dgpui-<类型>-<会话名>-<unix秒>.json`。
 pub fn default_filename(kind: &str, name: &str, stamp: u64) -> String {
@@ -48,10 +48,11 @@ pub fn audit_csv(entries: &[&AuditEntry]) -> String {
 }
 
 fn csv_escape(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
+    let flat = value.replace(['\n', '\r'], " ");
+    if flat.contains([',', '"']) {
+        format!("\"{}\"", flat.replace('"', "\"\""))
     } else {
-        value.to_string()
+        flat
     }
 }
 
@@ -83,6 +84,24 @@ pub fn voice_history_csv(records: &[&VoiceHistoryRecord]) -> String {
             csv_escape(&record.channel),
             record.joined_at,
             record.duration_secs
+        ));
+    }
+    csv
+}
+
+/// 消息书签 CSV。
+pub fn bookmarks_csv(bookmarks: &[Bookmark]) -> String {
+    let mut csv = String::from("server,channel,author,text,target_kind,saved_minutes_ago,time\n");
+    for bookmark in bookmarks {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            csv_escape(&bookmark.server),
+            csv_escape(&bookmark.channel),
+            csv_escape(&bookmark.author),
+            csv_escape(&bookmark.text),
+            csv_escape(&bookmark.target_kind),
+            bookmark.saved_minutes_ago,
+            csv_escape(&bookmark.time)
         ));
     }
     csv
@@ -190,5 +209,36 @@ mod history_csv_tests {
         let lines: Vec<_> = csv.lines().collect();
         assert_eq!(lines[0], "server,channel,joined_at,duration_seconds");
         assert_eq!(lines[1], "\"开发,社区\",闲聊,1800000000,120");
+    }
+}
+
+
+#[cfg(test)]
+mod bookmark_csv_tests {
+    use super::bookmarks_csv;
+    use crate::data::Bookmark;
+
+    #[test]
+    fn bookmarks_csv_escapes_and_has_header() {
+        let bookmark = Bookmark::new(
+            false,
+            "开发,社区",
+            "闲聊",
+            "阿岚",
+            0,
+            "第一行\n第二行",
+            "10:00",
+            5,
+        );
+        let csv = bookmarks_csv(&[bookmark]);
+        let lines: Vec<_> = csv.lines().collect();
+        assert_eq!(
+            lines[0],
+            "server,channel,author,text,target_kind,saved_minutes_ago,time"
+        );
+        assert_eq!(
+            lines[1],
+            "\"开发,社区\",闲聊,阿岚,第一行 第二行,channel,5,10:00"
+        );
     }
 }

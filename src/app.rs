@@ -13723,6 +13723,30 @@ impl DiscordApp {
     }
 
     /// 按身份移除一条书签。
+    pub(crate) fn export_bookmarks_csv(&mut self, cx: &mut Context<Self>) {
+        let bookmarks = self.visible_bookmarks();
+        if bookmarks.is_empty() {
+            self.bookmark_notice = Some("没有可导出的书签".into());
+            cx.notify();
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("bookmarks.csv")
+            .save_file()
+        else {
+            return;
+        };
+        self.bookmark_notice = Some(match std::fs::write(
+            &path,
+            crate::data::export::bookmarks_csv(&bookmarks),
+        ) {
+            Ok(_) => format!("已导出 {} 条书签：{}", bookmarks.len(), path.display()),
+            Err(error) => format!("导出书签失败：{error}"),
+        });
+        cx.notify();
+    }
+
     pub(crate) fn remove_bookmark(&mut self, target: &Bookmark, cx: &mut Context<Self>) {
         let before = self.bookmarks.len();
         self.bookmarks.retain(|b| !b.same_as(target));

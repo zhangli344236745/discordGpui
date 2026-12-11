@@ -170,21 +170,39 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 }),
         )
         .child(
-            div()
-                .w(px(28.))
-                .h(px(28.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(4.))
-                .text_color(rgb(palette::text_secondary()))
-                .hover(|el| {
-                    el.bg(rgb(palette::bg_toolbar_hover()))
-                        .text_color(rgb(palette::text_primary()))
-                })
-                .child(ico(IconName::X, Size::Small))
-                .id("bookmarks-close")
-                .on_click(cx.listener(|this, _, _, cx| this.toggle_bookmarks(cx))),
+            h_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .child(crate::i18n::t("导出 CSV"))
+                        .id("bookmarks-export")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.export_bookmarks_csv(cx);
+                        })),
+                )
+                .child(
+                    div()
+                        .w(px(28.))
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| {
+                            el.bg(rgb(palette::bg_toolbar_hover()))
+                                .text_color(rgb(palette::text_primary()))
+                        })
+                        .child(ico(IconName::X, Size::Small))
+                        .id("bookmarks-close")
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_bookmarks(cx))),
+                ),
         );
 
     let search_row = h_flex()
