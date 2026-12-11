@@ -669,6 +669,42 @@ pub(crate) enum MemberSort {
     Recent,
 }
 
+/// 通话记录时间范围。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallRange {
+    All,
+    Today,
+    Week,
+    Month,
+}
+
+impl CallRange {
+    pub(crate) const ALL: [CallRange; 4] = [
+        CallRange::All,
+        CallRange::Today,
+        CallRange::Week,
+        CallRange::Month,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            CallRange::All => "全部",
+            CallRange::Today => "今天",
+            CallRange::Week => "7 天",
+            CallRange::Month => "30 天",
+        }
+    }
+
+    fn seconds(self) -> Option<u64> {
+        match self {
+            CallRange::All => None,
+            CallRange::Today => Some(86_400),
+            CallRange::Week => Some(7 * 86_400),
+            CallRange::Month => Some(30 * 86_400),
+        }
+    }
+}
+
 /// 审计时间范围：全部 / 近 24 小时 / 近 7 天 / 近 30 天。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AuditRange {
@@ -1417,6 +1453,7 @@ pub struct DiscordApp {
     /// 本地通话记录（最新在前，最多 30 条）与面板显隐。
     pub(crate) call_history: Vec<crate::data::CallRecord>,
     pub(crate) call_history_notice: Option<String>,
+    pub(crate) call_history_range: CallRange,
     pub(crate) show_call_history: bool,
     /// 服务器斜杠命令缓存（服务器名 → 命令列表）。
     pub(crate) commands_by_server: HashMap<String, Vec<crate::net::dto::SlashCommandDto>>,
@@ -3727,6 +3764,7 @@ impl DiscordApp {
             pending_jump: None,
             call_history: Vec::new(),
             call_history_notice: None,
+            call_history_range: CallRange::All,
             show_call_history: false,
             commands_by_server: HashMap::new(),
             command_usage_range: CommandUsageRange::All,
@@ -16581,8 +16619,37 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn call_history_visible(&self) -> Vec<&crate::data::CallRecord> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
+        self.call_history
+            .iter()
+            .filter(|record| {
+                self.call_history_range
+                    .seconds()
+                    .is_none_or(|limit| now.saturating_sub(record.at) <= limit)
+            })
+            .collect()
+    }
+
+    pub(crate) fn set_call_history_range(
+        &mut self,
+        range: CallRange,
+        cx: &mut Context<Self>,
+    ) {
+        self.call_history_range = range;
+        cx.notify();
+    }
+
     pub(crate) fn export_call_history_csv(&mut self, cx: &mut Context<Self>) {
-        if self.call_history.is_empty() {
+        let records: Vec<crate::data::CallRecord> = self
+            .call_history_visible()
+            .into_iter()
+            .cloned()
+            .collect();
+        if records.is_empty() {
             self.call_history_notice = Some("还没有可导出的通话记录".into());
             cx.notify();
             return;
@@ -16596,7 +16663,7 @@ impl DiscordApp {
         };
         self.call_history_notice = Some(match std::fs::write(
             &path,
-            crate::data::export::call_history_csv(&self.call_history),
+            crate::data::export::call_history_csv(&records),
         ) {
             Ok(_) => format!("已导出通话记录：{}", path.display()),
             Err(error) => format!("导出通话记录失败：{error}"),

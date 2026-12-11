@@ -69,6 +69,7 @@
 | M51 | 统一服务器图标组件 | Icon Component | `server-icon-component` | ✅ 已完成 |
 | M52 | 论坛标签筛选 | Forum Tags | `forum-tag-filter` | ✅ 已完成 |
 | M53 | 通话/语音记录导出 | History CSV | `history-csv-export` | ✅ 已完成 |
+| M54 | 通话记录时间筛选 | Call Range | `call-history-range` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -356,6 +357,12 @@
 
 - 通话记录与语音记录面板新增 CSV 导出。
 - 成功/失败在面板内提示，空数据给出说明。
+
+### M54 通话记录时间筛选（完成）
+
+- 通话记录新增今天 / 7 天 / 30 天筛选。
+- 导出跟随当前时间范围。
+
 
 
 

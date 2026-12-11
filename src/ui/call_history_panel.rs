@@ -2,7 +2,8 @@
 
 use gpui_kit::*;
 
-use crate::app::{CallMode, DiscordApp};
+use crate::app::{CallMode, CallRange, DiscordApp};
+use crate::ui::filter_chip;
 use crate::data::CallRecord;
 use crate::ui::theme::palette;
 use crate::ui::{avatar, ico};
@@ -164,7 +165,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         .max_h(px(320.))
         .id("call-history-scroll")
         .overflow_y_scroll();
-    if app.call_history.is_empty() {
+    let visible = app.call_history_visible();
+    if visible.is_empty() {
         list = list.child(
             div()
                 .p_3()
@@ -173,7 +175,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .child(crate::i18n::t("还没有通话记录。")),
         );
     }
-    for (index, record) in app.call_history.iter().enumerate() {
+    for (index, record) in visible.iter().enumerate() {
         list = list.child(row(record, index, cx));
     }
 
@@ -246,6 +248,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 })),
                         ),
                 ),
+        )
+        .child(
+            h_flex()
+                .gap_1()
+                .px_1()
+                .children(CallRange::ALL.into_iter().map(|range| {
+                    filter_chip(
+                        crate::i18n::t(range.label()),
+                        app.call_history_range == range,
+                        format!("call-range-{}", range.label()),
+                        Box::new(move |this, _, cx| this.set_call_history_range(range, cx)),
+                        cx,
+                    )
+                })),
         )
         .child(list)
         .when(app.call_history_notice.is_some(), |el| {

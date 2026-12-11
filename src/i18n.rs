@@ -265,6 +265,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "复制 ID" => "Copy ID",
         "搜索审计日志" => "Search audit log",
         "标签" => "Tags",
+        "今天" => "Today",
         "清理 30 天前" => "Prune older than 30d",
         "24 小时" => "24 hours",
         "7 天" => "7 days",
@@ -839,6 +840,7 @@ mod tests {
         assert_eq!(super::en_ui("复制 ID"), Some("Copy ID"));
         assert_eq!(super::en_ui("上传图标"), Some("Upload icon"));
         assert_eq!(super::en_ui("标签"), Some("Tags"));
+        assert_eq!(super::en_ui("今天"), Some("Today"));
         assert_eq!(super::en_ui("搜索审计日志"), Some("Search audit log"));
         assert_eq!(
             super::en_ui("清理 30 天前"),
