@@ -641,12 +641,17 @@ pub fn audit_entry_from_dto(entry: &AuditDto, seq: u32) -> crate::data::AuditEnt
         "boost" => crate::data::AuditKind::Server,
         _ => crate::data::AuditKind::Server,
     };
+    let (action, detail) = entry
+        .detail
+        .split_once(" / ")
+        .map(|(action, detail)| (action.to_string(), detail.to_string()))
+        .unwrap_or_else(|| (entry.detail.clone(), String::new()));
     let mut audit_entry = crate::data::AuditEntry::new(
         seq,
         kind,
         entry.actor.name.clone(),
-        "操作",
-        entry.detail.clone(),
+        action,
+        detail,
     );
     audit_entry.id = entry.id.clone();
     audit_entry.created_at = entry.created_at.clone();

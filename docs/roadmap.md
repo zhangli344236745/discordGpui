@@ -85,6 +85,7 @@
 | M67 | 书签来源/时间筛选 | Bookmarks Filter | `bookmarks-filter` | ✅ 已完成 |
 | M68 | 书签按作者筛选 | Bookmarks Author | `bookmarks-author-filter` | ✅ 已完成 |
 | M69 | 目标平台验收工具 | Platform Smoke | `platform-verification-kit` | ✅ 已完成 |
+| M70 | 审计动作拆分 | Audit Action | `audit-action-split` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -452,6 +453,12 @@
 
 - 新增 Windows/Linux 冒烟脚本与实机验收清单。
 - 覆盖产物、媒体依赖、配置目录、后端健康与人工音视频/更新检查。
+
+### M70 审计动作拆分（完成）
+
+- 服务端 detail 按 ` / ` 拆为动作与补充内容。
+- 审计页不再统一显示「操作」，搜索可匹配动作。
+
 
 
 
