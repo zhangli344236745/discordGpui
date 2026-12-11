@@ -5563,6 +5563,17 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             cx,
         ));
     }
+    if let Some(actor) = &app.audit_actor_filter {
+        filters = filters.child(filter_chip(
+            format!("{}: {actor} ×", crate::i18n::t("筛选")),
+            true,
+            "audit-actor-clear",
+            Box::new(|this: &mut DiscordApp, _, cx| {
+                this.set_audit_actor_filter(None, cx);
+            }),
+            cx,
+        ));
+    }
     filters = filters.child(
         <Input as Sizable>::with_size(Input::new(&app.audit_search), Size::Small)
             .w(px(170.)),
@@ -5655,7 +5666,7 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 }),
         );
     }
-    for entry in &entries {
+    for (entry_index, entry) in entries.iter().enumerate() {
         rows = rows.child(
             h_flex()
                 .w_full()
@@ -5712,6 +5723,17 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .child(
                                     div()
                                         .font_weight(FontWeight::MEDIUM)
+                                        .hover(|el| el.text_color(rgb(palette::accent())))
+                                        .id(format!("audit-actor-{entry_index}"))
+                                        .on_click(cx.listener({
+                                            let actor = entry.actor.clone();
+                                            move |this, _, _, cx| {
+                                                this.set_audit_actor_filter(
+                                                    Some(actor.clone()),
+                                                    cx,
+                                                );
+                                            }
+                                        }))
                                         .child(entry.actor.clone()),
                                 )
                                 .child("·")
