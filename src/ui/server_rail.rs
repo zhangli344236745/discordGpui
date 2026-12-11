@@ -66,7 +66,23 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         let active = app.view_mode == ViewMode::Server && index == app.active_server;
         let badge = server.badge.clone();
         let color = server.color;
+        let icon_url = server.icon_url.clone();
         let id = format!("rail-server-{index}");
+        let icon: AnyElement = if !icon_url.is_empty() {
+            if let Some(render) = app.ensure_image(&icon_url, cx) {
+                img(ImageSource::Render(render))
+                    .w(px(48.))
+                    .h(px(48.))
+                    .object_fit(ObjectFit::Cover)
+                    .into_any_element()
+            } else {
+                div()
+                    .child(badge.clone())
+                    .into_any_element()
+            }
+        } else {
+            div().child(badge.clone()).into_any_element()
+        };
 
         rail = rail.child(
             v_flex()
@@ -96,7 +112,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_color(rgb(palette::WHITE))
                         .text_size(px(17.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(badge)
+                        .overflow_hidden()
+                        .child(icon)
                         .hover(|el| el.rounded(px(16.)))
                         .id(id)
                         .on_click(cx.listener(move |this, _, window, cx| {

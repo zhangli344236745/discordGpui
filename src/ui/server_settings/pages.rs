@@ -120,6 +120,30 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let server = app.active_server_ref();
     let badge = server.badge.clone();
     let color = server.color;
+    let icon_url = server.icon_url.clone();
+    let has_icon = !icon_url.is_empty();
+    let icon_preview: AnyElement = if let Some(render) = app.ensure_image(&icon_url, cx) {
+        img(ImageSource::Render(render))
+            .w(px(56.))
+            .h(px(56.))
+            .rounded(px(16.))
+            .object_fit(ObjectFit::Cover)
+            .into_any_element()
+    } else {
+        div()
+            .w(px(56.))
+            .h(px(56.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(16.))
+            .bg(rgb(color))
+            .text_size(px(22.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(palette::WHITE))
+            .child(badge.clone())
+            .into_any_element()
+    };
 
     let mut swatches = h_flex().gap_2();
     for (index, value) in SERVER_COLORS.iter().enumerate() {
@@ -155,20 +179,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 h_flex()
                     .gap_4()
                     .items_center()
-                    .child(
-                        div()
-                            .w(px(56.))
-                            .h(px(56.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(16.))
-                            .bg(rgb(color))
-                            .text_size(px(22.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(palette::WHITE))
-                            .child(badge),
-                    )
+                    .child(icon_preview)
                     .child(
                         v_flex()
                             .gap_1()
@@ -179,7 +190,31 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .text_color(rgb(palette::text_primary()))
                                     .child(crate::i18n::t("服务器图标")),
                             )
-                            .child(hint("徽标取名称首字符，改名后自动更新")),
+                            .child(hint("徽标取名称首字符，改名后自动更新"))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .child(filter_chip(
+                                        crate::i18n::t("上传图标"),
+                                        false,
+                                        "server-icon-upload",
+                                        Box::new(|this: &mut DiscordApp, _, cx| {
+                                            this.upload_server_icon(cx);
+                                        }),
+                                        cx,
+                                    ))
+                                    .when(has_icon, |el| {
+                                        el.child(filter_chip(
+                                            crate::i18n::t("移除图标"),
+                                            false,
+                                            "server-icon-remove",
+                                            Box::new(|this: &mut DiscordApp, _, cx| {
+                                                this.remove_server_icon(cx);
+                                            }),
+                                            cx,
+                                        ))
+                                    }),
+                            ),
                     ),
             )
             .child(

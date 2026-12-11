@@ -12,6 +12,7 @@ from app.deps import ServerContext, current_user, platform_admin, server_context
 from app.errors import ApiError, ErrorCode, conflict, not_found
 from app.ids import new_id
 from app.models import (
+    Attachment,
     Category,
     Channel,
     MemberEvent,
@@ -35,12 +36,14 @@ from app.schemas.guild import (
     DiscoverReviewIn,
     SelfRoleToggle,
     ServerCreate,
+    ServerIconIn,
     ServerOut,
     ServerPatch,
 )
 from app.schemas.guild_admin import OncallIn, OncallShiftIn
 from app.services import audit, guild_admin, member_events, member_join, notifications
 from app.services import oncall as oncall_service
+from app.services import storage as storage_service
 from app.services.permissions import BASE_PERMISSIONS
 from app.services.templates import Template, get_template, list_templates
 
@@ -407,6 +410,48 @@ async def reorder_server(
     position = int(body.get("position", 0))
     ctx.server.position = position
     await db.commit()
+
+
+@router.post("/{server_id}/icon")
+async def set_server_icon(
+    body: ServerIconIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    attachment = await db.get(Attachment, body.attachment_id)
+    if (
+        attachment is None
+        or not attachment.uploaded
+        or attachment.owner_id != ctx.user.id
+        or not attachment.mime.startswith("image/")
+    ):
+        raise not_found("图片附件")
+    ctx.server.icon_url = storage_service.storage.url_for(attachment.storage_key)[:500]
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_SERVER, "更新了服务器图标")
+    await db.commit()
+    await bus.to_server(
+        ctx.server.id,
+        Event.SERVER_UPDATE,
+        {"server": ServerOut.model_validate(ctx.server).model_dump()},
+    )
+    return {"icon_url": ctx.server.icon_url}
+
+
+@router.delete("/{server_id}/icon", status_code=status.HTTP_204_NO_CONTENT)
+async def clear_server_icon(
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    ctx.require("MANAGE_SERVER")
+    ctx.server.icon_url = ""
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_SERVER, "移除了服务器图标")
+    await db.commit()
+    await bus.to_server(
+        ctx.server.id,
+        Event.SERVER_UPDATE,
+        {"server": ServerOut.model_validate(ctx.server).model_dump()},
+    )
 
 
 @router.get("/{server_id}/member-analytics")

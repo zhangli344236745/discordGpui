@@ -1347,6 +1347,15 @@ pub fn set_server_join_roles(server_id: &str, role_ids: &[String]) -> ApiRequest
         .with_body(json!({ "join_role_ids": role_ids }))
 }
 
+pub fn set_server_icon(server_id: &str, attachment_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/servers/{server_id}/icon"))
+        .with_body(json!({ "attachment_id": attachment_id }))
+}
+
+pub fn clear_server_icon(server_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Delete, format!("/api/v1/servers/{server_id}/icon"))
+}
+
 pub fn set_server_join_notify(server_id: &str, enabled: bool) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
         .with_body(json!({ "join_notify": enabled }))

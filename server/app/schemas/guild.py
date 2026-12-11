@@ -7,6 +7,7 @@ class ServerOut(BaseModel):
     id: str
     name: str
     icon_color: int
+    icon_url: str = ""
     description: str
     owner_id: str
     is_public: bool
@@ -30,6 +31,10 @@ class ServerCreate(BaseModel):
     icon_color: int = Field(default=0x5865F2, ge=0, le=0xFFFFFF)
     template_key: str | None = Field(default=None, max_length=32)
     is_public: bool = False
+
+
+class ServerIconIn(BaseModel):
+    attachment_id: str = Field(min_length=1, max_length=32)
 
 
 class ServerPatch(BaseModel):

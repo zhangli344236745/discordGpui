@@ -22,6 +22,7 @@ class Server(Base, IdMixin, CreatedAtMixin):
 
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     icon_color: Mapped[int] = mapped_column(Integer, default=0x5865F2, nullable=False)
+    icon_url: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     is_public: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

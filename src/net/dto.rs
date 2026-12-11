@@ -94,6 +94,8 @@ pub struct ServerDto {
     pub name: String,
     pub icon_color: u32,
     #[serde(default)]
+    pub icon_url: String,
+    #[serde(default)]
     pub description: String,
     #[serde(default)]
     pub owner_id: String,

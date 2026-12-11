@@ -64,6 +64,7 @@
 | M46 | 资料卡全部角色 | All Roles | `profile-all-roles` | ✅ 已完成 |
 | M47 | 资料卡角色样式 | Role Styles | `profile-role-styles` | ✅ 已完成 |
 | M48 | 资料卡角色钻取 | Role Drilldown | `profile-role-drilldown` | ✅ 已完成 |
+| M49 | 服务器图标上传 | Server Icon | `server-icon-upload` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -326,6 +327,12 @@
 
 - 点击资料卡角色 Chip 直达成员页并应用角色筛选。
 - 自动关闭资料卡、切换到服务器视图。
+
+### M49 服务器图标上传（完成）
+
+- 管理员可上传/移除服务器图标，服务器栏与概览预览渲染图片。
+- 空图标回退首字符徽标；上传复用附件存储与图片缓存。
+
 
 
 

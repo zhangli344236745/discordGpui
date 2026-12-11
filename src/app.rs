@@ -19685,6 +19685,103 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn upload_server_icon(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Image", &["png", "jpg", "jpeg", "gif", "webp"])
+            .pick_file()
+        else {
+            return;
+        };
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            self.automod_notice = Some("离线模式下无法上传图标".into());
+            cx.notify();
+            return;
+        };
+        let filename = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("server-icon.png")
+            .to_string();
+        let mime = match path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            _ => "image/png",
+        }
+        .to_string();
+        self.automod_notice = Some("正在上传服务器图标…".into());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let uploaded = net
+                .upload_attachment(path, filename, mime)
+                .await;
+            let result = match uploaded {
+                Ok(attachment_id) => {
+                    net.execute(api::set_server_icon(&server_id, &attachment_id), true)
+                        .await
+                }
+                Err(error) => Err(error),
+            };
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.automod_notice = Some("服务器图标已更新".into());
+                    app.refresh_structure(cx);
+                }
+                Err(error) => {
+                    app.automod_notice =
+                        Some(format!("上传图标失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn remove_server_icon(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self
+            .remote
+            .servers
+            .get(&self.active_server_name())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            self.servers[self.active_server].icon_url.clear();
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::clear_server_icon(&server_id), true).await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.automod_notice = Some("服务器图标已移除".into());
+                    app.refresh_structure(cx);
+                }
+                Err(error) => {
+                    app.automod_notice =
+                        Some(format!("移除图标失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn toggle_join_role(&mut self, role_id: String, cx: &mut Context<Self>) {
         let index = self.active_server;
         let old = self.servers[index].join_role_ids.clone();
