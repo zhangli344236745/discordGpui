@@ -331,12 +331,12 @@ fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             h_flex()
                 .gap_3()
                 .items_start()
-                .child(server_icon(
+                .child(crate::ui::server_icon(
+                    app,
                     &detail.icon_url,
                     &detail.badge(),
                     detail.color,
-                    52.,
-                    app,
+                    px(52.),
                     cx,
                 ))
                 .child(
@@ -620,12 +620,12 @@ fn recommended_row(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     h_flex()
                         .gap_2()
                         .items_center()
-                        .child(server_icon(
+                        .child(crate::ui::server_icon(
+                            app,
                             &entry.icon_url,
                             &entry.badge,
                             entry.color,
-                            32.,
-                            app,
+                            px(32.),
                             cx,
                         ))
                         .child(
@@ -696,39 +696,6 @@ fn recommended_row(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     row
 }
 
-fn server_icon(
-    icon_url: &str,
-    badge: &str,
-    color: u32,
-    size: f32,
-    app: &DiscordApp,
-    cx: &mut Context<DiscordApp>,
-) -> AnyElement {
-    let base = div()
-        .w(px(size))
-        .h(px(size))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(size * 0.25))
-        .overflow_hidden()
-        .bg(rgb(color))
-        .text_size(px(size * 0.4))
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgb(palette::WHITE));
-    if let Some(render) = app.ensure_image(icon_url, cx) {
-        base.child(
-            img(ImageSource::Render(render))
-                .w(px(size))
-                .h(px(size))
-                .object_fit(ObjectFit::Cover),
-        )
-        .into_any_element()
-    } else {
-        base.child(badge.to_string()).into_any_element()
-    }
-}
-
 /// 单张服务器卡片：徽标、名称、分类、简介、成员数与加入按钮。
 fn card(
     index: usize,
@@ -749,12 +716,12 @@ fn card(
         .border_1()
         .border_color(rgb(palette::bg_divider()))
         .hover(|el| el.border_color(rgb(palette::border_default())))
-        .child(server_icon(
+        .child(crate::ui::server_icon(
+            app,
             &entry.icon_url,
             &entry.badge,
             entry.color,
-            44.,
-            app,
+            px(44.),
             cx,
         ))
         .child(

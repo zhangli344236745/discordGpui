@@ -66,6 +66,7 @@
 | M48 | 资料卡角色钻取 | Role Drilldown | `profile-role-drilldown` | ✅ 已完成 |
 | M49 | 服务器图标上传 | Server Icon | `server-icon-upload` | ✅ 已完成 |
 | M50 | 发现页服务器图标 | Discover Icons | `discover-server-icons` | ✅ 已完成 |
+| M51 | 统一服务器图标组件 | Icon Component | `server-icon-component` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -338,6 +339,12 @@
 
 - 发现页网格、推荐与详情统一渲染上传图标。
 - 加载中/无图时显示徽标占位。
+
+### M51 统一服务器图标组件（完成）
+
+- 新增 `ui::server_icon`，统一图片/徽标、圆角、裁切与占位。
+- 服务器栏、设置、发现页与服务器菜单全部复用。
+
 
 
 

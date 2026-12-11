@@ -68,21 +68,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         let color = server.color;
         let icon_url = server.icon_url.clone();
         let id = format!("rail-server-{index}");
-        let icon: AnyElement = if !icon_url.is_empty() {
-            if let Some(render) = app.ensure_image(&icon_url, cx) {
-                img(ImageSource::Render(render))
-                    .w(px(48.))
-                    .h(px(48.))
-                    .object_fit(ObjectFit::Cover)
-                    .into_any_element()
-            } else {
-                div()
-                    .child(badge.clone())
-                    .into_any_element()
-            }
-        } else {
-            div().child(badge.clone()).into_any_element()
-        };
+        let icon = crate::ui::server_icon(app, &icon_url, &badge, color, px(48.), cx);
 
         rail = rail.child(
             v_flex()

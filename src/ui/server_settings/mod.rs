@@ -97,20 +97,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             h_flex()
                                 .gap_3()
                                 .items_center()
-                                .child(
-                                    div()
-                                        .w(px(28.))
-                                        .h(px(28.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(px(8.))
-                                        .bg(rgb(color))
-                                        .text_size(px(13.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(palette::WHITE))
-                                        .child(badge),
-                                )
+                                .child(crate::ui::server_icon(
+                                    app,
+                                    &server.icon_url,
+                                    &badge,
+                                    color,
+                                    px(28.),
+                                    cx,
+                                ))
                                 .child(
                                     div()
                                         .text_size(px(16.))

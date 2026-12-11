@@ -13,6 +13,42 @@ use crate::app::DiscordApp;
 /// 业务点击回调：忽略鼠标事件细节，只把 view / window / cx 交给调用方。
 pub type ClickHandler = dyn Fn(&mut DiscordApp, &mut Window, &mut Context<DiscordApp>) + 'static;
 
+/// 服务器图标：有上传图片时显示图片，否则显示首字符徽标。
+pub fn server_icon(
+    app: &DiscordApp,
+    icon_url: &str,
+    badge: &str,
+    color: u32,
+    size: Pixels,
+    cx: &mut Context<DiscordApp>,
+) -> AnyElement {
+    let diameter = size.as_f32();
+    let base = div()
+        .w(size)
+        .h(size)
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(diameter * 0.25))
+        .overflow_hidden()
+        .bg(rgb(color))
+        .text_size(px(diameter * 0.4))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(palette::WHITE));
+    if let Some(render) = app.ensure_image(icon_url, cx) {
+        base.child(
+            img(ImageSource::Render(render))
+                .w(size)
+                .h(size)
+                .object_fit(ObjectFit::Cover),
+        )
+        .into_any_element()
+    } else {
+        base.child(badge.to_string()).into_any_element()
+    }
+}
+
 /// 圆形头像，可选在线状态小圆点（默认绿色）。
 pub fn avatar(letter: char, color: u32, size: Pixels, online: bool) -> Div {
     avatar_status(

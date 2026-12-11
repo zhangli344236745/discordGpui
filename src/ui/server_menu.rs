@@ -47,36 +47,49 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         .border_color(rgb(palette::border_default()))
         .shadow_lg()
         .child(
-            v_flex()
+            h_flex()
                 .px_2()
                 .py_1()
-                .gap(px(2.))
+                .gap_2()
+                .items_center()
+                .child(crate::ui::server_icon(
+                    app,
+                    &server.icon_url,
+                    &server.badge,
+                    server.color,
+                    px(28.),
+                    cx,
+                ))
                 .child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(palette::text_primary()))
-                        .truncate()
-                        .child(name.clone()),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(rgb(palette::text_dim()))
-                        .child(format!(
-                            "{members} 名成员 · {}",
-                            if muted {
-                                if crate::i18n::is_en() {
-                                    String::from("Muted")
-                                } else {
-                                    String::from("已静音")
-                                }
-                            } else if crate::i18n::is_en() {
-                                format!("Notifications: {}", level.short())
-                            } else {
-                                format!("通知：{}", level.short())
-                            }
-                        )),
+                    v_flex()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .truncate()
+                                .child(name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!(
+                                    "{members} 名成员 · {}",
+                                    if muted {
+                                        if crate::i18n::is_en() {
+                                            String::from("Muted")
+                                        } else {
+                                            String::from("已静音")
+                                        }
+                                    } else if crate::i18n::is_en() {
+                                        format!("Notifications: {}", level.short())
+                                    } else {
+                                        format!("通知：{}", level.short())
+                                    }
+                                )),
+                        ),
                 ),
         )
         .child(menu_divider());

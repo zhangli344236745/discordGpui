@@ -122,28 +122,7 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let color = server.color;
     let icon_url = server.icon_url.clone();
     let has_icon = !icon_url.is_empty();
-    let icon_preview: AnyElement = if let Some(render) = app.ensure_image(&icon_url, cx) {
-        img(ImageSource::Render(render))
-            .w(px(56.))
-            .h(px(56.))
-            .rounded(px(16.))
-            .object_fit(ObjectFit::Cover)
-            .into_any_element()
-    } else {
-        div()
-            .w(px(56.))
-            .h(px(56.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(16.))
-            .bg(rgb(color))
-            .text_size(px(22.))
-            .font_weight(FontWeight::BOLD)
-            .text_color(rgb(palette::WHITE))
-            .child(badge.clone())
-            .into_any_element()
-    };
+    let icon_preview = crate::ui::server_icon(app, &icon_url, &badge, color, px(56.), cx);
 
     let mut swatches = h_flex().gap_2();
     for (index, value) in SERVER_COLORS.iter().enumerate() {
