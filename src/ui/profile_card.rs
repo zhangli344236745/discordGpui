@@ -72,6 +72,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                     .gap_1()
                                     .children(info.roles.iter().map(|role| {
                                         let color = app.role_color(role);
+                                        let role_name = (*role).to_string();
                                         let icon = app
                                             .roles
                                             .iter()
@@ -85,6 +86,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                             .bg(rgb(palette::bg_channel_selected()))
                                             .text_size(px(11.))
                                             .text_color(rgb(color))
+                                            .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                                            .id(format!("profile-role-{role}"))
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.filter_members_by_role(
+                                                    role_name.clone(),
+                                                    window,
+                                                    cx,
+                                                );
+                                            }))
                                             .child(if icon.is_empty() {
                                                 (*role).to_string()
                                             } else {

@@ -63,6 +63,7 @@
 | M45 | 资料卡复制 ID | Copy ID | `profile-copy-id` | ✅ 已完成 |
 | M46 | 资料卡全部角色 | All Roles | `profile-all-roles` | ✅ 已完成 |
 | M47 | 资料卡角色样式 | Role Styles | `profile-role-styles` | ✅ 已完成 |
+| M48 | 资料卡角色钻取 | Role Drilldown | `profile-role-drilldown` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -320,6 +321,12 @@
 
 - 角色 Chip 使用角色颜色与图标。
 - 未定义角色回退默认样式。
+
+### M48 资料卡角色钻取（完成）
+
+- 点击资料卡角色 Chip 直达成员页并应用角色筛选。
+- 自动关闭资料卡、切换到服务器视图。
+
 
 
 

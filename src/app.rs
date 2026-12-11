@@ -22791,6 +22791,20 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn filter_members_by_role(
+        &mut self,
+        role: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.profile_target = None;
+        self.view_mode = ViewMode::Server;
+        self.open_server_settings(window, cx);
+        self.server_settings_section = ServerSettingsSection::Members;
+        self.member_filter = MemberFilter::Role(role);
+        cx.notify();
+    }
+
     pub(crate) fn set_member_sort(&mut self, sort: MemberSort, cx: &mut Context<Self>) {
         self.member_sort = sort;
         cx.notify();
