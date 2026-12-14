@@ -109,6 +109,7 @@
 | M91 | 自定义状态过期 | Status Expiry | `status-expiry` | ✅ 已完成 |
 | M92 | 成员审核备注 | Member Notes | `member-notes` | ✅ 已完成 |
 | M93 | CI 质量门禁 | CI Quality Gates | `ci-quality-gates` | ✅ 已完成 |
+| M94 | 审核备注搜索导出 | Member Notes Tools | `member-notes-tools` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -607,6 +608,13 @@
 - CI 新增 OpenSpec 严格校验，迁移改为全链降级再升级。
 - 新增 `scripts/ci-local.sh` 与 CI 对齐，`--full` 追加音视频构建与 e2e。
 - 运维文档与 README 补充本地门禁说明。
+
+### M94 审核备注搜索导出（完成）
+
+- 新增审核备注 CSV 导出接口，复用权限校验与 CSV 转义。
+- 浮层支持按正文/作者本地搜索，并可复制当前结果为 CSV。
+- 空结果、成功与失败均有明确提示。
+
 
 
 

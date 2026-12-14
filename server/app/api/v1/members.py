@@ -243,6 +243,47 @@ async def create_member_note(
     return _member_note_out(note, ctx.user, True)
 
 
+@router.get("/servers/{server_id}/members/{user_id}/notes/export")
+async def export_member_notes(
+    server_id: str,
+    user_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    ctx.require("KICK_MEMBERS")
+    await guild_admin.get_member(db, server_id, user_id)
+    rows = (
+        await db.execute(
+            select(MemberNote, User)
+            .join(User, User.id == MemberNote.author_id)
+            .where(
+                MemberNote.server_id == server_id,
+                MemberNote.target_id == user_id,
+            )
+            .order_by(MemberNote.created_at.desc(), MemberNote.id.desc())
+        )
+    ).all()
+    lines = ["created_at,author,content"]
+    for note, author in rows:
+        lines.append(
+            ",".join(
+                [
+                    _csv_cell(guild_admin.iso(note.created_at) or ""),
+                    _csv_cell(author.display_name),
+                    _csv_cell(note.content),
+                ]
+            )
+        )
+    body = "\r\n".join(lines) + "\r\n"
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="member-notes-{user_id}.csv"'
+        },
+    )
+
+
 @router.delete(
     "/servers/{server_id}/members/{user_id}/notes/{note_id}",
     status_code=status.HTTP_204_NO_CONTENT,

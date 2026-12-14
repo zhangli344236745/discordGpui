@@ -73,3 +73,33 @@ async def test_member_notes_permissions_and_crud(client: AsyncClient, world: dic
         f"/api/v1/servers/{server_id}/members/{bob_id}/notes", headers=alice
     )
     assert listed.json() == []
+
+
+async def test_member_notes_csv_export(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    bob = world["bob"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await add_member(server_id, bob_id)
+
+    created = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes",
+        headers=alice,
+        json={"content": '带,逗号\n换行 "引号"'},
+    )
+    assert created.status_code == 201, created.text
+
+    denied = await client.get(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes/export", headers=bob
+    )
+    assert denied.status_code == 403
+
+    exported = await client.get(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes/export", headers=alice
+    )
+    assert exported.status_code == 200, exported.text
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert "member-notes-" in exported.headers["content-disposition"]
+    body = exported.text
+    assert body.startswith("created_at,author,content\r\n")
+    assert '"带,逗号\n换行 ""引号"""' in body, body

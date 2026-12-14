@@ -24,7 +24,17 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         return div().into_any_element();
     }
     let target = app.member_notes_target.clone();
-    let count = app.member_notes.len();
+    let query = app.member_notes_query.trim().to_lowercase();
+    let filtered: Vec<&crate::data::MemberNote> = app
+        .member_notes
+        .iter()
+        .filter(|note| {
+            query.is_empty()
+                || note.content.to_lowercase().contains(&query)
+                || note.author_name.to_lowercase().contains(&query)
+        })
+        .collect();
+    let count = filtered.len();
 
     let mut list = v_flex()
         .w_full()
@@ -46,8 +56,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .text_color(rgb(palette::text_dim()))
                 .child(crate::i18n::t("暂无审核备注")),
         );
+    } else if filtered.is_empty() {
+        list = list.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的备注")),
+        );
     }
-    for (index, note) in app.member_notes.iter().enumerate() {
+    for (index, note) in filtered.iter().enumerate() {
         let note_id = note.id.clone();
         list = list.child(
             v_flex()
@@ -191,6 +208,29 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .flex_1()
                         .min_w_0()
                         .child(<Input as Sizable>::with_size(
+                            Input::new(&app.member_notes_search),
+                            Size::Small,
+                        )
+                        .w_full()),
+                )
+                .child(filter_chip(
+                    crate::i18n::t("复制 CSV"),
+                    false,
+                    "member-notes-copy",
+                    Box::new(|this, _, cx| this.copy_member_notes_csv(cx)),
+                    cx,
+                )),
+        )
+        .child(
+            h_flex()
+                .w_full()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(<Input as Sizable>::with_size(
                             Input::new(&app.member_note_input),
                             Size::Small,
                         )
@@ -211,6 +251,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .text_size(px(11.))
                 .text_color(rgb(palette::danger()))
                 .child(notice.clone()),
+        );
+    }
+    if let Some(info) = &app.member_notes_info {
+        card = card.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::accent()))
+                .child(info.clone()),
         );
     }
     card = card.child(list);

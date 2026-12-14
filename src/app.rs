@@ -1187,8 +1187,11 @@ pub struct DiscordApp {
     pub(crate) member_notes_target_id: String,
     pub(crate) member_notes: Vec<MemberNote>,
     pub(crate) member_notes_loading: bool,
+    pub(crate) member_notes_query: String,
     pub(crate) member_notes_notice: Option<String>,
+    pub(crate) member_notes_info: Option<String>,
     pub(crate) member_note_input: Entity<InputState>,
+    pub(crate) member_notes_search: Entity<InputState>,
 
     // 好友备注：好友 user_id → 私有备注，仅本账号可见。
     pub(crate) friend_notes: HashMap<String, String>,
@@ -2799,6 +2802,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("备注仅自己可见"));
         let member_note_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("补充审核上下文，最多 500 字"));
+        let member_notes_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索审核备注"));
         let topic_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入频道主题"));
         let invite_input = cx.new(|cx| InputState::new(window, cx).placeholder("邀请链接"));
         let category_input =
@@ -3049,6 +3054,15 @@ impl DiscordApp {
         cx.subscribe_in(&email_token_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.verify_email_code(cx);
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&member_notes_search, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.member_notes_query = this.member_notes_search.read(cx).value().to_string();
+                this.member_notes_info = None;
+                cx.notify();
             }
         })
         .detach();
@@ -3705,8 +3719,11 @@ impl DiscordApp {
             member_notes_target_id: String::new(),
             member_notes: Vec::new(),
             member_notes_loading: false,
+            member_notes_query: String::new(),
             member_notes_notice: None,
+            member_notes_info: None,
             member_note_input,
+            member_notes_search,
             friend_notes: HashMap::new(),
             show_friend_note: false,
             friend_note_target: String::new(),
@@ -18351,6 +18368,10 @@ impl DiscordApp {
         self.member_notes.clear();
         self.member_notes_loading = true;
         self.member_notes_notice = None;
+        self.member_notes_info = None;
+        self.member_notes_query.clear();
+        self.member_notes_search
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.show_member_notes = true;
         self.member_note_input
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -18363,6 +18384,8 @@ impl DiscordApp {
         self.member_notes_target_id.clear();
         self.member_notes.clear();
         self.member_notes_notice = None;
+        self.member_notes_info = None;
+        self.member_notes_query.clear();
         self.member_notes_loading = false;
         cx.notify();
     }
@@ -18485,6 +18508,49 @@ impl DiscordApp {
                 can_delete: true,
             },
         );
+        cx.notify();
+    }
+
+    /// 复制当前筛选结果为 CSV，便于交接或存档。
+    pub(crate) fn copy_member_notes_csv(&mut self, cx: &mut Context<Self>) {
+        let query = self.member_notes_query.trim().to_lowercase();
+        let rows: Vec<&MemberNote> = self
+            .member_notes
+            .iter()
+            .filter(|note| {
+                query.is_empty()
+                    || note.content.to_lowercase().contains(&query)
+                    || note.author_name.to_lowercase().contains(&query)
+            })
+            .collect();
+        if rows.is_empty() {
+            self.member_notes_info = Some(crate::i18n::t("没有可复制的备注").into());
+            cx.notify();
+            return;
+        }
+        let cell = |value: &str| -> String {
+            if value.contains([',', '"', '\n', '\r']) {
+                format!("\"{}\"", value.replace('"', "\"\""))
+            } else {
+                value.to_string()
+            }
+        };
+        let mut csv = String::from("created_at,author,content\r\n");
+        for note in &rows {
+            csv.push_str(&cell(&note.created_at));
+            csv.push(',');
+            csv.push_str(&cell(&note.author_name));
+            csv.push(',');
+            csv.push_str(&cell(&note.content));
+            csv.push_str("\r\n");
+        }
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(csv));
+        self.member_notes_info = Some(if crate::i18n::is_en() {
+            format!("Copied {} note(s)", rows.len())
+        } else {
+            format!("已复制 {} 条备注", rows.len())
+        });
+        self.member_notes_notice = None;
         cx.notify();
     }
 
