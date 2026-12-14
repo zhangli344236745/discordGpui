@@ -96,6 +96,7 @@
 | M78 | 翻译目标同步 | Translation Sync | `translation-target-sync` | ✅ 已完成 |
 | M79 | 自动中英翻译 | Auto Translate | `translation-auto-target` | ✅ 已完成 |
 | M80 | 翻译隐藏原文 | Hide Original | `translation-hide-original` | ✅ 已完成 |
+| M81 | 隐藏原文同步 | Hide Sync | `translation-hide-sync` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -518,6 +519,12 @@
 
 - 新增「翻译时隐藏原文」开关，已翻译消息可只显示译文。
 - 未翻译消息始终显示原文，偏好持久化。
+
+### M81 隐藏原文同步（完成）
+
+- 隐藏原文开关写入用户设置并跨设备同步。
+- 与翻译目标可独立更新，失败保留本地。
+
 
 
 

@@ -159,7 +159,10 @@ async def get_translation_target(
     user: User = Depends(current_user),
 ) -> dict:
     settings_row = await _settings(db, user.id)
-    return {"target": settings_row.translation_target}
+    return {
+        "target": settings_row.translation_target,
+        "hide_original": settings_row.translation_hide_original,
+    }
 
 
 @router.patch("/@me/translation-target")
@@ -169,13 +172,19 @@ async def set_translation_target(
     user: User = Depends(current_user),
 ) -> dict:
     allowed = {"", "auto", "zh", "en", "ja", "ko", "fr", "de", "es", "ru"}
-    target = body.target.strip()
-    if target not in allowed:
-        raise bad_request("不支持的翻译目标语言", "target")
     settings_row = await _settings(db, user.id)
-    settings_row.translation_target = target
+    if body.target is not None:
+        target = body.target.strip()
+        if target not in allowed:
+            raise bad_request("不支持的翻译目标语言", "target")
+        settings_row.translation_target = target
+    if body.hide_original is not None:
+        settings_row.translation_hide_original = body.hide_original
     await db.commit()
-    return {"target": target}
+    return {
+        "target": settings_row.translation_target,
+        "hide_original": settings_row.translation_hide_original,
+    }
 
 
 @router.get("/@me/settings", response_model=SettingsOut)

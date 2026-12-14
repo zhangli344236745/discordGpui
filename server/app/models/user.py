@@ -59,6 +59,7 @@ class UserSettings(Base):
     compact_messages: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     notify_level: Mapped[str] = mapped_column(String(16), default="all", nullable=False)
     translation_target: Mapped[str] = mapped_column(String(8), default="", nullable=False)
+    translation_hide_original: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # WebPush / APNs 端点：[{endpoint, keys, created_at}]；Demo 只存不投递
     push_endpoints: Mapped[list | None] = mapped_column(JSON, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(

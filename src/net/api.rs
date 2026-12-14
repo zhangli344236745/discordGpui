@@ -197,6 +197,11 @@ pub fn set_translation_target(target: &str) -> ApiRequest {
         .with_body(json!({ "target": target }))
 }
 
+pub fn set_translation_hide_original(hide: bool) -> ApiRequest {
+    ApiRequest::new(Method::Patch, "/api/v1/users/@me/translation-target")
+        .with_body(json!({ "hide_original": hide }))
+}
+
 pub fn discover_favorites() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/users/@me/discover-favorites")
 }

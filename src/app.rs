@@ -24805,6 +24805,12 @@ impl DiscordApp {
                     && let Some(target) = value.get("target").and_then(|item| item.as_str())
                 {
                     app.translation_target = target.to_string();
+                    if let Some(hide) = value
+                        .get("hide_original")
+                        .and_then(|item| item.as_bool())
+                    {
+                        app.translation_hide_original = hide;
+                    }
                     app.language_notice = None;
                     cx.notify();
                 }
@@ -24819,6 +24825,24 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.translation_hide_original = hide;
+        self.language_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_translation_hide_original(hide), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.language_notice =
+                            Some(format!("翻译偏好同步失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
         cx.notify();
     }
 

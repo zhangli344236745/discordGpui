@@ -28,7 +28,8 @@ class AuthorOut(BaseModel):
 
 
 class TranslationTargetIn(BaseModel):
-    target: str = Field(default="", max_length=8)
+    target: str | None = Field(default=None, max_length=8)
+    hide_original: bool | None = None
 
 
 class UserPatch(BaseModel):
