@@ -18,6 +18,10 @@ class MemberOut(BaseModel):
     is_owner: bool = False
 
 
+class MemberNoteIn(BaseModel):
+    content: str = Field(min_length=1, max_length=500)
+
+
 class MemberPatch(BaseModel):
     nickname: str = Field(default="", max_length=32)
 

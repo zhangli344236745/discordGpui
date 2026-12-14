@@ -20,7 +20,7 @@ use crate::data::{
     Attachment, AuditEntry, AuditKind, AutoModAction, AutoModRule, BannedUser, Bookmark, Category,
     Channel, ChannelKind, DeliveryStatus,
     ChannelPermissionPreset, ChatThread, DiscoverServer,     DmConversation, EditRevision, EventCategory, ForwardOrigin, ForwardTarget, ForumPost, ForumReply, ForumSort, Friend, FriendRequest,
-    FriendTab, Gif, HelpArticle, Invite, InviteExpiry, Member, MessageRequest,
+    FriendTab, Gif, HelpArticle, Invite, InviteExpiry, Member, MemberNote, MessageRequest,
     MessageRequestState, MyProfile,
     MemberGroup, Message, Notification, NotificationKind, NotificationTarget, NotifyLevel,
     PermissionGrant, PermissionState, Poll, Reaction, RolePermissionPreset,
@@ -41,7 +41,8 @@ use crate::ui::{
     call_history_panel, camera_preview, category_dialog, category_menu, channel_menu,
     channel_sidebar, chat, create_dialog, dm_call_panel,
     dm_sidebar, discover, events_panel, friend_group_dialog, friend_group_menu, friend_note_dialog, forum, friends,
-    help_center, invite_dialog, member_list, member_nick_dialog, message_requests_panel, profile_card,
+    help_center, invite_dialog, member_list, member_nick_dialog, member_notes_panel,
+    message_requests_panel, profile_card,
     server_folder_dialog, server_menu, server_rail,
     login, member_menu, screen_picker, search_center, server_settings, settings, status_menu,
     stage, topic_dialog, voice_history_panel, voice_room, voice_status, welcome,
@@ -1179,6 +1180,15 @@ pub struct DiscordApp {
     /// 重命名前的分组名，用于定位分组并在改名后迁移折叠状态。
     pub(crate) rename_group_source: String,
     pub(crate) group_input: Entity<InputState>,
+
+    // 成员审核备注：仅当前成员菜单目标，在线拉取。
+    pub(crate) show_member_notes: bool,
+    pub(crate) member_notes_target: String,
+    pub(crate) member_notes_target_id: String,
+    pub(crate) member_notes: Vec<MemberNote>,
+    pub(crate) member_notes_loading: bool,
+    pub(crate) member_notes_notice: Option<String>,
+    pub(crate) member_note_input: Entity<InputState>,
 
     // 好友备注：好友 user_id → 私有备注，仅本账号可见。
     pub(crate) friend_notes: HashMap<String, String>,
@@ -2787,6 +2797,8 @@ impl DiscordApp {
         let folder_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入文件夹名称"));
         let friend_note_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("备注仅自己可见"));
+        let member_note_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("补充审核上下文，最多 500 字"));
         let topic_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入频道主题"));
         let invite_input = cx.new(|cx| InputState::new(window, cx).placeholder("邀请链接"));
         let category_input =
@@ -3037,6 +3049,14 @@ impl DiscordApp {
         cx.subscribe_in(&email_token_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.verify_email_code(cx);
+            }
+        })
+        .detach();
+
+        // 成员审核备注：Enter 添加。
+        cx.subscribe_in(&member_note_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.add_member_note(window, cx);
             }
         })
         .detach();
@@ -3680,6 +3700,13 @@ impl DiscordApp {
             show_rename_group: false,
             rename_group_source: String::new(),
             group_input,
+            show_member_notes: false,
+            member_notes_target: String::new(),
+            member_notes_target_id: String::new(),
+            member_notes: Vec::new(),
+            member_notes_loading: false,
+            member_notes_notice: None,
+            member_note_input,
             friend_notes: HashMap::new(),
             show_friend_note: false,
             friend_note_target: String::new(),
@@ -18293,6 +18320,204 @@ impl DiscordApp {
         cx.notify();
     }
 
+    // ------------------------------------------------------------------
+    // 成员审核备注
+    // ------------------------------------------------------------------
+
+    pub(crate) fn open_member_notes(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let short = name.split(" —— ").next().unwrap_or(&name).to_string();
+        let server_name = self.active_server_name();
+        let user_id = self
+            .remote
+            .members
+            .get(&format!("{server_name}/{short}"))
+            .cloned()
+            .or_else(|| self.remote.people.get(short.as_str()).cloned());
+        let Some(user_id) = user_id else {
+            self.member_menu = None;
+            self.member_notes_notice = Some("无法定位成员 ID".into());
+            self.show_member_notes = true;
+            cx.notify();
+            return;
+        };
+        self.member_menu = None;
+        self.member_notes_target = short.clone();
+        self.member_notes_target_id = user_id;
+        self.member_notes.clear();
+        self.member_notes_loading = true;
+        self.member_notes_notice = None;
+        self.show_member_notes = true;
+        self.member_note_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.refresh_member_notes(cx);
+    }
+
+    pub(crate) fn close_member_notes(&mut self, cx: &mut Context<Self>) {
+        self.show_member_notes = false;
+        self.member_notes_target.clear();
+        self.member_notes_target_id.clear();
+        self.member_notes.clear();
+        self.member_notes_notice = None;
+        self.member_notes_loading = false;
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_member_notes(&mut self, cx: &mut Context<Self>) {
+        if !self.show_member_notes || self.member_notes_target_id.is_empty() {
+            return;
+        }
+        if !self.is_online() {
+            self.member_notes_loading = false;
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            self.member_notes_loading = false;
+            cx.notify();
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            self.member_notes_loading = false;
+            cx.notify();
+            return;
+        };
+        let user_id = self.member_notes_target_id.clone();
+        self.member_notes_loading = true;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::MemberNoteDto>>(
+                    api::member_notes(&server_id, &user_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.member_notes_loading = false;
+                match result {
+                    Ok(rows) => {
+                        app.member_notes = rows
+                            .into_iter()
+                            .map(|row| MemberNote {
+                                id: row.id,
+                                content: row.content,
+                                created_at: row.created_at,
+                                author_name: row.author.name,
+                                author_color: row.author.color,
+                                can_delete: row.can_delete,
+                            })
+                            .collect();
+                        app.member_notes_notice = None;
+                    }
+                    Err(error) => {
+                        app.member_notes_notice =
+                            Some(format!("审核备注加载失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn add_member_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let content = self.member_note_input.read(cx).value().trim().to_string();
+        if content.is_empty() {
+            self.member_notes_notice = Some("备注不能为空".into());
+            cx.notify();
+            return;
+        }
+        if content.chars().count() > 500 {
+            self.member_notes_notice = Some("备注最多 500 个字符".into());
+            cx.notify();
+            return;
+        }
+        let target_id = self.member_notes_target_id.clone();
+        if target_id.is_empty() {
+            return;
+        }
+        self.member_note_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.member_notes_notice = None;
+        if self.is_online()
+            && let (Some(server_id), Some(net)) = (
+                self.remote.servers.get(&self.active_server_name()).cloned(),
+                self.net.clone(),
+            )
+        {
+            let content_for_request = content.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::add_member_note(&server_id, &target_id, &content_for_request),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| match result {
+                    Ok(_) => app.refresh_member_notes(cx),
+                    Err(error) => {
+                        app.member_notes_notice =
+                            Some(format!("备注添加失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_millis())
+            .unwrap_or(0);
+        self.member_notes.insert(
+            0,
+            MemberNote {
+                id: format!("local-{stamp}"),
+                content,
+                created_at: "刚刚".into(),
+                author_name: "你".into(),
+                author_color: self.me.color,
+                can_delete: true,
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn delete_member_note(&mut self, note_id: String, cx: &mut Context<Self>) {
+        self.member_notes_notice = None;
+        if self.is_online()
+            && let (Some(server_id), Some(net)) = (
+                self.remote.servers.get(&self.active_server_name()).cloned(),
+                self.net.clone(),
+            )
+        {
+            let target_id = self.member_notes_target_id.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::delete_member_note(&server_id, &target_id, &note_id), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| match result {
+                    Ok(_) => app.refresh_member_notes(cx),
+                    Err(error) => {
+                        app.member_notes_notice =
+                            Some(format!("备注删除失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
+        self.member_notes.retain(|note| note.id != note_id);
+        cx.notify();
+    }
+
     /// 从成员菜单提及：把「@基础名 」追加到输入框并聚焦。
     pub(crate) fn member_mention(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.member_menu.clone() else {
@@ -30328,6 +30553,9 @@ impl DiscordApp {
             })
             .when(self.show_rename_category || self.show_create_category, |el| {
                 el.child(category_dialog::render(self, cx))
+            })
+            .when(self.show_member_notes, |el| {
+                el.child(member_notes_panel::render(self, cx))
             })
             .when(self.show_friend_note, |el| {
                 el.child(friend_note_dialog::render(self, cx))

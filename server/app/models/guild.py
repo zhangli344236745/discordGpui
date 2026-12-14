@@ -79,6 +79,21 @@ class Server(Base, IdMixin, CreatedAtMixin):
     )
 
 
+class MemberNote(Base, IdMixin, CreatedAtMixin):
+    """成员审核备注：仅具备 KICK_MEMBERS 的管理者可见，记录上下文。"""
+
+    __tablename__ = "member_notes"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    target_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    content: Mapped[str] = mapped_column(String(500), nullable=False)
+
+
 class ServerMember(Base):
     __tablename__ = "server_members"
 

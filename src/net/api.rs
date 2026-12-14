@@ -278,6 +278,28 @@ pub fn delete_server_folder(folder_id: &str) -> ApiRequest {
     )
 }
 
+pub fn member_notes(server_id: &str, user_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/members/{user_id}/notes"),
+    )
+}
+
+pub fn add_member_note(server_id: &str, user_id: &str, content: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/members/{user_id}/notes"),
+    )
+    .with_body(json!({ "content": content }))
+}
+
+pub fn delete_member_note(server_id: &str, user_id: &str, note_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/members/{user_id}/notes/{note_id}"),
+    )
+}
+
 pub fn member_analytics(
     server_id: &str,
     days: u32,

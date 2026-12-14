@@ -304,12 +304,15 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | DELETE | `/replies/{id}` | 删回帖 | 预留 |
 | GET | `/channels/{id}/tags` | 该频道热门标签（补全用） | 标签输入 |
 
-### 3.12 成员 / 角色 / 权限（15）
+### 3.12 成员 / 角色 / 权限（18）
 
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
 | GET | `/servers/{id}/members` | 成员（含服务器昵称、角色、在线状态） | `member_list.rs` |
 | PATCH | `/servers/{id}/members/{uid}` | 改服务器昵称（空串清除） | `member_nick_dialog.rs` |
+| GET | `/servers/{id}/members/{uid}/notes` | 成员审核备注（需 `KICK_MEMBERS`） | `member_notes_panel.rs` |
+| POST | `/servers/{id}/members/{uid}/notes` | 添加审核备注（≤500 字） | 同上 |
+| DELETE | `/servers/{id}/members/{uid}/notes/{nid}` | 删除（作者或 `MANAGE_SERVER`） | 同上 |
 | DELETE | `/servers/{id}/members/{uid}` | 移出（踢） | 成员菜单 |
 | GET | `/servers/{id}/roles` | 角色表（按 position 降序） | 设置 → 角色 |
 | POST | `/servers/{id}/roles` | 新建角色 | 同上 |
@@ -510,7 +513,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 
 ## 5. SQLite 数据模型
 
-### 5.1 表清单（51）
+### 5.1 表清单（52）
 
 ```text
 users(id, username, tag, email, password_hash, display_name, avatar_color,
@@ -529,6 +532,7 @@ blocks(owner_id, target_id, created_at)
 servers(id, name, icon_color, description, owner_id, is_public, category,
         template_key, created_at)
 server_members(server_id, user_id, nickname, joined_at, PRIMARY KEY(server_id,user_id))
+member_notes(id, server_id, target_id, author_id, content, created_at)
 roles(id, server_id, name, color, position, is_everyone, created_at)
 member_roles(server_id, user_id, role_id, PRIMARY KEY(server_id,user_id,role_id))
 permission_grants(server_id, role_id, permission, state)   -- inherit/allow/deny

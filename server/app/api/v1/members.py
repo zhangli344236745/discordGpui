@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,7 @@ from app.models import (
     Ban,
     Channel,
     ChannelOverride,
+    MemberNote,
     MemberRole,
     PermissionChange,
     PermissionGrant,
@@ -28,6 +29,7 @@ from app.realtime.events import Event
 from app.schemas.guild_admin import (
     BanIn,
     BatchOverridesIn,
+    MemberNoteIn,
     MemberPatch,
     MemberTimeoutIn,
     PermissionMatrixIn,
@@ -161,6 +163,117 @@ async def _role_scope(
 @router.get("/servers/{server_id}/members")
 async def list_members(ctx: ServerContext = Depends(server_context), db: AsyncSession = Depends(get_db)) -> list[dict]:
     return await guild_admin.members_payload(db, ctx.server.id, ctx.server.owner_id)
+
+
+def _member_note_out(note: MemberNote, author: User, can_delete: bool) -> dict:
+    return {
+        "id": note.id,
+        "content": note.content,
+        "created_at": note.created_at.isoformat().replace("+00:00", "Z"),
+        "author": {
+            "id": author.id,
+            "name": author.display_name,
+            "color": author.avatar_color,
+            "bot": author.is_bot,
+        },
+        "can_delete": can_delete,
+    }
+
+
+@router.get("/servers/{server_id}/members/{user_id}/notes")
+async def list_member_notes(
+    server_id: str,
+    user_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    ctx.require("KICK_MEMBERS")
+    await guild_admin.get_member(db, server_id, user_id)
+    rows = (
+        await db.execute(
+            select(MemberNote, User)
+            .join(User, User.id == MemberNote.author_id)
+            .where(
+                MemberNote.server_id == server_id,
+                MemberNote.target_id == user_id,
+            )
+            .order_by(MemberNote.created_at.desc(), MemberNote.id.desc())
+        )
+    ).all()
+    can_manage = "MANAGE_SERVER" in ctx.perms
+    return [
+        _member_note_out(note, author, note.author_id == ctx.user.id or can_manage)
+        for note, author in rows
+    ]
+
+
+@router.post(
+    "/servers/{server_id}/members/{user_id}/notes",
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_member_note(
+    server_id: str,
+    user_id: str,
+    body: MemberNoteIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("KICK_MEMBERS")
+    await guild_admin.get_member(db, server_id, user_id)
+    content = body.content.strip()
+    if not content:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "备注不能为空", field="content")
+    note = MemberNote(
+        server_id=server_id,
+        target_id=user_id,
+        author_id=ctx.user.id,
+        content=content,
+    )
+    db.add(note)
+    audit.log(
+        db,
+        server_id,
+        ctx.user.id,
+        audit.KIND_MEMBER,
+        f"添加成员审核备注 / {user_id}",
+        target=user_id,
+    )
+    await db.commit()
+    await db.refresh(note)
+    return _member_note_out(note, ctx.user, True)
+
+
+@router.delete(
+    "/servers/{server_id}/members/{user_id}/notes/{note_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_member_note(
+    server_id: str,
+    user_id: str,
+    note_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    ctx.require("KICK_MEMBERS")
+    note = await db.get(MemberNote, note_id)
+    if (
+        note is None
+        or note.server_id != server_id
+        or note.target_id != user_id
+    ):
+        raise not_found("审核备注")
+    if note.author_id != ctx.user.id:
+        ctx.require("MANAGE_SERVER")
+    await db.delete(note)
+    audit.log(
+        db,
+        server_id,
+        ctx.user.id,
+        audit.KIND_MEMBER,
+        f"删除成员审核备注 / {user_id}",
+        target=user_id,
+    )
+    await db.commit()
 
 
 @router.patch("/servers/{server_id}/members/{user_id}")

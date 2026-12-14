@@ -1852,6 +1852,18 @@ pub struct BlockDto {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct MemberNoteDto {
+    pub id: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub created_at: String,
+    pub author: AuthorDto,
+    #[serde(default)]
+    pub can_delete: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct FriendNoteDto {
     pub friend_id: String,
     #[serde(default)]

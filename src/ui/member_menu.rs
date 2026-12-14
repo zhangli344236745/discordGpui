@@ -134,6 +134,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         )
         .when(member.is_some(), |el| {
             el.child(
+                menu_item("审核备注", IconName::StickyNotePlus, false)
+                    .id("member-menu-notes")
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_member_notes(name.to_string(), window, cx);
+                    })),
+            )
+            .child(
                 menu_item("禁言 10 分钟", IconName::Clock, true)
                     .id("member-menu-timeout-10")
                     .on_click(cx.listener(move |this, _, _, cx| {

@@ -1173,6 +1173,17 @@ fn default_folder_color() -> u32 {
     0x5865F2
 }
 
+/// 成员审核备注：仅对具备审核权限的成员可见。
+#[derive(Clone)]
+pub struct MemberNote {
+    pub id: String,
+    pub content: String,
+    pub created_at: String,
+    pub author_name: String,
+    pub author_color: u32,
+    pub can_delete: bool,
+}
+
 /// 用户自定义的服务器文件夹；`server_names` 是本地展示用的服务器名，
 /// `server_ids` 是服务端同步用的稳定标识。
 #[derive(Clone, Serialize, Deserialize)]
