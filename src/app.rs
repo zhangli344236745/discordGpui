@@ -1562,6 +1562,8 @@ pub struct DiscordApp {
     pub(crate) discover_detail: Option<crate::data::DiscoverDetail>,
     pub(crate) discover_search: Entity<InputState>,
     pub(crate) discover_filter: String,
+    pub(crate) discover_favorites: Vec<String>,
+    pub(crate) discover_favorites_only: bool,
     /// None 表示「全部」分类。
     pub(crate) discover_category: Option<&'static str>,
     pub(crate) discover_has_more: bool,
@@ -3939,6 +3941,8 @@ impl DiscordApp {
             discover_detail: None,
             discover_search,
             discover_filter: String::new(),
+            discover_favorites: Vec::new(),
+            discover_favorites_only: false,
             discover_category: None,
             discover_has_more: false,
             discover_loading: false,
@@ -17973,6 +17977,28 @@ impl DiscordApp {
     }
 
     /// 切换探索页分类筛选；None 表示「全部」。
+    pub(crate) fn toggle_discover_favorite(&mut self, server_id: String, cx: &mut Context<Self>) {
+        if let Some(position) = self
+            .discover_favorites
+            .iter()
+            .position(|id| id == &server_id)
+        {
+            self.discover_favorites.remove(position);
+        } else {
+            self.discover_favorites.push(server_id);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_discover_favorites_only(
+        &mut self,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.discover_favorites_only = enabled;
+        cx.notify();
+    }
+
     pub(crate) fn set_discover_category(
         &mut self,
         category: Option<&'static str>,
@@ -27394,6 +27420,7 @@ impl DiscordApp {
             blocked_users: self.blocked_users.clone(),
             call_history: self.call_history.clone(),
             voice_history: self.voice_history.clone(),
+            discover_favorites: self.discover_favorites.clone(),
             settings_recent: self.settings_recent.clone(),
             server_settings_recent: self.server_settings_recent.clone(),
             me: self.me.clone(),
@@ -27464,6 +27491,7 @@ impl DiscordApp {
             self.voice_history = saved.voice_history;
             self.voice_history.truncate(30);
         }
+        self.discover_favorites = saved.discover_favorites;
         self.settings_recent = saved.settings_recent;
         self.settings_recent.truncate(4);
         self.server_settings_recent = saved.server_settings_recent;

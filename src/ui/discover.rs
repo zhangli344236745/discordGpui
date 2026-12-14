@@ -88,7 +88,9 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 || entry.name.to_lowercase().contains(&query)
                 || entry.description.to_lowercase().contains(&query)
                 || entry.category.contains(&query.as_str());
-            in_category && in_query
+            let in_favorites =
+                !app.discover_favorites_only || app.discover_favorites.contains(&entry.id);
+            in_category && in_query && in_favorites
         })
         .collect();
 
@@ -111,6 +113,17 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             cx,
         ));
     }
+
+    let favorites_only = app.discover_favorites_only;
+    chips = chips.child(crate::ui::filter_chip(
+        crate::i18n::t("收藏"),
+        favorites_only,
+        "discover-favorites-only",
+        Box::new(move |this, _, cx| {
+            this.set_discover_favorites_only(!favorites_only, cx);
+        }),
+        cx,
+    ));
 
     let filtered = matches.len();
     let mut grid = h_flex().flex_wrap().gap_3();
@@ -803,6 +816,38 @@ fn card(
                             } else {
                                 format!("{} 人", entry.members)
                             }),
+                        )
+                        .child(
+                            h_flex()
+                                .w(px(26.))
+                                .h(px(26.))
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(4.))
+                                .text_color(rgb(if app.discover_favorites.contains(&entry.id) {
+                                    palette::accent()
+                                } else {
+                                    palette::text_dim()
+                                }))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .id(format!("discover-favorite-{index}"))
+                                .on_click(cx.listener({
+                                    let favorite_id = entry.id.clone();
+                                    move |this, _, _, cx| {
+                                        this.toggle_discover_favorite(
+                                            favorite_id.clone(),
+                                            cx,
+                                        );
+                                    }
+                                }))
+                                .child(ico(
+                                    if app.discover_favorites.contains(&entry.id) {
+                                        IconName::StarFill
+                                    } else {
+                                        IconName::Star
+                                    },
+                                    Size::XSmall,
+                                )),
                         )
                         .child(
                             h_flex()

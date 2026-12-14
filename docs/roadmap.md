@@ -90,6 +90,7 @@
 | M72 | 审计目标筛选 | Audit Target Filter | `audit-target-filter` | ✅ 已完成 |
 | M73 | 审计目标跳转 | Audit Target Jump | `audit-target-jump` | ✅ 已完成 |
 | M74 | 频道审计目标 | Channel Targets | `audit-channel-targets` | ✅ 已完成 |
+| M75 | 发现页服务器收藏 | Discover Favorites | `discover-favorites` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -482,6 +483,12 @@
 
 - 分类与频道创建/更新/删除写入 target。
 - 客户端目标解析、筛选与频道跳转自动复用。
+
+### M75 发现页服务器收藏（完成）
+
+- 服务器卡片支持星标收藏，分类行新增「收藏」筛选。
+- 收藏写入客户端快照，重启恢复。
+
 
 
 
