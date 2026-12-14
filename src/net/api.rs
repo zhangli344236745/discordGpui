@@ -225,6 +225,24 @@ pub fn remove_discover_favorite(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn channel_favorites() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/users/@me/channel-favorites")
+}
+
+pub fn add_channel_favorite(channel_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Put,
+        format!("/api/v1/users/@me/channel-favorites/{channel_id}"),
+    )
+}
+
+pub fn remove_channel_favorite(channel_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/users/@me/channel-favorites/{channel_id}"),
+    )
+}
+
 pub fn server_folders() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/users/@me/server-folders")
 }

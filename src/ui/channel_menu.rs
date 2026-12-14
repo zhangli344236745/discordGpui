@@ -36,6 +36,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let slowmode = app.channel_slowmode_of(&name);
     let level = app.channel_notify_of(&name);
     let resolved = app.effective_notify_of(&name);
+    let favorite = app.is_channel_favorite(&name);
 
     // 右键菜单跟随光标；标题栏入口贴右上角展开。通知设置页文案更长，卡片加宽。
     let (left, top, right) = match menu.anchor {
@@ -71,6 +72,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 topic,
                 slowmode,
                 level,
+                favorite,
                 cx,
             )
         }
@@ -109,9 +111,11 @@ fn actions_page(
     topic: String,
     slowmode: u64,
     level: NotifyLevel,
+    favorite: bool,
     cx: &mut Context<DiscordApp>,
 ) -> Div {
     let perms_name = name.clone();
+    let favorite_name = name.clone();
     let card = card
         .child(
             v_flex()
@@ -175,6 +179,28 @@ fn actions_page(
             palette::text_dim()
         })),
     );
+
+    // 收藏频道：出现在侧栏顶部「收藏」区。
+    card = card.child(menu_item(
+        if favorite {
+            IconName::StarFill
+        } else {
+            IconName::Star
+        },
+        if favorite {
+            "取消收藏频道"
+        } else {
+            "收藏频道"
+        },
+        None,
+        "channel-menu-favorite",
+        Box::new(move |this, _, cx| {
+            this.toggle_channel_favorite(favorite_name.clone(), cx);
+            this.close_channel_menu();
+            cx.notify();
+        }),
+        cx,
+    ));
 
     // 通知设置：右侧实时显示当前级别，点开翻页（不关卡片）。
     card = card.child(menu_item(

@@ -130,6 +130,121 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .overflow_y_scroll()
         .pt_2();
 
+    let favorite_channels: Vec<&crate::data::Channel> = server
+        .categories
+        .iter()
+        .flat_map(|category| category.channels.iter())
+        .filter(|channel| app.is_channel_favorite(&channel.name))
+        .collect();
+    if !favorite_channels.is_empty() {
+        channels = channels.child(
+            h_flex()
+                .h(px(24.))
+                .px_4()
+                .mt_2()
+                .gap_1()
+                .text_color(rgb(palette::text_muted()))
+                .child(ico(IconName::StarFill, Size::XSmall))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .child(crate::i18n::t("收藏").to_uppercase()),
+                )
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(favorite_channels.len().to_string()),
+                ),
+        );
+        for channel in favorite_channels {
+            let name = channel.name.clone();
+            let is_voice = matches!(channel.kind, ChannelKind::Voice | ChannelKind::Stage);
+            let selected = if is_voice {
+                app.voice_channel
+                    .as_ref()
+                    .map(|(s, c)| *s == app.active_server && c == &name)
+                    .unwrap_or(false)
+            } else {
+                name == app.active_channel
+                    && app.view_mode != crate::app::ViewMode::DirectMessage
+            };
+            let icon = match channel.kind {
+                ChannelKind::Text => IconName::Hash,
+                ChannelKind::Voice => IconName::Volume2,
+                ChannelKind::Forum => IconName::MessageSquare,
+                ChannelKind::Stage => IconName::Radio,
+            };
+            let unread = channel.unread;
+            let muted = channel.notify.is_muted();
+            let click_name = name.clone();
+            let server_index = app.active_server;
+            let mut row = h_flex()
+                .h(px(34.))
+                .mx_2()
+                .px_2()
+                .gap_1()
+                .rounded(px(4.))
+                .bg(if selected {
+                    rgb(palette::bg_channel_selected())
+                } else {
+                    rgb(palette::bg_sidebar())
+                })
+                .text_color(if selected || unread > 0 {
+                    rgb(palette::text_primary())
+                } else {
+                    rgb(palette::text_muted())
+                })
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::text_message()))
+                })
+                .child(ico(icon, Size::Small))
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(14.))
+                        .child(name),
+                );
+            if muted {
+                row = row.child(
+                    ico(IconName::BellOff, Size::XSmall).text_color(rgb(palette::text_dim())),
+                );
+            }
+            if unread > 0 {
+                row = row.child(if muted {
+                    unread_badge_muted(unread)
+                } else {
+                    unread_badge(unread)
+                });
+            }
+            channels = channels.child(
+                row.id(format!("sidebar-favorite-{server_name}-{click_name}"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.select_channel(click_name.clone(), window, cx);
+                        if is_voice {
+                            this.toggle_voice(server_index, click_name.clone(), cx);
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
+    }
+    if let Some(notice) = &app.channel_favorites_notice {
+        channels = channels.child(
+            div()
+                .mx_2()
+                .mt_1()
+                .px_2()
+                .text_size(px(11.))
+                .text_color(rgb(palette::danger()))
+                .child(notice.clone()),
+        );
+    }
+
     for category in &server.categories {
         let key = format!("{server_name}/{}", category.name);
         let is_collapsed = app.collapsed.contains(&key);

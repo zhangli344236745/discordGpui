@@ -100,6 +100,9 @@ pub struct Snapshot {
     pub discover_favorites: Vec<String>,
     #[serde(default)]
     pub server_folders: Vec<super::models::ServerFolder>,
+    /// 收藏频道，键为 `服务器名/频道名`，跨设备通过频道 ID 映射。
+    #[serde(default)]
+    pub channel_favorites: Vec<String>,
     #[serde(default)]
     pub settings_recent: Vec<crate::app::SettingsSection>,
     #[serde(default)]

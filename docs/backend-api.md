@@ -151,7 +151,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/auth/security-audit` | 本人安全审计（`format=csv` 可导出） | 同上 |
 
 
-### 3.2 用户与在线状态（8）
+### 3.2 用户与在线状态（10）
 
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
@@ -163,6 +163,8 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/users/@me/settings` | 全部偏好（外观/通知/文字/语音/语言） | `settings/pages.rs` |
 | PATCH | `/users/@me/settings` | 局部更新偏好 | 同上各开关 |
 | GET | `/users/@me/shortcuts` | 自定义快捷键映射 | 设置 → 快捷键 |
+| GET | `/users/@me/channel-favorites` | 收藏频道 ID 列表 | 侧栏「收藏」 |
+| PUT/DELETE | `/users/@me/channel-favorites/{channel_id}` | 收藏 / 取消收藏服务器频道 | 频道菜单 |
 
 ### 3.2.1 服务器文件夹（6）
 
@@ -446,7 +448,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 **连接**：`wss://<host>/ws/gateway?token=<access>`；心跳 30 s（`op:3` ping / `op:4` pong），2 次无响应断开重连。
 **订阅**：连上后发 `{"op":2,"d":{"servers":[...],"dms":[...]}}`，服务端只推订阅内事件（省流量，也避免越权泄露）。
 
-### 4.1 下行事件（33）
+### 4.1 下行事件（34）
 
 | 事件 | 载荷要点 | 界面响应 |
 | --- | --- | --- |
@@ -483,6 +485,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | `SERVER_FOLDERS_UPDATE` | 空载荷；用户文件夹有变更 | 服务器栏重新拉取文件夹 |
 | `FRIEND_NOTE_UPDATE` | friend_id；好友备注有变更 | 资料卡重新拉取备注 |
 | `CUSTOM_STATUS_CLEARED` | 空载荷；个人状态到期清除 | 本人各端清空状态 |
+| `CHANNEL_FAVORITES_UPDATE` | 空载荷；收藏频道有变更 | 侧栏重新拉取收藏 |
 
 ### 4.2 上行（客户端 → 服务端）
 
@@ -514,7 +517,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 
 ## 5. SQLite 数据模型
 
-### 5.1 表清单（52）
+### 5.1 表清单（53）
 
 ```text
 users(id, username, tag, email, password_hash, display_name, avatar_color,
@@ -534,6 +537,7 @@ servers(id, name, icon_color, description, owner_id, is_public, category,
         template_key, created_at)
 server_members(server_id, user_id, nickname, joined_at, PRIMARY KEY(server_id,user_id))
 member_notes(id, server_id, target_id, author_id, content, created_at)
+channel_favorites(user_id, channel_id, created_at, PRIMARY KEY(user_id,channel_id))
 roles(id, server_id, name, color, position, is_everyone, created_at)
 member_roles(server_id, user_id, role_id, PRIMARY KEY(server_id,user_id,role_id))
 permission_grants(server_id, role_id, permission, state)   -- inherit/allow/deny

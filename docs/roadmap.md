@@ -110,6 +110,7 @@
 | M92 | 成员审核备注 | Member Notes | `member-notes` | ✅ 已完成 |
 | M93 | CI 质量门禁 | CI Quality Gates | `ci-quality-gates` | ✅ 已完成 |
 | M94 | 审核备注搜索导出 | Member Notes Tools | `member-notes-tools` | ✅ 已完成 |
+| M95 | 频道收藏 | Channel Favorites | `channel-favorites` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -614,6 +615,13 @@
 - 新增审核备注 CSV 导出接口，复用权限校验与 CSV 转义。
 - 浮层支持按正文/作者本地搜索，并可复制当前结果为 CSV。
 - 空结果、成功与失败均有明确提示。
+
+### M95 频道收藏（完成）
+
+- 新增频道收藏表与列表/收藏/取消接口，仅限已加入服务器的频道。
+- 频道菜单可收藏/取消收藏，侧栏顶部「收藏」区展示未读与静音状态。
+- 收藏跨设备同步，离线保留本地快照，失败回滚并提示。
+
 
 
 

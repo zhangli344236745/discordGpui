@@ -1600,6 +1600,8 @@ pub struct DiscordApp {
     pub(crate) discover_filter: String,
     pub(crate) discover_favorites: Vec<String>,
     pub(crate) discover_favorites_only: bool,
+    pub(crate) channel_favorites: Vec<String>,
+    pub(crate) channel_favorites_notice: Option<String>,
     pub(crate) discover_notice: Option<String>,
     /// None 表示「全部」分类。
     pub(crate) discover_category: Option<&'static str>,
@@ -4050,6 +4052,8 @@ impl DiscordApp {
             discover_filter: String::new(),
             discover_favorites: Vec::new(),
             discover_favorites_only: false,
+            channel_favorites: Vec::new(),
+            channel_favorites_notice: None,
             discover_notice: None,
             discover_category: None,
             discover_has_more: false,
@@ -15796,6 +15800,83 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 在线时拉取收藏频道；服务端用频道 ID，本地用 `服务器/频道` 键展示。
+    pub(crate) fn refresh_channel_favorites(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<String>>(api::channel_favorites(), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(ids) = result {
+                    let reverse: HashMap<String, String> = app
+                        .remote
+                        .channels
+                        .iter()
+                        .map(|(key, id)| (id.clone(), key.clone()))
+                        .collect();
+                    app.channel_favorites = ids
+                        .into_iter()
+                        .filter_map(|id| reverse.get(&id).cloned())
+                        .collect();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn is_channel_favorite(&self, name: &str) -> bool {
+        let key = format!("{}/{}", self.active_server_name(), name);
+        self.channel_favorites.iter().any(|value| value == &key)
+    }
+
+    pub(crate) fn toggle_channel_favorite(&mut self, name: String, cx: &mut Context<Self>) {
+        let server_name = self.active_server_name();
+        let key = format!("{server_name}/{name}");
+        let adding = !self.channel_favorites.iter().any(|value| value == &key);
+        if adding {
+            self.channel_favorites.push(key.clone());
+        } else {
+            self.channel_favorites.retain(|value| value != &key);
+        }
+        self.channel_favorites_notice = None;
+        if self.is_online()
+            && let (Some(channel_id), Some(net)) = (
+                self.remote.channels.get(&key).cloned(),
+                self.net.clone(),
+            )
+        {
+            let action_key = key.clone();
+            cx.spawn(async move |this, cx| {
+                let request = if adding {
+                    api::add_channel_favorite(&channel_id)
+                } else {
+                    api::remove_channel_favorite(&channel_id)
+                };
+                let result = net.execute(request, true).await;
+                let _ = this.update(cx, |app, cx| {
+                    if result.is_err() {
+                        if adding {
+                            app.channel_favorites.retain(|value| value != &action_key);
+                        } else {
+                            app.channel_favorites.push(action_key.clone());
+                        }
+                        app.channel_favorites_notice = Some("收藏频道同步失败".into());
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     /// 服务器栏未读总数：该服务器下所有可见频道的未读数之和。
     pub(crate) fn server_unread(&self, index: usize) -> usize {
         self.servers
@@ -27161,6 +27242,9 @@ impl DiscordApp {
             "FRIEND_NOTE_UPDATE" => {
                 self.refresh_friend_notes(cx);
             }
+            "CHANNEL_FAVORITES_UPDATE" => {
+                self.refresh_channel_favorites(cx);
+            }
             "CUSTOM_STATUS_CLEARED" => {
                 self.me.custom_status.clear();
                 self.me.custom_status_expires_at = None;
@@ -28551,6 +28635,7 @@ impl DiscordApp {
             self.load_preferences();
             self.refresh_server_emojis(cx);
             self.refresh_server_folders(cx);
+            self.refresh_channel_favorites(cx);
             self.refresh_friend_notes(cx);
             self.refresh_catalog(cx);
             self.position_after_open(cx);
@@ -28679,6 +28764,7 @@ impl DiscordApp {
             voice_history: self.voice_history.clone(),
             discover_favorites: self.discover_favorites.clone(),
             server_folders: self.server_folders.clone(),
+            channel_favorites: self.channel_favorites.clone(),
             settings_recent: self.settings_recent.clone(),
             server_settings_recent: self.server_settings_recent.clone(),
             me: self.me.clone(),
@@ -28751,6 +28837,7 @@ impl DiscordApp {
             self.voice_history.truncate(30);
         }
         self.discover_favorites = saved.discover_favorites;
+        self.channel_favorites = saved.channel_favorites;
         self.server_folders = saved.server_folders;
         self.server_folders.truncate(10);
         self.server_folders

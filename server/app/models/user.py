@@ -51,6 +51,22 @@ class DiscoverFavorite(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class ChannelFavorite(Base):
+    """用户收藏的频道（仅服务器频道），用于侧栏置顶。"""
+
+    __tablename__ = "channel_favorites"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    channel_id: Mapped[str] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
 class ServerFolder(Base, IdMixin, CreatedAtMixin):
     """用户自定义的服务器文件夹：名称、折叠状态、顺序与成员服务器。"""
 

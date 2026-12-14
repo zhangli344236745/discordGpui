@@ -99,6 +99,7 @@ from app.models.security import SecurityAudit
 from app.models.social import Block, FriendGroup, FriendNote, FriendRequest, Friendship
 from app.models.user import (
     AuthToken,
+    ChannelFavorite,
     DiscoverFavorite,
     ServerFolder,
     Session,
@@ -129,6 +130,7 @@ __all__ = [
     "CallSession",
     "Category",
     "Channel",
+    "ChannelFavorite",
     "ChannelOverride",
     "ChannelUserState",
     "CommandUsage",

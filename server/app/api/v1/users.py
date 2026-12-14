@@ -9,6 +9,8 @@ from app.deps import current_user, is_platform_admin
 from app.errors import bad_request, conflict, not_found
 from app.ids import new_tag
 from app.models import (
+    Channel,
+    ChannelFavorite,
     DiscoverFavorite,
     DmChannel,
     Friendship,
@@ -177,6 +179,62 @@ async def remove_discover_favorite(
     row = await db.get(DiscoverFavorite, (user.id, server_id))
     if row is not None:
         await db.delete(row)
+        await db.commit()
+
+
+@router.get("/@me/channel-favorites")
+async def list_channel_favorites(
+    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)
+) -> list[str]:
+    rows = (
+        await db.scalars(
+            select(ChannelFavorite)
+            .where(ChannelFavorite.user_id == user.id)
+            .order_by(ChannelFavorite.created_at)
+        )
+    ).all()
+    return [row.channel_id for row in rows]
+
+
+async def _favorite_channel(db: AsyncSession, user_id: str, channel_id: str) -> Channel:
+    channel = await db.get(Channel, channel_id)
+    if channel is None or channel.server_id is None:
+        raise not_found("频道")
+    member = await db.scalar(
+        select(ServerMember).where(
+            ServerMember.server_id == channel.server_id,
+            ServerMember.user_id == user_id,
+        )
+    )
+    if member is None:
+        raise not_found("频道")
+    return channel
+
+
+@router.put("/@me/channel-favorites/{channel_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def add_channel_favorite(
+    channel_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    await _favorite_channel(db, user.id, channel_id)
+    row = await db.get(ChannelFavorite, (user.id, channel_id))
+    if row is None:
+        db.add(ChannelFavorite(user_id=user.id, channel_id=channel_id))
+        outbox.queue(db, "user", user.id, Event.CHANNEL_FAVORITES_UPDATE, {})
+        await db.commit()
+
+
+@router.delete("/@me/channel-favorites/{channel_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_channel_favorite(
+    channel_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    row = await db.get(ChannelFavorite, (user.id, channel_id))
+    if row is not None:
+        await db.delete(row)
+        outbox.queue(db, "user", user.id, Event.CHANNEL_FAVORITES_UPDATE, {})
         await db.commit()
 
 
