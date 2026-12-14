@@ -91,6 +91,7 @@
 | M73 | 审计目标跳转 | Audit Target Jump | `audit-target-jump` | ✅ 已完成 |
 | M74 | 频道审计目标 | Channel Targets | `audit-channel-targets` | ✅ 已完成 |
 | M75 | 发现页服务器收藏 | Discover Favorites | `discover-favorites` | ✅ 已完成 |
+| M76 | 收藏跨设备同步 | Favorites Sync | `discover-favorites-sync` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -488,6 +489,12 @@
 
 - 服务器卡片支持星标收藏，分类行新增「收藏」筛选。
 - 收藏写入客户端快照，重启恢复。
+
+### M76 收藏跨设备同步（完成）
+
+- 新增用户收藏表与 `/users/@me/discover-favorites` 接口。
+- 在线同步、失败回滚，离线保留本地快照。
+
 
 
 

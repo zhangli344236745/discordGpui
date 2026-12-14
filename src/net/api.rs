@@ -188,6 +188,24 @@ pub fn event_feed_status(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn discover_favorites() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/users/@me/discover-favorites")
+}
+
+pub fn add_discover_favorite(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Put,
+        format!("/api/v1/users/@me/discover-favorites/{server_id}"),
+    )
+}
+
+pub fn remove_discover_favorite(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/users/@me/discover-favorites/{server_id}"),
+    )
+}
+
 pub fn member_analytics(
     server_id: &str,
     days: u32,

@@ -96,7 +96,7 @@ from app.models.moderation import (
 from app.models.realtime import GatewayEvent
 from app.models.security import SecurityAudit
 from app.models.social import Block, FriendGroup, FriendRequest, Friendship
-from app.models.user import AuthToken, Session, User, UserSettings
+from app.models.user import AuthToken, DiscoverFavorite, Session, User, UserSettings
 
 __all__ = [
     "Attachment",
@@ -187,6 +187,7 @@ __all__ = [
     "Thread",
     "ThreadReply",
     "User",
+    "DiscoverFavorite",
     "UserSettings",
     "VoiceParticipant",
     "VoiceSession",

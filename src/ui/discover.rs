@@ -114,6 +114,15 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ));
     }
 
+    if let Some(note) = &app.discover_notice {
+        chips = chips.child(
+            div()
+                .px_2()
+                .text_size(px(11.))
+                .text_color(rgb(palette::danger()))
+                .child(note.clone()),
+        );
+    }
     let favorites_only = app.discover_favorites_only;
     chips = chips.child(crate::ui::filter_chip(
         crate::i18n::t("收藏"),

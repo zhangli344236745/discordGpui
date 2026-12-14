@@ -1564,6 +1564,7 @@ pub struct DiscordApp {
     pub(crate) discover_filter: String,
     pub(crate) discover_favorites: Vec<String>,
     pub(crate) discover_favorites_only: bool,
+    pub(crate) discover_notice: Option<String>,
     /// None 表示「全部」分类。
     pub(crate) discover_category: Option<&'static str>,
     pub(crate) discover_has_more: bool,
@@ -3943,6 +3944,7 @@ impl DiscordApp {
             discover_filter: String::new(),
             discover_favorites: Vec::new(),
             discover_favorites_only: false,
+            discover_notice: None,
             discover_category: None,
             discover_has_more: false,
             discover_loading: false,
@@ -17942,6 +17944,7 @@ impl DiscordApp {
     /// 打开探索页：切换到独立整屏页面，保留当前频道选择以便返回。
     pub(crate) fn open_discover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.view_mode = ViewMode::Discover;
+        self.refresh_discover_favorites(cx);
         self.show_voice_room = false;
         self.show_search_center = false;
         self.show_help_center = false;
@@ -17977,15 +17980,56 @@ impl DiscordApp {
     }
 
     /// 切换探索页分类筛选；None 表示「全部」。
+    pub(crate) fn refresh_discover_favorites(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<String>>(api::discover_favorites(), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(ids) = result {
+                    app.discover_favorites = ids;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn toggle_discover_favorite(&mut self, server_id: String, cx: &mut Context<Self>) {
-        if let Some(position) = self
-            .discover_favorites
-            .iter()
-            .position(|id| id == &server_id)
-        {
-            self.discover_favorites.remove(position);
+        let adding = !self.discover_favorites.contains(&server_id);
+        if adding {
+            self.discover_favorites.push(server_id.clone());
         } else {
-            self.discover_favorites.push(server_id);
+            self.discover_favorites.retain(|id| id != &server_id);
+        }
+        self.discover_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            let target = server_id.clone();
+            cx.spawn(async move |this, cx| {
+                let request = if adding {
+                    api::add_discover_favorite(&target)
+                } else {
+                    api::remove_discover_favorite(&target)
+                };
+                let result = net.execute(request, true).await;
+                let _ = this.update(cx, |app, cx| {
+                    if result.is_err() {
+                        if adding {
+                            app.discover_favorites.retain(|id| id != &target);
+                        } else {
+                            app.discover_favorites.push(target.clone());
+                        }
+                        app.discover_notice = Some("收藏同步失败，请稍后重试".into());
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
         }
         cx.notify();
     }

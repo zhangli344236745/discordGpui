@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,8 +7,10 @@ from app.deps import current_user, is_platform_admin
 from app.errors import bad_request, conflict, not_found
 from app.ids import new_tag
 from app.models import (
+    DiscoverFavorite,
     DmChannel,
     Friendship,
+    Server,
     ServerMember,
     User,
     UserSettings,
@@ -101,6 +103,47 @@ async def patch_status(
             },
         )
     return _out(user, include_email=True)
+
+
+@router.get("/@me/discover-favorites")
+async def list_discover_favorites(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> list[str]:
+    return list(
+        (
+            await db.scalars(
+                select(DiscoverFavorite.server_id)
+                .where(DiscoverFavorite.user_id == user.id)
+                .order_by(DiscoverFavorite.created_at.desc())
+            )
+        ).all()
+    )
+
+
+@router.put("/@me/discover-favorites/{server_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def add_discover_favorite(
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    if await db.get(Server, server_id) is None:
+        raise not_found("服务器")
+    if await db.get(DiscoverFavorite, (user.id, server_id)) is None:
+        db.add(DiscoverFavorite(user_id=user.id, server_id=server_id))
+        await db.commit()
+
+
+@router.delete("/@me/discover-favorites/{server_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_discover_favorite(
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    row = await db.get(DiscoverFavorite, (user.id, server_id))
+    if row is not None:
+        await db.delete(row)
+        await db.commit()
 
 
 @router.get("/@me/settings", response_model=SettingsOut)

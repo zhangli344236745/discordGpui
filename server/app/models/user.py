@@ -37,6 +37,16 @@ class User(Base, IdMixin, CreatedAtMixin):
     __table_args__ = (Index("ix_users_username_tag", "username", "tag", unique=True),)
 
 
+class DiscoverFavorite(Base):
+    """用户收藏的发现页服务器，跨设备同步。"""
+
+    __tablename__ = "discover_favorites"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class UserSettings(Base):
     __tablename__ = "user_settings"
 
