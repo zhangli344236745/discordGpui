@@ -8822,7 +8822,13 @@ impl DiscordApp {
         let Some(net) = self.net.clone() else {
             return;
         };
-        let target = if self.translation_target.is_empty() {
+        let target = if self.translation_target == "auto" {
+            if message.text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)) {
+                "en".to_string()
+            } else {
+                "zh".to_string()
+            }
+        } else if self.translation_target.is_empty() {
             if self.language.key() == "zh" {
                 "zh".to_string()
             } else {

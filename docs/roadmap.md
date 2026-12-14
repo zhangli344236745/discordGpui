@@ -94,6 +94,7 @@
 | M76 | 收藏跨设备同步 | Favorites Sync | `discover-favorites-sync` | ✅ 已完成 |
 | M77 | 翻译目标语言 | Translation Target | `translation-target-language` | ✅ 已完成 |
 | M78 | 翻译目标同步 | Translation Sync | `translation-target-sync` | ✅ 已完成 |
+| M79 | 自动中英翻译 | Auto Translate | `translation-auto-target` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -506,6 +507,12 @@
 
 - 服务端保存翻译目标语言，语言设置页拉取并同步。
 - 失败保留本地值并提示。
+
+### M79 自动中英翻译（完成）
+
+- 翻译目标新增「自动（中↔英）」。
+- 含中文消息译成英文，其它消息译成中文。
+
 
 
 

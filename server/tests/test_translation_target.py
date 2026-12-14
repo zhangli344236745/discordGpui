@@ -21,6 +21,14 @@ async def test_translation_target_setting(client: AsyncClient) -> None:
     fetched = await client.get("/api/v1/users/@me/translation-target", headers=headers)
     assert fetched.json() == {"target": "ja"}
 
+    automatic = await client.patch(
+        "/api/v1/users/@me/translation-target",
+        headers=headers,
+        json={"target": "auto"},
+    )
+    assert automatic.status_code == 200, automatic.text
+    assert automatic.json() == {"target": "auto"}
+
     invalid = await client.patch(
         "/api/v1/users/@me/translation-target",
         headers=headers,

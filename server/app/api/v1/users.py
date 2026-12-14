@@ -168,7 +168,7 @@ async def set_translation_target(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(current_user),
 ) -> dict:
-    allowed = {"", "zh", "en", "ja", "ko", "fr", "de", "es", "ru"}
+    allowed = {"", "auto", "zh", "en", "ja", "ko", "fr", "de", "es", "ru"}
     target = body.target.strip()
     if target not in allowed:
         raise bad_request("不支持的翻译目标语言", "target")

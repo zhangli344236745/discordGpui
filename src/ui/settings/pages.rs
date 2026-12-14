@@ -1527,6 +1527,7 @@ fn language(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     page = page.child(group("翻译目标语言"));
     let options = [
         ("", "跟随界面"),
+        ("auto", "自动（中↔英）"),
         ("zh", "中文"),
         ("en", "English"),
         ("ja", "日本語"),
