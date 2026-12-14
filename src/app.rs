@@ -24114,6 +24114,68 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn open_audit_target(
+        &mut self,
+        entry: &AuditEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if entry.target.is_empty() {
+            return;
+        }
+        match entry.kind {
+            AuditKind::Role => {
+                if let Some(role) = self.roles.iter().find(|role| role.id == entry.target) {
+                    let name = role.name.clone();
+                    self.open_server_settings(window, cx);
+                    self.server_settings_section = ServerSettingsSection::Roles;
+                    self.select_role(name, window, cx);
+                } else {
+                    self.set_audit_target_filter(Some(entry.target.clone()), cx);
+                }
+            }
+            AuditKind::Member => {
+                let name = self
+                    .remote
+                    .members
+                    .iter()
+                    .find_map(|(key, value)| {
+                        (value == &entry.target)
+                            .then(|| key.split_once('/').map(|(_, name)| name.to_string()))
+                            .flatten()
+                    });
+                if let Some(name) = name {
+                    self.open_server_settings(window, cx);
+                    self.server_settings_section = ServerSettingsSection::Members;
+                    self.member_filter = MemberFilter::All;
+                    self.member_search
+                        .update(cx, |input, cx| input.set_value(name, window, cx));
+                } else {
+                    self.set_audit_target_filter(Some(entry.target.clone()), cx);
+                }
+            }
+            AuditKind::Channel => {
+                let name = self
+                    .remote
+                    .channels
+                    .iter()
+                    .find_map(|(key, value)| {
+                        (value == &entry.target)
+                            .then(|| key.split_once('/').map(|(_, name)| name.to_string()))
+                            .flatten()
+                    });
+                if let Some(name) = name {
+                    self.show_server_settings = false;
+                    self.select_channel(name, window, cx);
+                } else {
+                    self.set_audit_target_filter(Some(entry.target.clone()), cx);
+                }
+            }
+            _ => self.set_audit_target_filter(Some(entry.target.clone()), cx),
+        }
+        cx.notify();
+    }
+
     pub(crate) fn set_audit_target_filter(
         &mut self,
         target: Option<String>,

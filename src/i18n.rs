@@ -269,6 +269,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "复制 ID" => "Copy ID",
         "搜索审计日志" => "Search audit log",
         "标签" => "Tags",
+        "打开" => "Open",
         "搜索设置" => "Search settings",
         "最近访问" => "Recently visited",
         "没有匹配的设置" => "No matching settings",
@@ -852,6 +853,7 @@ mod tests {
         assert_eq!(super::en_ui("上传图标"), Some("Upload icon"));
         assert_eq!(super::en_ui("服务器横幅"), Some("Server banner"));
         assert_eq!(super::en_ui("标签"), Some("Tags"));
+        assert_eq!(super::en_ui("打开"), Some("Open"));
         assert_eq!(super::en_ui("今天"), Some("Today"));
         assert_eq!(super::en_ui("全部频道"), Some("All channels"));
         assert_eq!(

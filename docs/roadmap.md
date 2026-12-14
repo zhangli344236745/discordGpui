@@ -88,6 +88,7 @@
 | M70 | 审计动作拆分 | Audit Action | `audit-action-split` | ✅ 已完成 |
 | M71 | 审计目标记录 | Audit Target | `audit-target-recording` | ✅ 已完成 |
 | M72 | 审计目标筛选 | Audit Target Filter | `audit-target-filter` | ✅ 已完成 |
+| M73 | 审计目标跳转 | Audit Target Jump | `audit-target-jump` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -470,6 +471,12 @@
 
 - 审计行展示角色/成员/频道目标名称，点击按目标筛选。
 - 与类别、成员、时间、搜索叠加，导出跟随筛选。
+
+### M73 审计目标跳转（完成）
+
+- 审计目标新增「打开」，可跳转角色、成员搜索或频道。
+- 无法解析时回退为目标筛选。
+
 
 
 

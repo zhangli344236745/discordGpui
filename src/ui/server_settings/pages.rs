@@ -5889,6 +5889,20 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                             }))
                                             .child(label),
                                     )
+                                    .child("·")
+                                    .child(
+                                        div()
+                                            .text_color(rgb(palette::text_link()))
+                                            .hover(|el| el.text_color(rgb(palette::accent())))
+                                            .id(format!("audit-target-open-{entry_index}"))
+                                            .on_click(cx.listener({
+                                                let entry = (*entry).clone();
+                                                move |this, _, window, cx| {
+                                                    this.open_audit_target(&entry, window, cx);
+                                                }
+                                            }))
+                                            .child(crate::i18n::t("打开")),
+                                    )
                                 }),
                         ),
                 ),
