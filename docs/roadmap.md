@@ -93,6 +93,7 @@
 | M75 | 发现页服务器收藏 | Discover Favorites | `discover-favorites` | ✅ 已完成 |
 | M76 | 收藏跨设备同步 | Favorites Sync | `discover-favorites-sync` | ✅ 已完成 |
 | M77 | 翻译目标语言 | Translation Target | `translation-target-language` | ✅ 已完成 |
+| M78 | 翻译目标同步 | Translation Sync | `translation-target-sync` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -500,6 +501,12 @@
 
 - 语言设置新增翻译目标语言选择，支持跟随界面与 8 种常用语言。
 - 目标写入偏好，翻译请求与导出生效。
+
+### M78 翻译目标同步（完成）
+
+- 服务端保存翻译目标语言，语言设置页拉取并同步。
+- 失败保留本地值并提示。
+
 
 
 

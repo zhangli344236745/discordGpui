@@ -1553,6 +1553,21 @@ fn language(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     page = page
         .child(chips)
         .child(note_row("仅影响消息翻译的目标语言，不改变界面语言。"));
+    if let Some(note) = &app.language_notice {
+        page = page.child(
+            h_flex()
+                .w_full()
+                .gap(px(8.))
+                .px(px(16.))
+                .py(px(12.))
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .text_size(px(12.))
+                .text_color(rgb(palette::danger()))
+                .child(ico(IconName::Info, Size::XSmall))
+                .child(note.clone()),
+        );
+    }
     page
 }
 

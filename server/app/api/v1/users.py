@@ -17,7 +17,14 @@ from app.models import (
 )
 from app.realtime.bus import bus
 from app.realtime.events import Event
-from app.schemas.user import SettingsOut, SettingsPatch, StatusIn, UserOut, UserPatch
+from app.schemas.user import (
+    SettingsOut,
+    SettingsPatch,
+    StatusIn,
+    TranslationTargetIn,
+    UserOut,
+    UserPatch,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -144,6 +151,31 @@ async def remove_discover_favorite(
     if row is not None:
         await db.delete(row)
         await db.commit()
+
+
+@router.get("/@me/translation-target")
+async def get_translation_target(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    settings_row = await _settings(db, user.id)
+    return {"target": settings_row.translation_target}
+
+
+@router.patch("/@me/translation-target")
+async def set_translation_target(
+    body: TranslationTargetIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    allowed = {"", "zh", "en", "ja", "ko", "fr", "de", "es", "ru"}
+    target = body.target.strip()
+    if target not in allowed:
+        raise bad_request("不支持的翻译目标语言", "target")
+    settings_row = await _settings(db, user.id)
+    settings_row.translation_target = target
+    await db.commit()
+    return {"target": target}
 
 
 @router.get("/@me/settings", response_model=SettingsOut)

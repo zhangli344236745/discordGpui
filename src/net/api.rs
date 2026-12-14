@@ -188,6 +188,15 @@ pub fn event_feed_status(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn translation_target() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/users/@me/translation-target")
+}
+
+pub fn set_translation_target(target: &str) -> ApiRequest {
+    ApiRequest::new(Method::Patch, "/api/v1/users/@me/translation-target")
+        .with_body(json!({ "target": target }))
+}
+
 pub fn discover_favorites() -> ApiRequest {
     ApiRequest::new(Method::Get, "/api/v1/users/@me/discover-favorites")
 }

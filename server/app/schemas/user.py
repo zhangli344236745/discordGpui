@@ -27,6 +27,10 @@ class AuthorOut(BaseModel):
     bot: bool = False
 
 
+class TranslationTargetIn(BaseModel):
+    target: str = Field(default="", max_length=8)
+
+
 class UserPatch(BaseModel):
     display_name: str | None = Field(default=None, max_length=32)
     username: str | None = Field(default=None, min_length=2, max_length=32)

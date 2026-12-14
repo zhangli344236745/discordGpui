@@ -1132,6 +1132,7 @@ pub struct DiscordApp {
     pub(crate) theme_choice: ThemeChoice,
     pub(crate) language: crate::i18n::Language,
     pub(crate) translation_target: String,
+    pub(crate) language_notice: Option<String>,
     pub(crate) compact_messages: bool,
     pub(crate) show_timestamps: bool,
     pub(crate) notification_sound: bool,
@@ -3601,6 +3602,7 @@ impl DiscordApp {
             theme_choice: ThemeChoice::Dark,
             language: crate::i18n::Language::Zh,
             translation_target: String::new(),
+            language_notice: None,
             compact_messages: false,
             show_timestamps: true,
             notification_sound: true,
@@ -24753,6 +24755,9 @@ impl DiscordApp {
         self.settings_recent.insert(0, section);
         self.settings_recent.truncate(4);
         self.security_notice = None;
+        if section == SettingsSection::Language {
+            self.refresh_translation_target(cx);
+        }
         if section == SettingsSection::Privacy {
             self.refresh_security(cx);
         }
@@ -24777,8 +24782,45 @@ impl DiscordApp {
 
     /// 切换主题：同时改自定义色板与 gpui-component 的组件主题（输入框等控件读后者）。
     /// 色板是原子量，`cx.notify()` 后整棵树会用新颜色重建。
+    pub(crate) fn refresh_translation_target(&mut self, cx: &mut Context<Self>) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net.execute(api::translation_target(), true).await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(value) = result
+                    && let Some(target) = value.get("target").and_then(|item| item.as_str())
+                {
+                    app.translation_target = target.to_string();
+                    app.language_notice = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn set_translation_target(&mut self, target: String, cx: &mut Context<Self>) {
-        self.translation_target = target;
+        self.translation_target = target.clone();
+        self.language_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_translation_target(&target), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.language_notice =
+                            Some(format!("翻译目标同步失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
         cx.notify();
     }
 
