@@ -15623,6 +15623,51 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 服务器栏未读总数：该服务器下所有可见频道的未读数之和。
+    pub(crate) fn server_unread(&self, index: usize) -> usize {
+        self.servers
+            .get(index)
+            .map(|server| {
+                server
+                    .categories
+                    .iter()
+                    .flat_map(|category| category.channels.iter())
+                    .map(|channel| channel.unread)
+                    .sum()
+            })
+            .unwrap_or(0)
+    }
+
+    /// 文件夹内所有服务器的未读总数（折叠时显示聚合角标）。
+    pub(crate) fn folder_unread(&self, folder_index: usize) -> usize {
+        let Some(folder) = self.server_folders.get(folder_index) else {
+            return 0;
+        };
+        folder
+            .server_names
+            .iter()
+            .filter_map(|name| self.servers.iter().position(|server| &server.name == name))
+            .map(|index| self.server_unread(index))
+            .sum()
+    }
+
+    /// 仅当文件夹内所有服务器都静音时，聚合角标使用静音配色。
+    pub(crate) fn folder_muted(&self, folder_index: usize) -> bool {
+        let Some(folder) = self.server_folders.get(folder_index) else {
+            return false;
+        };
+        let mut any = false;
+        for name in &folder.server_names {
+            if let Some(server) = self.servers.iter().find(|server| &server.name == name) {
+                any = true;
+                if !server.notify.is_muted() {
+                    return false;
+                }
+            }
+        }
+        any
+    }
+
     /// 某个服务器当前所属的文件夹下标（一个服务器只属于一个文件夹）。
     pub(crate) fn folder_of_server(&self, name: &str) -> Option<usize> {
         self.server_folders

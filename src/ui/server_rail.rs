@@ -6,6 +6,7 @@ use crate::ui::ico;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::prelude::FluentBuilder as _;
 
 enum RailEntry {
     Folder(usize),
@@ -24,26 +25,47 @@ fn server_tile(
     let badge = server.badge.clone();
     let color = server.color;
     let icon_url = server.icon_url.clone();
+    let unread = app.server_unread(index);
+    let muted = server.notify.is_muted();
     let icon = crate::ui::server_icon(app, &icon_url, &badge, color, px(size), cx);
 
-    div()
+    v_flex()
+        .relative()
         .w(px(size))
         .h(px(size))
-        .rounded(px(if active { size * 0.32 } else { size * 0.5 }))
-        .bg(rgb(color))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(rgb(palette::WHITE))
-        .text_size(px(if size >= 48. { 17. } else { 15. }))
-        .font_weight(FontWeight::SEMIBOLD)
-        .overflow_hidden()
-        .child(icon)
-        .hover(|el| el.rounded(px(size * 0.32)))
-        .id(format!("rail-server-{index}"))
-        .on_click(cx.listener(move |this, _, window, cx| {
-            this.select_server(index, window, cx);
-        }))
+        .child(
+            div()
+                .w(px(size))
+                .h(px(size))
+                .rounded(px(if active { size * 0.32 } else { size * 0.5 }))
+                .bg(rgb(color))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(rgb(palette::WHITE))
+                .text_size(px(if size >= 48. { 17. } else { 15. }))
+                .font_weight(FontWeight::SEMIBOLD)
+                .overflow_hidden()
+                .child(icon)
+                .hover(|el| el.rounded(px(size * 0.32)))
+                .id(format!("rail-server-{index}"))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.select_server(index, window, cx);
+                })),
+        )
+        .when(unread > 0, |el| {
+            el.child(
+                div()
+                    .absolute()
+                    .bottom(px(-2.))
+                    .right(px(-2.))
+                    .child(if muted {
+                        crate::ui::unread_badge_muted(unread)
+                    } else {
+                        crate::ui::unread_badge(unread)
+                    }),
+            )
+        })
         .into_any_element()
 }
 
@@ -165,8 +187,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 let active_inside = app.view_mode == ViewMode::Server
                     && members.contains(&app.active_server);
                 let count = members.len();
+                let folder_unread = app.folder_unread(folder_index);
+                let folder_muted = app.folder_muted(folder_index);
 
                 let mut card = v_flex()
+                    .relative()
                     .w(px(60.))
                     .items_center()
                     .gap_1()
@@ -215,6 +240,19 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         stack = stack.child(server_tile(app, index, 40., cx));
                     }
                     card = card.child(stack);
+                }
+                if collapsed && folder_unread > 0 {
+                    card = card.child(
+                        div()
+                            .absolute()
+                            .top(px(-3.))
+                            .right(px(-3.))
+                            .child(if folder_muted {
+                                crate::ui::unread_badge_muted(folder_unread)
+                            } else {
+                                crate::ui::unread_badge(folder_unread)
+                            }),
+                    );
                 }
                 rail = rail.child(card);
             }

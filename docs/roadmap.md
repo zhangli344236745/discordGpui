@@ -101,6 +101,7 @@
 | M83 | 服务器文件夹 | Server Folders | `server-folders` | ✅ 已完成 |
 | M84 | 文件夹与成员排序 | Folder Order | `server-folder-order` | ✅ 已完成 |
 | M85 | 菜单文件夹快捷切换 | Menu Folder Switch | `server-menu-folders` | ✅ 已完成 |
+| M86 | 服务器栏未读角标 | Rail Unread Badges | `server-rail-unread` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -551,6 +552,13 @@
 - 服务器菜单新增文件夹快捷区，当前归属高亮。
 - 一键移动或移出文件夹，空状态提示创建入口。
 - 同步失败在菜单内提示并回滚。
+
+### M86 服务器栏未读角标（完成）
+
+- 服务器图标显示未读总数，静音服务器使用灰色角标。
+- 收起文件夹显示成员未读聚合，展开后由成员各自展示。
+- 未读数随频道已读与实时事件自动更新。
+
 
 
 
