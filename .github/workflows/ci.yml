@@ -25,7 +25,20 @@ jobs:
       - name: Tests
         run: uv run pytest -q
       - name: Migrations roundtrip (sqlite)
-        run: uv run alembic upgrade head && uv run alembic downgrade 41e386ed7335 && uv run alembic upgrade head
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+  specs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Validate OpenSpec
+        run: npx --yes @fission-ai/openspec@2.2.0 validate --all --strict
 
   client:
     runs-on: macos-latest

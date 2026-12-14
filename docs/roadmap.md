@@ -108,6 +108,7 @@
 | M90 | 文件夹颜色 | Folder Colors | `server-folder-colors` | ✅ 已完成 |
 | M91 | 自定义状态过期 | Status Expiry | `status-expiry` | ✅ 已完成 |
 | M92 | 成员审核备注 | Member Notes | `member-notes` | ✅ 已完成 |
+| M93 | CI 质量门禁 | CI Quality Gates | `ci-quality-gates` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -600,6 +601,13 @@
 - 新增成员私有审核备注表与列表/添加/删除接口，需 `KICK_MEMBERS`。
 - 成员菜单新增审核备注浮层，支持历史、添加、删除与错误提示。
 - 备注不广播，添加/删除写入审计；离线保留本地演示。
+
+### M93 CI 质量门禁（完成）
+
+- CI 新增 OpenSpec 严格校验，迁移改为全链降级再升级。
+- 新增 `scripts/ci-local.sh` 与 CI 对齐，`--full` 追加音视频构建与 e2e。
+- 运维文档与 README 补充本地门禁说明。
+
 
 
 

@@ -152,8 +152,21 @@ scripts/dev-voice.sh --client     # LiveKit + 后端 + 客户端
 ## 6. CI
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml)：
-后端（ruff + pytest + 迁移回滚）、客户端（cargo check + test，macOS）、
-Compose 与对象存储 override 配置校验。
+
+- **backend**：ruff、pytest、SQLite 迁移 `upgrade head → downgrade base → upgrade head` 全链回滚。
+- **specs**：`openspec validate --all --strict`，规格不合格直接失败。
+- **client**（macOS）：`cargo check`、`scripts/check-warnings.sh` 零告警门禁、`cargo test`。
+- **platform-check**：Ubuntu 22.04 / Windows 编译检查。
+- **compose**：Compose 与对象存储 override 配置校验。
+
+本地等价门禁：
+
+```bash
+./scripts/ci-local.sh          # 后端 + 迁移 + OpenSpec + 客户端检查/测试
+./scripts/ci-local.sh --full   # 追加真实音视频构建与 client-e2e
+```
+
+提交前至少跑一次默认门禁；发布或改动音视频时跑 `--full`。
 
 ## 7. 链接预览
 
