@@ -20,6 +20,7 @@ from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.user import (
     ServerFolderIn,
+    ServerFolderOrderIn,
     ServerFolderPatch,
     SettingsOut,
     SettingsPatch,
@@ -264,6 +265,30 @@ async def create_server_folder(
     await db.commit()
     await db.refresh(row)
     return _folder_out(row)
+
+
+@router.put("/@me/server-folders/order")
+async def reorder_server_folders(
+    body: ServerFolderOrderIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    rows = (
+        await db.scalars(select(ServerFolder).where(ServerFolder.user_id == user.id))
+    ).all()
+    by_id = {row.id: row for row in rows}
+    order: list[str] = []
+    for folder_id in body.order:
+        if folder_id not in by_id or folder_id in order:
+            raise bad_request("文件夹顺序包含无效或重复的 ID", "order")
+        order.append(folder_id)
+    if len(order) != len(rows):
+        raise bad_request("文件夹顺序必须包含全部文件夹", "order")
+    for position, folder_id in enumerate(order):
+        by_id[folder_id].position = position
+    await db.commit()
+    ordered = sorted(rows, key=lambda row: row.position)
+    return {"folders": [_folder_out(row) for row in ordered]}
 
 
 @router.patch("/@me/server-folders/{folder_id}")

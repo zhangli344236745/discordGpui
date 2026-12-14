@@ -280,6 +280,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "新建文件夹" => "New folder",
         "还没有文件夹。新建后可以把服务器拖进同一个分组。" => "No folders yet. Create one to group servers together.",
         "重命名" => "Rename",
+        "成员（按顺序）" => "Members (in order)",
+        "还没有成员；用下方服务器芯片加入。" => "No members yet; use the server chips below to add one.",
         "展开" => "Expand",
         "折叠" => "Collapse",
         "已折叠" => "Collapsed",

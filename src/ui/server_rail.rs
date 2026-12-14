@@ -128,16 +128,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .rounded_full(),
     );
 
-    // 文件夹按服务器首次出现的位置插入，未分组的服务器保持原有顺序。
-    let mut entries: Vec<RailEntry> = Vec::new();
-    let mut placed: Vec<usize> = Vec::new();
+    // 文件夹按保存的顺序排在最前，未分组的服务器保持原有顺序。
+    let mut ordered: Vec<usize> = (0..app.server_folders.len()).collect();
+    ordered.sort_by_key(|index| app.server_folders[*index].position);
+    let mut entries: Vec<RailEntry> = ordered
+        .into_iter()
+        .filter(|index| {
+            app.server_folders[*index].server_names.iter().any(|name| {
+                app.servers.iter().any(|server| &server.name == name)
+            })
+        })
+        .map(RailEntry::Folder)
+        .collect();
     for (index, server) in app.servers.iter().enumerate() {
-        if let Some(folder) = app.folder_of_server(&server.name) {
-            if !placed.contains(&folder) {
-                placed.push(folder);
-                entries.push(RailEntry::Folder(folder));
-            }
-        } else {
+        if app.folder_of_server(&server.name).is_none() {
             entries.push(RailEntry::Server(index));
         }
     }
@@ -151,14 +155,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 let folder = &app.server_folders[folder_index];
                 let folder_id = folder.id.clone();
                 let collapsed = folder.collapsed;
-                let members: Vec<usize> = app
-                    .servers
+                let members: Vec<usize> = folder
+                    .server_names
                     .iter()
-                    .enumerate()
-                    .filter(|(_, server)| {
-                        folder.server_names.iter().any(|name| name == &server.name)
+                    .filter_map(|name| {
+                        app.servers.iter().position(|server| &server.name == name)
                     })
-                    .map(|(index, _)| index)
                     .collect();
                 let active_inside = app.view_mode == ViewMode::Server
                     && members.contains(&app.active_server);

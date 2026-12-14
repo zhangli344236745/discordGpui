@@ -15875,6 +15875,111 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 调整文件夹顺序：与相邻文件夹交换位置后整体同步。
+    pub(crate) fn move_server_folder(
+        &mut self,
+        index: usize,
+        delta: i32,
+        cx: &mut Context<Self>,
+    ) {
+        let len = self.server_folders.len();
+        if index >= len {
+            return;
+        }
+        let target = index as i32 + delta;
+        if target < 0 || target >= len as i32 {
+            return;
+        }
+        let target = target as usize;
+        let before = self.server_folders.clone();
+        self.server_folders.swap(index, target);
+        for (position, folder) in self.server_folders.iter_mut().enumerate() {
+            folder.position = position as i32;
+        }
+        let order: Vec<String> = self
+            .server_folders
+            .iter()
+            .map(|folder| folder.id.clone())
+            .collect();
+        self.folder_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::reorder_server_folders(&order), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.server_folders = before;
+                        app.folder_notice =
+                            Some(format!("文件夹排序同步失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    /// 调整文件夹内服务器顺序；`server_ids` 同步新顺序。
+    pub(crate) fn move_folder_server(
+        &mut self,
+        folder_index: usize,
+        server_name: String,
+        delta: i32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(folder) = self.server_folders.get(folder_index) else {
+            return;
+        };
+        let Some(position) = folder
+            .server_names
+            .iter()
+            .position(|name| name == &server_name)
+        else {
+            return;
+        };
+        let target = position as i32 + delta;
+        if target < 0 || target >= folder.server_names.len() as i32 {
+            return;
+        }
+        let target = target as usize;
+        let before = self.server_folders.clone();
+        let target_ids: Vec<String> = {
+            let folder = &mut self.server_folders[folder_index];
+            folder.server_names.swap(position, target);
+            folder
+                .server_names
+                .iter()
+                .filter_map(|name| self.remote.servers.get(name).cloned())
+                .collect()
+        };
+        self.server_folders[folder_index].server_ids = target_ids.clone();
+        let folder_id = self.server_folders[folder_index].id.clone();
+        self.folder_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_folder_servers(&folder_id, &target_ids), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.server_folders = before;
+                        app.folder_notice =
+                            Some(format!("文件夹成员排序同步失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     /// 把服务器加入/移出文件夹；加入时自动从其它文件夹移除。
     pub(crate) fn set_folder_server(
         &mut self,

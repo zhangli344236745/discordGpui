@@ -258,6 +258,11 @@ pub fn set_server_folder_servers(folder_id: &str, server_ids: &[String]) -> ApiR
     .with_body(json!({ "server_ids": server_ids }))
 }
 
+pub fn reorder_server_folders(order: &[String]) -> ApiRequest {
+    ApiRequest::new(Method::Put, "/api/v1/users/@me/server-folders/order")
+        .with_body(json!({ "order": order }))
+}
+
 pub fn delete_server_folder(folder_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Delete,

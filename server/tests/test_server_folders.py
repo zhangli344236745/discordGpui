@@ -138,3 +138,60 @@ async def test_server_folder_isolated_per_user(client: AsyncClient, world: dict)
 
     alice_list = await client.get("/api/v1/users/@me/server-folders", headers=alice)
     assert alice_list.json()["folders"][0]["name"] == "私有"
+
+
+async def test_server_folder_order(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    created = []
+    for name in ("一", "二", "三"):
+        row = (
+            await client.post(
+                "/api/v1/users/@me/server-folders", headers=alice, json={"name": name}
+            )
+        ).json()
+        created.append(row)
+
+    order = [created[2]["id"], created[0]["id"], created[1]["id"]]
+    reordered = await client.put(
+        "/api/v1/users/@me/server-folders/order", headers=alice, json={"order": order}
+    )
+    assert reordered.status_code == 200, reordered.text
+    assert [row["id"] for row in reordered.json()["folders"]] == order
+    assert [row["position"] for row in reordered.json()["folders"]] == [0, 1, 2]
+
+    listed = await client.get("/api/v1/users/@me/server-folders", headers=alice)
+    assert [row["id"] for row in listed.json()["folders"]] == order
+
+    partial = await client.put(
+        "/api/v1/users/@me/server-folders/order",
+        headers=alice,
+        json={"order": order[:2]},
+    )
+    assert partial.status_code == 400
+
+    duplicate = await client.put(
+        "/api/v1/users/@me/server-folders/order",
+        headers=alice,
+        json={"order": [order[0], order[0], order[1]]},
+    )
+    assert duplicate.status_code == 400
+
+    missing = await client.put(
+        "/api/v1/users/@me/server-folders/order",
+        headers=alice,
+        json={"order": [order[0], order[1], "missing"]},
+    )
+    assert missing.status_code == 400
+
+    # 成员顺序保存在 server_ids 中，重新读取保持原顺序。
+    first = (await client.get("/api/v1/users/@me/server-folders", headers=alice)).json()[
+        "folders"
+    ][0]
+    assigned = await client.patch(
+        f"/api/v1/users/@me/server-folders/{first['id']}",
+        headers=alice,
+        json={"server_ids": [server_id]},
+    )
+    assert assigned.status_code == 200
+    assert assigned.json()["server_ids"] == [server_id]

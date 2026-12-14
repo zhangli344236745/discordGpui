@@ -42,6 +42,10 @@ class ServerFolderPatch(BaseModel):
     server_ids: list[str] | None = Field(default=None, max_length=100)
 
 
+class ServerFolderOrderIn(BaseModel):
+    order: list[str] = Field(default_factory=list, max_length=100)
+
+
 class UserPatch(BaseModel):
     display_name: str | None = Field(default=None, max_length=32)
     username: str | None = Field(default=None, min_length=2, max_length=32)

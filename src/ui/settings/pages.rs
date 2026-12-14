@@ -1536,21 +1536,63 @@ fn server_folders(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         let collapsed = folder.collapsed;
         let member_names = folder.server_names.clone();
         let member_count = member_names.len();
+        let folder_count = app.server_folders.len();
 
-        let mut chips = h_flex().flex_wrap().gap_2();
-        for (server_index, server) in app.servers.iter().enumerate() {
-            let server_name = server.name.clone();
-            let inside = member_names.iter().any(|value| value == &server_name);
-            chips = chips.child(filter_chip(
-                server.name.clone(),
-                inside,
-                format!("server-folder-{folder_index}-server-{server_index}"),
+        let mut actions = h_flex().flex_shrink_0().gap_2();
+        if folder_index > 0 {
+            actions = actions.child(filter_chip(
+                crate::i18n::t("上移"),
+                false,
+                format!("server-folder-up-{folder_index}"),
                 Box::new(move |this, _, cx| {
-                    this.set_folder_server(folder_index, server_name.clone(), !inside, cx)
+                    this.move_server_folder(folder_index, -1, cx)
                 }),
                 cx,
             ));
         }
+        if folder_index + 1 < folder_count {
+            actions = actions.child(filter_chip(
+                crate::i18n::t("下移"),
+                false,
+                format!("server-folder-down-{folder_index}"),
+                Box::new(move |this, _, cx| {
+                    this.move_server_folder(folder_index, 1, cx)
+                }),
+                cx,
+            ));
+        }
+        actions = actions
+            .child(filter_chip(
+                crate::i18n::t("重命名"),
+                false,
+                format!("server-folder-rename-{folder_index}"),
+                Box::new(move |this, window, cx| {
+                    this.open_server_folder_rename(rename_id.clone(), window, cx)
+                }),
+                cx,
+            ))
+            .child(filter_chip(
+                if collapsed {
+                    crate::i18n::t("展开")
+                } else {
+                    crate::i18n::t("折叠")
+                },
+                collapsed,
+                format!("server-folder-collapse-{folder_index}"),
+                Box::new(move |this, _, cx| {
+                    this.toggle_server_folder_collapsed(collapse_id.clone(), cx)
+                }),
+                cx,
+            ))
+            .child(filter_chip(
+                crate::i18n::t("删除"),
+                false,
+                format!("server-folder-delete-{folder_index}"),
+                Box::new(move |this, _, cx| {
+                    this.delete_server_folder(delete_id.clone(), cx)
+                }),
+                cx,
+            ));
 
         let mut card = v_flex()
             .w_full()
@@ -1579,42 +1621,7 @@ fn server_folders(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .child(name),
                             ),
                     )
-                    .child(
-                        h_flex()
-                            .flex_shrink_0()
-                            .gap_2()
-                            .child(filter_chip(
-                                crate::i18n::t("重命名"),
-                                false,
-                                format!("server-folder-rename-{folder_index}"),
-                                Box::new(move |this, window, cx| {
-                                    this.open_server_folder_rename(rename_id.clone(), window, cx)
-                                }),
-                                cx,
-                            ))
-                            .child(filter_chip(
-                                if collapsed {
-                                    crate::i18n::t("展开")
-                                } else {
-                                    crate::i18n::t("折叠")
-                                },
-                                collapsed,
-                                format!("server-folder-collapse-{folder_index}"),
-                                Box::new(move |this, _, cx| {
-                                    this.toggle_server_folder_collapsed(collapse_id.clone(), cx)
-                                }),
-                                cx,
-                            ))
-                            .child(filter_chip(
-                                crate::i18n::t("删除"),
-                                false,
-                                format!("server-folder-delete-{folder_index}"),
-                                Box::new(move |this, _, cx| {
-                                    this.delete_server_folder(delete_id.clone(), cx)
-                                }),
-                                cx,
-                            )),
-                    ),
+                    .child(actions),
             )
             .child(
                 div()
@@ -1626,15 +1633,111 @@ fn server_folders(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         member_count
                     )),
             )
-            .child(chips);
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(crate::i18n::t("成员（按顺序）")),
+            );
 
         if member_names.is_empty() {
             card = card.child(
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_dim()))
-                    .child(crate::i18n::t("点击下面的服务器名把服务器加入文件夹。")),
+                    .child(crate::i18n::t("还没有成员；用下方服务器芯片加入。")),
             );
+        } else {
+            let mut members = v_flex().w_full().gap(px(6.));
+            for (order_index, member) in member_names.iter().enumerate() {
+                let up_name = member.clone();
+                let down_name = member.clone();
+                let remove_name = member.clone();
+                let mut row_actions = h_flex().flex_shrink_0().gap_1();
+                if order_index > 0 {
+                    row_actions = row_actions.child(filter_chip(
+                        crate::i18n::t("上移"),
+                        false,
+                        format!("server-folder-{folder_index}-member-up-{order_index}"),
+                        Box::new(move |this, _, cx| {
+                            this.move_folder_server(folder_index, up_name.clone(), -1, cx)
+                        }),
+                        cx,
+                    ));
+                }
+                if order_index + 1 < member_count {
+                    row_actions = row_actions.child(filter_chip(
+                        crate::i18n::t("下移"),
+                        false,
+                        format!("server-folder-{folder_index}-member-down-{order_index}"),
+                        Box::new(move |this, _, cx| {
+                            this.move_folder_server(folder_index, down_name.clone(), 1, cx)
+                        }),
+                        cx,
+                    ));
+                }
+                row_actions = row_actions.child(filter_chip(
+                    crate::i18n::t("移出"),
+                    false,
+                    format!("server-folder-{folder_index}-member-remove-{order_index}"),
+                    Box::new(move |this, _, cx| {
+                        this.set_folder_server(folder_index, remove_name.clone(), false, cx)
+                    }),
+                    cx,
+                ));
+                members = members.child(
+                    h_flex()
+                        .w_full()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .px(px(10.))
+                        .py(px(6.))
+                        .rounded(px(6.))
+                        .bg(rgb(palette::bg_chat()))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(13.))
+                                .text_color(rgb(palette::text_primary()))
+                                .child(member.clone()),
+                        )
+                        .child(row_actions),
+                );
+            }
+            card = card.child(members);
+        }
+
+        let mut addable = h_flex().flex_wrap().gap_2();
+        let mut addable_count = 0usize;
+        for (server_index, server) in app.servers.iter().enumerate() {
+            if member_names.iter().any(|value| value == &server.name) {
+                continue;
+            }
+            addable_count += 1;
+            let server_name = server.name.clone();
+            addable = addable.child(filter_chip(
+                server.name.clone(),
+                false,
+                format!("server-folder-{folder_index}-add-{server_index}"),
+                Box::new(move |this, _, cx| {
+                    this.set_folder_server(folder_index, server_name.clone(), true, cx)
+                }),
+                cx,
+            ));
+        }
+        if addable_count > 0 {
+            card = card
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(crate::i18n::t("加入服务器")),
+                )
+                .child(addable);
         }
         page = page.child(card);
     }
