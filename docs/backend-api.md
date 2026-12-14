@@ -429,7 +429,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 **连接**：`wss://<host>/ws/gateway?token=<access>`；心跳 30 s（`op:3` ping / `op:4` pong），2 次无响应断开重连。
 **订阅**：连上后发 `{"op":2,"d":{"servers":[...],"dms":[...]}}`，服务端只推订阅内事件（省流量，也避免越权泄露）。
 
-### 4.1 下行事件（30）
+### 4.1 下行事件（31）
 
 | 事件 | 载荷要点 | 界面响应 |
 | --- | --- | --- |
@@ -463,6 +463,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | `VOICE_STATE_UPDATE` | channel_id, participants[] | 语音状态条 |
 | `CALL_RING/ACCEPT/DECLINE/END` | call | 呼叫面板 |
 | `BOOKMARK_UPDATE` | 多端同步书签 | 书签面板 |
+| `SERVER_FOLDERS_UPDATE` | 空载荷；用户文件夹有变更 | 服务器栏重新拉取文件夹 |
 
 ### 4.2 上行（客户端 → 服务端）
 

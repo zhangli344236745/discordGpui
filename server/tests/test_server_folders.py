@@ -195,3 +195,52 @@ async def test_server_folder_order(client: AsyncClient, world: dict) -> None:
     )
     assert assigned.status_code == 200
     assert assigned.json()["server_ids"] == [server_id]
+
+
+async def test_server_folder_multi_device_events(client: AsyncClient, world: dict) -> None:
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import GatewayEvent
+
+    alice = world["alice"]
+    alice_id = world["alice_user"]["id"]
+    server_id = world["server"]["id"]
+
+    folder = (
+        await client.post(
+            "/api/v1/users/@me/server-folders", headers=alice, json={"name": "同步"}
+        )
+    ).json()
+    assert (
+        await client.patch(
+            f"/api/v1/users/@me/server-folders/{folder['id']}",
+            headers=alice,
+            json={"server_ids": [server_id], "collapsed": True},
+        )
+    ).status_code == 200
+    assert (
+        await client.put(
+            "/api/v1/users/@me/server-folders/order",
+            headers=alice,
+            json={"order": [folder["id"]]},
+        )
+    ).status_code == 200
+    assert (
+        await client.delete(
+            f"/api/v1/users/@me/server-folders/{folder['id']}", headers=alice
+        )
+    ).status_code == 204
+
+    async with SessionLocal() as db:
+        rows = (
+            await db.scalars(
+                select(GatewayEvent).where(
+                    GatewayEvent.scope_kind == "user",
+                    GatewayEvent.scope_id == alice_id,
+                    GatewayEvent.event == "SERVER_FOLDERS_UPDATE",
+                )
+            )
+        ).all()
+    assert len(rows) >= 4
+    assert all(row.payload == {} for row in rows)

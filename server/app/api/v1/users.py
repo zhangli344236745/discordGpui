@@ -16,6 +16,7 @@ from app.models import (
     User,
     UserSettings,
 )
+from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.user import (
@@ -204,6 +205,11 @@ def _folder_out(row: ServerFolder) -> dict:
     }
 
 
+def _queue_folder_update(db: AsyncSession, user_id: str) -> None:
+    """多端同步：文件夹任意变更后通知该用户其它在线设备重新拉取。"""
+    outbox.queue(db, "user", user_id, Event.SERVER_FOLDERS_UPDATE, {})
+
+
 async def _folder_for_user(db: AsyncSession, user_id: str, folder_id: str) -> ServerFolder:
     row = await db.get(ServerFolder, folder_id)
     if row is None or row.user_id != user_id:
@@ -262,6 +268,7 @@ async def create_server_folder(
         server_ids=[],
     )
     db.add(row)
+    _queue_folder_update(db, user.id)
     await db.commit()
     await db.refresh(row)
     return _folder_out(row)
@@ -286,6 +293,7 @@ async def reorder_server_folders(
         raise bad_request("文件夹顺序必须包含全部文件夹", "order")
     for position, folder_id in enumerate(order):
         by_id[folder_id].position = position
+    _queue_folder_update(db, user.id)
     await db.commit()
     ordered = sorted(rows, key=lambda row: row.position)
     return {"folders": [_folder_out(row) for row in ordered]}
@@ -340,6 +348,7 @@ async def patch_server_folder(
             if kept != current:
                 other.server_ids = kept
         row.server_ids = server_ids
+    _queue_folder_update(db, user.id)
     await db.commit()
     await db.refresh(row)
     return _folder_out(row)
@@ -353,6 +362,7 @@ async def delete_server_folder(
 ) -> None:
     row = await _folder_for_user(db, user.id, folder_id)
     await db.delete(row)
+    _queue_folder_update(db, user.id)
     await db.commit()
 
 

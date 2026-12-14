@@ -26647,6 +26647,10 @@ impl DiscordApp {
             "BOOKMARK_UPDATE" => {
                 self.refresh_structure(cx);
             }
+            // 多端同步：其它设备修改文件夹后重新拉取。
+            "SERVER_FOLDERS_UPDATE" => {
+                self.refresh_server_folders(cx);
+            }
             "VOICE_STATE_UPDATE" => {
                 let room = data.get("room").and_then(|value| value.as_str());
                 if room.is_some() && room == self.voice_room.as_deref() {

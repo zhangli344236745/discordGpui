@@ -102,6 +102,7 @@
 | M84 | 文件夹与成员排序 | Folder Order | `server-folder-order` | ✅ 已完成 |
 | M85 | 菜单文件夹快捷切换 | Menu Folder Switch | `server-menu-folders` | ✅ 已完成 |
 | M86 | 服务器栏未读角标 | Rail Unread Badges | `server-rail-unread` | ✅ 已完成 |
+| M87 | 文件夹多端实时同步 | Folder Realtime Sync | `server-folders-realtime` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -558,6 +559,13 @@
 - 服务器图标显示未读总数，静音服务器使用灰色角标。
 - 收起文件夹显示成员未读聚合，展开后由成员各自展示。
 - 未读数随频道已读与实时事件自动更新。
+
+### M87 文件夹多端实时同步（完成）
+
+- 新增 `SERVER_FOLDERS_UPDATE` 用户级 Gateway 事件。
+- 新建、修改、排序、删除文件夹后推送，客户端即时重新拉取。
+- 多端无需重启即可看到文件夹变化。
+
 
 
 
