@@ -24819,6 +24819,28 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn reset_translation_preferences(&mut self, cx: &mut Context<Self>) {
+        self.translation_target.clear();
+        self.translation_hide_original = false;
+        self.language_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net.execute(api::reset_translation_preferences(), true).await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.language_notice =
+                            Some(format!("翻译偏好重置失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn set_translation_hide_original(
         &mut self,
         hide: bool,

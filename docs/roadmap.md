@@ -97,6 +97,7 @@
 | M79 | 自动中英翻译 | Auto Translate | `translation-auto-target` | ✅ 已完成 |
 | M80 | 翻译隐藏原文 | Hide Original | `translation-hide-original` | ✅ 已完成 |
 | M81 | 隐藏原文同步 | Hide Sync | `translation-hide-sync` | ✅ 已完成 |
+| M82 | 翻译偏好重置 | Translation Reset | `translation-reset` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -524,6 +525,12 @@
 
 - 隐藏原文开关写入用户设置并跨设备同步。
 - 与翻译目标可独立更新，失败保留本地。
+
+### M82 翻译偏好重置（完成）
+
+- 语言设置新增一键重置翻译目标与隐藏原文。
+- 在线同步服务端，失败提示但保留本地默认。
+
 
 
 

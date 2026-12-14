@@ -1563,7 +1563,19 @@ fn language(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 this.set_translation_hide_original(!this.translation_hide_original, cx)
             }),
             cx,
-        ));
+        ))
+        .child(
+            h_flex()
+                .w_full()
+                .justify_end()
+                .child(crate::ui::filter_chip(
+                    crate::i18n::t("重置翻译偏好"),
+                    false,
+                    "translation-reset",
+                    Box::new(|this, _, cx| this.reset_translation_preferences(cx)),
+                    cx,
+                )),
+        );
     if let Some(note) = &app.language_notice {
         page = page.child(
             h_flex()

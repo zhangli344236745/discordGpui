@@ -269,6 +269,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "复制 ID" => "Copy ID",
         "搜索审计日志" => "Search audit log",
         "标签" => "Tags",
+        "重置翻译偏好" => "Reset translation preferences",
         "翻译时隐藏原文" => "Hide original when translated",
         "开启后已翻译消息只显示译文，原文仍可通过关闭开关查看。" => "Translated messages show only the translation; turn this off to see the original.",
         "收藏" => "Favorites",
