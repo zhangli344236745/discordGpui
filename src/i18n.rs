@@ -68,6 +68,7 @@ fn zh(key: &str) -> &'static str {
         "settings.account" => "账户",
         "settings.privacy" => "隐私与安全",
         "settings.appearance" => "外观",
+        "settings.server_folders" => "服务器文件夹",
         "settings.voice" => "声音与视频",
         "settings.notifications" => "通知",
         "settings.text" => "文字与图片",
@@ -116,6 +117,7 @@ fn en(key: &str) -> &'static str {
         "settings.account" => "Account",
         "settings.privacy" => "Privacy & Safety",
         "settings.appearance" => "Appearance",
+        "settings.server_folders" => "Server folders",
         "settings.voice" => "Voice & Video",
         "settings.notifications" => "Notifications",
         "settings.text" => "Text & Images",
@@ -269,6 +271,23 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "复制 ID" => "Copy ID",
         "搜索审计日志" => "Search audit log",
         "标签" => "Tags",
+        "服务器文件夹" => "Server folders",
+        "新建服务器文件夹" => "New server folder",
+        "重命名服务器文件夹" => "Rename server folder",
+        "文件夹把服务器收进同一组；未加入文件夹的服务器仍单独显示。" => "Folders group servers together; servers outside a folder stay on their own.",
+        "重命名只影响显示名称，不会移动文件夹里的服务器。" => "Renaming only changes the display name; servers stay in the folder.",
+        "把服务器收进文件夹，服务器栏会按文件夹分组折叠展示。" => "Group servers into folders; the server rail shows them collapsed by folder.",
+        "新建文件夹" => "New folder",
+        "还没有文件夹。新建后可以把服务器拖进同一个分组。" => "No folders yet. Create one to group servers together.",
+        "重命名" => "Rename",
+        "展开" => "Expand",
+        "折叠" => "Collapse",
+        "已折叠" => "Collapsed",
+        "已展开" => "Expanded",
+        "点击下面的服务器名把服务器加入文件夹。" => "Click a server below to add it to this folder.",
+        "一个服务器只能属于一个文件夹；未加入文件夹的服务器继续单独显示。" => "A server can belong to one folder only; ungrouped servers stay on their own.",
+        "文件夹名称不能为空" => "Folder name cannot be empty",
+        "文件夹名称已存在" => "Folder name already exists",
         "重置翻译偏好" => "Reset translation preferences",
         "翻译时隐藏原文" => "Hide original when translated",
         "开启后已翻译消息只显示译文，原文仍可通过关闭开关查看。" => "Translated messages show only the translation; turn this off to see the original.",
@@ -782,6 +801,7 @@ pub fn settings_section_label(language: Language, section: SettingsSection) -> &
         SettingsSection::Account => "settings.account",
         SettingsSection::Privacy => "settings.privacy",
         SettingsSection::Appearance => "settings.appearance",
+        SettingsSection::ServerFolders => "settings.server_folders",
         SettingsSection::VoiceVideo => "settings.voice",
         SettingsSection::Notifications => "settings.notifications",
         SettingsSection::TextImage => "settings.text",
@@ -857,6 +877,9 @@ mod tests {
         assert_eq!(super::en_ui("上传图标"), Some("Upload icon"));
         assert_eq!(super::en_ui("服务器横幅"), Some("Server banner"));
         assert_eq!(super::en_ui("标签"), Some("Tags"));
+        assert_eq!(super::en_ui("服务器文件夹"), Some("Server folders"));
+        assert_eq!(super::en_ui("新建文件夹"), Some("New folder"));
+        assert_eq!(super::en_ui("折叠"), Some("Collapse"));
         assert_eq!(super::en_ui("收藏"), Some("Favorites"));
         assert_eq!(super::en_ui("打开"), Some("Open"));
         assert_eq!(super::en_ui("今天"), Some("Today"));

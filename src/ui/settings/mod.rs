@@ -16,6 +16,7 @@ pub(crate) const SECTIONS: &[(SettingsSection, &str, IconName)] = &[
     (SettingsSection::Account, "账户", IconName::CircleUser),
     (SettingsSection::Privacy, "隐私与安全", IconName::Shield),
     (SettingsSection::Appearance, "外观", IconName::Palette),
+    (SettingsSection::ServerFolders, "服务器文件夹", IconName::Folder),
     (SettingsSection::VoiceVideo, "声音与视频", IconName::Headphones),
     (SettingsSection::Notifications, "通知", IconName::Bell),
     (SettingsSection::TextImage, "文字与图片", IconName::TextCursorInput),

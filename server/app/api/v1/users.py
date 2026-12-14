@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
@@ -11,6 +11,7 @@ from app.models import (
     DmChannel,
     Friendship,
     Server,
+    ServerFolder,
     ServerMember,
     User,
     UserSettings,
@@ -18,6 +19,8 @@ from app.models import (
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.user import (
+    ServerFolderIn,
+    ServerFolderPatch,
     SettingsOut,
     SettingsPatch,
     StatusIn,
@@ -185,6 +188,147 @@ async def set_translation_target(
         "target": settings_row.translation_target,
         "hide_original": settings_row.translation_hide_original,
     }
+
+
+MAX_SERVER_FOLDERS = 10
+
+
+def _folder_out(row: ServerFolder) -> dict:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "collapsed": row.collapsed,
+        "position": row.position,
+        "server_ids": list(row.server_ids or []),
+    }
+
+
+async def _folder_for_user(db: AsyncSession, user_id: str, folder_id: str) -> ServerFolder:
+    row = await db.get(ServerFolder, folder_id)
+    if row is None or row.user_id != user_id:
+        raise not_found("服务器文件夹")
+    return row
+
+
+async def _folder_name_taken(
+    db: AsyncSession, user_id: str, name: str, folder_id: str | None = None
+) -> bool:
+    query = select(ServerFolder.id).where(
+        ServerFolder.user_id == user_id, ServerFolder.name == name
+    )
+    if folder_id is not None:
+        query = query.where(ServerFolder.id != folder_id)
+    return await db.scalar(query) is not None
+
+
+@router.get("/@me/server-folders")
+async def list_server_folders(
+    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)
+) -> dict:
+    rows = (
+        await db.scalars(
+            select(ServerFolder)
+            .where(ServerFolder.user_id == user.id)
+            .order_by(ServerFolder.position, ServerFolder.created_at)
+        )
+    ).all()
+    return {"folders": [_folder_out(row) for row in rows]}
+
+
+@router.post("/@me/server-folders", status_code=status.HTTP_201_CREATED)
+async def create_server_folder(
+    body: ServerFolderIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    name = body.name.strip()
+    if not name:
+        raise bad_request("文件夹名称不能为空", "name")
+    if await _folder_name_taken(db, user.id, name):
+        raise conflict("文件夹名称已存在", "name")
+    count = await db.scalar(
+        select(func.count()).select_from(ServerFolder).where(ServerFolder.user_id == user.id)
+    )
+    if (count or 0) >= MAX_SERVER_FOLDERS:
+        raise bad_request(f"最多创建 {MAX_SERVER_FOLDERS} 个文件夹", "name")
+    last = await db.scalar(
+        select(func.max(ServerFolder.position)).where(ServerFolder.user_id == user.id)
+    )
+    row = ServerFolder(
+        user_id=user.id,
+        name=name,
+        position=(last + 1) if last is not None else 0,
+        server_ids=[],
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return _folder_out(row)
+
+
+@router.patch("/@me/server-folders/{folder_id}")
+async def patch_server_folder(
+    folder_id: str,
+    body: ServerFolderPatch,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    row = await _folder_for_user(db, user.id, folder_id)
+    if body.name is not None:
+        name = body.name.strip()
+        if not name:
+            raise bad_request("文件夹名称不能为空", "name")
+        if await _folder_name_taken(db, user.id, name, row.id):
+            raise conflict("文件夹名称已存在", "name")
+        row.name = name
+    if body.collapsed is not None:
+        row.collapsed = body.collapsed
+    if body.server_ids is not None:
+        server_ids: list[str] = []
+        for server_id in body.server_ids:
+            if server_id and server_id not in server_ids:
+                server_ids.append(server_id)
+        if server_ids:
+            joined = set(
+                (
+                    await db.scalars(
+                        select(ServerMember.server_id).where(
+                            ServerMember.user_id == user.id,
+                            ServerMember.server_id.in_(server_ids),
+                        )
+                    )
+                ).all()
+            )
+            if any(server_id not in joined for server_id in server_ids):
+                raise bad_request("服务器不存在或尚未加入", "server_ids")
+        # 一个服务器只属于一个文件夹：从其它文件夹里移除。
+        others = (
+            await db.scalars(
+                select(ServerFolder).where(
+                    ServerFolder.user_id == user.id, ServerFolder.id != row.id
+                )
+            )
+        ).all()
+        for other in others:
+            current = list(other.server_ids or [])
+            kept = [server_id for server_id in current if server_id not in server_ids]
+            if kept != current:
+                other.server_ids = kept
+        row.server_ids = server_ids
+    await db.commit()
+    await db.refresh(row)
+    return _folder_out(row)
+
+
+@router.delete("/@me/server-folders/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_server_folder(
+    folder_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    row = await _folder_for_user(db, user.id, folder_id)
+    await db.delete(row)
+    await db.commit()
 
 
 @router.get("/@me/settings", response_model=SettingsOut)

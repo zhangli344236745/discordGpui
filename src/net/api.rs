@@ -225,6 +225,46 @@ pub fn remove_discover_favorite(server_id: &str) -> ApiRequest {
     )
 }
 
+pub fn server_folders() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/users/@me/server-folders")
+}
+
+pub fn create_server_folder(name: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, "/api/v1/users/@me/server-folders")
+        .with_body(json!({ "name": name }))
+}
+
+pub fn rename_server_folder(folder_id: &str, name: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/users/@me/server-folders/{folder_id}"),
+    )
+    .with_body(json!({ "name": name }))
+}
+
+pub fn set_server_folder_collapsed(folder_id: &str, collapsed: bool) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/users/@me/server-folders/{folder_id}"),
+    )
+    .with_body(json!({ "collapsed": collapsed }))
+}
+
+pub fn set_server_folder_servers(folder_id: &str, server_ids: &[String]) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/users/@me/server-folders/{folder_id}"),
+    )
+    .with_body(json!({ "server_ids": server_ids }))
+}
+
+pub fn delete_server_folder(folder_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/users/@me/server-folders/{folder_id}"),
+    )
+}
+
 pub fn member_analytics(
     server_id: &str,
     days: u32,

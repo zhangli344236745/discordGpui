@@ -23,6 +23,7 @@ pub mod member_menu;
 pub mod member_nick_dialog;
 pub mod message_requests_panel;
 pub mod profile_card;
+pub mod server_folder_dialog;
 pub mod server_menu;
 pub mod screen_picker;
 pub mod screen_region_picker;

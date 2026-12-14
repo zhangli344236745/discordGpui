@@ -25,7 +25,7 @@ use crate::data::{
     MemberGroup, Message, Notification, NotificationKind, NotificationTarget, NotifyLevel,
     PermissionGrant, PermissionState, Poll, Reaction, RolePermissionPreset,
     ReadReceipt,
-    ReplyRef, Role, SearchHit, Server, ServerBoost, Booster, ServerEvent, ServerWelcome, Sticker, ThreadReply,
+    ReplyRef, Role, SearchHit, Server, ServerBoost, Booster, ServerEvent, ServerFolder, ServerWelcome, Sticker, ThreadReply,
     UserStatus, VoiceParticipant, WelcomeRule,
 };
 use crate::net::dto::{
@@ -42,7 +42,7 @@ use crate::ui::{
     channel_sidebar, chat, create_dialog, dm_call_panel,
     dm_sidebar, discover, events_panel, friend_group_dialog, friend_group_menu, forum, friends,
     help_center, invite_dialog, member_list, member_nick_dialog, message_requests_panel, profile_card,
-    server_menu, server_rail,
+    server_folder_dialog, server_menu, server_rail,
     login, member_menu, screen_picker, search_center, server_settings, settings, status_menu,
     stage, topic_dialog, voice_history_panel, voice_room, voice_status, welcome,
 };
@@ -580,6 +580,7 @@ pub(crate) enum SettingsSection {
     Account,
     Privacy,
     Appearance,
+    ServerFolders,
     VoiceVideo,
     Notifications,
     TextImage,
@@ -1176,6 +1177,15 @@ pub struct DiscordApp {
     /// 重命名前的分组名，用于定位分组并在改名后迁移折叠状态。
     pub(crate) rename_group_source: String,
     pub(crate) group_input: Entity<InputState>,
+
+    // 服务器文件夹：服务端同步的文件夹 + 新建/重命名弹层共用输入框。
+    pub(crate) server_folders: Vec<ServerFolder>,
+    pub(crate) show_folder_create: bool,
+    pub(crate) show_folder_rename: bool,
+    /// 重命名前的文件夹 ID。
+    pub(crate) folder_rename_source: String,
+    pub(crate) folder_input: Entity<InputState>,
+    pub(crate) folder_notice: Option<String>,
 
     // 频道操作菜单（右键 / 标题栏铃铛）与频道主题编辑弹层。
     pub(crate) channel_menu: Option<ChannelMenuState>,
@@ -2764,6 +2774,7 @@ impl DiscordApp {
         let add_friend_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入用户名#标签，例如 Zoe#1234"));
         let group_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入分组名称"));
+        let folder_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入文件夹名称"));
         let topic_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入频道主题"));
         let invite_input = cx.new(|cx| InputState::new(window, cx).placeholder("邀请链接"));
         let category_input =
@@ -3014,6 +3025,18 @@ impl DiscordApp {
         cx.subscribe_in(&email_token_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.verify_email_code(cx);
+            }
+        })
+        .detach();
+
+        // 文件夹输入框同时服务「新建」与「重命名」弹层。
+        cx.subscribe_in(&folder_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                if this.show_folder_create {
+                    this.create_server_folder(window, cx);
+                } else if this.show_folder_rename {
+                    this.save_server_folder_rename(window, cx);
+                }
             }
         })
         .detach();
@@ -3636,6 +3659,12 @@ impl DiscordApp {
             show_rename_group: false,
             rename_group_source: String::new(),
             group_input,
+            server_folders: Vec::new(),
+            show_folder_create: false,
+            show_folder_rename: false,
+            folder_rename_source: String::new(),
+            folder_input,
+            folder_notice: None,
             channel_menu: None,
             show_channel_perms: false,
             channel_perm_channel: String::new(),
@@ -15543,6 +15572,368 @@ impl DiscordApp {
         }
         if let Some(pos) = self.collapsed_groups.iter().position(|name| name == &source) {
             self.collapsed_groups[pos] = value;
+        }
+        cx.notify();
+    }
+
+    // ------------------------------------------------------------------
+    // 服务器文件夹
+    // ------------------------------------------------------------------
+
+    /// 在线时拉取文件夹；服务器名通过 remote 索引反查，离线保留本地快照。
+    pub(crate) fn refresh_server_folders(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::ServerFolderListDto>(api::server_folders(), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(list) = result {
+                    let reverse: HashMap<String, String> = app
+                        .remote
+                        .servers
+                        .iter()
+                        .map(|(name, id)| (id.clone(), name.clone()))
+                        .collect();
+                    app.server_folders = list
+                        .folders
+                        .into_iter()
+                        .map(|dto| ServerFolder {
+                            id: dto.id,
+                            name: dto.name,
+                            collapsed: dto.collapsed,
+                            position: dto.position,
+                            server_names: dto
+                                .server_ids
+                                .iter()
+                                .filter_map(|id| reverse.get(id).cloned())
+                                .collect(),
+                            server_ids: dto.server_ids,
+                        })
+                        .collect();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// 某个服务器当前所属的文件夹下标（一个服务器只属于一个文件夹）。
+    pub(crate) fn folder_of_server(&self, name: &str) -> Option<usize> {
+        self.server_folders
+            .iter()
+            .position(|folder| folder.server_names.iter().any(|value| value == name))
+    }
+
+    pub(crate) fn open_create_server_folder(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.folder_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.show_folder_rename = false;
+        self.folder_rename_source.clear();
+        self.show_folder_create = true;
+        self.folder_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn close_server_folder_dialog(&mut self, cx: &mut Context<Self>) {
+        self.show_folder_create = false;
+        self.show_folder_rename = false;
+        self.folder_rename_source.clear();
+        cx.notify();
+    }
+
+    pub(crate) fn create_server_folder(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self.folder_input.read(cx).value().trim().to_string();
+        if name.is_empty() {
+            self.folder_notice = Some("文件夹名称不能为空".into());
+            cx.notify();
+            return;
+        }
+        if self
+            .server_folders
+            .iter()
+            .any(|folder| folder.name == name)
+        {
+            self.folder_notice = Some("文件夹名称已存在".into());
+            cx.notify();
+            return;
+        }
+        self.folder_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.show_folder_create = false;
+        self.folder_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            let folder_name = name.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::create_server_folder(&folder_name), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| match result {
+                    Ok(_) => app.refresh_server_folders(cx),
+                    Err(error) => {
+                        app.folder_notice =
+                            Some(format!("文件夹创建失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
+        let position = self
+            .server_folders
+            .iter()
+            .map(|folder| folder.position)
+            .max()
+            .unwrap_or(-1)
+            + 1;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_millis())
+            .unwrap_or(0);
+        self.server_folders.push(ServerFolder {
+            id: format!("local-{stamp}"),
+            name,
+            collapsed: false,
+            position,
+            server_ids: Vec::new(),
+            server_names: Vec::new(),
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn open_server_folder_rename(
+        &mut self,
+        folder_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(folder) = self
+            .server_folders
+            .iter()
+            .find(|folder| folder.id == folder_id)
+        else {
+            return;
+        };
+        let name = folder.name.clone();
+        self.folder_input
+            .update(cx, |input, cx| input.set_value(name, window, cx));
+        self.folder_rename_source = folder_id;
+        self.show_folder_create = false;
+        self.show_folder_rename = true;
+        self.folder_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn save_server_folder_rename(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self.folder_input.read(cx).value().trim().to_string();
+        let folder_id = std::mem::take(&mut self.folder_rename_source);
+        self.show_folder_rename = false;
+        self.folder_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        if name.is_empty() || folder_id.is_empty() {
+            return;
+        }
+        let Some(index) = self
+            .server_folders
+            .iter()
+            .position(|folder| folder.id == folder_id)
+        else {
+            return;
+        };
+        if self
+            .server_folders
+            .iter()
+            .enumerate()
+            .any(|(other, folder)| other != index && folder.name == name)
+        {
+            self.folder_notice = Some("文件夹名称已存在".into());
+            cx.notify();
+            return;
+        }
+        let previous = self.server_folders[index].name.clone();
+        self.server_folders[index].name = name.clone();
+        self.folder_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::rename_server_folder(&folder_id, &name), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        if let Some(folder) = app
+                            .server_folders
+                            .iter_mut()
+                            .find(|folder| folder.id == folder_id)
+                        {
+                            folder.name = previous;
+                        }
+                        app.folder_notice =
+                            Some(format!("文件夹重命名失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_server_folder_collapsed(
+        &mut self,
+        folder_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(index) = self
+            .server_folders
+            .iter()
+            .position(|folder| folder.id == folder_id)
+        else {
+            return;
+        };
+        let collapsed = !self.server_folders[index].collapsed;
+        self.server_folders[index].collapsed = collapsed;
+        self.folder_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_folder_collapsed(&folder_id, collapsed), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        if let Some(folder) = app
+                            .server_folders
+                            .iter_mut()
+                            .find(|folder| folder.id == folder_id)
+                        {
+                            folder.collapsed = !collapsed;
+                        }
+                        app.folder_notice =
+                            Some(format!("文件夹折叠状态同步失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn delete_server_folder(&mut self, folder_id: String, cx: &mut Context<Self>) {
+        let Some(index) = self
+            .server_folders
+            .iter()
+            .position(|folder| folder.id == folder_id)
+        else {
+            return;
+        };
+        let removed = self.server_folders.remove(index);
+        self.folder_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::delete_server_folder(&folder_id), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.server_folders.insert(index.min(app.server_folders.len()), removed);
+                        app.server_folders.sort_by_key(|folder| folder.position);
+                        app.folder_notice =
+                            Some(format!("文件夹删除失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    /// 把服务器加入/移出文件夹；加入时自动从其它文件夹移除。
+    pub(crate) fn set_folder_server(
+        &mut self,
+        folder_index: usize,
+        server_name: String,
+        include: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if folder_index >= self.server_folders.len() {
+            return;
+        }
+        let before = self.server_folders.clone();
+        if include {
+            for (index, folder) in self.server_folders.iter_mut().enumerate() {
+                if index == folder_index {
+                    continue;
+                }
+                folder.server_names.retain(|value| value != &server_name);
+                if let Some(id) = self.remote.servers.get(&server_name).cloned() {
+                    folder.server_ids.retain(|value| value != &id);
+                }
+            }
+            let folder = &mut self.server_folders[folder_index];
+            if !folder.server_names.iter().any(|value| value == &server_name) {
+                folder.server_names.push(server_name.clone());
+            }
+        } else {
+            self.server_folders[folder_index]
+                .server_names
+                .retain(|value| value != &server_name);
+        }
+        let target_ids: Vec<String> = {
+            let folder = &self.server_folders[folder_index];
+            folder
+                .server_names
+                .iter()
+                .filter_map(|name| self.remote.servers.get(name).cloned())
+                .collect()
+        };
+        self.server_folders[folder_index].server_ids = target_ids.clone();
+        let folder_id = self.server_folders[folder_index].id.clone();
+        self.folder_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_folder_servers(&folder_id, &target_ids), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.server_folders = before;
+                        app.folder_notice =
+                            Some(format!("文件夹同步失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
         }
         cx.notify();
     }
@@ -27468,6 +27859,7 @@ impl DiscordApp {
             self.load_notification_mutes();
             self.load_preferences();
             self.refresh_server_emojis(cx);
+            self.refresh_server_folders(cx);
             self.refresh_catalog(cx);
             self.position_after_open(cx);
         }
@@ -27593,6 +27985,7 @@ impl DiscordApp {
             call_history: self.call_history.clone(),
             voice_history: self.voice_history.clone(),
             discover_favorites: self.discover_favorites.clone(),
+            server_folders: self.server_folders.clone(),
             settings_recent: self.settings_recent.clone(),
             server_settings_recent: self.server_settings_recent.clone(),
             me: self.me.clone(),
@@ -27664,6 +28057,16 @@ impl DiscordApp {
             self.voice_history.truncate(30);
         }
         self.discover_favorites = saved.discover_favorites;
+        self.server_folders = saved.server_folders;
+        self.server_folders.truncate(10);
+        self.server_folders
+            .retain(|folder| !folder.server_names.is_empty() || folder.server_ids.is_empty());
+        for folder in &mut self.server_folders {
+            folder
+                .server_names
+                .retain(|name| self.servers.iter().any(|server| &server.name == name));
+        }
+        self.server_folders.retain(|folder| !folder.name.is_empty());
         self.settings_recent = saved.settings_recent;
         self.settings_recent.truncate(4);
         self.server_settings_recent = saved.server_settings_recent;
@@ -29522,6 +29925,9 @@ impl DiscordApp {
             })
             .when(self.show_rename_category || self.show_create_category, |el| {
                 el.child(category_dialog::render(self, cx))
+            })
+            .when(self.show_folder_create || self.show_folder_rename, |el| {
+                el.child(server_folder_dialog::render(self, cx))
             })
             .when(self.show_create_group || self.show_rename_group, |el| {
                 el.child(friend_group_dialog::render(self, cx))

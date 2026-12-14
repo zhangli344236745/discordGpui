@@ -1169,6 +1169,22 @@ impl SearchHit {
     }
 }
 
+/// 用户自定义的服务器文件夹；`server_names` 是本地展示用的服务器名，
+/// `server_ids` 是服务端同步用的稳定标识。
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ServerFolder {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub collapsed: bool,
+    #[serde(default)]
+    pub position: i32,
+    #[serde(default)]
+    pub server_ids: Vec<String>,
+    #[serde(default)]
+    pub server_names: Vec<String>,
+}
+
 /// 探索页里的公开服务器卡片。joined 表示是否已加入（加入后会进入服务器栏）。
 #[derive(Clone)]
 pub struct DiscoverServer {

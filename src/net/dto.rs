@@ -1860,6 +1860,25 @@ pub struct FriendGroupDto {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct ServerFolderDto {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub collapsed: bool,
+    #[serde(default)]
+    pub position: i32,
+    #[serde(default)]
+    pub server_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct ServerFolderListDto {
+    #[serde(default)]
+    pub folders: Vec<ServerFolderDto>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct DmUserDto {
     pub id: String,
     pub username: String,

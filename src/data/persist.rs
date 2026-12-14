@@ -97,6 +97,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub discover_favorites: Vec<String>,
     #[serde(default)]
+    pub server_folders: Vec<super::models::ServerFolder>,
+    #[serde(default)]
     pub settings_recent: Vec<crate::app::SettingsSection>,
     #[serde(default)]
     pub server_settings_recent: Vec<crate::app::ServerSettingsSection>,

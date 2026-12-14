@@ -32,6 +32,16 @@ class TranslationTargetIn(BaseModel):
     hide_original: bool | None = None
 
 
+class ServerFolderIn(BaseModel):
+    name: str = Field(min_length=1, max_length=32)
+
+
+class ServerFolderPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=32)
+    collapsed: bool | None = None
+    server_ids: list[str] | None = Field(default=None, max_length=100)
+
+
 class UserPatch(BaseModel):
     display_name: str | None = Field(default=None, max_length=32)
     username: str | None = Field(default=None, min_length=2, max_length=32)

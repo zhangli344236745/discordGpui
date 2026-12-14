@@ -47,6 +47,21 @@ class DiscoverFavorite(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class ServerFolder(Base, IdMixin, CreatedAtMixin):
+    """用户自定义的服务器文件夹：名称、折叠状态、顺序与成员服务器。"""
+
+    __tablename__ = "server_folders"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    collapsed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # 服务器 ID 列表；顺序即文件夹内的展示顺序。
+    server_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+
+
 class UserSettings(Base):
     __tablename__ = "user_settings"
 

@@ -98,6 +98,7 @@
 | M80 | 翻译隐藏原文 | Hide Original | `translation-hide-original` | ✅ 已完成 |
 | M81 | 隐藏原文同步 | Hide Sync | `translation-hide-sync` | ✅ 已完成 |
 | M82 | 翻译偏好重置 | Translation Reset | `translation-reset` | ✅ 已完成 |
+| M83 | 服务器文件夹 | Server Folders | `server-folders` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -530,6 +531,13 @@
 
 - 语言设置新增一键重置翻译目标与隐藏原文。
 - 在线同步服务端，失败提示但保留本地默认。
+
+### M83 服务器文件夹（完成）
+
+- 新增服务器文件夹表与列表/新建/修改/删除接口，服务器只属于一个文件夹。
+- 服务器栏按文件夹分组并可折叠，设置页支持新建、重命名、删除与成员切换。
+- 文件夹与折叠状态跨设备同步，离线保留本地快照。
+
 
 
 

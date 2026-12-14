@@ -5,7 +5,73 @@ use crate::ui::theme::palette;
 use crate::ui::ico;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{v_flex, Size};
+use gpui_kit::component::{h_flex, v_flex, Size};
+
+enum RailEntry {
+    Folder(usize),
+    Server(usize),
+}
+
+/// 服务器栏的单个服务器图标；尺寸由所属文件夹决定。
+fn server_tile(
+    app: &DiscordApp,
+    index: usize,
+    size: f32,
+    cx: &mut Context<DiscordApp>,
+) -> AnyElement {
+    let active = app.view_mode == ViewMode::Server && index == app.active_server;
+    let server = &app.servers[index];
+    let badge = server.badge.clone();
+    let color = server.color;
+    let icon_url = server.icon_url.clone();
+    let icon = crate::ui::server_icon(app, &icon_url, &badge, color, px(size), cx);
+
+    div()
+        .w(px(size))
+        .h(px(size))
+        .rounded(px(if active { size * 0.32 } else { size * 0.5 }))
+        .bg(rgb(color))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(rgb(palette::WHITE))
+        .text_size(px(if size >= 48. { 17. } else { 15. }))
+        .font_weight(FontWeight::SEMIBOLD)
+        .overflow_hidden()
+        .child(icon)
+        .hover(|el| el.rounded(px(size * 0.32)))
+        .id(format!("rail-server-{index}"))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.select_server(index, window, cx);
+        }))
+        .into_any_element()
+}
+
+/// 未分组服务器：左侧竖条提示当前选中。
+fn server_entry(
+    app: &DiscordApp,
+    index: usize,
+    cx: &mut Context<DiscordApp>,
+) -> AnyElement {
+    let active = app.view_mode == ViewMode::Server && index == app.active_server;
+    v_flex()
+        .relative()
+        .w_full()
+        .items_center()
+        .gap_1()
+        .child(
+            div()
+                .w(px(4.))
+                .h(px(if active { 40. } else { 8. }))
+                .absolute()
+                .left_0()
+                .top(if active { px(4.) } else { px(20.) })
+                .rounded(px(2.))
+                .bg(rgb(palette::text_primary())),
+        )
+        .child(server_tile(app, index, 48., cx))
+        .into_any_element()
+}
 
 /// 最左侧服务器栏：主页、服务器入口与功能按钮。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
@@ -62,51 +128,95 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .rounded_full(),
     );
 
+    // 文件夹按服务器首次出现的位置插入，未分组的服务器保持原有顺序。
+    let mut entries: Vec<RailEntry> = Vec::new();
+    let mut placed: Vec<usize> = Vec::new();
     for (index, server) in app.servers.iter().enumerate() {
-        let active = app.view_mode == ViewMode::Server && index == app.active_server;
-        let badge = server.badge.clone();
-        let color = server.color;
-        let icon_url = server.icon_url.clone();
-        let id = format!("rail-server-{index}");
-        let icon = crate::ui::server_icon(app, &icon_url, &badge, color, px(48.), cx);
+        if let Some(folder) = app.folder_of_server(&server.name) {
+            if !placed.contains(&folder) {
+                placed.push(folder);
+                entries.push(RailEntry::Folder(folder));
+            }
+        } else {
+            entries.push(RailEntry::Server(index));
+        }
+    }
 
-        rail = rail.child(
-            v_flex()
-                .relative()
-                .w_full()
-                .items_center()
-                .gap_1()
-                .child(
-                    div()
-                        .w(px(4.))
-                        .h(px(if active { 40. } else { 8. }))
-                        .absolute()
-                        .left_0()
-                        .top(if active { px(4.) } else { px(20.) })
-                        .rounded(px(2.))
-                        .bg(rgb(palette::text_primary())),
-                )
-                .child(
-                    div()
-                        .w(px(48.))
-                        .h(px(48.))
-                        .rounded(px(if active { 16. } else { 24. }))
-                        .bg(rgb(color))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(rgb(palette::WHITE))
-                        .text_size(px(17.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .overflow_hidden()
-                        .child(icon)
-                        .hover(|el| el.rounded(px(16.)))
-                        .id(id)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.select_server(index, window, cx);
-                        })),
-                ),
-        );
+    for entry in entries {
+        match entry {
+            RailEntry::Server(index) => {
+                rail = rail.child(server_entry(app, index, cx));
+            }
+            RailEntry::Folder(folder_index) => {
+                let folder = &app.server_folders[folder_index];
+                let folder_id = folder.id.clone();
+                let collapsed = folder.collapsed;
+                let members: Vec<usize> = app
+                    .servers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, server)| {
+                        folder.server_names.iter().any(|name| name == &server.name)
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                let active_inside = app.view_mode == ViewMode::Server
+                    && members.contains(&app.active_server);
+                let count = members.len();
+
+                let mut card = v_flex()
+                    .w(px(60.))
+                    .items_center()
+                    .gap_1()
+                    .py_1()
+                    .rounded(px(20.))
+                    .border_1()
+                    .border_color(rgb(if active_inside {
+                        palette::accent()
+                    } else {
+                        palette::bg_divider()
+                    }));
+                let header = h_flex()
+                    .w(px(48.))
+                    .h(px(18.))
+                    .items_center()
+                    .justify_center()
+                    .gap(px(2.))
+                    .rounded(px(9.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .hover(|el| {
+                        el.bg(rgb(palette::bg_toolbar_hover()))
+                            .text_color(rgb(palette::text_primary()))
+                    })
+                    .child(ico(
+                        if collapsed {
+                            IconName::FolderClosed
+                        } else {
+                            IconName::FolderOpen
+                        },
+                        Size::XSmall,
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(count.to_string()),
+                    )
+                    .id(format!("rail-folder-{folder_index}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_server_folder_collapsed(folder_id.clone(), cx);
+                    }));
+                card = card.child(header);
+                if !collapsed {
+                    let mut stack = v_flex().w_full().items_center().gap_1();
+                    for index in members {
+                        stack = stack.child(server_tile(app, index, 40., cx));
+                    }
+                    card = card.child(stack);
+                }
+                rail = rail.child(card);
+            }
+        }
     }
 
     let explore_active = app.view_mode == ViewMode::Discover;

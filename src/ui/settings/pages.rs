@@ -22,6 +22,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         SettingsSection::Account => account(app, cx),
         SettingsSection::Privacy => privacy(app, cx),
         SettingsSection::Appearance => appearance(app, cx),
+        SettingsSection::ServerFolders => server_folders(app, cx),
         SettingsSection::VoiceVideo => voice_video(app, cx),
         SettingsSection::Notifications => notifications(app, cx),
         SettingsSection::TextImage => text_image(app, cx),
@@ -1485,6 +1486,162 @@ fn keybinds() -> Div {
         page = page.child(shortcut_row(keys, description));
     }
     page.child(note_row("快捷键与鼠标操作会随新功能持续补充。"))
+}
+
+fn server_folders(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell(
+        "服务器文件夹",
+        "把服务器收进文件夹，服务器栏会按文件夹分组折叠展示。",
+    )
+    .child(
+        h_flex()
+            .w_full()
+            .justify_end()
+            .child(filter_chip(
+                crate::i18n::t("新建文件夹"),
+                false,
+                "server-folder-create",
+                Box::new(|this, window, cx| this.open_create_server_folder(window, cx)),
+                cx,
+            )),
+    );
+
+    if let Some(notice) = &app.folder_notice {
+        page = page.child(
+            h_flex()
+                .w_full()
+                .gap(px(8.))
+                .px(px(16.))
+                .py(px(12.))
+                .rounded(px(8.))
+                .bg(rgb(palette::bg_sidebar()))
+                .text_size(px(12.))
+                .text_color(rgb(palette::danger()))
+                .child(ico(IconName::Info, Size::XSmall))
+                .child(notice.clone()),
+        );
+    }
+
+    if app.server_folders.is_empty() {
+        page = page.child(note_row(
+            "还没有文件夹。新建后可以把服务器拖进同一个分组。",
+        ));
+    }
+
+    for (folder_index, folder) in app.server_folders.iter().enumerate() {
+        let rename_id = folder.id.clone();
+        let collapse_id = folder.id.clone();
+        let delete_id = folder.id.clone();
+        let name = folder.name.clone();
+        let collapsed = folder.collapsed;
+        let member_names = folder.server_names.clone();
+        let member_count = member_names.len();
+
+        let mut chips = h_flex().flex_wrap().gap_2();
+        for (server_index, server) in app.servers.iter().enumerate() {
+            let server_name = server.name.clone();
+            let inside = member_names.iter().any(|value| value == &server_name);
+            chips = chips.child(filter_chip(
+                server.name.clone(),
+                inside,
+                format!("server-folder-{folder_index}-server-{server_index}"),
+                Box::new(move |this, _, cx| {
+                    this.set_folder_server(folder_index, server_name.clone(), !inside, cx)
+                }),
+                cx,
+            ));
+        }
+
+        let mut card = v_flex()
+            .w_full()
+            .gap(px(10.))
+            .p(px(16.))
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .min_w_0()
+                            .child(ico(IconName::Folder, Size::Small))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(palette::text_primary()))
+                                    .child(name),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .flex_shrink_0()
+                            .gap_2()
+                            .child(filter_chip(
+                                crate::i18n::t("重命名"),
+                                false,
+                                format!("server-folder-rename-{folder_index}"),
+                                Box::new(move |this, window, cx| {
+                                    this.open_server_folder_rename(rename_id.clone(), window, cx)
+                                }),
+                                cx,
+                            ))
+                            .child(filter_chip(
+                                if collapsed {
+                                    crate::i18n::t("展开")
+                                } else {
+                                    crate::i18n::t("折叠")
+                                },
+                                collapsed,
+                                format!("server-folder-collapse-{folder_index}"),
+                                Box::new(move |this, _, cx| {
+                                    this.toggle_server_folder_collapsed(collapse_id.clone(), cx)
+                                }),
+                                cx,
+                            ))
+                            .child(filter_chip(
+                                crate::i18n::t("删除"),
+                                false,
+                                format!("server-folder-delete-{folder_index}"),
+                                Box::new(move |this, _, cx| {
+                                    this.delete_server_folder(delete_id.clone(), cx)
+                                }),
+                                cx,
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_muted()))
+                    .child(format!(
+                        "{} · {} 个服务器",
+                        crate::i18n::t(if collapsed { "已折叠" } else { "已展开" }),
+                        member_count
+                    )),
+            )
+            .child(chips);
+
+        if member_names.is_empty() {
+            card = card.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(crate::i18n::t("点击下面的服务器名把服务器加入文件夹。")),
+            );
+        }
+        page = page.child(card);
+    }
+
+    page.child(note_row(
+        "一个服务器只能属于一个文件夹；未加入文件夹的服务器继续单独显示。",
+    ))
 }
 
 fn language(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
