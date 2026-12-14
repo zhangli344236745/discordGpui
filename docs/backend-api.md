@@ -189,6 +189,8 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | PATCH | `/friend-groups/order` | 整表重排（上移/下移） | 上移 / 下移 |
 | DELETE | `/friend-groups/{id}` | 删除，成员回「未分组」 | 删除 |
 | PATCH | `/friends/{id}` | 移动到分组 | 好友行文件夹按钮 |
+| GET | `/friend-notes` | 我的全部好友备注 | 资料卡 |
+| PUT | `/friend-notes/{id}` | 保存或清除好友备注 | 备注弹层 |
 
 ### 3.5 服务器（11）
 
@@ -429,7 +431,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 **连接**：`wss://<host>/ws/gateway?token=<access>`；心跳 30 s（`op:3` ping / `op:4` pong），2 次无响应断开重连。
 **订阅**：连上后发 `{"op":2,"d":{"servers":[...],"dms":[...]}}`，服务端只推订阅内事件（省流量，也避免越权泄露）。
 
-### 4.1 下行事件（31）
+### 4.1 下行事件（32）
 
 | 事件 | 载荷要点 | 界面响应 |
 | --- | --- | --- |
@@ -464,6 +466,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | `CALL_RING/ACCEPT/DECLINE/END` | call | 呼叫面板 |
 | `BOOKMARK_UPDATE` | 多端同步书签 | 书签面板 |
 | `SERVER_FOLDERS_UPDATE` | 空载荷；用户文件夹有变更 | 服务器栏重新拉取文件夹 |
+| `FRIEND_NOTE_UPDATE` | friend_id；好友备注有变更 | 资料卡重新拉取备注 |
 
 ### 4.2 上行（客户端 → 服务端）
 
@@ -506,6 +509,7 @@ sessions(id, user_id, refresh_hash, device, ip, expires_at, created_at)
 auth_tokens(id, user_id, kind, code_hash, expires_at)      -- 邮箱验证 / 重置
 
 friendships(user_id, friend_id, created_at, PRIMARY KEY(user_id, friend_id))
+friend_notes(user_id, friend_id, note, updated_at, PRIMARY KEY(user_id, friend_id))
 friend_requests(id, from_user, to_user, state, created_at)
 friend_groups(id, owner_id, name, position)
 blocks(owner_id, target_id, created_at)

@@ -2,7 +2,7 @@ use gpui_kit::*;
 
 use crate::app::{CallMode, DiscordApp};
 use crate::ui::theme::palette;
-use crate::ui::{avatar, ico, icon_button};
+use crate::ui::{avatar, filter_chip, ico, icon_button};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
@@ -17,6 +17,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     };
     let info = app.profile_info(target);
     let call_target = info.name;
+    let is_friend = app.friends.iter().any(|friend| friend.name == info.name);
+    let target_note = info
+        .user_id
+        .as_ref()
+        .and_then(|user_id| app.friend_notes.get(user_id))
+        .cloned()
+        .unwrap_or_default();
     let call_mode = app
         .dm_call
         .as_ref()
@@ -131,6 +138,74 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_color(rgb(palette::text_secondary()))
                         .child(info.activity),
                 )
+                .when(is_friend && info.user_id.is_some(), |el| {
+                    let user_id = info.user_id.clone().unwrap_or_default();
+                    let target_name = info.name.to_string();
+                    let note = target_note.clone();
+                    let note_empty = note.is_empty();
+                    el.child(
+                        v_flex()
+                            .w_full()
+                            .gap_1()
+                            .p_3()
+                            .rounded(px(6.))
+                            .bg(rgb(palette::bg_rail()))
+                            .child(
+                                h_flex()
+                                    .w_full()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(rgb(palette::text_dim()))
+                                            .child(crate::i18n::t("备注")),
+                                    )
+                                    .child(filter_chip(
+                                        if note_empty {
+                                            crate::i18n::t("添加备注")
+                                        } else {
+                                            crate::i18n::t("编辑备注")
+                                        },
+                                        false,
+                                        "profile-edit-note",
+                                        Box::new(move |this, window, cx| {
+                                            this.open_friend_note(
+                                                user_id.clone(),
+                                                target_name.clone(),
+                                                window,
+                                                cx,
+                                            )
+                                        }),
+                                        cx,
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(if note_empty {
+                                        palette::text_dim()
+                                    } else {
+                                        palette::text_secondary()
+                                    }))
+                                    .child(if note_empty {
+                                        crate::i18n::t("仅自己可见").to_string()
+                                    } else {
+                                        note
+                                    }),
+                            )
+                            .when(app.friend_note_notice.is_some(), |el| {
+                                el.child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(rgb(palette::danger()))
+                                        .child(
+                                            app.friend_note_notice.clone().unwrap_or_default(),
+                                        ),
+                                )
+                            }),
+                    )
+                })
                 .when(info.joined.is_some(), |el| {
                     el.child(
                         h_flex()

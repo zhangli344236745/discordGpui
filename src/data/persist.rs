@@ -89,6 +89,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub friend_requests: Vec<FriendRequest>,
     #[serde(default)]
+    pub friend_notes: HashMap<String, String>,
+    #[serde(default)]
     pub blocked_users: Vec<String>,
     #[serde(default)]
     pub call_history: Vec<super::models::CallRecord>,

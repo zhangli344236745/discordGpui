@@ -1776,6 +1776,15 @@ pub fn delete_friend_group(group_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/friend-groups/{group_id}"))
 }
 
+pub fn friend_notes() -> ApiRequest {
+    ApiRequest::new(Method::Get, "/api/v1/friend-notes")
+}
+
+pub fn set_friend_note(user_id: &str, note: &str) -> ApiRequest {
+    ApiRequest::new(Method::Put, format!("/api/v1/friend-notes/{user_id}"))
+        .with_body(json!({ "note": note }))
+}
+
 pub fn order_friend_groups(ids: &[String]) -> ApiRequest {
     ApiRequest::new(Method::Patch, "/api/v1/friend-groups/order").with_body(json!({ "ids": ids }))
 }

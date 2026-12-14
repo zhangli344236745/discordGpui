@@ -95,7 +95,7 @@ from app.models.moderation import (
 )
 from app.models.realtime import GatewayEvent
 from app.models.security import SecurityAudit
-from app.models.social import Block, FriendGroup, FriendRequest, Friendship
+from app.models.social import Block, FriendGroup, FriendNote, FriendRequest, Friendship
 from app.models.user import (
     AuthToken,
     DiscoverFavorite,
@@ -140,6 +140,7 @@ __all__ = [
     "ForumReply",
     "ForumTag",
     "FriendGroup",
+    "FriendNote",
     "FriendRequest",
     "Friendship",
     "GatewayEvent",

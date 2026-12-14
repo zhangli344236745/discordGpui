@@ -9,10 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.deps import current_user
 from app.errors import bad_request, conflict, not_found
-from app.models import Block, FriendGroup, FriendRequest, Friendship, User
+from app.models import Block, FriendGroup, FriendNote, FriendRequest, Friendship, User
 from app.realtime import outbox
 from app.realtime.events import Event
-from app.schemas.social import BlockIn, FriendGroupIn, FriendGroupOrderIn, FriendMoveIn, FriendRequestIn
+from app.schemas.social import (
+    BlockIn,
+    FriendGroupIn,
+    FriendGroupOrderIn,
+    FriendMoveIn,
+    FriendNoteIn,
+    FriendRequestIn,
+)
 from app.services import notifications, social
 
 router = APIRouter(tags=["social"])
@@ -341,6 +348,42 @@ async def move_friend(
     outbox.queue(db, "user", user.id, Event.FRIEND_GROUP_UPDATE, payload)
     await db.commit()
     return payload
+
+
+@router.get("/friend-notes")
+async def list_friend_notes(
+    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)
+) -> list[dict]:
+    rows = (
+        await db.scalars(select(FriendNote).where(FriendNote.user_id == user.id))
+    ).all()
+    return [{"friend_id": row.friend_id, "note": row.note} for row in rows]
+
+
+@router.put("/friend-notes/{user_id}")
+async def set_friend_note(
+    user_id: str,
+    body: FriendNoteIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    friendship = await db.get(Friendship, (user.id, user_id))
+    if friendship is None:
+        raise not_found("好友")
+    note = body.note.strip()
+    row = await db.get(FriendNote, (user.id, user_id))
+    if note:
+        if row is None:
+            db.add(FriendNote(user_id=user.id, friend_id=user_id, note=note))
+        else:
+            row.note = note
+    elif row is not None:
+        await db.delete(row)
+    outbox.queue(
+        db, "user", user.id, Event.FRIEND_NOTE_UPDATE, {"friend_id": user_id}
+    )
+    await db.commit()
+    return {"friend_id": user_id, "note": note}
 
 
 # ---------------------------------------------------------------------------

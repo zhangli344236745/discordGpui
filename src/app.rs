@@ -40,7 +40,7 @@ use crate::ui::theme::palette;
 use crate::ui::{
     call_history_panel, camera_preview, category_dialog, category_menu, channel_menu,
     channel_sidebar, chat, create_dialog, dm_call_panel,
-    dm_sidebar, discover, events_panel, friend_group_dialog, friend_group_menu, forum, friends,
+    dm_sidebar, discover, events_panel, friend_group_dialog, friend_group_menu, friend_note_dialog, forum, friends,
     help_center, invite_dialog, member_list, member_nick_dialog, message_requests_panel, profile_card,
     server_folder_dialog, server_menu, server_rail,
     login, member_menu, screen_picker, search_center, server_settings, settings, status_menu,
@@ -1177,6 +1177,14 @@ pub struct DiscordApp {
     /// 重命名前的分组名，用于定位分组并在改名后迁移折叠状态。
     pub(crate) rename_group_source: String,
     pub(crate) group_input: Entity<InputState>,
+
+    // 好友备注：好友 user_id → 私有备注，仅本账号可见。
+    pub(crate) friend_notes: HashMap<String, String>,
+    pub(crate) show_friend_note: bool,
+    pub(crate) friend_note_target: String,
+    pub(crate) friend_note_label: String,
+    pub(crate) friend_note_input: Entity<InputState>,
+    pub(crate) friend_note_notice: Option<String>,
 
     // 服务器文件夹：服务端同步的文件夹 + 新建/重命名弹层共用输入框。
     pub(crate) server_folders: Vec<ServerFolder>,
@@ -2775,6 +2783,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("输入用户名#标签，例如 Zoe#1234"));
         let group_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入分组名称"));
         let folder_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入文件夹名称"));
+        let friend_note_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("备注仅自己可见"));
         let topic_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入频道主题"));
         let invite_input = cx.new(|cx| InputState::new(window, cx).placeholder("邀请链接"));
         let category_input =
@@ -3025,6 +3035,14 @@ impl DiscordApp {
         cx.subscribe_in(&email_token_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.verify_email_code(cx);
+            }
+        })
+        .detach();
+
+        // 好友备注弹层：Enter 保存。
+        cx.subscribe_in(&friend_note_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.save_friend_note(window, cx);
             }
         })
         .detach();
@@ -3659,6 +3677,12 @@ impl DiscordApp {
             show_rename_group: false,
             rename_group_source: String::new(),
             group_input,
+            friend_notes: HashMap::new(),
+            show_friend_note: false,
+            friend_note_target: String::new(),
+            friend_note_label: String::new(),
+            friend_note_input,
+            friend_note_notice: None,
             server_folders: Vec::new(),
             show_folder_create: false,
             show_folder_rename: false,
@@ -15577,6 +15601,107 @@ impl DiscordApp {
     }
 
     // ------------------------------------------------------------------
+    // 好友备注
+    // ------------------------------------------------------------------
+
+    /// 在线时拉取全部好友备注；离线保留本地快照。
+    pub(crate) fn refresh_friend_notes(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::FriendNoteDto>>(api::friend_notes(), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(notes) = result {
+                    app.friend_notes = notes
+                        .into_iter()
+                        .filter(|note| !note.note.is_empty())
+                        .map(|note| (note.friend_id, note.note))
+                        .collect();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn open_friend_note(
+        &mut self,
+        user_id: String,
+        label: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let note = self.friend_notes.get(&user_id).cloned().unwrap_or_default();
+        self.friend_note_input
+            .update(cx, |input, cx| input.set_value(note, window, cx));
+        self.friend_note_target = user_id;
+        self.friend_note_label = label;
+        self.friend_note_notice = None;
+        self.show_friend_note = true;
+        cx.notify();
+    }
+
+    pub(crate) fn close_friend_note(&mut self, cx: &mut Context<Self>) {
+        self.show_friend_note = false;
+        self.friend_note_target.clear();
+        self.friend_note_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn save_friend_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let note = self.friend_note_input.read(cx).value().trim().to_string();
+        if note.chars().count() > 256 {
+            self.friend_note_notice = Some("备注最多 256 个字符".into());
+            cx.notify();
+            return;
+        }
+        let target = std::mem::take(&mut self.friend_note_target);
+        self.show_friend_note = false;
+        self.friend_note_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        if target.is_empty() {
+            return;
+        }
+        let previous = self.friend_notes.get(&target).cloned();
+        if note.is_empty() {
+            self.friend_notes.remove(&target);
+        } else {
+            self.friend_notes.insert(target.clone(), note.clone());
+        }
+        self.friend_note_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net.execute(api::set_friend_note(&target, &note), true).await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        match previous {
+                            Some(value) => {
+                                app.friend_notes.insert(target.clone(), value);
+                            }
+                            None => {
+                                app.friend_notes.remove(&target);
+                            }
+                        }
+                        app.friend_note_notice =
+                            Some(format!("备注保存失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    // ------------------------------------------------------------------
     // 服务器文件夹
     // ------------------------------------------------------------------
 
@@ -26651,6 +26776,9 @@ impl DiscordApp {
             "SERVER_FOLDERS_UPDATE" => {
                 self.refresh_server_folders(cx);
             }
+            "FRIEND_NOTE_UPDATE" => {
+                self.refresh_friend_notes(cx);
+            }
             "VOICE_STATE_UPDATE" => {
                 let room = data.get("room").and_then(|value| value.as_str());
                 if room.is_some() && room == self.voice_room.as_deref() {
@@ -28037,6 +28165,7 @@ impl DiscordApp {
             self.load_preferences();
             self.refresh_server_emojis(cx);
             self.refresh_server_folders(cx);
+            self.refresh_friend_notes(cx);
             self.refresh_catalog(cx);
             self.position_after_open(cx);
         }
@@ -28158,6 +28287,7 @@ impl DiscordApp {
             welcome_joined: self.welcome_joined.clone(),
             boosts: Some(self.boosts.clone()),
             friend_requests: self.friend_requests.clone(),
+            friend_notes: self.friend_notes.clone(),
             blocked_users: self.blocked_users.clone(),
             call_history: self.call_history.clone(),
             voice_history: self.voice_history.clone(),
@@ -28225,6 +28355,7 @@ impl DiscordApp {
             self.friend_groups = saved.friend_groups;
         }
         self.friend_requests = saved.friend_requests;
+        self.friend_notes = saved.friend_notes;
         self.blocked_users = saved.blocked_users;
         if !saved.call_history.is_empty() {
             self.call_history = saved.call_history;
@@ -30102,6 +30233,9 @@ impl DiscordApp {
             })
             .when(self.show_rename_category || self.show_create_category, |el| {
                 el.child(category_dialog::render(self, cx))
+            })
+            .when(self.show_friend_note, |el| {
+                el.child(friend_note_dialog::render(self, cx))
             })
             .when(self.show_folder_create || self.show_folder_rename, |el| {
                 el.child(server_folder_dialog::render(self, cx))

@@ -1850,6 +1850,13 @@ pub struct BlockDto {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct FriendNoteDto {
+    pub friend_id: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct FriendGroupDto {
     pub id: String,
     pub name: String,

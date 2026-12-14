@@ -103,6 +103,7 @@
 | M85 | 菜单文件夹快捷切换 | Menu Folder Switch | `server-menu-folders` | ✅ 已完成 |
 | M86 | 服务器栏未读角标 | Rail Unread Badges | `server-rail-unread` | ✅ 已完成 |
 | M87 | 文件夹多端实时同步 | Folder Realtime Sync | `server-folders-realtime` | ✅ 已完成 |
+| M88 | 好友备注 | Friend Notes | `friend-notes` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -565,6 +566,13 @@
 - 新增 `SERVER_FOLDERS_UPDATE` 用户级 Gateway 事件。
 - 新建、修改、排序、删除文件夹后推送，客户端即时重新拉取。
 - 多端无需重启即可看到文件夹变化。
+
+### M88 好友备注（完成）
+
+- 新增好友私有备注表与查询/保存/清除接口，仅好友可设置。
+- 资料卡展示备注并支持编辑，留空即清除，离线写入本地快照。
+- 备注变更通过 `FRIEND_NOTE_UPDATE` 多端同步。
+
 
 
 
