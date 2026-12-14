@@ -104,6 +104,7 @@
 | M86 | 服务器栏未读角标 | Rail Unread Badges | `server-rail-unread` | ✅ 已完成 |
 | M87 | 文件夹多端实时同步 | Folder Realtime Sync | `server-folders-realtime` | ✅ 已完成 |
 | M88 | 好友备注 | Friend Notes | `friend-notes` | ✅ 已完成 |
+| M89 | 服务器栏拖拽 | Rail Drag & Drop | `server-rail-drag` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -572,6 +573,13 @@
 - 新增好友私有备注表与查询/保存/清除接口，仅好友可设置。
 - 资料卡展示备注并支持编辑，留空即清除，离线写入本地快照。
 - 备注变更通过 `FRIEND_NOTE_UPDATE` 多端同步。
+
+### M89 服务器栏拖拽（完成）
+
+- 拖拽文件夹卡片可调整文件夹顺序，拖拽服务器图标可移入文件夹。
+- 透明拖影不遮挡布局，点击切换与折叠行为保持不变。
+- 拖入沿用互斥逻辑，排序/归组失败回滚并提示。
+
 
 
 

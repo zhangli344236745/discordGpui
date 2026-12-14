@@ -13,6 +13,17 @@ enum RailEntry {
     Server(usize),
 }
 
+/// 拖拽载荷：文件夹下标与服务器名。落点由目标文件夹卡片处理。
+struct FolderDrag(usize);
+struct ServerRailDrag(String);
+struct RailDragGhost;
+
+impl Render for RailDragGhost {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(2.)).h(px(2.)).bg(rgba(0x00000000))
+    }
+}
+
 /// 服务器栏的单个服务器图标；尺寸由所属文件夹决定。
 fn server_tile(
     app: &DiscordApp,
@@ -25,6 +36,7 @@ fn server_tile(
     let badge = server.badge.clone();
     let color = server.color;
     let icon_url = server.icon_url.clone();
+    let drag_name = server.name.clone();
     let unread = app.server_unread(index);
     let muted = server.notify.is_muted();
     let icon = crate::ui::server_icon(app, &icon_url, &badge, color, px(size), cx);
@@ -34,7 +46,7 @@ fn server_tile(
         .w(px(size))
         .h(px(size))
         .child(
-            div()
+            h_flex()
                 .w(px(size))
                 .h(px(size))
                 .rounded(px(if active { size * 0.32 } else { size * 0.5 }))
@@ -49,6 +61,9 @@ fn server_tile(
                 .child(icon)
                 .hover(|el| el.rounded(px(size * 0.32)))
                 .id(format!("rail-server-{index}"))
+                .on_drag(ServerRailDrag(drag_name), |_drag, _offset, _window, cx| {
+                    cx.new(|_| RailDragGhost)
+                })
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.select_server(index, window, cx);
                 })),
@@ -202,7 +217,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         palette::accent()
                     } else {
                         palette::bg_divider()
-                    }));
+                    }))
+                    .id(format!("rail-folder-card-{folder_index}"))
+                    .on_drop::<FolderDrag>(cx.listener(
+                        move |this, drag: &FolderDrag, _, cx| {
+                            this.move_server_folder_to(drag.0, folder_index, cx);
+                        },
+                    ))
+                    .on_drop::<ServerRailDrag>(cx.listener(
+                        move |this, drag: &ServerRailDrag, _, cx| {
+                            this.set_folder_server(folder_index, drag.0.clone(), true, cx);
+                        },
+                    ));
                 let header = h_flex()
                     .w(px(48.))
                     .h(px(18.))
@@ -232,7 +258,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .id(format!("rail-folder-{folder_index}"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.toggle_server_folder_collapsed(folder_id.clone(), cx);
-                    }));
+                    }))
+                    .on_drag(FolderDrag(folder_index), |_drag, _offset, _window, cx| {
+                        cx.new(|_| RailDragGhost)
+                    });
                 card = card.child(header);
                 if !collapsed {
                     let mut stack = v_flex().w_full().items_center().gap_1();

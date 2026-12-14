@@ -16060,9 +16060,23 @@ impl DiscordApp {
         if target < 0 || target >= len as i32 {
             return;
         }
-        let target = target as usize;
+        self.move_server_folder_to(index, target as usize, cx);
+    }
+
+    /// 拖拽排序：把文件夹从 `from` 移动到 `to` 下标并整体同步。
+    pub(crate) fn move_server_folder_to(
+        &mut self,
+        from: usize,
+        to: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let len = self.server_folders.len();
+        if from >= len || to >= len || from == to {
+            return;
+        }
         let before = self.server_folders.clone();
-        self.server_folders.swap(index, target);
+        let folder = self.server_folders.remove(from);
+        self.server_folders.insert(to, folder);
         for (position, folder) in self.server_folders.iter_mut().enumerate() {
             folder.position = position as i32;
         }
