@@ -272,6 +272,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索审计日志" => "Search audit log",
         "标签" => "Tags",
         "服务器文件夹" => "Server folders",
+        "还没有文件夹；到用户设置「服务器文件夹」里新建。" => "No folders yet; create one in User Settings → Server folders.",
         "新建服务器文件夹" => "New server folder",
         "重命名服务器文件夹" => "Rename server folder",
         "文件夹把服务器收进同一组；未加入文件夹的服务器仍单独显示。" => "Folders group servers together; servers outside a folder stay on their own.",

@@ -100,6 +100,7 @@
 | M82 | 翻译偏好重置 | Translation Reset | `translation-reset` | ✅ 已完成 |
 | M83 | 服务器文件夹 | Server Folders | `server-folders` | ✅ 已完成 |
 | M84 | 文件夹与成员排序 | Folder Order | `server-folder-order` | ✅ 已完成 |
+| M85 | 菜单文件夹快捷切换 | Menu Folder Switch | `server-menu-folders` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -544,6 +545,13 @@
 - 新增文件夹整体排序接口，设置页支持文件夹上移/下移。
 - 文件夹内服务器支持上移/下移/移出并同步 `server_ids` 顺序。
 - 服务器栏按保存顺序展示文件夹与成员，失败回滚。
+
+### M85 菜单文件夹快捷切换（完成）
+
+- 服务器菜单新增文件夹快捷区，当前归属高亮。
+- 一键移动或移出文件夹，空状态提示创建入口。
+- 同步失败在菜单内提示并回滚。
+
 
 
 

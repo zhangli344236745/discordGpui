@@ -15980,6 +15980,29 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 服务器菜单：把当前服务器移动到指定文件夹；None 表示移出到未分组。
+    pub(crate) fn set_active_server_folder(
+        &mut self,
+        folder_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let server_name = self.active_server_name();
+        if let Some(folder_id) = folder_id {
+            let Some(index) = self
+                .server_folders
+                .iter()
+                .position(|folder| folder.id == folder_id)
+            else {
+                return;
+            };
+            self.set_folder_server(index, server_name, true, cx);
+            return;
+        }
+        if let Some(index) = self.folder_of_server(&server_name) {
+            self.set_folder_server(index, server_name, false, cx);
+        }
+    }
+
     /// 把服务器加入/移出文件夹；加入时自动从其它文件夹移除。
     pub(crate) fn set_folder_server(
         &mut self,

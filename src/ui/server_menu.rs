@@ -98,11 +98,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         notify_page(card, name, level, app.inherit_channel_count(), cx)
     } else {
         let card = actions_page(card, muted, level, welcome_done, cx);
-        if app.self_roles.is_empty() {
+        let card = if app.self_roles.is_empty() {
             card
         } else {
             card.child(menu_divider()).child(self_roles_section(app, cx))
-        }
+        };
+        card.child(menu_divider()).child(folder_section(app, cx))
     };
 
     // 透明遮罩与卡片是兄弟节点：点遮罩关闭，点卡片（含单选行）不触发关闭。
@@ -150,6 +151,61 @@ fn self_roles_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(crate::i18n::t("自我角色")),
         )
         .child(chips)
+}
+
+/// 服务器文件夹快捷切换：当前服务器所在文件夹高亮，点「未分组」移出。
+fn folder_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let server_name = app.active_server_name();
+    let current = app.folder_of_server(&server_name);
+
+    let mut section = v_flex().px_2().py_1().gap_1().child(
+        div()
+            .text_size(px(11.))
+            .text_color(rgb(palette::text_dim()))
+            .child(crate::i18n::t("服务器文件夹")),
+    );
+
+    if app.server_folders.is_empty() {
+        section = section.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t(
+                    "还没有文件夹；到用户设置「服务器文件夹」里新建。",
+                )),
+        );
+    } else {
+        let mut chips = h_flex().flex_wrap().gap_1().child(filter_chip(
+            crate::i18n::t("未分组"),
+            current.is_none(),
+            "server-folder-none",
+            Box::new(|this, _, cx| this.set_active_server_folder(None, cx)),
+            cx,
+        ));
+        for (index, folder) in app.server_folders.iter().enumerate() {
+            let folder_id = folder.id.clone();
+            chips = chips.child(filter_chip(
+                folder.name.clone(),
+                current == Some(index),
+                format!("server-folder-move-{index}"),
+                Box::new(move |this, _, cx| {
+                    this.set_active_server_folder(Some(folder_id.clone()), cx)
+                }),
+                cx,
+            ));
+        }
+        section = section.child(chips);
+    }
+
+    if let Some(notice) = &app.folder_notice {
+        section = section.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::danger()))
+                .child(notice.clone()),
+        );
+    }
+    section
 }
 
 /// 操作页：服务器设置 / 邀请 / 欢迎屏幕 / 通知入口 / 静音 / 标记已读 / 创建 / 离开。
