@@ -89,6 +89,7 @@
 | M71 | 审计目标记录 | Audit Target | `audit-target-recording` | ✅ 已完成 |
 | M72 | 审计目标筛选 | Audit Target Filter | `audit-target-filter` | ✅ 已完成 |
 | M73 | 审计目标跳转 | Audit Target Jump | `audit-target-jump` | ✅ 已完成 |
+| M74 | 频道审计目标 | Channel Targets | `audit-channel-targets` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -476,6 +477,12 @@
 
 - 审计目标新增「打开」，可跳转角色、成员搜索或频道。
 - 无法解析时回退为目标筛选。
+
+### M74 频道审计目标（完成）
+
+- 分类与频道创建/更新/删除写入 target。
+- 客户端目标解析、筛选与频道跳转自动复用。
+
 
 
 

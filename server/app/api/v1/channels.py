@@ -144,7 +144,7 @@ async def create_category(
     count = len((await db.scalars(select(Category.id).where(Category.server_id == ctx.server.id))).all())
     category = Category(id=new_id(), server_id=ctx.server.id, name=body.name.strip(), position=count)
     db.add(category)
-    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_CHANNEL, f"创建了分类 / {category.name}")
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_CHANNEL, f"创建了分类 / {category.name}", target=category.id)
     await db.commit()
     await bus.to_server(ctx.server.id, Event.CATEGORY_CREATE, {"id": category.id, "name": category.name})
     return CategoryOut.model_validate(category)
@@ -166,6 +166,7 @@ async def patch_category(
             ctx.user.id,
             audit.KIND_CHANNEL,
             f"重命名分类 / {old} → {ctx.category.name}",
+            target=ctx.category.id,
         )
     await db.commit()
     await bus.to_server(
@@ -184,7 +185,7 @@ async def delete_category(ctx: CategoryContext = Depends(category_context), db: 
     category_id = ctx.category.id
     server_id = ctx.category.server_id
     await db.delete(ctx.category)
-    audit.log(db, server_id, ctx.user.id, audit.KIND_CHANNEL, "删除了分类")
+    audit.log(db, server_id, ctx.user.id, audit.KIND_CHANNEL, "删除了分类", target=category_id)
     await db.commit()
     await bus.to_server(server_id, Event.CATEGORY_DELETE, {"id": category_id})
 
@@ -215,7 +216,7 @@ async def create_channel(
         position=count,
     )
     db.add(channel)
-    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_CHANNEL, f"创建了频道 / #{name}")
+    audit.log(db, ctx.server.id, ctx.user.id, audit.KIND_CHANNEL, f"创建了频道 / #{name}", target=channel.id)
     await db.commit()
     await bus.to_server(
         ctx.server.id,
@@ -236,10 +237,24 @@ async def patch_channel(
     if body.name is not None and body.name.strip() != channel.name:
         old = channel.name
         channel.name = body.name.strip()
-        audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"重命名频道 / #{old} → #{channel.name}")
+        audit.log(
+            db,
+            ctx.server_id,
+            ctx.user.id,
+            audit.KIND_CHANNEL,
+            f"重命名频道 / #{old} → #{channel.name}",
+            target=channel.id,
+        )
     if body.topic is not None:
         channel.topic = body.topic
-        audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"更新了频道主题 / #{channel.name}")
+        audit.log(
+            db,
+            ctx.server_id,
+            ctx.user.id,
+            audit.KIND_CHANNEL,
+            f"更新了频道主题 / #{channel.name}",
+            target=channel.id,
+        )
     if body.category_id is not None:
         channel.category_id = body.category_id or None
     if body.position is not None:
@@ -251,7 +266,7 @@ async def patch_channel(
             if body.slowmode_seconds == 0
             else f"设置慢速模式 {body.slowmode_seconds} 秒"
         )
-        audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"{label} / #{channel.name}")
+        audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"{label} / #{channel.name}", target=channel.id)
     await db.commit()
     await bus.to_server(
         ctx.server_id,
@@ -280,7 +295,7 @@ async def delete_channel(ctx: ChannelContext = Depends(channel_context), db: Asy
     name = ctx.channel.name
     channel_id = ctx.channel.id
     await db.delete(ctx.channel)
-    audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"删除了频道 / #{name}")
+    audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"删除了频道 / #{name}", target=channel_id)
     await db.commit()
     await bus.to_server(ctx.server_id, Event.CHANNEL_DELETE, {"id": channel_id})
 

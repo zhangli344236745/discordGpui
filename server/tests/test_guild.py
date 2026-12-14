@@ -83,6 +83,11 @@ async def test_create_channel_and_duplicate(client: AsyncClient) -> None:
     assert resp.status_code == 201
     channel = resp.json()
     assert channel["kind"] == "text"
+    audit = (
+        await client.get(f"/api/v1/servers/{server['id']}/audit", headers=headers)
+    ).json()
+    entry = next(item for item in audit["items"] if "创建了频道" in item["detail"])
+    assert entry["target"] == channel["id"]
 
     dup = await client.post(
         f"/api/v1/servers/{server['id']}/channels",
