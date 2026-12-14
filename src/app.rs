@@ -1094,6 +1094,8 @@ pub struct DiscordApp {
     pub(crate) account_email_input: Entity<InputState>,
     pub(crate) account_bio_input: Entity<InputState>,
     pub(crate) account_status_input: Entity<InputState>,
+    /// `None` 表示保存时保留当前过期时间；`Some(0)` 表示永久。
+    pub(crate) custom_status_duration: Option<u32>,
     /// 删除账号确认：密码输入、弹层显隐与结果提示。
     pub(crate) delete_password_input: Entity<InputState>,
     pub(crate) show_delete_account: bool,
@@ -3614,6 +3616,7 @@ impl DiscordApp {
             account_email_input,
             account_bio_input,
             account_status_input,
+            custom_status_duration: None,
             delete_password_input,
             show_delete_account: false,
             privacy_notice: None,
@@ -25158,6 +25161,7 @@ impl DiscordApp {
         self.account_status_input.update(cx, |input, cx| {
             input.set_value(me.custom_status.clone(), window, cx)
         });
+        self.custom_status_duration = None;
         self.account_notice = None;
     }
 
@@ -25194,11 +25198,28 @@ impl DiscordApp {
         }
         self.me.bio = bio.clone();
         self.me.custom_status = custom_status.clone();
+        let duration = self.custom_status_duration.take();
+        self.me.custom_status_expires_at = if custom_status.is_empty() {
+            None
+        } else if let Some(minutes) = duration {
+            if minutes == 0 {
+                None
+            } else {
+                Some("scheduled".into())
+            }
+        } else {
+            self.me.custom_status_expires_at.clone()
+        };
         if let Some(net) = self.net.clone() {
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute(
-                        api::update_me(Some(&name), Some(&bio), Some(&custom_status)),
+                        api::update_me(
+                            Some(&name),
+                            Some(&bio),
+                            Some(&custom_status),
+                            duration,
+                        ),
                         true,
                     )
                     .await;
@@ -25220,6 +25241,16 @@ impl DiscordApp {
     /// 放弃未保存的编辑，把表单恢复成当前资料。
     pub(crate) fn reset_account_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_account_form(window, cx);
+        cx.notify();
+    }
+
+    /// 选择自定义状态自动清除时长（分钟）；0 表示永久。
+    pub(crate) fn set_custom_status_duration(
+        &mut self,
+        minutes: u32,
+        cx: &mut Context<Self>,
+    ) {
+        self.custom_status_duration = Some(minutes);
         cx.notify();
     }
 
@@ -26838,6 +26869,10 @@ impl DiscordApp {
             }
             "FRIEND_NOTE_UPDATE" => {
                 self.refresh_friend_notes(cx);
+            }
+            "CUSTOM_STATUS_CLEARED" => {
+                self.me.custom_status.clear();
+                self.me.custom_status_expires_at = None;
             }
             "VOICE_STATE_UPDATE" => {
                 let room = data.get("room").and_then(|value| value.as_str());

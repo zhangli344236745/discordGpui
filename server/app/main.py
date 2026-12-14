@@ -25,6 +25,7 @@ from app.services import (
     reminders,
     retention,
     scheduled_messages,
+    status_expiry,
 )
 from app.services.mailer import init_mailer
 from app.services.storage import init_storage
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
     cleaner = retention.start()
     call_watchdog = call_service.start()
     reminder_task = reminders.start()
+    status_task = status_expiry.start()
     scheduled_task = scheduled_messages.start()
     event_delivery_task = event_delivery.start()
     event_reminder_task = event_reminders.start()
@@ -55,6 +57,7 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
         await retention.stop(cleaner)
         await call_service.stop(call_watchdog)
         await reminders.stop(reminder_task)
+        await status_expiry.stop(status_task)
         await scheduled_messages.stop(scheduled_task)
         await event_delivery.stop(event_delivery_task)
         await event_reminders.stop(event_reminder_task)

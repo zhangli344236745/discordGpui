@@ -673,6 +673,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
         data.me.avatar_color,
     );
     me.custom_status = data.me.custom_status.clone();
+    me.custom_status_expires_at = data.me.custom_status_expires_at.clone();
     me.email_verified = data.me.email_verified;
     me.platform_admin = data.me.platform_admin;
 

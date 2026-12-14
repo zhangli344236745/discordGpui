@@ -60,6 +60,8 @@ pub struct UserDto {
     #[serde(default)]
     pub custom_status: String,
     #[serde(default)]
+    pub custom_status_expires_at: Option<String>,
+    #[serde(default)]
     pub status: String,
     #[serde(default)]
     pub email: Option<String>,

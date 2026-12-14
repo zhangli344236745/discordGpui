@@ -156,7 +156,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
 | GET | `/users/@me` | 当前用户完整资料 | `seed_me` / 用户栏 |
-| PATCH | `/users/@me` | 改显示名 / 用户名 / 邮箱 / 关于我 / 头像色 | 设置 → 账户（保存） |
+| PATCH | `/users/@me` | 改显示名 / 用户名 / 邮箱 / 关于我 / 头像色 / 自定义状态与自动清除时长 | 设置 → 账户（保存） |
 | PATCH | `/users/@me/status` | 在线 / 空闲 / 勿扰 / 隐身 | `status_menu.rs` |
 | GET | `/users/{id}` | 他人资料卡 | `profile_card.rs` |
 | GET | `/users/{id}/mutual` | 共同服务器 + 共同好友 | 资料卡（预留） |
@@ -442,7 +442,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 **连接**：`wss://<host>/ws/gateway?token=<access>`；心跳 30 s（`op:3` ping / `op:4` pong），2 次无响应断开重连。
 **订阅**：连上后发 `{"op":2,"d":{"servers":[...],"dms":[...]}}`，服务端只推订阅内事件（省流量，也避免越权泄露）。
 
-### 4.1 下行事件（32）
+### 4.1 下行事件（33）
 
 | 事件 | 载荷要点 | 界面响应 |
 | --- | --- | --- |
@@ -478,6 +478,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | `BOOKMARK_UPDATE` | 多端同步书签 | 书签面板 |
 | `SERVER_FOLDERS_UPDATE` | 空载荷；用户文件夹有变更 | 服务器栏重新拉取文件夹 |
 | `FRIEND_NOTE_UPDATE` | friend_id；好友备注有变更 | 资料卡重新拉取备注 |
+| `CUSTOM_STATUS_CLEARED` | 空载荷；个人状态到期清除 | 本人各端清空状态 |
 
 ### 4.2 上行（客户端 → 服务端）
 

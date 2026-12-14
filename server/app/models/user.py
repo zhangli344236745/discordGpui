@@ -18,6 +18,10 @@ class User(Base, IdMixin, CreatedAtMixin):
     avatar_color: Mapped[int] = mapped_column(Integer, default=0x5865F2, nullable=False)
     about: Mapped[str] = mapped_column(String(190), default="", nullable=False)
     custom_status: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    # 自定义状态自动清除时间；空表示永久。
+    custom_status_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # online / idle / dnd / invisible / offline
     status: Mapped[str] = mapped_column(String(16), default="online", nullable=False)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

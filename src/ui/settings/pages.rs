@@ -38,6 +38,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 }
 
 // ---------------------------------------------------------------------------
+/// 自定义状态自动清除时长（分钟，0 = 永久）。
+const STATUS_DURATIONS: [(&str, u32); 6] = [
+    ("30 分钟", 30),
+    ("1 小时", 60),
+    ("4 小时", 240),
+    ("24 小时", 1440),
+    ("7 天", 10080),
+    ("永不", 0),
+];
+
 /// 服务器文件夹可选颜色（与服务器图标色板一致）。
 const FOLDER_COLORS: [u32; 8] = [
     0x5865F2, 0xEB459E, 0x57F287, 0xFAA61C, 0xF23F43, 0x00A8FC, 0x9B59B6, 0x1ABC9C,
@@ -413,12 +423,49 @@ fn account(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             "一句话介绍，显示在资料卡上",
             <Input as Sizable>::with_size(Input::new(&app.account_bio_input), Size::Small).w_full(),
         ))
-        .child(form_field(
-            "自定义状态",
-            "显示在好友列表、成员列表与资料卡上；留空即清除",
-            <Input as Sizable>::with_size(Input::new(&app.account_status_input), Size::Small)
-                .w_full(),
-        ))
+        .child(
+            form_field(
+                "自定义状态",
+                "显示在好友列表、成员列表与资料卡上；留空即清除",
+                <Input as Sizable>::with_size(Input::new(&app.account_status_input), Size::Small)
+                    .w_full(),
+            )
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(STATUS_DURATIONS.iter().enumerate().map(
+                        |(index, (label, minutes))| {
+                            let value = *minutes;
+                            filter_chip(
+                                crate::i18n::t(label),
+                                app.custom_status_duration == Some(value),
+                                format!("status-duration-{index}"),
+                                Box::new(move |this, _, cx| {
+                                    this.set_custom_status_duration(value, cx)
+                                }),
+                                cx,
+                            )
+                        },
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_muted()))
+                    .child(crate::i18n::t(
+                        "不选择则保留当前过期时间；选择「永不」取消自动清除。",
+                    )),
+            )
+            .when(app.me.custom_status_expires_at.is_some(), |el| {
+                el.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::accent()))
+                        .child(crate::i18n::t("当前状态已设置自动清除")),
+                )
+            }),
+        )
         .child(info_row("手机号", "已绑定 · 不可修改（演示）"));
 
     let mut actions = h_flex().w_full().gap_2().items_center();

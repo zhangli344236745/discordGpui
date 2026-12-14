@@ -2225,6 +2225,8 @@ pub struct MyProfile {
     pub email_verified: bool,
     pub bio: String,
     pub custom_status: String,
+    #[serde(default)]
+    pub custom_status_expires_at: Option<String>,
     pub color: u32,
     #[serde(default)]
     pub platform_admin: bool,
@@ -2239,6 +2241,7 @@ impl Default for MyProfile {
             email_verified: false,
             bio: String::new(),
             custom_status: String::new(),
+            custom_status_expires_at: None,
             color: 0x5865f2,
             platform_admin: false,
         }
@@ -2260,6 +2263,7 @@ impl MyProfile {
             email_verified: false,
             bio: bio.into(),
             custom_status: String::new(),
+            custom_status_expires_at: None,
             color,
             platform_admin: false,
         }

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db import utcnow
 from app.errors import not_found
 from app.models import Block, DmChannel, Friendship, ServerMember, User
 
@@ -14,6 +15,16 @@ from app.models import Block, DmChannel, Friendship, ServerMember, User
 def effective_status(user: User) -> str:
     """隐身对外表现为离线，但本人仍看到真实状态。"""
     return "offline" if user.status == "invisible" else user.status
+
+
+def active_custom_status(user: User) -> str:
+    """过期但尚未被扫描清除的状态不再对外展示。"""
+    expires = user.custom_status_expires_at
+    if expires is not None:
+        aware = expires if expires.tzinfo is not None else expires.replace(tzinfo=UTC)
+        if aware <= utcnow():
+            return ""
+    return user.custom_status
 
 
 def public_user(user: User) -> dict:
@@ -24,7 +35,7 @@ def public_user(user: User) -> dict:
         "display_name": user.display_name,
         "avatar_color": user.avatar_color,
         "about": user.about,
-        "custom_status": user.custom_status,
+        "custom_status": active_custom_status(user),
         "status": effective_status(user),
     }
 
@@ -36,7 +47,7 @@ def friend_out(user: User, group_id: str | None, created_at: datetime) -> dict:
         "tag": user.tag,
         "display_name": user.display_name,
         "avatar_color": user.avatar_color,
-        "custom_status": user.custom_status,
+        "custom_status": active_custom_status(user),
         "status": effective_status(user),
         "online": effective_status(user) != "offline",
         "group_id": group_id,

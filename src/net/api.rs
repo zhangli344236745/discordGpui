@@ -1275,6 +1275,7 @@ pub fn update_me(
     display_name: Option<&str>,
     about: Option<&str>,
     custom_status: Option<&str>,
+    custom_status_minutes: Option<u32>,
 ) -> ApiRequest {
     let mut body = serde_json::Map::new();
     if let Some(value) = display_name {
@@ -1285,6 +1286,9 @@ pub fn update_me(
     }
     if let Some(value) = custom_status {
         body.insert("custom_status".into(), Value::String(value.into()));
+    }
+    if let Some(value) = custom_status_minutes {
+        body.insert("custom_status_duration_minutes".into(), Value::from(value));
     }
     ApiRequest::new(Method::Patch, "/api/v1/users/@me").with_body(Value::Object(body))
 }

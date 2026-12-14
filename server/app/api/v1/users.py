@@ -1,8 +1,10 @@
+from datetime import UTC, timedelta
+
 from fastapi import APIRouter, Depends, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import current_user, is_platform_admin
 from app.errors import bad_request, conflict, not_found
 from app.ids import new_tag
@@ -38,6 +40,12 @@ def _out(user: User, include_email: bool = False) -> UserOut:
     data = UserOut.model_validate(user)
     data.email = user.email if include_email else None
     data.platform_admin = is_platform_admin(user)
+    expires = user.custom_status_expires_at
+    if expires is not None:
+        aware = expires if expires.tzinfo is not None else expires.replace(tzinfo=UTC)
+        if aware <= utcnow():
+            data.custom_status = ""
+            data.custom_status_expires_at = None
     return data
 
 
@@ -75,6 +83,20 @@ async def patch_me(body: UserPatch, db: AsyncSession = Depends(get_db), user: Us
         user.about = body.about
     if body.custom_status is not None:
         user.custom_status = body.custom_status.strip()
+        if not user.custom_status:
+            user.custom_status_expires_at = None
+        elif body.custom_status_duration_minutes is not None:
+            user.custom_status_expires_at = (
+                None
+                if body.custom_status_duration_minutes == 0
+                else utcnow() + timedelta(minutes=body.custom_status_duration_minutes)
+            )
+    elif body.custom_status_duration_minutes is not None and user.custom_status:
+        user.custom_status_expires_at = (
+            None
+            if body.custom_status_duration_minutes == 0
+            else utcnow() + timedelta(minutes=body.custom_status_duration_minutes)
+        )
     if body.avatar_color is not None:
         user.avatar_color = body.avatar_color
 
