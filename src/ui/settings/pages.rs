@@ -1553,7 +1553,17 @@ fn language(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
     page = page
         .child(chips)
-        .child(note_row("仅影响消息翻译的目标语言，不改变界面语言。"));
+        .child(note_row("仅影响消息翻译的目标语言，不改变界面语言。"))
+        .child(toggle_row(
+            "翻译时隐藏原文",
+            "开启后已翻译消息只显示译文，原文仍可通过关闭开关查看。",
+            app.translation_hide_original,
+            "translation-hide-original",
+            Box::new(|this, _, cx| {
+                this.set_translation_hide_original(!this.translation_hide_original, cx)
+            }),
+            cx,
+        ));
     if let Some(note) = &app.language_notice {
         page = page.child(
             h_flex()

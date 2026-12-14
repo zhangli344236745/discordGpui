@@ -1936,7 +1936,10 @@ fn message_row(
             if let Some(reply) = &message.reply_to {
                 content = content.child(reply_quote_row(reply, index, cx));
             }
-            if !message.text.is_empty() && message.call.is_none() {
+            if !message.text.is_empty()
+                && message.call.is_none()
+                && (!app.translation_hide_original || message.translation.is_empty())
+            {
                 content = content.child(
                     div()
                         .text_size(px(14.5))

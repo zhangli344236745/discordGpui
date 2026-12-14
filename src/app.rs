@@ -1132,6 +1132,7 @@ pub struct DiscordApp {
     pub(crate) theme_choice: ThemeChoice,
     pub(crate) language: crate::i18n::Language,
     pub(crate) translation_target: String,
+    pub(crate) translation_hide_original: bool,
     pub(crate) language_notice: Option<String>,
     pub(crate) compact_messages: bool,
     pub(crate) show_timestamps: bool,
@@ -3602,6 +3603,7 @@ impl DiscordApp {
             theme_choice: ThemeChoice::Dark,
             language: crate::i18n::Language::Zh,
             translation_target: String::new(),
+            translation_hide_original: false,
             language_notice: None,
             compact_messages: false,
             show_timestamps: true,
@@ -6827,6 +6829,10 @@ impl DiscordApp {
         let mut applied = 0;
         if let Some(value) = &prefs.translation_target {
             self.translation_target = value.clone();
+            applied += 1;
+        }
+        if let Some(value) = prefs.translation_hide_original {
+            self.translation_hide_original = value;
             applied += 1;
         }
         if let Some(value) = prefs.compact_messages {
@@ -24807,6 +24813,15 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn set_translation_hide_original(
+        &mut self,
+        hide: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.translation_hide_original = hide;
+        cx.notify();
+    }
+
     pub(crate) fn set_translation_target(&mut self, target: String, cx: &mut Context<Self>) {
         self.translation_target = target.clone();
         self.language_notice = None;
@@ -27857,6 +27872,7 @@ impl DiscordApp {
             theme: Some(self.theme_choice.key().to_string()),
             language: Some(self.language.key().to_string()),
             translation_target: Some(self.translation_target.clone()),
+            translation_hide_original: Some(self.translation_hide_original),
             compact_messages: Some(self.compact_messages),
             show_timestamps: Some(self.show_timestamps),
             show_emoji: Some(self.show_emoji),

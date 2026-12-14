@@ -95,6 +95,7 @@
 | M77 | 翻译目标语言 | Translation Target | `translation-target-language` | ✅ 已完成 |
 | M78 | 翻译目标同步 | Translation Sync | `translation-target-sync` | ✅ 已完成 |
 | M79 | 自动中英翻译 | Auto Translate | `translation-auto-target` | ✅ 已完成 |
+| M80 | 翻译隐藏原文 | Hide Original | `translation-hide-original` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -512,6 +513,12 @@
 
 - 翻译目标新增「自动（中↔英）」。
 - 含中文消息译成英文，其它消息译成中文。
+
+### M80 翻译隐藏原文（完成）
+
+- 新增「翻译时隐藏原文」开关，已翻译消息可只显示译文。
+- 未翻译消息始终显示原文，偏好持久化。
+
 
 
 
