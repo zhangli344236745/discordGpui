@@ -1524,6 +1524,35 @@ fn language(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     page = page.child(note_row(
         "English UI is rolling out; settings content may still show Chinese.",
     ));
+    page = page.child(group("翻译目标语言"));
+    let options = [
+        ("", "跟随界面"),
+        ("zh", "中文"),
+        ("en", "English"),
+        ("ja", "日本語"),
+        ("ko", "한국어"),
+        ("fr", "Français"),
+        ("de", "Deutsch"),
+        ("es", "Español"),
+        ("ru", "Русский"),
+    ];
+    let mut chips = h_flex().flex_wrap().gap_2();
+    for (code, label) in options {
+        let selected = app.translation_target == code;
+        let value = code.to_string();
+        chips = chips.child(crate::ui::filter_chip(
+            label,
+            selected,
+            format!("translation-target-{code}"),
+            Box::new(move |this, _, cx| {
+                this.set_translation_target(value.clone(), cx);
+            }),
+            cx,
+        ));
+    }
+    page = page
+        .child(chips)
+        .child(note_row("仅影响消息翻译的目标语言，不改变界面语言。"));
     page
 }
 

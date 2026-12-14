@@ -136,6 +136,8 @@ pub struct Preferences {
     #[serde(default)]
     pub language: Option<String>,
     #[serde(default)]
+    pub translation_target: Option<String>,
+    #[serde(default)]
     pub compact_messages: Option<bool>,
     #[serde(default)]
     pub show_timestamps: Option<bool>,

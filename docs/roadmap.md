@@ -92,6 +92,7 @@
 | M74 | 频道审计目标 | Channel Targets | `audit-channel-targets` | ✅ 已完成 |
 | M75 | 发现页服务器收藏 | Discover Favorites | `discover-favorites` | ✅ 已完成 |
 | M76 | 收藏跨设备同步 | Favorites Sync | `discover-favorites-sync` | ✅ 已完成 |
+| M77 | 翻译目标语言 | Translation Target | `translation-target-language` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -494,6 +495,12 @@
 
 - 新增用户收藏表与 `/users/@me/discover-favorites` 接口。
 - 在线同步、失败回滚，离线保留本地快照。
+
+### M77 翻译目标语言（完成）
+
+- 语言设置新增翻译目标语言选择，支持跟随界面与 8 种常用语言。
+- 目标写入偏好，翻译请求与导出生效。
+
 
 
 

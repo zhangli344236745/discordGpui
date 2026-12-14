@@ -1131,6 +1131,7 @@ pub struct DiscordApp {
     pub(crate) settings_query: String,
     pub(crate) theme_choice: ThemeChoice,
     pub(crate) language: crate::i18n::Language,
+    pub(crate) translation_target: String,
     pub(crate) compact_messages: bool,
     pub(crate) show_timestamps: bool,
     pub(crate) notification_sound: bool,
@@ -3599,6 +3600,7 @@ impl DiscordApp {
             settings_query: String::new(),
             theme_choice: ThemeChoice::Dark,
             language: crate::i18n::Language::Zh,
+            translation_target: String::new(),
             compact_messages: false,
             show_timestamps: true,
             notification_sound: true,
@@ -6821,6 +6823,10 @@ impl DiscordApp {
         prefs: &persist::Preferences,
     ) -> (usize, Option<ThemeChoice>) {
         let mut applied = 0;
+        if let Some(value) = &prefs.translation_target {
+            self.translation_target = value.clone();
+            applied += 1;
+        }
         if let Some(value) = prefs.compact_messages {
             self.compact_messages = value;
             applied += 1;
@@ -8814,12 +8820,20 @@ impl DiscordApp {
         let Some(net) = self.net.clone() else {
             return;
         };
-        let target = if self.language.key() == "zh" { "zh" } else { "en" };
+        let target = if self.translation_target.is_empty() {
+            if self.language.key() == "zh" {
+                "zh".to_string()
+            } else {
+                "en".to_string()
+            }
+        } else {
+            self.translation_target.clone()
+        };
         self.translating.push(message.id.clone());
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = net
-                .execute(api::translate_message(&message.id, target), true)
+                .execute(api::translate_message(&message.id, &target), true)
                 .await;
             let _ = this.update(cx, |app, cx| {
                 app.translating.retain(|id| id != &message.id);
@@ -8841,7 +8855,7 @@ impl DiscordApp {
                                     messages.iter_mut().find(|item| item.id == message.id)
                                 {
                                     item.translation = text.clone();
-                                    item.translation_lang = target.to_string();
+                                    item.translation_lang = target.clone();
                                 }
                             }
                         }
@@ -24763,6 +24777,11 @@ impl DiscordApp {
 
     /// 切换主题：同时改自定义色板与 gpui-component 的组件主题（输入框等控件读后者）。
     /// 色板是原子量，`cx.notify()` 后整棵树会用新颜色重建。
+    pub(crate) fn set_translation_target(&mut self, target: String, cx: &mut Context<Self>) {
+        self.translation_target = target;
+        cx.notify();
+    }
+
     pub(crate) fn set_language(&mut self, language: crate::i18n::Language, cx: &mut Context<Self>) {
         self.language = language;
         crate::i18n::set_current(language);
@@ -27789,6 +27808,7 @@ impl DiscordApp {
             version: 1,
             theme: Some(self.theme_choice.key().to_string()),
             language: Some(self.language.key().to_string()),
+            translation_target: Some(self.translation_target.clone()),
             compact_messages: Some(self.compact_messages),
             show_timestamps: Some(self.show_timestamps),
             show_emoji: Some(self.show_emoji),
