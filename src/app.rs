@@ -15731,6 +15731,7 @@ impl DiscordApp {
                         .map(|dto| ServerFolder {
                             id: dto.id,
                             name: dto.name,
+                            color: dto.color,
                             collapsed: dto.collapsed,
                             position: dto.position,
                             server_names: dto
@@ -15880,6 +15881,7 @@ impl DiscordApp {
         self.server_folders.push(ServerFolder {
             id: format!("local-{stamp}"),
             name,
+            color: 0x5865F2,
             collapsed: false,
             position,
             server_ids: Vec::new(),
@@ -16036,6 +16038,50 @@ impl DiscordApp {
                         app.server_folders.sort_by_key(|folder| folder.position);
                         app.folder_notice =
                             Some(format!("文件夹删除失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    /// 设置文件夹颜色；乐观更新，失败恢复原色。
+    pub(crate) fn set_server_folder_color(
+        &mut self,
+        folder_index: usize,
+        color: u32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(folder) = self.server_folders.get_mut(folder_index) else {
+            return;
+        };
+        if folder.color == color {
+            return;
+        }
+        let folder_id = folder.id.clone();
+        let previous = folder.color;
+        folder.color = color;
+        self.folder_notice = None;
+        if self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_folder_color(&folder_id, color), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        if let Some(folder) = app
+                            .server_folders
+                            .iter_mut()
+                            .find(|folder| folder.id == folder_id)
+                        {
+                            folder.color = previous;
+                        }
+                        app.folder_notice =
+                            Some(format!("文件夹颜色同步失败：{}", error.user_message()));
                         cx.notify();
                     }
                 });

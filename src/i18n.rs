@@ -298,6 +298,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "一个服务器只能属于一个文件夹；未加入文件夹的服务器继续单独显示。" => "A server can belong to one folder only; ungrouped servers stay on their own.",
         "文件夹名称不能为空" => "Folder name cannot be empty",
         "文件夹名称已存在" => "Folder name already exists",
+        "文件夹颜色" => "Folder color",
         "重置翻译偏好" => "Reset translation preferences",
         "翻译时隐藏原文" => "Hide original when translated",
         "开启后已翻译消息只显示译文，原文仍可通过关闭开关查看。" => "Translated messages show only the translation; turn this off to see the original.",

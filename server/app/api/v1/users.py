@@ -199,6 +199,7 @@ def _folder_out(row: ServerFolder) -> dict:
     return {
         "id": row.id,
         "name": row.name,
+        "color": row.color,
         "collapsed": row.collapsed,
         "position": row.position,
         "server_ids": list(row.server_ids or []),
@@ -264,6 +265,7 @@ async def create_server_folder(
     row = ServerFolder(
         user_id=user.id,
         name=name,
+        color=body.color if body.color is not None else 0x5865F2,
         position=(last + 1) if last is not None else 0,
         server_ids=[],
     )
@@ -314,6 +316,8 @@ async def patch_server_folder(
         if await _folder_name_taken(db, user.id, name, row.id):
             raise conflict("文件夹名称已存在", "name")
         row.name = name
+    if body.color is not None:
+        row.color = body.color
     if body.collapsed is not None:
         row.collapsed = body.collapsed
     if body.server_ids is not None:

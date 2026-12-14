@@ -16,6 +16,7 @@ async def test_server_folder_lifecycle(client: AsyncClient, world: dict) -> None
     assert created.status_code == 201, created.text
     folder = created.json()
     assert folder["name"] == "游戏"
+    assert folder["color"] == 0x5865F2
     assert folder["collapsed"] is False
     assert folder["position"] == 0
     assert folder["server_ids"] == []
@@ -37,6 +38,21 @@ async def test_server_folder_lifecycle(client: AsyncClient, world: dict) -> None
     )
     assert renamed.status_code == 200, renamed.text
     assert renamed.json()["name"] == "开黑"
+
+    colored = await client.patch(
+        f"/api/v1/users/@me/server-folders/{folder['id']}",
+        headers=alice,
+        json={"color": 0xEB459E},
+    )
+    assert colored.status_code == 200, colored.text
+    assert colored.json()["color"] == 0xEB459E
+
+    invalid_color = await client.patch(
+        f"/api/v1/users/@me/server-folders/{folder['id']}",
+        headers=alice,
+        json={"color": 0x1000000},
+    )
+    assert invalid_color.status_code == 422
 
     collapsed = await client.patch(
         f"/api/v1/users/@me/server-folders/{folder['id']}",

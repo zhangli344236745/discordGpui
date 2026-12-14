@@ -164,6 +164,17 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | PATCH | `/users/@me/settings` | 局部更新偏好 | 同上各开关 |
 | GET | `/users/@me/shortcuts` | 自定义快捷键映射 | 设置 → 快捷键 |
 
+### 3.2.1 服务器文件夹（6）
+
+| 方法 | 路径 | 说明 | 界面 |
+| --- | --- | --- | --- |
+| GET | `/users/@me/server-folders` | 文件夹列表（名称/颜色/折叠/顺序/成员） | `server_rail.rs`、设置页 |
+| POST | `/users/@me/server-folders` | 新建（可选 `color`） | 设置页 / 弹层 |
+| PATCH | `/users/@me/server-folders/{id}` | 名称/颜色/折叠/成员 | 设置页、服务器菜单 |
+| PUT | `/users/@me/server-folders/order` | 整体重排 | 上移/下移、拖拽 |
+| DELETE | `/users/@me/server-folders/{id}` | 删除，成员回未分组 | 设置页 |
+| GET | `/servers` | 成员服务器（用于分配） | 设置页 |
+
 ### 3.3 好友（10）
 
 | 方法 | 路径 | 说明 | 界面 |

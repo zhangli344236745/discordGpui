@@ -38,6 +38,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 }
 
 // ---------------------------------------------------------------------------
+/// 服务器文件夹可选颜色（与服务器图标色板一致）。
+const FOLDER_COLORS: [u32; 8] = [
+    0x5865F2, 0xEB459E, 0x57F287, 0xFAA61C, 0xF23F43, 0x00A8FC, 0x9B59B6, 0x1ABC9C,
+];
+
 // 公共片段
 // ---------------------------------------------------------------------------
 
@@ -1632,6 +1637,45 @@ fn server_folders(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         crate::i18n::t(if collapsed { "已折叠" } else { "已展开" }),
                         member_count
                     )),
+            );
+
+        let folder_color = folder.color;
+        let mut color_row = h_flex().gap_1();
+        for (color_index, color) in FOLDER_COLORS.iter().enumerate() {
+            let value = *color;
+            color_row = color_row.child(
+                div()
+                    .w(px(18.))
+                    .h(px(18.))
+                    .rounded_full()
+                    .bg(rgb(value))
+                    .border_2()
+                    .border_color(rgb(if folder_color == value {
+                        palette::text_primary()
+                    } else {
+                        palette::bg_chat()
+                    }))
+                    .hover(|el| el.border_color(rgb(palette::text_secondary())))
+                    .id(format!("server-folder-{folder_index}-color-{color_index}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.set_server_folder_color(folder_index, value, cx);
+                    })),
+            );
+        }
+        card = card
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(crate::i18n::t("文件夹颜色")),
+                    )
+                    .child(color_row),
             )
             .child(
                 div()

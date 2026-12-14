@@ -1871,12 +1871,18 @@ pub struct ServerFolderDto {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    #[serde(default = "folder_color_default")]
+    pub color: u32,
     #[serde(default)]
     pub collapsed: bool,
     #[serde(default)]
     pub position: i32,
     #[serde(default)]
     pub server_ids: Vec<String>,
+}
+
+fn folder_color_default() -> u32 {
+    0x5865F2
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

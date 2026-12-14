@@ -1169,12 +1169,18 @@ impl SearchHit {
     }
 }
 
+fn default_folder_color() -> u32 {
+    0x5865F2
+}
+
 /// 用户自定义的服务器文件夹；`server_names` 是本地展示用的服务器名，
 /// `server_ids` 是服务端同步用的稳定标识。
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ServerFolder {
     pub id: String,
     pub name: String,
+    #[serde(default = "default_folder_color")]
+    pub color: u32,
     #[serde(default)]
     pub collapsed: bool,
     #[serde(default)]

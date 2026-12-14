@@ -204,6 +204,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 let count = members.len();
                 let folder_unread = app.folder_unread(folder_index);
                 let folder_muted = app.folder_muted(folder_index);
+                let folder_color = folder.color;
 
                 let mut card = v_flex()
                     .relative()
@@ -216,7 +217,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .border_color(rgb(if active_inside {
                         palette::accent()
                     } else {
-                        palette::bg_divider()
+                        folder_color
                     }))
                     .id(format!("rail-folder-card-{folder_index}"))
                     .on_drop::<FolderDrag>(cx.listener(
@@ -236,11 +237,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .justify_center()
                     .gap(px(2.))
                     .rounded(px(9.))
-                    .text_color(rgb(palette::text_secondary()))
-                    .hover(|el| {
-                        el.bg(rgb(palette::bg_toolbar_hover()))
-                            .text_color(rgb(palette::text_primary()))
-                    })
+                    .bg(rgb(folder_color))
+                    .text_color(rgb(palette::WHITE))
                     .child(ico(
                         if collapsed {
                             IconName::FolderClosed
