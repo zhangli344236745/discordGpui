@@ -24,6 +24,7 @@ from app.realtime import outbox
 from app.realtime.bus import bus
 from app.realtime.events import Event
 from app.schemas.user import (
+    ChannelFavoriteOrderIn,
     ServerFolderIn,
     ServerFolderOrderIn,
     ServerFolderPatch,
@@ -190,7 +191,7 @@ async def list_channel_favorites(
         await db.scalars(
             select(ChannelFavorite)
             .where(ChannelFavorite.user_id == user.id)
-            .order_by(ChannelFavorite.created_at)
+            .order_by(ChannelFavorite.position, ChannelFavorite.created_at)
         )
     ).all()
     return [row.channel_id for row in rows]
@@ -211,6 +212,31 @@ async def _favorite_channel(db: AsyncSession, user_id: str, channel_id: str) -> 
     return channel
 
 
+@router.put("/@me/channel-favorites/order", status_code=status.HTTP_204_NO_CONTENT)
+async def reorder_channel_favorites(
+    body: ChannelFavoriteOrderIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> None:
+    rows = (
+        await db.scalars(
+            select(ChannelFavorite).where(ChannelFavorite.user_id == user.id)
+        )
+    ).all()
+    by_id = {row.channel_id: row for row in rows}
+    order: list[str] = []
+    for channel_id in body.order:
+        if channel_id in order:
+            raise bad_request("收藏顺序包含重复的频道 ID", "order")
+        if channel_id not in by_id:
+            raise bad_request("只能排序已收藏的频道", "order")
+        order.append(channel_id)
+    for position, channel_id in enumerate(order):
+        by_id[channel_id].position = position
+    outbox.queue(db, "user", user.id, Event.CHANNEL_FAVORITES_UPDATE, {})
+    await db.commit()
+
+
 @router.put("/@me/channel-favorites/{channel_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def add_channel_favorite(
     channel_id: str,
@@ -220,7 +246,18 @@ async def add_channel_favorite(
     await _favorite_channel(db, user.id, channel_id)
     row = await db.get(ChannelFavorite, (user.id, channel_id))
     if row is None:
-        db.add(ChannelFavorite(user_id=user.id, channel_id=channel_id))
+        last = await db.scalar(
+            select(func.max(ChannelFavorite.position)).where(
+                ChannelFavorite.user_id == user.id
+            )
+        )
+        db.add(
+            ChannelFavorite(
+                user_id=user.id,
+                channel_id=channel_id,
+                position=(last + 1) if last is not None else 0,
+            )
+        )
         outbox.queue(db, "user", user.id, Event.CHANNEL_FAVORITES_UPDATE, {})
         await db.commit()
 

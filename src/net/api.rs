@@ -236,6 +236,11 @@ pub fn add_channel_favorite(channel_id: &str) -> ApiRequest {
     )
 }
 
+pub fn reorder_channel_favorites(order: &[String]) -> ApiRequest {
+    ApiRequest::new(Method::Put, "/api/v1/users/@me/channel-favorites/order")
+        .with_body(json!({ "order": order }))
+}
+
 pub fn remove_channel_favorite(channel_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Delete,

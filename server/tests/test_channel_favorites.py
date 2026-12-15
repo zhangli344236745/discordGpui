@@ -63,3 +63,53 @@ async def test_channel_favorites_lifecycle(client: AsyncClient, world: dict) -> 
             )
         ).all()
     assert len(rows) == 2
+
+
+async def test_channel_favorite_order(client: AsyncClient, world: dict) -> None:
+    from tests.conftest import create_channel
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    first = world["channel"]["id"]
+    second = (await create_channel(client, alice, server_id, "收藏二"))["id"]
+    third = (await create_channel(client, alice, server_id, "收藏三"))["id"]
+
+    for channel_id in (first, second, third):
+        added = await client.put(
+            f"/api/v1/users/@me/channel-favorites/{channel_id}", headers=alice
+        )
+        assert added.status_code == 204
+
+    listed = await client.get("/api/v1/users/@me/channel-favorites", headers=alice)
+    assert listed.json() == [first, second, third]
+
+    order = [third, first, second]
+    reordered = await client.put(
+        "/api/v1/users/@me/channel-favorites/order",
+        headers=alice,
+        json={"order": order},
+    )
+    assert reordered.status_code == 204
+    listed = await client.get("/api/v1/users/@me/channel-favorites", headers=alice)
+    assert listed.json() == order
+
+    duplicate = await client.put(
+        "/api/v1/users/@me/channel-favorites/order",
+        headers=alice,
+        json={"order": [first, first]},
+    )
+    assert duplicate.status_code == 400
+
+    unknown = await client.put(
+        "/api/v1/users/@me/channel-favorites/order",
+        headers=alice,
+        json={"order": [first, "missing"]},
+    )
+    assert unknown.status_code == 400
+
+    partial = await client.put(
+        "/api/v1/users/@me/channel-favorites/order",
+        headers=alice,
+        json={"order": [second]},
+    )
+    assert partial.status_code == 204

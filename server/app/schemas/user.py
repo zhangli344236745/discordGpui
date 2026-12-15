@@ -47,6 +47,10 @@ class ServerFolderPatch(BaseModel):
     server_ids: list[str] | None = Field(default=None, max_length=100)
 
 
+class ChannelFavoriteOrderIn(BaseModel):
+    order: list[str] = Field(default_factory=list, max_length=200)
+
+
 class ServerFolderOrderIn(BaseModel):
     order: list[str] = Field(default_factory=list, max_length=100)
 

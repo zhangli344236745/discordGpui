@@ -130,11 +130,19 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .overflow_y_scroll()
         .pt_2();
 
-    let favorite_channels: Vec<&crate::data::Channel> = server
-        .categories
+    let favorite_prefix = format!("{server_name}/");
+    let favorite_channels: Vec<&crate::data::Channel> = app
+        .channel_favorites
         .iter()
-        .flat_map(|category| category.channels.iter())
-        .filter(|channel| app.is_channel_favorite(&channel.name))
+        .filter(|key| key.starts_with(&favorite_prefix))
+        .filter_map(|key| key.split_once('/').map(|(_, name)| name))
+        .filter_map(|name| {
+            server
+                .categories
+                .iter()
+                .flat_map(|category| category.channels.iter())
+                .find(|channel| channel.name == name)
+        })
         .collect();
     if !favorite_channels.is_empty() {
         channels = channels.child(

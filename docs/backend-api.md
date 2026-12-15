@@ -165,6 +165,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/users/@me/shortcuts` | 自定义快捷键映射 | 设置 → 快捷键 |
 | GET | `/users/@me/channel-favorites` | 收藏频道 ID 列表 | 侧栏「收藏」 |
 | PUT/DELETE | `/users/@me/channel-favorites/{channel_id}` | 收藏 / 取消收藏服务器频道 | 频道菜单 |
+| PUT | `/users/@me/channel-favorites/order` | 调整收藏频道顺序（可只提交部分） | 收藏上移/下移 |
 
 ### 3.2.1 服务器文件夹（6）
 

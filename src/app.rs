@@ -15851,6 +15851,77 @@ impl DiscordApp {
         self.channel_favorites.iter().any(|value| value == &key)
     }
 
+    /// 当前服务器收藏中，该频道是否还能上移/下移。
+    pub(crate) fn channel_favorite_neighbors(&self, name: &str) -> (bool, bool) {
+        let prefix = format!("{}/", self.active_server_name());
+        let keys: Vec<&String> = self
+            .channel_favorites
+            .iter()
+            .filter(|key| key.starts_with(&prefix))
+            .collect();
+        let target = format!("{}{name}", prefix);
+        let Some(index) = keys.iter().position(|key| key.as_str() == target) else {
+            return (false, false);
+        };
+        (index > 0, index + 1 < keys.len())
+    }
+
+    pub(crate) fn move_channel_favorite(
+        &mut self,
+        name: String,
+        delta: i32,
+        cx: &mut Context<Self>,
+    ) {
+        let prefix = format!("{}/", self.active_server_name());
+        let target = format!("{prefix}{name}");
+        let subset: Vec<usize> = self
+            .channel_favorites
+            .iter()
+            .enumerate()
+            .filter(|(_, key)| key.starts_with(&prefix))
+            .map(|(index, _)| index)
+            .collect();
+        let Some(local) = subset
+            .iter()
+            .position(|index| self.channel_favorites[*index] == target)
+        else {
+            return;
+        };
+        let neighbor = local as i32 + delta;
+        if neighbor < 0 || neighbor >= subset.len() as i32 {
+            return;
+        }
+        let a = subset[local];
+        let b = subset[neighbor as usize];
+        let before = self.channel_favorites.clone();
+        self.channel_favorites.swap(a, b);
+        self.channel_favorites_notice = None;
+        let ids: Vec<String> = self
+            .channel_favorites
+            .iter()
+            .filter_map(|key| self.remote.channels.get(key).cloned())
+            .collect();
+        if !ids.is_empty()
+            && self.is_online()
+            && let Some(net) = self.net.clone()
+        {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::reorder_channel_favorites(&ids), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if result.is_err() {
+                        app.channel_favorites = before;
+                        app.channel_favorites_notice = Some("收藏排序同步失败".into());
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn toggle_channel_favorite(&mut self, name: String, cx: &mut Context<Self>) {
         let server_name = self.active_server_name();
         let key = format!("{server_name}/{name}");

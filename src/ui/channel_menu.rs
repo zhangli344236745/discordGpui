@@ -37,6 +37,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let level = app.channel_notify_of(&name);
     let resolved = app.effective_notify_of(&name);
     let favorite = app.is_channel_favorite(&name);
+    let (favorite_up, favorite_down) = app.channel_favorite_neighbors(&name);
 
     // 右键菜单跟随光标；标题栏入口贴右上角展开。通知设置页文案更长，卡片加宽。
     let (left, top, right) = match menu.anchor {
@@ -73,6 +74,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 slowmode,
                 level,
                 favorite,
+                favorite_up,
+                favorite_down,
                 cx,
             )
         }
@@ -112,10 +115,14 @@ fn actions_page(
     slowmode: u64,
     level: NotifyLevel,
     favorite: bool,
+    favorite_up: bool,
+    favorite_down: bool,
     cx: &mut Context<DiscordApp>,
 ) -> Div {
     let perms_name = name.clone();
     let favorite_name = name.clone();
+    let favorite_up_name = name.clone();
+    let favorite_down_name = name.clone();
     let card = card
         .child(
             v_flex()
@@ -201,6 +208,35 @@ fn actions_page(
         }),
         cx,
     ));
+
+    if favorite && favorite_up {
+        card = card.child(menu_item(
+            IconName::ArrowUp,
+            "收藏上移",
+            None,
+            "channel-menu-favorite-up",
+            Box::new(move |this, _, cx| {
+                this.move_channel_favorite(favorite_up_name.clone(), -1, cx);
+                this.close_channel_menu();
+                cx.notify();
+            }),
+            cx,
+        ));
+    }
+    if favorite && favorite_down {
+        card = card.child(menu_item(
+            IconName::ArrowDown,
+            "收藏下移",
+            None,
+            "channel-menu-favorite-down",
+            Box::new(move |this, _, cx| {
+                this.move_channel_favorite(favorite_down_name.clone(), 1, cx);
+                this.close_channel_menu();
+                cx.notify();
+            }),
+            cx,
+        ));
+    }
 
     // 通知设置：右侧实时显示当前级别，点开翻页（不关卡片）。
     card = card.child(menu_item(

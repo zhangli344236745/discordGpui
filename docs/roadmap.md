@@ -115,6 +115,7 @@
 | M97 | 状态自定义清除分钟 | Custom Status Minutes | `status-custom-minutes` | ✅ 已完成 |
 | M98 | 审核备注过滤 | Member Note Filters | `member-notes-filters` | ✅ 已完成 |
 | M99 | 设置页英文补齐 | Settings i18n Sweep | `settings-i18n-sweep` | ✅ 已完成 |
+| M100 | 收藏频道排序 | Favorite Order | `channel-favorite-order` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -649,6 +650,13 @@
 - 补齐 134 条设置页小标题、字段标签、说明与空状态英文文案。
 - 规则芯片与加成按钮在控件内部翻译，占位符原样保留。
 - English UI 下设置页不再中英混排。
+
+### M100 收藏频道排序（完成）
+
+- 收藏频道新增 position 与部分重排接口。
+- 频道菜单支持收藏上移/下移，侧栏按保存顺序展示。
+- 排序失败回滚并提示。
+
 
 
 
