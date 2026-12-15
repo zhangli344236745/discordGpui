@@ -33,6 +33,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         SettingsSection::Developer => developer(app, cx),
         SettingsSection::AppReview => app_review(app, cx),
         SettingsSection::ServerReview => server_review(app, cx),
+        SettingsSection::TemplateReview => template_review(app, cx),
         SettingsSection::OpsDashboard => ops_dashboard(app, cx),
     }
 }
@@ -1574,6 +1575,127 @@ fn keybinds() -> Div {
         page = page.child(shortcut_row(keys, description));
     }
     page.child(note_row("快捷键与鼠标操作会随新功能持续补充。"))
+}
+
+fn template_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell(
+        "模板审核",
+        "处理用户对公开服务器模板的举报；下架后模板不再出现在目录与按码创建中。",
+    );
+    if let Some(notice) = app.template_review_notice {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::accent()))
+                .child(crate::i18n::t(notice)),
+        );
+    }
+    if app.template_review_loading {
+        page = page.child(note_row("正在加载模板举报…"));
+        return page;
+    }
+    if app.template_review_reports.is_empty() {
+        page = page.child(note_row("当前没有待处理的模板举报。"));
+        return page;
+    }
+
+    for (index, report) in app.template_review_reports.iter().enumerate() {
+        let report_id_takedown = report.id.clone();
+        let report_id_reject = report.id.clone();
+        let mut card = v_flex()
+            .w_full()
+            .gap_2()
+            .p_4()
+            .rounded(px(8.))
+            .bg(rgb(palette::bg_sidebar()))
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .min_w_0()
+                            .gap_2()
+                            .items_center()
+                            .child(ico(IconName::LayoutTemplate, Size::Small))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(palette::text_primary()))
+                                    .child(format!(
+                                        "{} · {}",
+                                        report.template.name, report.template.code
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(if report.template.taken_down {
+                                crate::i18n::t("已下架")
+                            } else {
+                                crate::i18n::t("公开中")
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_muted()))
+                    .child(format!(
+                        "{}：{} · {}",
+                        crate::i18n::t("举报人"),
+                        report.reporter.name,
+                        report.created_at.get(0..16).unwrap_or(&report.created_at)
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(format!("{}：{}", crate::i18n::t("原因"), report.reason)),
+            );
+        if !report.detail.is_empty() {
+            card = card.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_muted()))
+                    .child(report.detail.clone()),
+            );
+        }
+        card = card.child(
+            h_flex()
+                .w_full()
+                .justify_end()
+                .gap_2()
+                .child(filter_chip(
+                    crate::i18n::t("驳回"),
+                    false,
+                    format!("template-report-reject-{index}"),
+                    Box::new(move |this, _, cx| {
+                        this.resolve_template_report(report_id_reject.clone(), "reject", cx)
+                    }),
+                    cx,
+                ))
+                .child(filter_chip(
+                    crate::i18n::t("下架模板"),
+                    true,
+                    format!("template-report-takedown-{index}"),
+                    Box::new(move |this, _, cx| {
+                        this.resolve_template_report(report_id_takedown.clone(), "takedown", cx)
+                    }),
+                    cx,
+                )),
+        );
+        page = page.child(card);
+    }
+    page
 }
 
 fn server_folders(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {

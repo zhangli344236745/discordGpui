@@ -65,6 +65,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     for (index, (section, _label, icon)) in SECTIONS.iter().enumerate() {
         if (*section == crate::app::SettingsSection::AppReview
             || *section == crate::app::SettingsSection::ServerReview
+            || *section == crate::app::SettingsSection::TemplateReview
             || *section == crate::app::SettingsSection::OpsDashboard)
             && !app.me.platform_admin
         {

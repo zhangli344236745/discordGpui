@@ -593,6 +593,7 @@ pub(crate) enum SettingsSection {
     Developer,
     AppReview,
     ServerReview,
+    TemplateReview,
     OpsDashboard,
 }
 
@@ -1329,6 +1330,9 @@ pub struct DiscordApp {
     pub(crate) template_report_reason: &'static str,
     pub(crate) template_report_detail: Entity<InputState>,
     pub(crate) template_report_notice: Option<&'static str>,
+    pub(crate) template_review_reports: Vec<crate::net::dto::TemplateReportDto>,
+    pub(crate) template_review_loading: bool,
+    pub(crate) template_review_notice: Option<&'static str>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
     pub(crate) profile_mutual_dms: usize,
@@ -3899,6 +3903,9 @@ impl DiscordApp {
                 InputState::new(window, cx).placeholder("补充说明（可选）")
             }),
             template_report_notice: None,
+            template_review_reports: Vec::new(),
+            template_review_loading: false,
+            template_review_notice: None,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
             profile_mutual_dms: 0,
@@ -16107,6 +16114,79 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn refresh_template_reports(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            self.template_review_reports.clear();
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.template_review_loading = true;
+        self.template_review_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::TemplateReportDto>>(
+                    api::admin_template_reports("pending"),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.template_review_loading = false;
+                match result {
+                    Ok(rows) => {
+                        app.template_review_reports = rows;
+                        app.template_review_notice = None;
+                    }
+                    Err(error) => {
+                        app.template_review_reports.clear();
+                        app.template_review_notice = Some(if error.status == Some(403) {
+                            "需要平台管理员权限"
+                        } else {
+                            "模板举报加载失败"
+                        });
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn resolve_template_report(
+        &mut self,
+        report_id: String,
+        action: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.template_review_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::resolve_template_report(&report_id, action), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if result.is_ok() {
+                    app.template_review_notice = Some(if action == "takedown" {
+                        "已下架模板"
+                    } else {
+                        "已驳回举报"
+                    });
+                    app.refresh_template_reports(cx);
+                } else {
+                    app.template_review_notice = Some("处理举报失败");
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn open_template_apply(
         &mut self,
         template: SavedServerTemplate,
@@ -26810,6 +26890,9 @@ impl DiscordApp {
         if section == SettingsSection::Support {
             self.refresh_support(cx);
             self.refresh_service_sla(cx);
+        }
+        if section == SettingsSection::TemplateReview {
+            self.refresh_template_reports(cx);
         }
         if section == SettingsSection::Developer {
             self.refresh_developer_apps(cx);

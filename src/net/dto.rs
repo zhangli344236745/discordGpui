@@ -1851,6 +1851,43 @@ pub struct BlockDto {
     pub created_at: String,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct TemplateReportReporterDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct TemplateReportTemplateDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub taken_down: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct TemplateReportDto {
+    pub id: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub reporter: TemplateReportReporterDto,
+    #[serde(default)]
+    pub template: TemplateReportTemplateDto,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct MutualDto {
     #[serde(default)]

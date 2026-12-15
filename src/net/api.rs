@@ -1815,6 +1815,21 @@ pub fn server_templates(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/templates"))
 }
 
+pub fn admin_template_reports(status: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/admin/template-reports?status={status}"),
+    )
+}
+
+pub fn resolve_template_report(report_id: &str, action: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/admin/template-reports/{report_id}/resolve"),
+    )
+    .with_body(json!({ "action": action }))
+}
+
 pub fn report_server_template(code: &str, reason: &str, detail: &str) -> ApiRequest {
     ApiRequest::new(Method::Post, format!("/api/v1/templates/{code}/report"))
         .with_body(json!({ "reason": reason, "detail": detail }))

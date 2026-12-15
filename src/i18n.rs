@@ -79,6 +79,7 @@ fn zh(key: &str) -> &'static str {
         "settings.developer" => "开发者",
         "settings.app_review" => "应用审核",
         "settings.server_review" => "服务器审核",
+        "settings.template_review" => "模板审核",
         "settings.ops_dashboard" => "运营看板",
         _ => "",
     }
@@ -128,6 +129,7 @@ fn en(key: &str) -> &'static str {
         "settings.developer" => "Developer",
         "settings.app_review" => "App Review",
         "settings.server_review" => "Server Review",
+        "settings.template_review" => "Template review",
         "settings.ops_dashboard" => "Ops Dashboard",
         _ => "",
     }
@@ -324,6 +326,20 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "需要目标服务器的管理权限" => "Manage Server permission is required on the target",
         "应用模板需要联网" => "Applying a template requires a connection",
         "举报模板" => "Report template",
+        "处理用户对公开服务器模板的举报；下架后模板不再出现在目录与按码创建中。" => "Handle reports against public server templates; taken-down templates disappear from the directory and code creation.",
+        "正在加载模板举报…" => "Loading template reports…",
+        "当前没有待处理的模板举报。" => "No pending template reports.",
+        "已下架" => "Taken down",
+        "公开中" => "Public",
+        "举报人" => "Reporter",
+        "原因" => "Reason",
+        "驳回" => "Reject",
+        "下架模板" => "Take down",
+        "需要平台管理员权限" => "Platform admin permission required",
+        "模板举报加载失败" => "Failed to load template reports",
+        "已下架模板" => "Template taken down",
+        "已驳回举报" => "Report rejected",
+        "处理举报失败" => "Failed to resolve report",
         "垃圾信息" => "Spam",
         "侵权内容" => "Infringing content",
         "欺诈" => "Fraud",
@@ -1118,6 +1134,8 @@ pub fn settings_section_keywords(
         (Language::En, SettingsSection::AppReview) => "app review listing",
         (Language::Zh, SettingsSection::ServerReview) => "服务器 审核 上架",
         (Language::En, SettingsSection::ServerReview) => "server review listing",
+        (Language::Zh, SettingsSection::TemplateReview) => "模板 审核 举报 下架",
+        (Language::En, SettingsSection::TemplateReview) => "template review report takedown",
         (Language::Zh, SettingsSection::OpsDashboard) => "运营 看板 指标",
         (Language::En, SettingsSection::OpsDashboard) => "ops dashboard metrics",
     }
@@ -1155,6 +1173,7 @@ pub fn settings_section_label(language: Language, section: SettingsSection) -> &
         SettingsSection::Developer => "settings.developer",
         SettingsSection::AppReview => "settings.app_review",
         SettingsSection::ServerReview => "settings.server_review",
+        SettingsSection::TemplateReview => "settings.template_review",
         SettingsSection::OpsDashboard => "settings.ops_dashboard",
     };
     tr(language, key)
