@@ -2180,7 +2180,7 @@ fn form_field(label: &'static str, hint: &'static str, input: impl IntoElement) 
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_secondary()))
-                .child(label),
+                .child(crate::i18n::t(label)),
         )
         .child(
             div()
@@ -2193,7 +2193,7 @@ fn form_field(label: &'static str, hint: &'static str, input: impl IntoElement) 
             div()
                 .text_size(px(11.))
                 .text_color(rgb(palette::text_muted()))
-                .child(hint),
+                .child(crate::i18n::t(hint)),
         )
 }
 
@@ -2231,7 +2231,7 @@ fn action_button(
                 palette::bg_toolbar_hover()
             }))
         })
-        .child(label)
+        .child(crate::i18n::t(label))
         .id(id)
         .on_click(cx.listener(move |this, _, window, cx| {
             handler(this, window, cx);

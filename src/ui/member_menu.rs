@@ -34,7 +34,7 @@ fn menu_item(label: &'static str, icon: IconName, danger: bool) -> Div {
             })
         })
         .child(ico(icon, Size::XSmall))
-        .child(label)
+        .child(crate::i18n::t(label))
 }
 
 /// 渲染成员上下文菜单；没有打开菜单时返回空元素。

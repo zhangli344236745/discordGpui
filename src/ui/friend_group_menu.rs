@@ -191,7 +191,7 @@ pub fn render_picker(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEleme
             group.clone()
         };
         let target_friend = friend.clone();
-        card = card.child(menu_item(
+        card = card.child(crate::ui::widgets::menu_item_text(
             if group.is_empty() {
                 IconName::Inbox
             } else {

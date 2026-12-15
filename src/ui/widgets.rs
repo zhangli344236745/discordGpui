@@ -322,6 +322,18 @@ pub fn menu_divider() -> Div {
 /// 菜单类浮层（频道、分类、服务器、消息）统一用它，避免每处复制一份行样式。
 pub fn menu_item(
     icon: IconName,
+    label: &'static str,
+    trailing: Option<AnyElement>,
+    id: impl Into<ElementId>,
+    handler: Box<ClickHandler>,
+    cx: &mut Context<DiscordApp>,
+) -> Stateful<Div> {
+    menu_item_text(icon, crate::i18n::t(label), trailing, id, handler, cx)
+}
+
+/// 动态文案版本：调用方自行负责已翻译/用户内容。
+pub fn menu_item_text(
+    icon: IconName,
     label: impl Into<SharedString>,
     trailing: Option<AnyElement>,
     id: impl Into<ElementId>,
@@ -340,7 +352,12 @@ pub fn menu_item(
                 .text_color(rgb(palette::text_primary()))
         })
         .child(ico(icon, Size::XSmall))
-        .child(div().flex_1().truncate().child(label.into()));
+        .child(
+            div()
+                .flex_1()
+                .truncate()
+                .child(label.into()),
+        );
     if let Some(trailing) = trailing {
         row = row.child(trailing);
     }
