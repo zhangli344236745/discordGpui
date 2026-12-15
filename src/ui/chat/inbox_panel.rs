@@ -20,6 +20,7 @@ fn kind_meta(kind: NotificationKind) -> (IconName, &'static str) {
         NotificationKind::System => (IconName::Bell, "系统"),
         NotificationKind::Reminder => (IconName::AlarmClockPlus, "提醒"),
         NotificationKind::Event => (IconName::CalendarDays, "活动"),
+        NotificationKind::JoinRequest => (IconName::UserPlus, "加入申请"),
     }
 }
 

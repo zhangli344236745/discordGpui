@@ -2185,6 +2185,8 @@ pub enum NotificationKind {
     Reminder,
     /// 活动提醒 / 开始 / 回顾。
     Event,
+    /// 加入申请/审批结果。
+    JoinRequest,
 }
 
 /// 通知跳转目标。
@@ -2194,6 +2196,10 @@ pub enum NotificationTarget {
     Dm(String),
     Group { id: String },
     Friends,
+    /// 切换到指定服务器。
+    Server(usize),
+    /// 打开指定服务器的「加入申请」页。
+    ServerJoinRequests(usize),
 }
 
 /// 收件箱通知条目：来自服务端 `/notifications`，或由 app 层从未读数据聚合而来。

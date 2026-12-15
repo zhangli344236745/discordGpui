@@ -1331,7 +1331,7 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
             db,
             server.owner_id,
             "join_request",
-            "server",
+            "join_request",
             server_id,
             title="新的加入申请",
             body=f"{user.display_name} 申请加入服务器",
@@ -1441,6 +1441,15 @@ async def reject_join_request(
         raise not_found("加入申请")
     if row.status == "pending":
         row.status = "rejected"
+        notifications.create(
+            db,
+            row.user_id,
+            "join_request",
+            "server",
+            server_id,
+            title="加入申请未通过",
+            body=f"你的加入申请未通过：{ctx.server.name}",
+        )
         await db.commit()
     applicant = await db.get(User, row.user_id)
     return _join_request_out(row, applicant) if applicant else {

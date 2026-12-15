@@ -128,6 +128,7 @@
 | M110 | 模板举报与下架 | Template Reports | `template-reports` | ✅ 已完成 |
 | M111 | 模板审核管理页 | Template Review UI | `template-review-ui` | ✅ 已完成 |
 | M112 | 加入审批 | Join Approval | `join-approval` | ✅ 已完成 |
+| M113 | 加入申请通知跳转 | Join Request Notifications | `join-request-notifications` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -740,6 +741,13 @@
 - 服务器新增 join_approval 开关与加入申请表。
 - 发现页加入在开启审批时创建/复用申请并通知所有者。
 - 新增待处理申请列表、通过（复用成员加入流程）、拒绝接口与设置页。
+
+### M113 加入申请通知跳转（完成）
+
+- 新增「加入申请」通知类型并对齐系统筛选。
+- 点击申请通知跳到服务器「加入申请」页，结果通知跳到对应服务器。
+- 拒绝申请时通知申请人；水合与实时通知共用映射。
+
 
 
 

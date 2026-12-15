@@ -30,6 +30,28 @@ async def test_join_approval_flow(client: AsyncClient, world: dict) -> None:
     servers = (await client.get("/api/v1/servers", headers=carol)).json()
     assert servers == []
 
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import Notification, User
+
+    async with SessionLocal() as db:
+        owner = await db.scalar(
+            select(User).where(User.email == "alice@example.com")
+        )
+        notes = (
+            await db.scalars(
+                select(Notification).where(
+                    Notification.user_id == owner.id,
+                    Notification.kind == "join_request",
+                )
+            )
+        ).all()
+        assert any(
+            note.target_kind == "join_request" and note.target_id == server_id
+            for note in notes
+        )
+
     listed = await client.get(f"/api/v1/servers/{server_id}/join-requests", headers=alice)
     assert listed.status_code == 200, listed.text
     assert [row["id"] for row in listed.json()] == [request_id]
@@ -61,6 +83,18 @@ async def test_join_approval_flow(client: AsyncClient, world: dict) -> None:
     )
     assert done.json()["status"] == "rejected"
     assert (await client.get("/api/v1/servers", headers=dave)).json() == []
+    async with SessionLocal() as db:
+        dave_user = await db.scalar(
+            select(User).where(User.email == "dave-join@example.com")
+        )
+        rejected_note = await db.scalar(
+            select(Notification).where(
+                Notification.user_id == dave_user.id,
+                Notification.kind == "join_request",
+                Notification.title == "加入申请未通过",
+            )
+        )
+        assert rejected_note is not None
 
     reapply = await client.post(
         f"/api/v1/discover/servers/{server_id}/join", headers=dave

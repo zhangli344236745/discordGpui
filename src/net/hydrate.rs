@@ -1228,6 +1228,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             "friend_request" => NotificationKind::FriendRequest,
             "reminder" => NotificationKind::Reminder,
             "event" => NotificationKind::Event,
+            "join_request" => NotificationKind::JoinRequest,
             "report" | "system" => NotificationKind::System,
             _ => NotificationKind::UnreadChannel,
         };
@@ -1258,6 +1259,22 @@ pub fn hydrate(data: BootData) -> Hydrated {
                 NotificationTarget::Channel {
                     server,
                     channel: channel.name.clone(),
+                }
+            } else {
+                NotificationTarget::Friends
+            }
+        } else if notification.target_kind == "join_request"
+            || notification.target_kind == "server"
+        {
+            if let Some(server) = data
+                .servers
+                .iter()
+                .position(|server| server.id == notification.target_id)
+            {
+                if notification.target_kind == "join_request" {
+                    NotificationTarget::ServerJoinRequests(server)
+                } else {
+                    NotificationTarget::Server(server)
                 }
             } else {
                 NotificationTarget::Friends

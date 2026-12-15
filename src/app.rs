@@ -146,7 +146,9 @@ impl NotificationFilter {
             NotificationFilter::Dm => kind == NotificationKind::Dm,
             NotificationFilter::UnreadChannel => kind == NotificationKind::UnreadChannel,
             NotificationFilter::FriendRequest => kind == NotificationKind::FriendRequest,
-            NotificationFilter::System => kind == NotificationKind::System,
+            NotificationFilter::System => {
+                matches!(kind, NotificationKind::System | NotificationKind::JoinRequest)
+            }
             NotificationFilter::Event => kind == NotificationKind::Event,
         }
     }
@@ -2360,6 +2362,8 @@ fn target_matches_server(target: &NotificationTarget, filter: Option<usize>) -> 
     filter.map_or(true, |index| {
         matches!(target, NotificationTarget::Channel { server, .. } if *server == index)
             || matches!(target, NotificationTarget::Group { .. })
+            || matches!(target, NotificationTarget::Server(server) if *server == index)
+            || matches!(target, NotificationTarget::ServerJoinRequests(server) if *server == index)
     })
 }
 
@@ -4736,6 +4740,8 @@ impl DiscordApp {
             NotificationTarget::Dm(friend) => format!("dm:{friend}"),
             NotificationTarget::Group { id, .. } => format!("group:{id}"),
             NotificationTarget::Friends => "friends".into(),
+            NotificationTarget::Server(server) => format!("server:{server}"),
+            NotificationTarget::ServerJoinRequests(server) => format!("joinrequests:{server}"),
         }
     }
 
@@ -4753,6 +4759,14 @@ impl DiscordApp {
             NotificationTarget::Dm(friend) => format!("dm:{friend}"),
             NotificationTarget::Group { id, .. } => format!("group:{id}"),
             NotificationTarget::Friends => "friends".into(),
+            NotificationTarget::Server(server) | NotificationTarget::ServerJoinRequests(server) => {
+                let server_name = self
+                    .servers
+                    .get(*server)
+                    .map(|item| item.name.clone())
+                    .unwrap_or_else(|| format!("server-{server}"));
+                format!("server:{server_name}")
+            }
         }
     }
 
@@ -4813,6 +4827,7 @@ impl DiscordApp {
             "dm" => NotificationKind::Dm,
             "friend_request" => NotificationKind::FriendRequest,
             "event" => NotificationKind::Event,
+            "join_request" => NotificationKind::JoinRequest,
             "call" | "report" | "system" => NotificationKind::System,
             _ => NotificationKind::UnreadChannel,
         }
@@ -4847,6 +4862,23 @@ impl DiscordApp {
             "group" => NotificationTarget::Group {
                 id: target_id.to_string(),
             },
+            "join_request" | "server" => {
+                let server = self
+                    .remote
+                    .servers
+                    .iter()
+                    .find(|(_, id)| id.as_str() == target_id)
+                    .and_then(|(name, _)| {
+                        self.servers.iter().position(|server| &server.name == name)
+                    });
+                match (server, target_kind) {
+                    (Some(server), "join_request") => {
+                        NotificationTarget::ServerJoinRequests(server)
+                    }
+                    (Some(server), _) => NotificationTarget::Server(server),
+                    (None, _) => NotificationTarget::Friends,
+                }
+            }
             _ => NotificationTarget::Friends,
         }
     }
@@ -5214,6 +5246,24 @@ impl DiscordApp {
                 self.view_mode = ViewMode::Friends;
                 self.friend_tab = FriendTab::Pending;
                 self.reset_session(window, cx);
+            }
+            NotificationTarget::Server(server) => {
+                self.view_mode = ViewMode::Server;
+                self.active_server = server.min(self.servers.len().saturating_sub(1));
+                self.active_channel = self.first_text_channel().unwrap_or_default();
+                self.reset_session(window, cx);
+            }
+            NotificationTarget::ServerJoinRequests(server) => {
+                self.view_mode = ViewMode::Server;
+                self.active_server = server.min(self.servers.len().saturating_sub(1));
+                self.active_channel = self.first_text_channel().unwrap_or_default();
+                self.reset_session(window, cx);
+                self.show_server_settings = true;
+                self.select_server_settings_section(
+                    ServerSettingsSection::JoinRequests,
+                    window,
+                    cx,
+                );
             }
         }
         cx.notify();

@@ -429,6 +429,8 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/notifications/unread-counts` | 各服务器/频道角标 | 侧栏角标 |
 | POST | `/push/subscribe` | 注册推送端点（WebPush / APNs） | 设置 → 通知 |
 
+通知 `kind=join_request`：`target_kind=join_request` 指向服务器「加入申请」页，`target_kind=server` 指向对应服务器；通知点击后自动标记已读并跳转。
+
 ### 3.21 语音与 LiveKit（10）
 
 | 方法 | 路径 | 说明 | 界面 |
