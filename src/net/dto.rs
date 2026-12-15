@@ -1852,6 +1852,16 @@ pub struct BlockDto {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct MutualDto {
+    #[serde(default)]
+    pub servers: Vec<String>,
+    #[serde(default)]
+    pub friends: Vec<String>,
+    #[serde(default)]
+    pub dms: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct TemplatePreviewChannelDto {
     #[serde(default)]
     pub name: String,

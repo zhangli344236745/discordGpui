@@ -1799,6 +1799,10 @@ pub fn save_server_template(server_id: &str, name: &str, description: &str) -> A
         .with_body(json!({ "name": name, "description": description }))
 }
 
+pub fn user_mutual(user_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/users/{user_id}/mutual"))
+}
+
 pub fn server_template(code: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/templates/{code}"))
 }

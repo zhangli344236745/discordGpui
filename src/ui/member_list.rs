@@ -33,7 +33,7 @@ fn member_row(
         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
         .id(member_id)
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.toggle_profile(member_name);
+            this.toggle_profile(member_name, cx);
             cx.notify();
         }))
         // 右键打开成员上下文菜单，菜单跟着光标位置展开。

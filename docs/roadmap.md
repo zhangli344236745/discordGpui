@@ -119,6 +119,7 @@
 | M101 | 服务器模板分享 | Server Templates | `server-templates` | ✅ 已完成 |
 | M102 | 模板结构预览 | Template Preview | `template-preview` | ✅ 已完成 |
 | M103 | 设置搜索关键词 | Settings Search | `settings-search-keywords` | ✅ 已完成 |
+| M104 | 资料卡共同关系 | Profile Mutuals | `profile-mutual` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -677,6 +678,13 @@
 - 14 个用户设置分类补充中英文功能关键词。
 - 搜索同时匹配两种语言的标题与关键词，空查询显示全部。
 - 新增纯函数与单元测试覆盖跨语言搜索。
+
+### M104 资料卡共同关系（完成）
+
+- 资料卡接入共同服务器、共同好友与共同私信。
+- 打开时按 user_id 拉取并用本地索引映射名称，关闭/切换清空。
+- 服务端补充共同关系测试；本人与离线不请求。
+
 
 
 

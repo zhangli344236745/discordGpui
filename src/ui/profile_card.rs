@@ -206,6 +206,64 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             }),
                     )
                 })
+                .when(
+                    app.profile_mutual_loaded
+                        && (!app.profile_mutual_servers.is_empty()
+                            || !app.profile_mutual_friends.is_empty()
+                            || app.profile_mutual_dms > 0),
+                    |el| {
+                        let separator = if crate::i18n::is_en() { ", " } else { "、" };
+                        let mut panel = v_flex()
+                            .w_full()
+                            .gap_1()
+                            .p_3()
+                            .rounded(px(6.))
+                            .bg(rgb(palette::bg_rail()))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .child(crate::i18n::t("共同关系")),
+                            );
+                        if !app.profile_mutual_servers.is_empty() {
+                            panel = panel.child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .child(format!(
+                                        "{} · {}",
+                                        crate::i18n::t("共同服务器"),
+                                        app.profile_mutual_servers.join(separator)
+                                    )),
+                            );
+                        }
+                        if !app.profile_mutual_friends.is_empty() {
+                            panel = panel.child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .child(format!(
+                                        "{} · {}",
+                                        crate::i18n::t("共同好友"),
+                                        app.profile_mutual_friends.join(separator)
+                                    )),
+                            );
+                        }
+                        if app.profile_mutual_dms > 0 {
+                            panel = panel.child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .child(format!(
+                                        "{} · {}",
+                                        crate::i18n::t("共同私信"),
+                                        app.profile_mutual_dms
+                                    )),
+                            );
+                        }
+                        el.child(panel)
+                    },
+                )
                 .when(info.joined.is_some(), |el| {
                     el.child(
                         h_flex()

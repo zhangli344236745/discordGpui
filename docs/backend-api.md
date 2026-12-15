@@ -159,7 +159,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | PATCH | `/users/@me` | 改显示名 / 用户名 / 邮箱 / 关于我 / 头像色 / 自定义状态与自动清除时长 | 设置 → 账户（保存） |
 | PATCH | `/users/@me/status` | 在线 / 空闲 / 勿扰 / 隐身 | `status_menu.rs` |
 | GET | `/users/{id}` | 他人资料卡 | `profile_card.rs` |
-| GET | `/users/{id}/mutual` | 共同服务器 + 共同好友 | 资料卡（预留） |
+| GET | `/users/{id}/mutual` | 共同服务器、共同好友与共同私信 | 资料卡「共同关系」 |
 | GET | `/users/@me/settings` | 全部偏好（外观/通知/文字/语音/语言） | `settings/pages.rs` |
 | PATCH | `/users/@me/settings` | 局部更新偏好 | 同上各开关 |
 | GET | `/users/@me/shortcuts` | 自定义快捷键映射 | 设置 → 快捷键 |

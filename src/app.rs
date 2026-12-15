@@ -1315,6 +1315,10 @@ pub struct DiscordApp {
     pub(crate) template_preview_usage: u32,
     pub(crate) template_preview_code: String,
     pub(crate) template_preview_notice: Option<&'static str>,
+    pub(crate) profile_mutual_servers: Vec<String>,
+    pub(crate) profile_mutual_friends: Vec<String>,
+    pub(crate) profile_mutual_dms: usize,
+    pub(crate) profile_mutual_loaded: bool,
     pub(crate) server_settings_search: Entity<InputState>,
     pub(crate) server_settings_query: String,
     pub(crate) server_name_edit: Entity<InputState>,
@@ -3865,6 +3869,10 @@ impl DiscordApp {
             template_preview_usage: 0,
             template_preview_code: String::new(),
             template_preview_notice: None,
+            profile_mutual_servers: Vec::new(),
+            profile_mutual_friends: Vec::new(),
+            profile_mutual_dms: 0,
+            profile_mutual_loaded: false,
             server_settings_search,
             server_settings_query: String::new(),
             server_name_edit,
@@ -11865,18 +11873,82 @@ impl DiscordApp {
     // -----------------------------------------------------------------------
 
     /// 打开某个用户的资料卡；重复点击同一人则关闭。
-    pub(crate) fn toggle_profile(&mut self, name: &'static str) {
+    pub(crate) fn toggle_profile(&mut self, name: &'static str, cx: &mut Context<Self>) {
         if self.profile_target == Some(name) {
             self.profile_target = None;
+            self.profile_mutual_servers.clear();
+            self.profile_mutual_friends.clear();
+            self.profile_mutual_dms = 0;
+            self.profile_mutual_loaded = false;
         } else {
             self.profile_target = Some(name);
             self.close_message_menu();
             self.show_pins = false;
+            self.refresh_profile_mutual(cx);
         }
     }
 
     pub(crate) fn close_profile(&mut self) {
         self.profile_target = None;
+        self.profile_mutual_servers.clear();
+        self.profile_mutual_friends.clear();
+        self.profile_mutual_dms = 0;
+        self.profile_mutual_loaded = false;
+    }
+
+    /// 资料卡共同服务器/好友/私信；仅在线且能解析 user_id 时请求。
+    pub(crate) fn refresh_profile_mutual(&mut self, cx: &mut Context<Self>) {
+        self.profile_mutual_servers.clear();
+        self.profile_mutual_friends.clear();
+        self.profile_mutual_dms = 0;
+        self.profile_mutual_loaded = false;
+        let Some(name) = self.profile_target else {
+            return;
+        };
+        let Some(user_id) = self.profile_info(name).user_id else {
+            return;
+        };
+        if user_id == self.remote.me_id || !self.is_online() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::MutualDto>(api::user_mutual(&user_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(mutual) = result {
+                    let server_names: HashMap<String, String> = app
+                        .remote
+                        .servers
+                        .iter()
+                        .map(|(name, id)| (id.clone(), name.clone()))
+                        .collect();
+                    let friend_names: HashMap<String, String> = app
+                        .remote
+                        .friends
+                        .iter()
+                        .map(|(name, id)| (id.clone(), name.clone()))
+                        .collect();
+                    app.profile_mutual_servers = mutual
+                        .servers
+                        .iter()
+                        .filter_map(|id| server_names.get(id).cloned())
+                        .collect();
+                    app.profile_mutual_friends = mutual
+                        .friends
+                        .iter()
+                        .filter_map(|id| friend_names.get(id).cloned())
+                        .collect();
+                    app.profile_mutual_dms = mutual.dms.len();
+                    app.profile_mutual_loaded = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// 打开/关闭某条消息的操作菜单。
@@ -18793,7 +18865,7 @@ impl DiscordApp {
             return;
         };
         self.member_menu = None;
-        self.toggle_profile(menu.name);
+        self.toggle_profile(menu.name, cx);
         cx.notify();
     }
 

@@ -96,7 +96,7 @@ fn render_text(
                         .child(format!("@{name}"))
                         .id(mention_id)
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_profile(name);
+                            this.toggle_profile(name, cx);
                             cx.notify();
                         })),
                 );
@@ -565,7 +565,7 @@ fn call_card(
                     .id(format!("call-summary-person-{index}-{offset}"))
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.toggle_profile(target);
+                        this.toggle_profile(target, cx);
                         cx.notify();
                     })),
             );
@@ -1815,7 +1815,7 @@ fn message_row(
                             .child(message.author)
                             .id(format!("msg-author-{index}"))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.toggle_profile(author_name);
+                                this.toggle_profile(author_name, cx);
                                 cx.notify();
                             })),
                     )
