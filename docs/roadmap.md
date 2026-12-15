@@ -130,6 +130,7 @@
 | M112 | 加入审批 | Join Approval | `join-approval` | ✅ 已完成 |
 | M113 | 加入申请通知跳转 | Join Request Notifications | `join-request-notifications` | ✅ 已完成 |
 | M114 | 邀请加入审批 | Invite Join Approval | `invite-join-approval` | ✅ 已完成 |
+| M115 | 加入申请角标 | Join Request Badge | `join-request-badge` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -754,6 +755,13 @@
 - 加入申请记录来源邀请码，开启审批时接受邀请返回 pending。
 - 审批通过才消耗邀请次数并写入使用记录，拒绝不消耗。
 - 客户端接受邀请收到 pending 时提示等待审批。
+
+### M115 加入申请角标（完成）
+
+- 打开服务器设置时静默拉取待处理数量，侧栏「加入申请」显示角标。
+- 收到当前服务器申请通知时更新角标或刷新列表。
+- 处理申请后数量同步；侧栏分类文案接入翻译。
+
 
 
 

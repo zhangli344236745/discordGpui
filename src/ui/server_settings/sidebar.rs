@@ -100,16 +100,35 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 })
                 .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
                 .child(ico(*icon, Size::Small))
-                .child(*label)
-                .when(active, |el| {
-                    el.child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .justify_end()
-                            .child(ico(IconName::Check, Size::XSmall)),
-                    )
-                })
+                .child(translated)
+                .when(
+                    active
+                        || (*section == crate::app::ServerSettingsSection::JoinRequests
+                            && app.join_requests_pending > 0),
+                    |el| {
+                        let pending = if *section
+                            == crate::app::ServerSettingsSection::JoinRequests
+                        {
+                            app.join_requests_pending
+                        } else {
+                            0
+                        };
+                        el.child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .justify_end()
+                                .gap_1()
+                                .items_center()
+                                .when(pending > 0, |row| {
+                                    row.child(crate::ui::unread_badge(pending))
+                                })
+                                .when(active, |row| {
+                                    row.child(ico(IconName::Check, Size::XSmall))
+                                }),
+                        )
+                    },
+                )
                 .id(id)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.select_server_settings_section(value, window, cx);

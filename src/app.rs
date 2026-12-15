@@ -1338,6 +1338,7 @@ pub struct DiscordApp {
     pub(crate) template_review_notice: Option<&'static str>,
     pub(crate) server_join_requests: Vec<crate::net::dto::JoinRequestDto>,
     pub(crate) join_requests_loading: bool,
+    pub(crate) join_requests_pending: usize,
     pub(crate) join_requests_notice: Option<&'static str>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
@@ -3916,6 +3917,7 @@ impl DiscordApp {
             template_review_notice: None,
             server_join_requests: Vec::new(),
             join_requests_loading: false,
+            join_requests_pending: 0,
             join_requests_notice: None,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
@@ -4904,12 +4906,30 @@ impl DiscordApp {
     pub(crate) fn ingest_backend_notifications(
         &mut self,
         items: Vec<crate::net::dto::NotificationDto>,
+        cx: &mut Context<Self>,
     ) {
         let mapped: Vec<Notification> = items
             .iter()
             .map(|item| self.notification_from_dto(item))
             .collect();
+        let has_join_request = mapped.iter().any(|notification| {
+            notification.kind == NotificationKind::JoinRequest
+                && matches!(
+                    notification.target,
+                    NotificationTarget::ServerJoinRequests(server)
+                        if server == self.active_server
+                )
+        });
         self.backend_notifications = mapped;
+        if has_join_request {
+            if self.show_server_settings
+                && self.server_settings_section == ServerSettingsSection::JoinRequests
+            {
+                self.refresh_join_requests(cx);
+            } else {
+                self.refresh_join_requests_badge(cx);
+            }
+        }
     }
 
     /// 加载更早的通知（游标为当前列表最后一条的服务端 id）。
@@ -20627,6 +20647,8 @@ impl DiscordApp {
         self.close_thread(); self.close_read_receipts(); self.close_edit_history();
         self.member_menu = None;
         self.server_settings_section = ServerSettingsSection::Overview;
+        self.join_requests_pending = 0;
+        self.refresh_join_requests_badge(cx);
         self.boost_notice = None;
         self.invite_copied_code = None;
         self.show_settings = false;
@@ -22602,6 +22624,39 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn refresh_join_requests_badge(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            self.join_requests_pending = 0;
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::JoinRequestDto>>(
+                    api::join_requests(&server_id, "pending"),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(rows) = result {
+                    app.join_requests_pending = rows.len();
+                    if app.show_server_settings
+                        && app.server_settings_section == ServerSettingsSection::JoinRequests
+                    {
+                        app.server_join_requests = rows;
+                    }
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn refresh_join_requests(&mut self, cx: &mut Context<Self>) {
         if !self.is_online() {
             self.server_join_requests.clear();
@@ -22627,6 +22682,7 @@ impl DiscordApp {
                 app.join_requests_loading = false;
                 match result {
                     Ok(rows) => {
+                        app.join_requests_pending = rows.len();
                         app.server_join_requests = rows;
                         app.join_requests_notice = None;
                     }
@@ -28377,7 +28433,7 @@ impl DiscordApp {
                         let _ = this.update(cx, |app, cx| {
                             if let Ok(page) = result {
                                 app.notification_has_more = page.has_more;
-                                app.ingest_backend_notifications(page.items);
+                                app.ingest_backend_notifications(page.items, cx);
                                 cx.notify();
                             }
                         });
