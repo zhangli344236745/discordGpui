@@ -206,7 +206,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/friend-notes` | 我的全部好友备注 | 资料卡 |
 | PUT | `/friend-notes/{id}` | 保存或清除好友备注 | 备注弹层 |
 
-### 3.5 服务器（12）
+### 3.5 服务器（13）
 
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
@@ -219,6 +219,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/servers/{id}/templates` | 本服务器保存的模板（需 `MANAGE_SERVER`） | 设置 → 服务器模板 |
 | POST | `/servers/{id}/template` | 保存当前分类/频道为模板 | 同上 |
 | DELETE | `/servers/{id}/templates/{tid}` | 删除模板 | 同上 |
+| POST | `/servers/{id}/templates/apply` | 把模板结构合并到该服务器 | 模板详情「应用到服务器」 |
 | GET | `/templates` | 公开模板目录（`q`、`limit`；按使用次数排序） | 新建弹层「热门模板」 |
 | GET | `/templates/{code}` | 公开模板摘要（名称/说明/使用次数/结构规模 + `preview` 分类频道） | 模板码预览 |
 | GET | `/discover/servers` | 公开服务器（`q`、`category`、`cursor`） | `discover.rs` |

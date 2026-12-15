@@ -119,3 +119,46 @@ async def test_public_template_directory(client: AsyncClient, world: dict) -> No
 
     limited = await client.get("/api/v1/templates?limit=1")
     assert [row["code"] for row in limited.json()] == [first["code"]]
+
+
+async def test_apply_template_to_existing_server(client: AsyncClient, world: dict) -> None:
+    from tests.conftest import create_channel
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    await create_channel(client, alice, server_id, "模板专用")
+
+    template = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/template",
+            headers=alice,
+            json={"name": "应用模板"},
+        )
+    ).json()
+
+    target = (
+        await client.post("/api/v1/servers", headers=alice, json={"name": "应用目标"})
+    ).json()
+    first = await client.post(
+        f"/api/v1/servers/{target['id']}/templates/apply",
+        headers=alice,
+        json={"template_id": template["id"]},
+    )
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["channels_created"] >= 1
+    tree = await client.get(f"/api/v1/servers/{target['id']}/channels", headers=alice)
+    names = {channel["name"] for channel in tree.json()["channels"]}
+    assert "模板专用" in names
+
+    second = await client.post(
+        f"/api/v1/servers/{target['id']}/templates/apply",
+        headers=alice,
+        json={"template_id": template["id"]},
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["channels_created"] == 0
+    assert second.json()["channels_skipped"] >= 1
+
+    refreshed = await client.get(f"/api/v1/templates/{template['code']}")
+    assert refreshed.json()["usage_count"] == 2

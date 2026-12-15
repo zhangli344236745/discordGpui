@@ -40,6 +40,10 @@ class ServerTemplateCreate(BaseModel):
     description: str = Field(default="", max_length=500)
 
 
+class ServerTemplateApplyIn(BaseModel):
+    template_id: str = Field(min_length=1, max_length=24)
+
+
 class ServerTemplateOut(BaseModel):
     id: str
     code: str

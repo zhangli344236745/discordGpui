@@ -124,6 +124,7 @@
 | M106 | 模板公开目录 | Template Discovery | `template-discovery` | ✅ 已完成 |
 | M107 | 探索页模板目录 | Template Directory | `template-directory-page` | ✅ 已完成 |
 | M108 | 模板详情弹层 | Template Detail | `template-detail-modal` | ✅ 已完成 |
+| M109 | 模板应用到服务器 | Template Apply | `template-apply` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -712,6 +713,13 @@
 - 模板卡片新增「查看结构」，弹层展示分类与频道明细。
 - 详情加载/失败状态明确，保留模板基础信息。
 - 详情内可直接用模板创建并预填模板码。
+
+### M109 模板应用到服务器（完成）
+
+- 新增模板合并接口，按名称去重补齐分类与频道并累计使用次数。
+- 模板详情新增「应用到服务器」选择器，成功后提示。
+- 应用到当前服务器时实时刷新结构。
+
 
 
 

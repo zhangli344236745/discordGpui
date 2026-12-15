@@ -40,6 +40,7 @@ from app.schemas.guild import (
     ServerIconIn,
     ServerOut,
     ServerPatch,
+    ServerTemplateApplyIn,
     ServerTemplateCreate,
     ServerTemplateOut,
 )
@@ -316,6 +317,17 @@ async def save_server_template(
             for category in categories
         ]
     }
+    orphans = [channel for channel in channels if channel.category_id is None]
+    if orphans:
+        structure["categories"].append(
+            {
+                "name": "未分类",
+                "channels": [
+                    {"name": channel.name, "kind": channel.kind, "topic": channel.topic or ""}
+                    for channel in orphans
+                ],
+            }
+        )
     code = new_code(10)
     while await db.scalar(
         select(ServerTemplate.id).where(ServerTemplate.code == code)
@@ -358,6 +370,112 @@ async def list_server_templates(
         )
     ).all()
     return [_template_out(row) for row in rows]
+
+
+@router.post("/{server_id}/templates/apply")
+async def apply_server_template(
+    server_id: str,
+    body: ServerTemplateApplyIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    template = await db.get(ServerTemplate, body.template_id)
+    if template is None:
+        raise not_found("服务器模板")
+    structure = template.structure or {}
+    categories = list(
+        (
+            await db.scalars(
+                select(Category).where(Category.server_id == server_id)
+            )
+        ).all()
+    )
+    channels = list(
+        (
+            await db.scalars(
+                select(Channel).where(Channel.server_id == server_id)
+            )
+        ).all()
+    )
+    by_category_name = {category.name.casefold(): category for category in categories}
+    next_category_position = max(
+        (category.position for category in categories), default=-1
+    ) + 1
+    created_categories = 0
+    created_channels = 0
+    skipped_channels = 0
+    for category_spec in structure.get("categories") or []:
+        name = str(category_spec.get("name") or "分类").strip()[:100] or "分类"
+        category = by_category_name.get(name.casefold())
+        if category is None:
+            category = Category(
+                id=new_id(),
+                server_id=server_id,
+                name=name,
+                position=next_category_position,
+            )
+            next_category_position += 1
+            db.add(category)
+            await db.flush()
+            by_category_name[name.casefold()] = category
+            created_categories += 1
+        existing = {
+            channel.name.casefold()
+            for channel in channels
+            if channel.category_id == category.id
+        }
+        next_position = (
+            max(
+                (
+                    channel.position
+                    for channel in channels
+                    if channel.category_id == category.id
+                ),
+                default=-1,
+            )
+            + 1
+        )
+        for channel_spec in category_spec.get("channels") or []:
+            ch_name = str(channel_spec.get("name") or "频道").strip()[:100] or "频道"
+            if ch_name.casefold() in existing:
+                skipped_channels += 1
+                continue
+            kind = str(channel_spec.get("kind") or "text")
+            if kind not in {"text", "voice", "forum", "stage"}:
+                kind = "text"
+            channel = Channel(
+                id=new_id(),
+                server_id=server_id,
+                category_id=category.id,
+                name=ch_name,
+                kind=kind,
+                topic=str(channel_spec.get("topic") or "")[:1024],
+                position=next_position,
+            )
+            next_position += 1
+            db.add(channel)
+            channels.append(channel)
+            existing.add(ch_name.casefold())
+            created_channels += 1
+    template.usage_count += 1
+    audit.log(
+        db,
+        server_id,
+        ctx.user.id,
+        audit.KIND_SERVER,
+        f"应用了服务器模板 / {template.name}",
+    )
+    await db.commit()
+    payload = {
+        "categories_created": created_categories,
+        "channels_created": created_channels,
+        "channels_skipped": skipped_channels,
+    }
+    await bus.to_server(
+        server_id, Event.SERVER_UPDATE, {"server_id": server_id, "template": template.code}
+    )
+    return payload
 
 
 @router.delete("/{server_id}/templates/{template_id}", status_code=204)

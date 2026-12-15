@@ -1815,6 +1815,11 @@ pub fn server_templates(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/templates"))
 }
 
+pub fn apply_server_template(server_id: &str, template_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/servers/{server_id}/templates/apply"))
+        .with_body(json!({ "template_id": template_id }))
+}
+
 pub fn delete_server_template(server_id: &str, template_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Delete,

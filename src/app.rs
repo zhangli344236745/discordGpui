@@ -1323,6 +1323,8 @@ pub struct DiscordApp {
     pub(crate) template_detail: Option<SavedServerTemplate>,
     pub(crate) template_detail_preview: Vec<TemplatePreviewCategory>,
     pub(crate) template_detail_loading: bool,
+    pub(crate) template_apply_target: Option<SavedServerTemplate>,
+    pub(crate) template_apply_notice: Option<&'static str>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
     pub(crate) profile_mutual_dms: usize,
@@ -3885,6 +3887,8 @@ impl DiscordApp {
             template_detail: None,
             template_detail_preview: Vec::new(),
             template_detail_loading: false,
+            template_apply_target: None,
+            template_apply_notice: None,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
             profile_mutual_dms: 0,
@@ -16018,6 +16022,64 @@ impl DiscordApp {
                         .collect();
                 }
                 cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn open_template_apply(
+        &mut self,
+        template: SavedServerTemplate,
+        cx: &mut Context<Self>,
+    ) {
+        self.template_apply_target = Some(template);
+        self.template_apply_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn close_template_apply(&mut self, cx: &mut Context<Self>) {
+        self.template_apply_target = None;
+        self.template_apply_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn apply_template_to_server(
+        &mut self,
+        server_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(template) = self.template_apply_target.clone() else {
+            return;
+        };
+        let template_id = template.id.clone();
+        let Some(net) = self.net.clone() else {
+            self.template_apply_notice = Some("应用模板需要联网");
+            cx.notify();
+            return;
+        };
+        self.template_apply_notice = None;
+        let active_id = self.remote.servers.get(&self.active_server_name()).cloned();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::apply_server_template(&server_id, &template_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.template_apply_notice = Some("模板已应用");
+                    if active_id.as_deref() == Some(server_id.as_str()) {
+                        app.refresh_structure(cx);
+                    }
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.template_apply_notice = Some(if error.status == Some(403) {
+                        "需要目标服务器的管理权限"
+                    } else {
+                        "应用模板失败"
+                    });
+                    cx.notify();
+                }
             });
         })
         .detach();

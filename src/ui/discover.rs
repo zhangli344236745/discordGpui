@@ -75,6 +75,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .when(app.template_detail.is_some(), |el| {
             el.child(template_detail_modal(app, cx))
         })
+        .when(app.template_apply_target.is_some(), |el| {
+            el.child(template_apply_modal(app, cx))
+        })
 }
 
 /// 内容区：标题说明 + 分类 chips + 服务器卡片网格 / 空状态。
@@ -293,6 +296,7 @@ fn template_detail_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div 
         return div();
     };
     let code = template.code.clone();
+    let detail_template = template.clone();
     let mut preview = v_flex().w_full().gap_2();
     if app.template_detail_loading {
         preview = preview.child(
@@ -417,16 +421,29 @@ fn template_detail_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div 
                 .child(preview),
         )
         .child(
-            h_flex().w_full().justify_end().child(crate::ui::filter_chip(
-                crate::i18n::t("用模板创建"),
-                true,
-                "template-detail-use",
-                Box::new(move |this, window, cx| {
-                    this.close_template_detail(cx);
-                    this.open_create_server_with_template(code.clone(), window, cx);
-                }),
-                cx,
-            )),
+            h_flex()
+                .w_full()
+                .justify_end()
+                .gap_2()
+                .child(crate::ui::filter_chip(
+                    crate::i18n::t("应用到服务器"),
+                    false,
+                    "template-detail-apply",
+                    Box::new(move |this, _, cx| {
+                        this.open_template_apply(detail_template.clone(), cx)
+                    }),
+                    cx,
+                ))
+                .child(crate::ui::filter_chip(
+                    crate::i18n::t("用模板创建"),
+                    true,
+                    "template-detail-use",
+                    Box::new(move |this, window, cx| {
+                        this.close_template_detail(cx);
+                        this.open_create_server_with_template(code.clone(), window, cx);
+                    }),
+                    cx,
+                )),
         );
 
     div()
@@ -442,6 +459,129 @@ fn template_detail_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div 
                 .size_full()
                 .id("template-detail-backdrop")
                 .on_click(cx.listener(|this, _, _, cx| this.close_template_detail(cx))),
+        )
+        .child(card)
+}
+
+fn template_apply_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let Some(template) = &app.template_apply_target else {
+        return div();
+    };
+    let mut rows = v_flex().w_full().gap_1();
+    for (index, server) in app.servers.iter().enumerate() {
+        let Some(server_id) = app.remote.servers.get(&server.name).cloned() else {
+            continue;
+        };
+        rows = rows.child(
+            h_flex()
+                .w_full()
+                .px_2()
+                .py_1()
+                .gap_2()
+                .items_center()
+                .rounded(px(4.))
+                .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                .id(format!("template-apply-server-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.apply_template_to_server(server_id.clone(), cx)
+                }))
+                .child(ico(IconName::Server, Size::XSmall))
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(13.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(server.name.clone()),
+                ),
+        );
+    }
+
+    let card = v_flex()
+        .absolute()
+        .left(px(300.))
+        .top(px(120.))
+        .w(px(420.))
+        .max_h(px(520.))
+        .gap_3()
+        .p_4()
+        .rounded(px(10.))
+        .bg(rgb(palette::bg_chat()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .shadow_lg()
+        .child(
+            h_flex()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    v_flex()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(crate::i18n::t("应用模板到服务器")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_muted()))
+                                .child(format!(
+                                    "{} · {}",
+                                    template.name, template.code
+                                )),
+                        ),
+                )
+                .child(crate::ui::close_button(
+                    "template-apply-close",
+                    Box::new(|this, _, cx| this.close_template_apply(cx)),
+                    cx,
+                )),
+        )
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t(
+                    "只补齐缺失的分类与频道，已存在的同名项会跳过。",
+                )),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .id("template-apply-scroll")
+                .overflow_y_scroll()
+                .child(rows),
+        );
+    let card = if let Some(notice) = app.template_apply_notice {
+        card.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::accent()))
+                .child(crate::i18n::t(notice)),
+        )
+    } else {
+        card
+    };
+
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .id("template-apply-backdrop")
+                .on_click(cx.listener(|this, _, _, cx| this.close_template_apply(cx))),
         )
         .child(card)
 }
