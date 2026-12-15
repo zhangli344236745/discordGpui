@@ -1185,6 +1185,19 @@ pub struct SavedServerTemplate {
     pub channels: u32,
 }
 
+/// 模板结构预览：分类与频道（只用于新建前展示）。
+#[derive(Clone)]
+pub struct TemplatePreviewChannel {
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Clone)]
+pub struct TemplatePreviewCategory {
+    pub name: String,
+    pub channels: Vec<TemplatePreviewChannel>,
+}
+
 /// 成员审核备注：仅对具备审核权限的成员可见。
 #[derive(Clone)]
 pub struct MemberNote {

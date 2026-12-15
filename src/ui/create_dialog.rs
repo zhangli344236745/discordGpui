@@ -258,18 +258,133 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                                         .child(crate::i18n::t("或用模板码")),
                                 )
                                 .child(
-                                    div()
+                                    h_flex()
                                         .w_full()
-                                        .rounded(px(6.))
-                                        .bg(rgb(palette::bg_composer()))
+                                        .items_center()
+                                        .gap_2()
                                         .child(
-                                            <Input as Sizable>::with_size(
-                                                Input::new(&app.template_code_input),
-                                                Size::Small,
-                                            )
-                                            .w_full(),
-                                        ),
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .rounded(px(6.))
+                                                .bg(rgb(palette::bg_composer()))
+                                                .child(
+                                                    <Input as Sizable>::with_size(
+                                                        Input::new(&app.template_code_input),
+                                                        Size::Small,
+                                                    )
+                                                    .w_full(),
+                                                ),
+                                        )
+                                        .child(crate::ui::filter_chip(
+                                            crate::i18n::t("预览模板"),
+                                            false,
+                                            "template-code-preview",
+                                            Box::new(|this, _, cx| {
+                                                this.preview_server_template(cx)
+                                            }),
+                                            cx,
+                                        )),
                                 )
+                                .when(app.template_preview_notice.is_some(), |el| {
+                                    el.child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(rgb(palette::danger()))
+                                            .child(
+                                                app.template_preview_notice
+                                                    .unwrap_or_default(),
+                                            ),
+                                    )
+                                })
+                                .when(!app.template_preview_categories.is_empty(), |el| {
+                                    let mut panel = v_flex()
+                                        .w_full()
+                                        .gap_2()
+                                        .p_2()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_sidebar()))
+                                        .child(
+                                            h_flex()
+                                                .w_full()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap_2()
+                                                .child(
+                                                    div()
+                                                        .min_w_0()
+                                                        .truncate()
+                                                        .text_size(px(12.))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(rgb(palette::text_primary()))
+                                                        .child(format!(
+                                                            "{} · {}",
+                                                            app.template_preview_name,
+                                                            app.template_preview_code
+                                                        )),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex_shrink_0()
+                                                        .text_size(px(11.))
+                                                        .text_color(rgb(palette::text_dim()))
+                                                        .child(if crate::i18n::is_en() {
+                                                            format!(
+                                                                "{} uses",
+                                                                app.template_preview_usage
+                                                            )
+                                                        } else {
+                                                            format!(
+                                                                "使用 {} 次",
+                                                                app.template_preview_usage
+                                                            )
+                                                        }),
+                                                ),
+                                        );
+                                    if !app.template_preview_description.is_empty() {
+                                        panel = panel.child(
+                                            div()
+                                                .text_size(px(11.))
+                                                .text_color(rgb(palette::text_muted()))
+                                                .child(app.template_preview_description.clone()),
+                                        );
+                                    }
+                                    for category in &app.template_preview_categories {
+                                        let mut channels = h_flex().flex_wrap().gap_1();
+                                        for channel in &category.channels {
+                                            let prefix = match channel.kind.as_str() {
+                                                "voice" | "stage" => "#",
+                                                "forum" => "▤",
+                                                _ => "#",
+                                            };
+                                            channels = channels.child(
+                                                div()
+                                                    .px_1()
+                                                    .rounded(px(3.))
+                                                    .bg(rgb(palette::bg_channel_hover()))
+                                                    .text_size(px(10.))
+                                                    .text_color(rgb(palette::text_secondary()))
+                                                    .child(format!(
+                                                        "{prefix}{}",
+                                                        channel.name
+                                                    )),
+                                            );
+                                        }
+                                        panel = panel.child(
+                                            v_flex()
+                                                .gap_1()
+                                                .child(
+                                                    div()
+                                                        .text_size(px(11.))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(rgb(palette::text_muted()))
+                                                        .child(category.name.clone()),
+                                                )
+                                                .child(channels),
+                                        );
+                                    }
+                                    el.child(panel)
+                                })
                                 .child(
                                     div()
                                         .text_size(px(11.))

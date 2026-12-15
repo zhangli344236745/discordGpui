@@ -35,6 +35,16 @@ async def test_server_template_lifecycle(client: AsyncClient, world: dict) -> No
     public = await client.get(f"/api/v1/templates/{code}")
     assert public.status_code == 200, public.text
     assert public.json()["description"] == "分类与频道结构"
+    preview = public.json()["preview"]
+    assert len(preview) >= 2
+    preview_names = {category["name"] for category in preview}
+    assert "文字频道" in preview_names
+    preview_channels = {
+        channel["name"]
+        for category in preview
+        for channel in category["channels"]
+    }
+    assert {"一般", "大厅"} <= preview_channels
 
     made = await client.post(
         "/api/v1/servers",

@@ -25,7 +25,8 @@ use crate::data::{
     MemberGroup, Message, Notification, NotificationKind, NotificationTarget, NotifyLevel,
     PermissionGrant, PermissionState, Poll, Reaction, RolePermissionPreset,
     ReadReceipt,
-    ReplyRef, Role, SavedServerTemplate, SearchHit, Server, ServerBoost, Booster, ServerEvent, ServerFolder, ServerWelcome, Sticker, ThreadReply,
+    ReplyRef, Role, SavedServerTemplate, SearchHit, Server, ServerBoost, Booster, ServerEvent, ServerFolder, ServerWelcome, Sticker,
+    TemplatePreviewCategory, TemplatePreviewChannel, ThreadReply,
     UserStatus, VoiceParticipant, WelcomeRule,
 };
 use crate::net::dto::{
@@ -1308,6 +1309,12 @@ pub struct DiscordApp {
     pub(crate) template_desc_input: Entity<InputState>,
     pub(crate) template_code_input: Entity<InputState>,
     pub(crate) template_notice: Option<&'static str>,
+    pub(crate) template_preview_categories: Vec<TemplatePreviewCategory>,
+    pub(crate) template_preview_name: String,
+    pub(crate) template_preview_description: String,
+    pub(crate) template_preview_usage: u32,
+    pub(crate) template_preview_code: String,
+    pub(crate) template_preview_notice: Option<&'static str>,
     pub(crate) server_settings_search: Entity<InputState>,
     pub(crate) server_settings_query: String,
     pub(crate) server_name_edit: Entity<InputState>,
@@ -3086,6 +3093,23 @@ impl DiscordApp {
         })
         .detach();
 
+        cx.subscribe_in(&template_code_input, window, |this, _, event: &InputEvent, _, cx| {
+            match event {
+                InputEvent::Change => {
+                    let value = this.template_code_input.read(cx).value().trim().to_lowercase();
+                    if value != this.template_preview_code {
+                        this.template_preview_categories.clear();
+                        this.template_preview_notice = None;
+                    }
+                }
+                InputEvent::PressEnter { secondary: false, .. } => {
+                    this.preview_server_template(cx);
+                }
+                _ => {}
+            }
+        })
+        .detach();
+
         cx.subscribe_in(&custom_status_custom_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.apply_custom_status_minutes(cx);
@@ -3835,6 +3859,12 @@ impl DiscordApp {
             template_desc_input,
             template_code_input,
             template_notice: None,
+            template_preview_categories: Vec::new(),
+            template_preview_name: String::new(),
+            template_preview_description: String::new(),
+            template_preview_usage: 0,
+            template_preview_code: String::new(),
+            template_preview_notice: None,
             server_settings_search,
             server_settings_query: String::new(),
             server_name_edit,
@@ -6530,6 +6560,12 @@ impl DiscordApp {
         self.create_template = None;
         self.template_code_input
             .update(cx, |input, cx| input.set_value("", window, cx));
+        self.template_preview_categories.clear();
+        self.template_preview_code.clear();
+        self.template_preview_name.clear();
+        self.template_preview_description.clear();
+        self.template_preview_usage = 0;
+        self.template_preview_notice = None;
         self.show_create_server = true;
         self.show_create_channel = false;
         self.channel_menu = None;
@@ -15764,6 +15800,72 @@ impl DiscordApp {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn preview_server_template(&mut self, cx: &mut Context<Self>) {
+        let code = self
+            .template_code_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_lowercase();
+        if code.is_empty() {
+            self.template_preview_notice = Some("请输入模板码");
+            cx.notify();
+            return;
+        }
+        if !self.is_online() {
+            self.template_preview_notice = Some("预览模板需要联网");
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.template_preview_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::ServerTemplateDto>(
+                    api::server_template(&code),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(row) => {
+                    app.template_preview_name = row.name;
+                    app.template_preview_description = row.description;
+                    app.template_preview_usage = row.usage_count;
+                    app.template_preview_code = row.code;
+                    app.template_preview_categories = row
+                        .preview
+                        .into_iter()
+                        .map(|category| TemplatePreviewCategory {
+                            name: category.name,
+                            channels: category
+                                .channels
+                                .into_iter()
+                                .map(|channel| TemplatePreviewChannel {
+                                    name: channel.name,
+                                    kind: channel.kind,
+                                })
+                                .collect(),
+                        })
+                        .collect();
+                    app.template_preview_notice = None;
+                    cx.notify();
+                }
+                Err(_) => {
+                    app.template_preview_categories.clear();
+                    app.template_preview_name.clear();
+                    app.template_preview_description.clear();
+                    app.template_preview_usage = 0;
+                    app.template_preview_notice = Some("模板码无效或已删除");
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     pub(crate) fn save_server_template(&mut self, cx: &mut Context<Self>) {

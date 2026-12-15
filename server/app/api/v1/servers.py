@@ -55,11 +55,11 @@ discover_router = APIRouter(prefix="/discover", tags=["discover"])
 template_router = APIRouter(prefix="/templates", tags=["templates"])
 
 
-def _template_out(row: ServerTemplate) -> dict:
+def _template_out(row: ServerTemplate, with_preview: bool = False) -> dict:
     structure = row.structure or {}
     categories = structure.get("categories") or []
     channels = sum(len(category.get("channels") or []) for category in categories)
-    return {
+    payload = {
         "id": row.id,
         "code": row.code,
         "name": row.name,
@@ -69,6 +69,21 @@ def _template_out(row: ServerTemplate) -> dict:
         "channels": channels,
         "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
     }
+    if with_preview:
+        payload["preview"] = [
+            {
+                "name": str(category.get("name") or "分类"),
+                "channels": [
+                    {
+                        "name": str(channel.get("name") or "频道"),
+                        "kind": str(channel.get("kind") or "text"),
+                    }
+                    for channel in (category.get("channels") or [])
+                ],
+            }
+            for category in categories
+        ]
+    return payload
 
 
 async def _apply_structure(db: AsyncSession, server_id: str, structure: dict) -> None:
@@ -376,7 +391,7 @@ async def get_server_template(
     )
     if row is None:
         raise not_found("服务器模板")
-    return ServerTemplateOut(**_template_out(row))
+    return ServerTemplateOut(**_template_out(row, with_preview=True))
 
 
 @router.get("/{server_id}", response_model=ServerOut)

@@ -1852,6 +1852,22 @@ pub struct BlockDto {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct TemplatePreviewChannelDto {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub kind: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct TemplatePreviewCategoryDto {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub channels: Vec<TemplatePreviewChannelDto>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct ServerTemplateDto {
     pub id: String,
     pub code: String,
@@ -1867,6 +1883,8 @@ pub struct ServerTemplateDto {
     pub channels: u32,
     #[serde(default)]
     pub created_at: String,
+    #[serde(default)]
+    pub preview: Vec<TemplatePreviewCategoryDto>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

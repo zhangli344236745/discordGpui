@@ -49,6 +49,7 @@ class ServerTemplateOut(BaseModel):
     categories: int
     channels: int
     created_at: str
+    preview: list[dict] | None = None
 
 
 class ServerIconIn(BaseModel):
