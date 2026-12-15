@@ -1315,6 +1315,7 @@ pub struct DiscordApp {
     pub(crate) template_preview_usage: u32,
     pub(crate) template_preview_code: String,
     pub(crate) template_preview_notice: Option<&'static str>,
+    pub(crate) public_templates: Vec<SavedServerTemplate>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
     pub(crate) profile_mutual_dms: usize,
@@ -3869,6 +3870,7 @@ impl DiscordApp {
             template_preview_usage: 0,
             template_preview_code: String::new(),
             template_preview_notice: None,
+            public_templates: Vec::new(),
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
             profile_mutual_dms: 0,
@@ -6575,6 +6577,7 @@ impl DiscordApp {
         self.template_preview_usage = 0;
         self.template_preview_notice = None;
         self.show_create_server = true;
+        self.refresh_public_templates(cx);
         self.show_create_channel = false;
         self.channel_menu = None;
         self.show_server_menu = false;
@@ -15906,6 +15909,57 @@ impl DiscordApp {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn refresh_public_templates(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            self.public_templates.clear();
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ServerTemplateDto>>(
+                    api::public_server_templates(6),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Ok(rows) = result {
+                    app.public_templates = rows
+                        .into_iter()
+                        .map(|row| SavedServerTemplate {
+                            id: row.id,
+                            code: row.code,
+                            name: row.name,
+                            description: row.description,
+                            usage_count: row.usage_count,
+                            categories: row.categories,
+                            channels: row.channels,
+                        })
+                        .collect();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn use_public_template(
+        &mut self,
+        code: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.template_code_input
+            .update(cx, |input, cx| input.set_value(code, window, cx));
+        self.template_preview_categories.clear();
+        self.template_preview_notice = None;
+        self.preview_server_template(cx);
+        cx.notify();
     }
 
     pub(crate) fn preview_server_template(&mut self, cx: &mut Context<Self>) {

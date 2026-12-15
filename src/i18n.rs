@@ -306,6 +306,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "请输入模板码" => "Enter a template code",
         "预览模板需要联网" => "Template preview requires a connection",
         "模板码无效或已删除" => "Invalid or deleted template code",
+        "热门模板" => "Popular templates",
         "共同关系" => "Shared connections",
         "共同服务器" => "Mutual servers",
         "共同好友" => "Mutual friends",

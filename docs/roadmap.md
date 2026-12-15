@@ -121,6 +121,7 @@
 | M103 | 设置搜索关键词 | Settings Search | `settings-search-keywords` | ✅ 已完成 |
 | M104 | 资料卡共同关系 | Profile Mutuals | `profile-mutual` | ✅ 已完成 |
 | M105 | 共同关系跳转 | Mutual Links | `profile-mutual-links` | ✅ 已完成 |
+| M106 | 模板公开目录 | Template Discovery | `template-discovery` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -691,6 +692,13 @@
 - 共同服务器芯片可切换到对应服务器并关闭资料卡。
 - 共同好友芯片可打开对方资料卡。
 - 目标不存在时点击无副作用，共同私信保持只读。
+
+### M106 模板公开目录（完成）
+
+- 新增公开模板目录接口，支持搜索、数量限制与使用次数排序。
+- 新建服务器弹层展示热门模板芯片，点击填入模板码并预览。
+- 目录排序、搜索与 limit 均有服务端测试。
+
 
 
 

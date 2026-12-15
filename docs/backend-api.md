@@ -219,6 +219,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/servers/{id}/templates` | 本服务器保存的模板（需 `MANAGE_SERVER`） | 设置 → 服务器模板 |
 | POST | `/servers/{id}/template` | 保存当前分类/频道为模板 | 同上 |
 | DELETE | `/servers/{id}/templates/{tid}` | 删除模板 | 同上 |
+| GET | `/templates` | 公开模板目录（`q`、`limit`；按使用次数排序） | 新建弹层「热门模板」 |
 | GET | `/templates/{code}` | 公开模板摘要（名称/说明/使用次数/结构规模 + `preview` 分类频道） | 模板码预览 |
 | GET | `/discover/servers` | 公开服务器（`q`、`category`、`cursor`） | `discover.rs` |
 | POST | `/discover/servers/{id}/join` | 加入，返回 `welcome` 配置 | 探索页「加入」 |

@@ -382,6 +382,31 @@ async def delete_server_template(
     await db.commit()
 
 
+@template_router.get("", response_model=list[ServerTemplateOut])
+async def list_public_templates(
+    q: str | None = Query(default=None, max_length=80),
+    limit: int = Query(default=5, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    query = select(ServerTemplate)
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        query = query.where(
+            or_(
+                ServerTemplate.name.ilike(pattern),
+                ServerTemplate.description.ilike(pattern),
+            )
+        )
+    rows = (
+        await db.scalars(
+            query.order_by(
+                ServerTemplate.usage_count.desc(), ServerTemplate.created_at.desc()
+            ).limit(limit)
+        )
+    ).all()
+    return [_template_out(row) for row in rows]
+
+
 @template_router.get("/{code}", response_model=ServerTemplateOut)
 async def get_server_template(
     code: str, db: AsyncSession = Depends(get_db)

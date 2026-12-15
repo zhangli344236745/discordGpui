@@ -247,6 +247,33 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                                 )
                                 .child(grid),
                         )
+                        .when(!app.public_templates.is_empty(), |el| {
+                            let mut chips = h_flex().flex_wrap().gap_1();
+                            for (index, template) in app.public_templates.iter().enumerate() {
+                                let code = template.code.clone();
+                                chips = chips.child(crate::ui::filter_chip(
+                                    format!("{} · {}", template.name, template.usage_count),
+                                    false,
+                                    format!("public-template-{index}"),
+                                    Box::new(move |this, window, cx| {
+                                        this.use_public_template(code.clone(), window, cx)
+                                    }),
+                                    cx,
+                                ));
+                            }
+                            el.child(
+                                v_flex()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(rgb(palette::text_secondary()))
+                                            .child(crate::i18n::t("热门模板")),
+                                    )
+                                    .child(chips),
+                            )
+                        })
                         .child(
                             v_flex()
                                 .gap_1()

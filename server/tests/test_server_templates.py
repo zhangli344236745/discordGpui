@@ -79,3 +79,43 @@ async def test_server_template_lifecycle(client: AsyncClient, world: dict) -> No
         json={"name": "删除后", "template_code": code},
     )
     assert after.status_code == 404
+
+
+async def test_public_template_directory(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+
+    first = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/template",
+            headers=alice,
+            json={"name": "人气模板", "description": "热门结构"},
+        )
+    ).json()
+    second = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/template",
+            headers=alice,
+            json={"name": "冷门模板", "description": "其它结构"},
+        )
+    ).json()
+
+    # 使用一次 first，使其在目录中排到前面。
+    made = await client.post(
+        "/api/v1/servers",
+        headers=alice,
+        json={"name": "人气实例", "template_code": first["code"]},
+    )
+    assert made.status_code == 201, made.text
+
+    listed = await client.get("/api/v1/templates")
+    assert listed.status_code == 200, listed.text
+    codes = [row["code"] for row in listed.json()]
+    assert codes[0] == first["code"]
+    assert second["code"] in codes
+
+    searched = await client.get("/api/v1/templates?q=冷门")
+    assert [row["code"] for row in searched.json()] == [second["code"]]
+
+    limited = await client.get("/api/v1/templates?limit=1")
+    assert [row["code"] for row in limited.json()] == [first["code"]]
