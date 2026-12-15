@@ -16,6 +16,7 @@ const CATEGORIES: [&str; 7] = ["全部", "游戏", "科技", "设计", "音乐",
 /// 探索页整体布局：顶栏（标题/搜索/关闭）+ 可滚动内容区。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     v_flex()
+        .relative()
         .flex_1()
         .min_w_0()
         .h_full()
@@ -71,6 +72,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .overflow_y_scroll()
                 .child(content(app, cx)),
         )
+        .when(app.template_detail.is_some(), |el| {
+            el.child(template_detail_modal(app, cx))
+        })
 }
 
 /// 内容区：标题说明 + 分类 chips + 服务器卡片网格 / 空状态。
@@ -284,6 +288,164 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         })
 }
 
+fn template_detail_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let Some(template) = &app.template_detail else {
+        return div();
+    };
+    let code = template.code.clone();
+    let mut preview = v_flex().w_full().gap_2();
+    if app.template_detail_loading {
+        preview = preview.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_muted()))
+                .child(crate::i18n::t("正在加载模板…")),
+        );
+    } else if app.template_detail_preview.is_empty() {
+        preview = preview.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("模板结构加载失败")),
+        );
+    } else {
+        for category in &app.template_detail_preview {
+            let mut channels = h_flex().flex_wrap().gap_1();
+            for channel in &category.channels {
+                let prefix = match channel.kind.as_str() {
+                    "voice" | "stage" => "🔊",
+                    "forum" => "▤",
+                    _ => "#",
+                };
+                channels = channels.child(
+                    div()
+                        .px_1()
+                        .rounded(px(3.))
+                        .bg(rgb(palette::bg_channel_hover()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .child(format!("{prefix}{}", channel.name)),
+                );
+            }
+            preview = preview.child(
+                v_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_muted()))
+                            .child(category.name.clone()),
+                    )
+                    .child(channels),
+            );
+        }
+    }
+
+    let card = v_flex()
+        .absolute()
+        .left(px(240.))
+        .top(px(84.))
+        .w(px(480.))
+        .max_h(px(640.))
+        .gap_3()
+        .p_5()
+        .rounded(px(10.))
+        .bg(rgb(palette::bg_chat()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .shadow_lg()
+        .child(
+            h_flex()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    v_flex()
+                        .min_w_0()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(17.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(template.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(format!(
+                                    "{} · {} {} · {} {}",
+                                    template.code,
+                                    template.usage_count,
+                                    crate::i18n::t("次使用"),
+                                    template.categories,
+                                    crate::i18n::t("个分类")
+                                )),
+                        ),
+                )
+                .child(crate::ui::close_button(
+                    "template-detail-close",
+                    Box::new(|this, _, cx| this.close_template_detail(cx)),
+                    cx,
+                )),
+        )
+        .when(!template.description.is_empty(), |el| {
+            el.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_muted()))
+                    .child(template.description.clone()),
+            )
+        })
+        .child(
+            div()
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(palette::text_secondary()))
+                .child(crate::i18n::t("模板结构")),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .id("template-detail-scroll")
+                .overflow_y_scroll()
+                .child(preview),
+        )
+        .child(
+            h_flex().w_full().justify_end().child(crate::ui::filter_chip(
+                crate::i18n::t("用模板创建"),
+                true,
+                "template-detail-use",
+                Box::new(move |this, window, cx| {
+                    this.close_template_detail(cx);
+                    this.open_create_server_with_template(code.clone(), window, cx);
+                }),
+                cx,
+            )),
+        );
+
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .id("template-detail-backdrop")
+                .on_click(cx.listener(|this, _, _, cx| this.close_template_detail(cx))),
+        )
+        .child(card)
+}
+
 fn templates_content(
     app: &DiscordApp,
     cx: &mut Context<DiscordApp>,
@@ -394,6 +556,7 @@ fn template_card(
     cx: &mut Context<DiscordApp>,
 ) -> Div {
     let code = template.code.clone();
+    let detail = template.clone();
     let usage = template.usage_count;
     let categories = template.categories;
     let channels = template.channels;
@@ -454,15 +617,28 @@ fn template_card(
         )
         .child(div().flex_1())
         .child(
-            h_flex().w_full().justify_end().child(crate::ui::filter_chip(
-                crate::i18n::t("用模板创建"),
-                false,
-                format!("discover-template-use-{index}"),
-                Box::new(move |this, window, cx| {
-                    this.open_create_server_with_template(code.clone(), window, cx)
-                }),
-                cx,
-            )),
+            h_flex()
+                .w_full()
+                .justify_end()
+                .gap_2()
+                .child(crate::ui::filter_chip(
+                    crate::i18n::t("查看结构"),
+                    false,
+                    format!("discover-template-detail-{index}"),
+                    Box::new(move |this, _, cx| {
+                        this.open_template_detail(detail.clone(), cx)
+                    }),
+                    cx,
+                ))
+                .child(crate::ui::filter_chip(
+                    crate::i18n::t("用模板创建"),
+                    false,
+                    format!("discover-template-use-{index}"),
+                    Box::new(move |this, window, cx| {
+                        this.open_create_server_with_template(code.clone(), window, cx)
+                    }),
+                    cx,
+                )),
         )
 }
 

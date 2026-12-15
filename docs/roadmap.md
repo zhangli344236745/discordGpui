@@ -123,6 +123,7 @@
 | M105 | 共同关系跳转 | Mutual Links | `profile-mutual-links` | ✅ 已完成 |
 | M106 | 模板公开目录 | Template Discovery | `template-discovery` | ✅ 已完成 |
 | M107 | 探索页模板目录 | Template Directory | `template-directory-page` | ✅ 已完成 |
+| M108 | 模板详情弹层 | Template Detail | `template-detail-modal` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -705,6 +706,13 @@
 - 探索页新增服务器/模板模式切换与模板卡片网格。
 - 支持按名称/说明本地搜索，展示使用次数、结构规模与分享码。
 - 「用模板创建」直接填入模板码并预览结构。
+
+### M108 模板详情弹层（完成）
+
+- 模板卡片新增「查看结构」，弹层展示分类与频道明细。
+- 详情加载/失败状态明确，保留模板基础信息。
+- 详情内可直接用模板创建并预填模板码。
+
 
 
 

@@ -1320,6 +1320,9 @@ pub struct DiscordApp {
     pub(crate) discover_templates_loading: bool,
     pub(crate) discover_templates_loaded: bool,
     pub(crate) discover_templates_mode: bool,
+    pub(crate) template_detail: Option<SavedServerTemplate>,
+    pub(crate) template_detail_preview: Vec<TemplatePreviewCategory>,
+    pub(crate) template_detail_loading: bool,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
     pub(crate) profile_mutual_dms: usize,
@@ -3879,6 +3882,9 @@ impl DiscordApp {
             discover_templates_loading: false,
             discover_templates_loaded: false,
             discover_templates_mode: false,
+            template_detail: None,
+            template_detail_preview: Vec::new(),
+            template_detail_loading: false,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
             profile_mutual_dms: 0,
@@ -15968,6 +15974,60 @@ impl DiscordApp {
         if enabled && !self.discover_templates_loaded {
             self.refresh_discover_templates(cx);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn open_template_detail(
+        &mut self,
+        template: SavedServerTemplate,
+        cx: &mut Context<Self>,
+    ) {
+        let code = template.code.clone();
+        self.template_detail = Some(template);
+        self.template_detail_preview.clear();
+        self.template_detail_loading = true;
+        let Some(net) = self.net.clone() else {
+            self.template_detail_loading = false;
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::ServerTemplateDto>(
+                    api::server_template(&code),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.template_detail_loading = false;
+                if let Ok(row) = result {
+                    app.template_detail_preview = row
+                        .preview
+                        .into_iter()
+                        .map(|category| TemplatePreviewCategory {
+                            name: category.name,
+                            channels: category
+                                .channels
+                                .into_iter()
+                                .map(|channel| TemplatePreviewChannel {
+                                    name: channel.name,
+                                    kind: channel.kind,
+                                })
+                                .collect(),
+                        })
+                        .collect();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn close_template_detail(&mut self, cx: &mut Context<Self>) {
+        self.template_detail = None;
+        self.template_detail_preview.clear();
+        self.template_detail_loading = false;
         cx.notify();
     }
 
