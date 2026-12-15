@@ -94,6 +94,27 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         })
         .collect();
 
+    let mode_row = h_flex()
+        .flex_wrap()
+        .gap_2()
+        .child(crate::ui::filter_chip(
+            crate::i18n::t("服务器"),
+            !app.discover_templates_mode,
+            "discover-mode-servers",
+            Box::new(|this, _, cx| this.set_discover_templates_mode(false, cx)),
+            cx,
+        ))
+        .child(crate::ui::filter_chip(
+            crate::i18n::t("模板"),
+            app.discover_templates_mode,
+            "discover-mode-templates",
+            Box::new(|this, _, cx| this.set_discover_templates_mode(true, cx)),
+            cx,
+        ));
+    if app.discover_templates_mode {
+        return templates_content(app, cx, mode_row);
+    }
+
     let mut chips = h_flex().flex_wrap().gap_2();
     for (index, label) in CATEGORIES.iter().enumerate() {
         let selected = match app.discover_category {
@@ -197,6 +218,7 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .child(crate::i18n::t("挑一个感兴趣的社区加入，加入后会出现在左侧服务器栏。")),
                 ),
         )
+        .child(mode_row)
         .when(app.discover_detail.is_some(), |el| {
             el.child(detail_card(app, cx))
         })
@@ -260,6 +282,188 @@ fn content(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 ),
             )
         })
+}
+
+fn templates_content(
+    app: &DiscordApp,
+    cx: &mut Context<DiscordApp>,
+    mode_row: impl IntoElement,
+) -> Div {
+    let query = app.discover_filter.trim().to_lowercase();
+    let matches: Vec<(usize, &crate::data::SavedServerTemplate)> = app
+        .discover_templates
+        .iter()
+        .enumerate()
+        .filter(|(_, template)| {
+            query.is_empty()
+                || template.name.to_lowercase().contains(&query)
+                || template.description.to_lowercase().contains(&query)
+        })
+        .collect();
+
+    let mut grid = h_flex().flex_wrap().gap_3();
+    if app.discover_templates_loading && app.discover_templates.is_empty() {
+        grid = grid.child(
+            div()
+                .py(px(48.))
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_muted()))
+                .child(crate::i18n::t("正在加载模板…")),
+        );
+    } else if matches.is_empty() {
+        grid = grid.child(
+            v_flex()
+                .w_full()
+                .py(px(56.))
+                .gap_2()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .w(px(56.))
+                        .h(px(56.))
+                        .rounded_full()
+                        .bg(rgb(palette::bg_welcome_icon()))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(rgb(palette::text_primary()))
+                        .child(ico(IconName::LayoutTemplate, Size::Large)),
+                )
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(palette::text_primary()))
+                        .child(crate::i18n::t("没有找到匹配的模板")),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_muted()))
+                        .child(crate::i18n::t("换个关键词试试")),
+                ),
+        );
+    } else {
+        for (index, template) in matches {
+            grid = grid.child(template_card(index, template, cx));
+        }
+    }
+
+    let count = app.discover_templates.len();
+    v_flex()
+        .w_full()
+        .p(px(24.))
+        .gap(px(16.))
+        .child(
+            v_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(24.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(palette::text_primary()))
+                        .child(crate::i18n::t("模板目录")),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(rgb(palette::text_muted()))
+                        .child(crate::i18n::t(
+                            "用社区分享的分类与频道结构快速创建服务器。",
+                        )),
+                ),
+        )
+        .child(mode_row)
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(if crate::i18n::is_en() {
+                    format!("{} templates", count)
+                } else {
+                    format!("共 {count} 个模板")
+                }),
+        )
+        .child(grid)
+}
+
+fn template_card(
+    index: usize,
+    template: &crate::data::SavedServerTemplate,
+    cx: &mut Context<DiscordApp>,
+) -> Div {
+    let code = template.code.clone();
+    let usage = template.usage_count;
+    let categories = template.categories;
+    let channels = template.channels;
+    v_flex()
+        .w(px(300.))
+        .min_h(px(164.))
+        .p(px(16.))
+        .gap_2()
+        .rounded(px(8.))
+        .bg(rgb(palette::bg_sidebar()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .hover(|el| el.border_color(rgb(palette::accent())))
+        .child(
+            h_flex()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(palette::text_primary()))
+                        .child(template.name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(if crate::i18n::is_en() {
+                            format!("{usage} uses")
+                        } else {
+                            format!("{usage} 次")
+                        }),
+                ),
+        )
+        .when(!template.description.is_empty(), |el| {
+            el.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_muted()))
+                    .child(template.description.clone()),
+            )
+        })
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(if crate::i18n::is_en() {
+                    format!("{categories} categories · {channels} channels · {}", template.code)
+                } else {
+                    format!("{categories} 个分类 · {channels} 个频道 · {}", template.code)
+                }),
+        )
+        .child(div().flex_1())
+        .child(
+            h_flex().w_full().justify_end().child(crate::ui::filter_chip(
+                crate::i18n::t("用模板创建"),
+                false,
+                format!("discover-template-use-{index}"),
+                Box::new(move |this, window, cx| {
+                    this.open_create_server_with_template(code.clone(), window, cx)
+                }),
+                cx,
+            )),
+        )
 }
 
 fn detail_card(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {

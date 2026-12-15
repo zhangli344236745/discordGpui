@@ -122,6 +122,7 @@
 | M104 | 资料卡共同关系 | Profile Mutuals | `profile-mutual` | ✅ 已完成 |
 | M105 | 共同关系跳转 | Mutual Links | `profile-mutual-links` | ✅ 已完成 |
 | M106 | 模板公开目录 | Template Discovery | `template-discovery` | ✅ 已完成 |
+| M107 | 探索页模板目录 | Template Directory | `template-directory-page` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -698,6 +699,13 @@
 - 新增公开模板目录接口，支持搜索、数量限制与使用次数排序。
 - 新建服务器弹层展示热门模板芯片，点击填入模板码并预览。
 - 目录排序、搜索与 limit 均有服务端测试。
+
+### M107 探索页模板目录（完成）
+
+- 探索页新增服务器/模板模式切换与模板卡片网格。
+- 支持按名称/说明本地搜索，展示使用次数、结构规模与分享码。
+- 「用模板创建」直接填入模板码并预览结构。
+
 
 
 

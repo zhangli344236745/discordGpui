@@ -1316,6 +1316,10 @@ pub struct DiscordApp {
     pub(crate) template_preview_code: String,
     pub(crate) template_preview_notice: Option<&'static str>,
     pub(crate) public_templates: Vec<SavedServerTemplate>,
+    pub(crate) discover_templates: Vec<SavedServerTemplate>,
+    pub(crate) discover_templates_loading: bool,
+    pub(crate) discover_templates_loaded: bool,
+    pub(crate) discover_templates_mode: bool,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
     pub(crate) profile_mutual_dms: usize,
@@ -3871,6 +3875,10 @@ impl DiscordApp {
             template_preview_code: String::new(),
             template_preview_notice: None,
             public_templates: Vec::new(),
+            discover_templates: Vec::new(),
+            discover_templates_loading: false,
+            discover_templates_loaded: false,
+            discover_templates_mode: false,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
             profile_mutual_dms: 0,
@@ -15948,6 +15956,70 @@ impl DiscordApp {
         .detach();
     }
 
+    pub(crate) fn set_discover_templates_mode(
+        &mut self,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.discover_templates_mode == enabled {
+            return;
+        }
+        self.discover_templates_mode = enabled;
+        if enabled && !self.discover_templates_loaded {
+            self.refresh_discover_templates(cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_discover_templates(&mut self, cx: &mut Context<Self>) {
+        if self.discover_templates_loading || !self.is_online() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.discover_templates_loading = true;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ServerTemplateDto>>(
+                    api::public_server_templates(50),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.discover_templates_loading = false;
+                if let Ok(rows) = result {
+                    app.discover_templates = rows
+                        .into_iter()
+                        .map(|row| SavedServerTemplate {
+                            id: row.id,
+                            code: row.code,
+                            name: row.name,
+                            description: row.description,
+                            usage_count: row.usage_count,
+                            categories: row.categories,
+                            channels: row.channels,
+                        })
+                        .collect();
+                    app.discover_templates_loaded = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn open_create_server_with_template(
+        &mut self,
+        code: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_create_server(window, cx);
+        self.use_public_template(code, window, cx);
+    }
+
     pub(crate) fn use_public_template(
         &mut self,
         code: String,
@@ -19661,6 +19733,7 @@ impl DiscordApp {
     /// 打开探索页：切换到独立整屏页面，保留当前频道选择以便返回。
     pub(crate) fn open_discover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.view_mode = ViewMode::Discover;
+        self.discover_templates_mode = false;
         self.refresh_discover_favorites(cx);
         self.show_voice_room = false;
         self.show_search_center = false;
