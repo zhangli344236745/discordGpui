@@ -248,6 +248,38 @@ pub fn render_server(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl Int
                                 .child(grid),
                         )
                         .child(
+                            v_flex()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(palette::text_secondary()))
+                                        .child(crate::i18n::t("或用模板码")),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .rounded(px(6.))
+                                        .bg(rgb(palette::bg_composer()))
+                                        .child(
+                                            <Input as Sizable>::with_size(
+                                                Input::new(&app.template_code_input),
+                                                Size::Small,
+                                            )
+                                            .w_full(),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(crate::i18n::t(
+                                            "填写模板码时将使用该模板，忽略上方卡片。",
+                                        )),
+                                ),
+                        )
+                        .child(
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(palette::text_dim()))

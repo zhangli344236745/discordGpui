@@ -52,6 +52,11 @@ pub(crate) const SECTIONS: &[(ServerSettingsSection, &str, IconName)] = &[
         IconName::Webhook,
     ),
     (ServerSettingsSection::Audit, "审核日志", IconName::Logs),
+    (
+        ServerSettingsSection::Templates,
+        "服务器模板",
+        IconName::LayoutTemplate,
+    ),
     (ServerSettingsSection::Boost, "加成", IconName::Sparkles),
 ];
 

@@ -206,18 +206,20 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/friend-notes` | 我的全部好友备注 | 资料卡 |
 | PUT | `/friend-notes/{id}` | 保存或清除好友备注 | 备注弹层 |
 
-### 3.5 服务器（11）
+### 3.5 服务器（12）
 
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
 | GET | `/servers` | 我加入的服务器（含未读汇总、加成等级） | `server_rail.rs` |
-| POST | `/servers` | 创建（`name`、`icon_color`、可选 `template_key`） | `create_dialog.rs` |
+| POST | `/servers` | 创建（`name`、`icon_color`、可选 `template_key` / `template_code`） | `create_dialog.rs` |
 | GET | `/servers/{id}` | 详情（简介、徽标色、成员数、加成） | `server_settings` 概览 |
 | PATCH | `/servers/{id}` | 改名 / 简介 / 徽标色（改名走审计 + 客户端迁移） | 概览保存 |
 | DELETE | `/servers/{id}` | 解散（仅 owner） | 概览（预留） |
 | POST | `/servers/{id}/leave` | 离开 | 服务器菜单「离开服务器」 |
-| GET | `/servers/{id}/templates` | 可用模板（4 个：gaming/study/design/oss） | 新建弹层 |
-| POST | `/servers/{id}/templates/apply` | 对已有服务器套模板 | 预留 |
+| GET | `/servers/{id}/templates` | 本服务器保存的模板（需 `MANAGE_SERVER`） | 设置 → 服务器模板 |
+| POST | `/servers/{id}/template` | 保存当前分类/频道为模板 | 同上 |
+| DELETE | `/servers/{id}/templates/{tid}` | 删除模板 | 同上 |
+| GET | `/templates/{code}` | 公开模板摘要（名称/说明/使用次数/结构规模） | 模板码预览 |
 | GET | `/discover/servers` | 公开服务器（`q`、`category`、`cursor`） | `discover.rs` |
 | POST | `/discover/servers/{id}/join` | 加入，返回 `welcome` 配置 | 探索页「加入」 |
 | PUT | `/servers/{id}/order` | 侧栏服务器排序 | 预留（拖拽） |
@@ -518,7 +520,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 
 ## 5. SQLite 数据模型
 
-### 5.1 表清单（53）
+### 5.1 表清单（54）
 
 ```text
 users(id, username, tag, email, password_hash, display_name, avatar_color,
@@ -538,7 +540,9 @@ servers(id, name, icon_color, description, owner_id, is_public, category,
         template_key, created_at)
 server_members(server_id, user_id, nickname, joined_at, PRIMARY KEY(server_id,user_id))
 member_notes(id, server_id, target_id, author_id, content, created_at)
-channel_favorites(user_id, channel_id, created_at, PRIMARY KEY(user_id,channel_id))
+channel_favorites(user_id, channel_id, position, created_at, PRIMARY KEY(user_id,channel_id))
+server_templates(id, code, name, description, creator_id, source_server_id,
+                 structure, usage_count, created_at)
 roles(id, server_id, name, color, position, is_everyone, created_at)
 member_roles(server_id, user_id, role_id, PRIMARY KEY(server_id,user_id,role_id))
 permission_grants(server_id, role_id, permission, state)   -- inherit/allow/deny

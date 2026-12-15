@@ -28,10 +28,27 @@ class ServerOut(BaseModel):
 
 
 class ServerCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
+    name: str = Field(default="", max_length=100)
     icon_color: int = Field(default=0x5865F2, ge=0, le=0xFFFFFF)
     template_key: str | None = Field(default=None, max_length=32)
+    template_code: str | None = Field(default=None, max_length=16)
     is_public: bool = False
+
+
+class ServerTemplateCreate(BaseModel):
+    name: str = Field(default="", max_length=100)
+    description: str = Field(default="", max_length=500)
+
+
+class ServerTemplateOut(BaseModel):
+    id: str
+    code: str
+    name: str
+    description: str
+    usage_count: int
+    categories: int
+    channels: int
+    created_at: str
 
 
 class ServerIconIn(BaseModel):

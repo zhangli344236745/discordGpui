@@ -1173,6 +1173,18 @@ fn default_folder_color() -> u32 {
     0x5865F2
 }
 
+/// 可分享的服务器结构模板（分类/频道，不含成员与消息）。
+#[derive(Clone)]
+pub struct SavedServerTemplate {
+    pub id: String,
+    pub code: String,
+    pub name: String,
+    pub description: String,
+    pub usage_count: u32,
+    pub categories: u32,
+    pub channels: u32,
+}
+
 /// 成员审核备注：仅对具备审核权限的成员可见。
 #[derive(Clone)]
 pub struct MemberNote {

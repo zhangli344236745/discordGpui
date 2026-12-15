@@ -25,7 +25,7 @@ use crate::data::{
     MemberGroup, Message, Notification, NotificationKind, NotificationTarget, NotifyLevel,
     PermissionGrant, PermissionState, Poll, Reaction, RolePermissionPreset,
     ReadReceipt,
-    ReplyRef, Role, SearchHit, Server, ServerBoost, Booster, ServerEvent, ServerFolder, ServerWelcome, Sticker, ThreadReply,
+    ReplyRef, Role, SavedServerTemplate, SearchHit, Server, ServerBoost, Booster, ServerEvent, ServerFolder, ServerWelcome, Sticker, ThreadReply,
     UserStatus, VoiceParticipant, WelcomeRule,
 };
 use crate::net::dto::{
@@ -649,6 +649,7 @@ pub(crate) enum ServerSettingsSection {
     Integrations,
     EventSubs,
     Audit,
+    Templates,
     Boost,
 }
 
@@ -1302,6 +1303,11 @@ pub struct DiscordApp {
     pub(crate) show_server_settings: bool,
     pub(crate) server_settings_section: ServerSettingsSection,
     pub(crate) server_settings_recent: Vec<ServerSettingsSection>,
+    pub(crate) server_templates: Vec<SavedServerTemplate>,
+    pub(crate) template_name_input: Entity<InputState>,
+    pub(crate) template_desc_input: Entity<InputState>,
+    pub(crate) template_code_input: Entity<InputState>,
+    pub(crate) template_notice: Option<&'static str>,
     pub(crate) server_settings_search: Entity<InputState>,
     pub(crate) server_settings_query: String,
     pub(crate) server_name_edit: Entity<InputState>,
@@ -2809,6 +2815,12 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("补充审核上下文，最多 500 字"));
         let custom_status_custom_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟（1–10080）"));
+        let template_name_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("模板名称（留空使用服务器名称）"));
+        let template_desc_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("模板说明（可选）"));
+        let template_code_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("模板码（可选）"));
         let member_notes_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索审核备注"));
         let topic_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入频道主题"));
@@ -3818,6 +3830,11 @@ impl DiscordApp {
             show_server_settings: false,
             server_settings_section: ServerSettingsSection::Overview,
             server_settings_recent: Vec::new(),
+            server_templates: Vec::new(),
+            template_name_input,
+            template_desc_input,
+            template_code_input,
+            template_notice: None,
             server_settings_search,
             server_settings_query: String::new(),
             server_name_edit,
@@ -6511,6 +6528,8 @@ impl DiscordApp {
         self.server_name_input
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.create_template = None;
+        self.template_code_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.show_create_server = true;
         self.show_create_channel = false;
         self.channel_menu = None;
@@ -6584,12 +6603,25 @@ impl DiscordApp {
                     .copied()
             });
         // 名称留空时用模板名兜底，从零创建时仍然必须填名字。
+        let template_code = self
+            .template_code_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
         let name = if typed.is_empty() {
-            template.map(|template| template.name.to_string()).unwrap_or_default()
+            template
+                .map(|template| template.name.to_string())
+                .unwrap_or_default()
         } else {
             typed
         };
-        if name.is_empty() {
+        if name.is_empty() && template_code.is_empty() {
+            return;
+        }
+        if !template_code.is_empty() && !self.is_online() {
+            self.automod_notice = Some("使用模板码创建服务器需要联网".into());
+            cx.notify();
             return;
         }
 
@@ -6597,12 +6629,27 @@ impl DiscordApp {
             && let Some(net) = self.net.clone()
         {
             let template_key = template.map(|template| template.key.to_string());
+            let code = if template_code.is_empty() {
+                None
+            } else {
+                Some(template_code.clone())
+            };
             self.server_name_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
+            self.template_code_input
                 .update(cx, |input, cx| input.set_value("", window, cx));
             self.show_create_server = false;
             cx.spawn(async move |this, cx| {
                 let result = net
-                    .execute(api::create_server(&name, template_key.as_deref(), false), true)
+                    .execute(
+                        api::create_server(
+                            &name,
+                            template_key.as_deref(),
+                            code.as_deref(),
+                            false,
+                        ),
+                        true,
+                    )
                     .await;
                 let _ = this.update(cx, |app, cx| match result {
                     Ok(value) => {
@@ -15667,6 +15714,150 @@ impl DiscordApp {
     }
 
     // ------------------------------------------------------------------
+    // 服务器模板
+    // ------------------------------------------------------------------
+
+    pub(crate) fn refresh_server_templates(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            self.server_templates.clear();
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::ServerTemplateDto>>(
+                    api::server_templates(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(rows) => {
+                    app.server_templates = rows
+                        .into_iter()
+                        .map(|row| SavedServerTemplate {
+                            id: row.id,
+                            code: row.code,
+                            name: row.name,
+                            description: row.description,
+                            usage_count: row.usage_count,
+                            categories: row.categories,
+                            channels: row.channels,
+                        })
+                        .collect();
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.template_notice =
+                        Some(if error.status == Some(403) {
+                            "需要 MANAGE_SERVER 权限"
+                        } else {
+                            "模板加载失败"
+                        });
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn save_server_template(&mut self, cx: &mut Context<Self>) {
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let name = self
+            .template_name_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let description = self
+            .template_desc_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if !self.is_online() {
+            self.template_notice = Some("保存模板需要联网");
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.template_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::save_server_template(&server_id, &name, &description),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.template_notice = Some("模板已保存");
+                    app.refresh_server_templates(cx);
+                }
+                Err(error) => {
+                    app.template_notice = Some(if error.status == Some(403) {
+                        "需要 MANAGE_SERVER 权限"
+                    } else {
+                        "模板保存失败"
+                    });
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn delete_server_template(
+        &mut self,
+        template_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.template_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::delete_server_template(&server_id, &template_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => {
+                    app.template_notice = Some("模板已删除");
+                    app.refresh_server_templates(cx);
+                }
+                Err(_) => {
+                    app.template_notice = Some("模板删除失败");
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn copy_template_code(&mut self, code: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(code));
+        self.template_notice = Some("模板码已复制");
+        cx.notify();
+    }
+
+    // ------------------------------------------------------------------
     // 好友备注
     // ------------------------------------------------------------------
 
@@ -19793,6 +19984,16 @@ impl DiscordApp {
         self.permission_notice = None;
         self.automod_notice = None;
         self.boost_notice = None;
+        self.template_notice = None;
+        if section == ServerSettingsSection::Templates {
+            self.template_name_input.update(cx, |input, cx| {
+                input.set_value("", window, cx)
+            });
+            self.template_desc_input.update(cx, |input, cx| {
+                input.set_value("", window, cx)
+            });
+            self.refresh_server_templates(cx);
+        }
         // 进角色页/权限页时默认选中第一个角色，右侧详情不至于空白。
         if (section == ServerSettingsSection::Roles || section == ServerSettingsSection::Permissions)
             && self.selected_role.is_none()

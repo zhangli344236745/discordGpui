@@ -10,7 +10,7 @@ from app.config import settings
 from app.db import get_db, utcnow
 from app.deps import ServerContext, current_user, platform_admin, server_context
 from app.errors import ApiError, ErrorCode, conflict, not_found
-from app.ids import new_id
+from app.ids import new_code, new_id
 from app.models import (
     Attachment,
     Category,
@@ -23,6 +23,7 @@ from app.models import (
     Server,
     ServerMember,
     ServerOncallShift,
+    ServerTemplate,
     User,
     WelcomeAccept,
     WelcomeRecommended,
@@ -39,6 +40,8 @@ from app.schemas.guild import (
     ServerIconIn,
     ServerOut,
     ServerPatch,
+    ServerTemplateCreate,
+    ServerTemplateOut,
 )
 from app.schemas.guild_admin import OncallIn, OncallShiftIn
 from app.services import audit, guild_admin, member_events, member_join, notifications
@@ -49,6 +52,51 @@ from app.services.templates import Template, get_template, list_templates
 
 router = APIRouter(prefix="/servers", tags=["servers"])
 discover_router = APIRouter(prefix="/discover", tags=["discover"])
+template_router = APIRouter(prefix="/templates", tags=["templates"])
+
+
+def _template_out(row: ServerTemplate) -> dict:
+    structure = row.structure or {}
+    categories = structure.get("categories") or []
+    channels = sum(len(category.get("channels") or []) for category in categories)
+    return {
+        "id": row.id,
+        "code": row.code,
+        "name": row.name,
+        "description": row.description,
+        "usage_count": row.usage_count,
+        "categories": len(categories),
+        "channels": channels,
+        "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
+    }
+
+
+async def _apply_structure(db: AsyncSession, server_id: str, structure: dict) -> None:
+    """按模板结构铺分类与频道；未知频道类型回落为文字频道。"""
+    allowed = {"text", "voice", "forum", "stage"}
+    for cat_pos, category_spec in enumerate(structure.get("categories") or []):
+        cat_name = str(category_spec.get("name") or "分类").strip()[:100] or "分类"
+        category = Category(
+            id=new_id(), server_id=server_id, name=cat_name, position=cat_pos
+        )
+        db.add(category)
+        await db.flush()
+        for ch_pos, channel_spec in enumerate(category_spec.get("channels") or []):
+            kind = str(channel_spec.get("kind") or "text")
+            if kind not in allowed:
+                kind = "text"
+            ch_name = str(channel_spec.get("name") or "频道").strip()[:100] or "频道"
+            db.add(
+                Channel(
+                    id=new_id(),
+                    server_id=server_id,
+                    category_id=category.id,
+                    name=ch_name,
+                    kind=kind,
+                    topic=str(channel_spec.get("topic") or "")[:1024],
+                    position=ch_pos,
+                )
+            )
 
 
 async def _default_layout(db: AsyncSession, server_id: str, template: Template | None) -> list[str]:
@@ -131,8 +179,21 @@ async def my_servers(db: AsyncSession = Depends(get_db), user: User = Depends(cu
 async def create_server(
     body: ServerCreate, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)
 ) -> ServerOut:
-    template = get_template(body.template_key)
-    name = body.name.strip() or (template.name if template else "未命名服务器")
+    custom_template = None
+    if body.template_code:
+        custom_template = await db.scalar(
+            select(ServerTemplate).where(
+                ServerTemplate.code == body.template_code.strip().lower()
+            )
+        )
+        if custom_template is None:
+            raise not_found("服务器模板")
+    template = None if custom_template is not None else get_template(body.template_key)
+    name = body.name.strip() or (
+        custom_template.name
+        if custom_template is not None
+        else (template.name if template else "未命名服务器")
+    )
 
     dup = await db.scalar(
         select(Server.id)
@@ -147,7 +208,11 @@ async def create_server(
         id=new_id(),
         name=name,
         icon_color=body.icon_color,
-        description=template.description if template else "",
+        description=(
+            custom_template.description
+            if custom_template is not None
+            else (template.description if template else "")
+        ),
         owner_id=user.id,
         is_public=body.is_public,
         category="other",
@@ -175,11 +240,18 @@ async def create_server(
     db.add(MemberRole(server_id=server.id, user_id=user.id, role_id=everyone.id))
     member_events.record(db, server.id, user.id, "join", "create")
 
-    recommended = await _default_layout(db, server.id, template)
-    await _provision_welcome(db, server.id, template, recommended)
+    if custom_template is not None:
+        await _apply_structure(db, server.id, custom_template.structure or {})
+        await _provision_welcome(db, server.id, None, [])
+        custom_template.usage_count += 1
+    else:
+        recommended = await _default_layout(db, server.id, template)
+        await _provision_welcome(db, server.id, template, recommended)
 
     detail = f"创建了服务器 / {name}"
-    if template:
+    if custom_template is not None:
+        detail += f"（模板：{custom_template.name} / {custom_template.code}）"
+    elif template:
         detail += f"（模板：{template.name}）"
     audit.log(db, server.id, user.id, audit.KIND_SERVER, detail)
     await db.commit()
@@ -188,6 +260,123 @@ async def create_server(
     payload = {"server": ServerOut.model_validate(server).model_dump()}
     await bus.to_user(user.id, Event.SERVER_UPDATE, payload)
     return ServerOut.model_validate(server)
+
+
+@router.post("/{server_id}/template", response_model=ServerTemplateOut, status_code=201)
+async def save_server_template(
+    server_id: str,
+    body: ServerTemplateCreate,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> ServerTemplateOut:
+    ctx.require("MANAGE_SERVER")
+    categories = list(
+        (
+            await db.scalars(
+                select(Category)
+                .where(Category.server_id == server_id)
+                .order_by(Category.position)
+            )
+        ).all()
+    )
+    channels = list(
+        (
+            await db.scalars(
+                select(Channel)
+                .where(Channel.server_id == server_id)
+                .order_by(Channel.position)
+            )
+        ).all()
+    )
+    structure = {
+        "categories": [
+            {
+                "name": category.name,
+                "channels": [
+                    {"name": channel.name, "kind": channel.kind, "topic": channel.topic or ""}
+                    for channel in channels
+                    if channel.category_id == category.id
+                ],
+            }
+            for category in categories
+        ]
+    }
+    code = new_code(10)
+    while await db.scalar(
+        select(ServerTemplate.id).where(ServerTemplate.code == code)
+    ) is not None:
+        code = new_code(10)
+    row = ServerTemplate(
+        code=code,
+        name=(body.name.strip() or ctx.server.name)[:100],
+        description=body.description.strip()[:500],
+        creator_id=ctx.user.id,
+        source_server_id=ctx.server.id,
+        structure=structure,
+        usage_count=0,
+    )
+    db.add(row)
+    audit.log(
+        db,
+        server_id,
+        ctx.user.id,
+        audit.KIND_SERVER,
+        f"保存了服务器模板 / {row.name}",
+    )
+    await db.commit()
+    await db.refresh(row)
+    return ServerTemplateOut(**_template_out(row))
+
+
+@router.get("/{server_id}/templates", response_model=list[ServerTemplateOut])
+async def list_server_templates(
+    server_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    ctx.require("MANAGE_SERVER")
+    rows = (
+        await db.scalars(
+            select(ServerTemplate)
+            .where(ServerTemplate.source_server_id == server_id)
+            .order_by(ServerTemplate.created_at.desc())
+        )
+    ).all()
+    return [_template_out(row) for row in rows]
+
+
+@router.delete("/{server_id}/templates/{template_id}", status_code=204)
+async def delete_server_template(
+    server_id: str,
+    template_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    ctx.require("MANAGE_SERVER")
+    row = await db.get(ServerTemplate, template_id)
+    if row is None or row.source_server_id != server_id:
+        raise not_found("服务器模板")
+    await db.delete(row)
+    audit.log(
+        db,
+        server_id,
+        ctx.user.id,
+        audit.KIND_SERVER,
+        f"删除了服务器模板 / {row.name}",
+    )
+    await db.commit()
+
+
+@template_router.get("/{code}", response_model=ServerTemplateOut)
+async def get_server_template(
+    code: str, db: AsyncSession = Depends(get_db)
+) -> ServerTemplateOut:
+    row = await db.scalar(
+        select(ServerTemplate).where(ServerTemplate.code == code.strip().lower())
+    )
+    if row is None:
+        raise not_found("服务器模板")
+    return ServerTemplateOut(**_template_out(row))
 
 
 @router.get("/{server_id}", response_model=ServerOut)

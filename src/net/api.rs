@@ -1780,12 +1780,34 @@ pub fn write_permissions(server_id: &str, items: Value) -> ApiRequest {
         .with_body(json!({ "items": items }))
 }
 
-pub fn create_server(name: &str, template_key: Option<&str>, is_public: bool) -> ApiRequest {
+pub fn create_server(
+    name: &str,
+    template_key: Option<&str>,
+    template_code: Option<&str>,
+    is_public: bool,
+) -> ApiRequest {
     ApiRequest::new(Method::Post, "/api/v1/servers").with_body(json!({
         "name": name,
         "template_key": template_key,
+        "template_code": template_code,
         "is_public": is_public,
     }))
+}
+
+pub fn save_server_template(server_id: &str, name: &str, description: &str) -> ApiRequest {
+    ApiRequest::new(Method::Post, format!("/api/v1/servers/{server_id}/template"))
+        .with_body(json!({ "name": name, "description": description }))
+}
+
+pub fn server_templates(server_id: &str) -> ApiRequest {
+    ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/templates"))
+}
+
+pub fn delete_server_template(server_id: &str, template_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Delete,
+        format!("/api/v1/servers/{server_id}/templates/{template_id}"),
+    )
 }
 
 // ---------------------------------------------------------------------------

@@ -40,6 +40,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ServerSettingsSection::Integrations => integrations(app, cx),
         ServerSettingsSection::EventSubs => event_subscriptions(app, cx),
         ServerSettingsSection::Audit => audit(app, cx),
+        ServerSettingsSection::Templates => templates(app, cx),
         ServerSettingsSection::Boost => boost(app, cx),
     }
 }
@@ -4284,7 +4285,7 @@ fn command_action(
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .hover(|el| el.opacity(0.85))
-        .child(label)
+        .child(crate::i18n::t(label))
         .id(id)
         .on_click(cx.listener(move |this, _, window, cx| handler(this, window, cx)))
 }
@@ -4337,6 +4338,180 @@ fn action_button(
 // ---------------------------------------------------------------------------
 // 表情
 // ---------------------------------------------------------------------------
+
+fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell(
+        "服务器模板",
+        "把当前分类与频道结构保存成可分享模板；使用模板码可快速复制一套结构。需要 MANAGE_SERVER。",
+    )
+    .child(
+        card()
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(palette::text_primary()))
+                    .child(crate::i18n::t("保存当前结构")),
+            )
+            .child(field_label("模板名称"))
+            .child(
+                div()
+                    .w_full()
+                    .rounded(px(6.))
+                    .bg(rgb(palette::bg_composer()))
+                    .child(<Input as Sizable>::with_size(
+                        Input::new(&app.template_name_input),
+                        Size::Small,
+                    )
+                    .w_full()),
+            )
+            .child(field_label("模板说明"))
+            .child(
+                div()
+                    .w_full()
+                    .rounded(px(6.))
+                    .bg(rgb(palette::bg_composer()))
+                    .child(<Input as Sizable>::with_size(
+                        Input::new(&app.template_desc_input),
+                        Size::Small,
+                    )
+                    .w_full()),
+            )
+            .child(
+                h_flex().w_full().justify_end().child(command_action(
+                    "保存为模板",
+                    "template-save".to_string(),
+                    false,
+                    Box::new(|this, _, cx| this.save_server_template(cx)),
+                    cx,
+                )),
+            )
+            .child(hint(
+                "模板只包含分类与频道，不含成员、消息与角色权限。",
+            )),
+    );
+
+    if let Some(notice) = app.template_notice {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_secondary()))
+                .child(crate::i18n::t(notice)),
+        );
+    }
+
+    let mut rows = v_flex().gap_1();
+    if app.server_templates.is_empty() {
+        rows = rows.child(hint("还没有保存的模板。"));
+    }
+    for (index, template) in app.server_templates.iter().enumerate() {
+        let code = template.code.clone();
+        let delete_id = template.id.clone();
+        rows = rows.child(
+            h_flex()
+                .w_full()
+                .px_2()
+                .py(px(8.))
+                .gap_2()
+                .items_center()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(template.name.clone()),
+                        )
+                        .when(!template.description.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .child(template.description.clone()),
+                            )
+                        })
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_muted()))
+                                .child(format!(
+                                    "{} · {} · {} {} · {} {}",
+                                    template.code,
+                                    if crate::i18n::is_en() {
+                                        format!("{} uses", template.usage_count)
+                                    } else {
+                                        format!("使用 {} 次", template.usage_count)
+                                    },
+                                    template.categories,
+                                    crate::i18n::t("个分类"),
+                                    template.channels,
+                                    crate::i18n::t("个频道"),
+                                )),
+                        ),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(26.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::accent()))
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .id(format!("template-copy-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.copy_template_code(code.clone(), cx);
+                        }))
+                        .child(crate::i18n::t("复制模板码")),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .h(px(26.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::danger()))
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .id(format!("template-delete-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.delete_server_template(delete_id.clone(), cx);
+                        }))
+                        .child(crate::i18n::t("删除")),
+                ),
+        );
+    }
+    page.child(
+        card()
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(palette::text_primary()))
+                            .child(if crate::i18n::is_en() {
+                                format!("Saved templates ({})", app.server_templates.len())
+                            } else {
+                                format!("已保存模板 ({})", app.server_templates.len())
+                            }),
+                    ),
+            )
+            .child(rows),
+    )
+}
 
 fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let mut rows = v_flex().gap_1();

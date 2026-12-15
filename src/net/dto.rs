@@ -1852,6 +1852,24 @@ pub struct BlockDto {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct ServerTemplateDto {
+    pub id: String,
+    pub code: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub usage_count: u32,
+    #[serde(default)]
+    pub categories: u32,
+    #[serde(default)]
+    pub channels: u32,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct MemberNoteDto {
     pub id: String,
     #[serde(default)]

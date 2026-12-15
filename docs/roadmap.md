@@ -116,6 +116,7 @@
 | M98 | 审核备注过滤 | Member Note Filters | `member-notes-filters` | ✅ 已完成 |
 | M99 | 设置页英文补齐 | Settings i18n Sweep | `settings-i18n-sweep` | ✅ 已完成 |
 | M100 | 收藏频道排序 | Favorite Order | `channel-favorite-order` | ✅ 已完成 |
+| M101 | 服务器模板分享 | Server Templates | `server-templates` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -656,6 +657,13 @@
 - 收藏频道新增 position 与部分重排接口。
 - 频道菜单支持收藏上移/下移，侧栏按保存顺序展示。
 - 排序失败回滚并提示。
+
+### M101 服务器模板分享（完成）
+
+- 新增服务器模板表、分享码与保存/列表/删除/公开摘要接口。
+- 创建服务器支持模板码，按结构铺分类与频道并累计使用次数。
+- 服务器设置新增模板页，新建弹层支持填写模板码。
+
 
 
 

@@ -94,6 +94,22 @@ class MemberNote(Base, IdMixin, CreatedAtMixin):
     content: Mapped[str] = mapped_column(String(500), nullable=False)
 
 
+class ServerTemplate(Base, IdMixin, CreatedAtMixin):
+    """可分享的服务器结构模板：仅保存分类/频道，不含成员与消息。"""
+
+    __tablename__ = "server_templates"
+
+    code: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    description: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    creator_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    source_server_id: Mapped[str | None] = mapped_column(
+        ForeignKey("servers.id", ondelete="SET NULL"), nullable=True
+    )
+    structure: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    usage_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
 class ServerMember(Base):
     __tablename__ = "server_members"
 
