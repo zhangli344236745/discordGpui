@@ -212,7 +212,6 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             || !app.profile_mutual_friends.is_empty()
                             || app.profile_mutual_dms > 0),
                     |el| {
-                        let separator = if crate::i18n::is_en() { ", " } else { "、" };
                         let mut panel = v_flex()
                             .w_full()
                             .gap_1()
@@ -226,27 +225,55 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                     .child(crate::i18n::t("共同关系")),
                             );
                         if !app.profile_mutual_servers.is_empty() {
+                            let mut chips = h_flex().flex_wrap().gap_1();
+                            for (index, name) in app.profile_mutual_servers.iter().enumerate() {
+                                let target = name.clone();
+                                chips = chips.child(filter_chip(
+                                    name.clone(),
+                                    false,
+                                    format!("profile-mutual-server-{index}"),
+                                    Box::new(move |this, window, cx| {
+                                        this.jump_to_mutual_server(target.clone(), window, cx)
+                                    }),
+                                    cx,
+                                ));
+                            }
                             panel = panel.child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(palette::text_secondary()))
-                                    .child(format!(
-                                        "{} · {}",
-                                        crate::i18n::t("共同服务器"),
-                                        app.profile_mutual_servers.join(separator)
-                                    )),
+                                v_flex()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(rgb(palette::text_dim()))
+                                            .child(crate::i18n::t("共同服务器")),
+                                    )
+                                    .child(chips),
                             );
                         }
                         if !app.profile_mutual_friends.is_empty() {
+                            let mut chips = h_flex().flex_wrap().gap_1();
+                            for (index, name) in app.profile_mutual_friends.iter().enumerate() {
+                                let target = name.clone();
+                                chips = chips.child(filter_chip(
+                                    name.clone(),
+                                    false,
+                                    format!("profile-mutual-friend-{index}"),
+                                    Box::new(move |this, _, cx| {
+                                        this.open_mutual_friend(target.clone(), cx)
+                                    }),
+                                    cx,
+                                ));
+                            }
                             panel = panel.child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(palette::text_secondary()))
-                                    .child(format!(
-                                        "{} · {}",
-                                        crate::i18n::t("共同好友"),
-                                        app.profile_mutual_friends.join(separator)
-                                    )),
+                                v_flex()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(rgb(palette::text_dim()))
+                                            .child(crate::i18n::t("共同好友")),
+                                    )
+                                    .child(chips),
                             );
                         }
                         if app.profile_mutual_dms > 0 {

@@ -11896,6 +11896,40 @@ impl DiscordApp {
         self.profile_mutual_loaded = false;
     }
 
+    /// 资料卡共同服务器：切到该服务器并关闭资料卡。
+    pub(crate) fn jump_to_mutual_server(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(index) = self.servers.iter().position(|server| server.name == name) else {
+            return;
+        };
+        self.close_profile();
+        self.select_server(index, window, cx);
+        cx.notify();
+    }
+
+    /// 资料卡共同好友：打开对方资料卡（不离开当前上下文）。
+    pub(crate) fn open_mutual_friend(&mut self, name: String, cx: &mut Context<Self>) {
+        let target = self
+            .friends
+            .iter()
+            .find(|friend| friend.name == name)
+            .map(|friend| friend.name)
+            .or_else(|| {
+                self.members
+                    .iter()
+                    .find(|member| member.name == name)
+                    .map(|member| member.name)
+            });
+        if let Some(target) = target {
+            self.toggle_profile(target, cx);
+        }
+        cx.notify();
+    }
+
     /// 资料卡共同服务器/好友/私信；仅在线且能解析 user_id 时请求。
     pub(crate) fn refresh_profile_mutual(&mut self, cx: &mut Context<Self>) {
         self.profile_mutual_servers.clear();
