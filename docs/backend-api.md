@@ -206,7 +206,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/friend-notes` | 我的全部好友备注 | 资料卡 |
 | PUT | `/friend-notes/{id}` | 保存或清除好友备注 | 备注弹层 |
 
-### 3.5 服务器（13）
+### 3.5 服务器（14）
 
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
@@ -222,6 +222,15 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/servers/{id}/templates/apply` | 把模板结构合并到该服务器 | 模板详情「应用到服务器」 |
 | GET | `/templates` | 公开模板目录（`q`、`limit`；按使用次数排序） | 新建弹层「热门模板」 |
 | GET | `/templates/{code}` | 公开模板摘要（名称/说明/使用次数/结构规模 + `preview` 分类频道） | 模板码预览 |
+| POST | `/templates/{code}/report` | 举报模板（去重，通知平台管理员） | 模板详情「举报模板」 |
+
+### 3.5.1 模板审核（平台管理员）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/template-reports` | 待处理模板举报（`status` 过滤） |
+| POST | `/admin/template-reports/{id}/resolve` | `takedown` 下架或 `reject` 驳回 |
+| PATCH | `/admin/templates/{id}/visibility` | 直接下架 / 恢复模板 |
 | GET | `/discover/servers` | 公开服务器（`q`、`category`、`cursor`） | `discover.rs` |
 | POST | `/discover/servers/{id}/join` | 加入，返回 `welcome` 配置 | 探索页「加入」 |
 | PUT | `/servers/{id}/order` | 侧栏服务器排序 | 预留（拖拽） |
@@ -522,7 +531,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 
 ## 5. SQLite 数据模型
 
-### 5.1 表清单（54）
+### 5.1 表清单（55）
 
 ```text
 users(id, username, tag, email, password_hash, display_name, avatar_color,
@@ -544,7 +553,8 @@ server_members(server_id, user_id, nickname, joined_at, PRIMARY KEY(server_id,us
 member_notes(id, server_id, target_id, author_id, content, created_at)
 channel_favorites(user_id, channel_id, position, created_at, PRIMARY KEY(user_id,channel_id))
 server_templates(id, code, name, description, creator_id, source_server_id,
-                 structure, usage_count, created_at)
+                 structure, usage_count, taken_down, created_at)
+template_reports(id, template_id, reporter_id, reason, detail, status, created_at)
 roles(id, server_id, name, color, position, is_everyone, created_at)
 member_roles(server_id, user_id, role_id, PRIMARY KEY(server_id,user_id,role_id))
 permission_grants(server_id, role_id, permission, state)   -- inherit/allow/deny

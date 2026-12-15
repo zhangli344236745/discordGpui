@@ -1325,6 +1325,10 @@ pub struct DiscordApp {
     pub(crate) template_detail_loading: bool,
     pub(crate) template_apply_target: Option<SavedServerTemplate>,
     pub(crate) template_apply_notice: Option<&'static str>,
+    pub(crate) template_report_target: Option<SavedServerTemplate>,
+    pub(crate) template_report_reason: &'static str,
+    pub(crate) template_report_detail: Entity<InputState>,
+    pub(crate) template_report_notice: Option<&'static str>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
     pub(crate) profile_mutual_dms: usize,
@@ -3889,6 +3893,12 @@ impl DiscordApp {
             template_detail_loading: false,
             template_apply_target: None,
             template_apply_notice: None,
+            template_report_target: None,
+            template_report_reason: "spam",
+            template_report_detail: cx.new(|cx| {
+                InputState::new(window, cx).placeholder("补充说明（可选）")
+            }),
+            template_report_notice: None,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
             profile_mutual_dms: 0,
@@ -16021,6 +16031,75 @@ impl DiscordApp {
                         })
                         .collect();
                 }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn open_template_report(
+        &mut self,
+        template: SavedServerTemplate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.template_report_target = Some(template);
+        self.template_report_reason = "spam";
+        self.template_report_notice = None;
+        self.template_report_detail
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn close_template_report(&mut self, cx: &mut Context<Self>) {
+        self.template_report_target = None;
+        self.template_report_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn set_template_report_reason(
+        &mut self,
+        reason: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        self.template_report_reason = reason;
+        cx.notify();
+    }
+
+    pub(crate) fn submit_template_report(&mut self, cx: &mut Context<Self>) {
+        let Some(template) = self.template_report_target.clone() else {
+            return;
+        };
+        if !self.is_online() {
+            self.template_report_notice = Some("举报模板需要联网");
+            cx.notify();
+            return;
+        }
+        let detail = self
+            .template_report_detail
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let reason = self.template_report_reason;
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.template_report_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::report_server_template(&template.code, reason, &detail),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.template_report_notice = Some(if result.is_ok() {
+                    "举报已提交"
+                } else {
+                    "举报失败"
+                });
                 cx.notify();
             });
         })

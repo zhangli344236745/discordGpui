@@ -125,6 +125,7 @@
 | M107 | 探索页模板目录 | Template Directory | `template-directory-page` | ✅ 已完成 |
 | M108 | 模板详情弹层 | Template Detail | `template-detail-modal` | ✅ 已完成 |
 | M109 | 模板应用到服务器 | Template Apply | `template-apply` | ✅ 已完成 |
+| M110 | 模板举报与下架 | Template Reports | `template-reports` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -719,6 +720,13 @@
 - 新增模板合并接口，按名称去重补齐分类与频道并累计使用次数。
 - 模板详情新增「应用到服务器」选择器，成功后提示。
 - 应用到当前服务器时实时刷新结构。
+
+### M110 模板举报与下架（完成）
+
+- 新增模板举报表、去重举报与平台管理员通知。
+- 管理员可下架/恢复模板，下架后目录、摘要与按码创建均不可见。
+- 模板详情新增举报弹层，支持原因与补充说明。
+
 
 
 

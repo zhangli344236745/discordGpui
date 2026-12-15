@@ -78,6 +78,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .when(app.template_apply_target.is_some(), |el| {
             el.child(template_apply_modal(app, cx))
         })
+        .when(app.template_report_target.is_some(), |el| {
+            el.child(template_report_modal(app, cx))
+        })
 }
 
 /// 内容区：标题说明 + 分类 chips + 服务器卡片网格 / 空状态。
@@ -297,6 +300,7 @@ fn template_detail_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div 
     };
     let code = template.code.clone();
     let detail_template = template.clone();
+    let report_template = template.clone();
     let mut preview = v_flex().w_full().gap_2();
     if app.template_detail_loading {
         preview = preview.child(
@@ -425,6 +429,15 @@ fn template_detail_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div 
                 .w_full()
                 .justify_end()
                 .gap_2()
+                .child(crate::ui::filter_chip(
+                    crate::i18n::t("举报模板"),
+                    false,
+                    "template-detail-report",
+                    Box::new(move |this, window, cx| {
+                        this.open_template_report(report_template.clone(), window, cx)
+                    }),
+                    cx,
+                ))
                 .child(crate::ui::filter_chip(
                     crate::i18n::t("应用到服务器"),
                     false,
@@ -582,6 +595,126 @@ fn template_apply_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .size_full()
                 .id("template-apply-backdrop")
                 .on_click(cx.listener(|this, _, _, cx| this.close_template_apply(cx))),
+        )
+        .child(card)
+}
+
+fn template_report_modal(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let Some(template) = &app.template_report_target else {
+        return div();
+    };
+    let reasons: [(&'static str, &'static str); 4] = [
+        ("spam", "垃圾信息"),
+        ("abuse", "侵权内容"),
+        ("fraud", "欺诈"),
+        ("other", "其他"),
+    ];
+    let mut chips = h_flex().flex_wrap().gap_1();
+    for (index, (value, label)) in reasons.iter().enumerate() {
+        let selected = app.template_report_reason == *value;
+        let value = *value;
+        chips = chips.child(crate::ui::filter_chip(
+            crate::i18n::t(label),
+            selected,
+            format!("template-report-reason-{index}"),
+            Box::new(move |this, _, cx| this.set_template_report_reason(value, cx)),
+            cx,
+        ));
+    }
+
+    let mut card = v_flex()
+        .absolute()
+        .left(px(320.))
+        .top(px(140.))
+        .w(px(420.))
+        .gap_3()
+        .p_4()
+        .rounded(px(10.))
+        .bg(rgb(palette::bg_chat()))
+        .border_1()
+        .border_color(rgb(palette::border_default()))
+        .shadow_lg()
+        .child(
+            h_flex()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    v_flex()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(crate::i18n::t("举报模板")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_muted()))
+                                .child(format!(
+                                    "{} · {}",
+                                    template.name, template.code
+                                )),
+                        ),
+                )
+                .child(crate::ui::close_button(
+                    "template-report-close",
+                    Box::new(|this, _, cx| this.close_template_report(cx)),
+                    cx,
+                )),
+        )
+        .child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("选择原因，平台管理员会审核处理。")),
+        )
+        .child(chips)
+        .child(
+            div()
+                .w_full()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_composer()))
+                .child(<Input as Sizable>::with_size(
+                    Input::new(&app.template_report_detail),
+                    Size::Small,
+                )
+                .w_full()),
+        )
+        .child(
+            h_flex().w_full().justify_end().child(crate::ui::filter_chip(
+                crate::i18n::t("提交举报"),
+                true,
+                "template-report-submit",
+                Box::new(|this, _, cx| this.submit_template_report(cx)),
+                cx,
+            )),
+        );
+    if let Some(notice) = app.template_report_notice {
+        card = card.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(palette::accent()))
+                .child(crate::i18n::t(notice)),
+        );
+    }
+
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .id("template-report-backdrop")
+                .on_click(cx.listener(|this, _, _, cx| this.close_template_report(cx))),
         )
         .child(card)
 }

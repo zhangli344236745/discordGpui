@@ -24,6 +24,7 @@ from app.models import (
     ServerMember,
     ServerOncallShift,
     ServerTemplate,
+    TemplateReport,
     User,
     WelcomeAccept,
     WelcomeRecommended,
@@ -43,6 +44,7 @@ from app.schemas.guild import (
     ServerTemplateApplyIn,
     ServerTemplateCreate,
     ServerTemplateOut,
+    TemplateReportIn,
 )
 from app.schemas.guild_admin import OncallIn, OncallShiftIn
 from app.services import audit, guild_admin, member_events, member_join, notifications
@@ -69,6 +71,7 @@ def _template_out(row: ServerTemplate, with_preview: bool = False) -> dict:
         "categories": len(categories),
         "channels": channels,
         "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
+        "taken_down": row.taken_down,
     }
     if with_preview:
         payload["preview"] = [
@@ -202,7 +205,7 @@ async def create_server(
                 ServerTemplate.code == body.template_code.strip().lower()
             )
         )
-        if custom_template is None:
+        if custom_template is None or custom_template.taken_down:
             raise not_found("服务器模板")
     template = None if custom_template is not None else get_template(body.template_key)
     name = body.name.strip() or (
@@ -506,7 +509,7 @@ async def list_public_templates(
     limit: int = Query(default=5, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    query = select(ServerTemplate)
+    query = select(ServerTemplate).where(ServerTemplate.taken_down.is_(False))
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(
@@ -525,12 +528,72 @@ async def list_public_templates(
     return [_template_out(row) for row in rows]
 
 
+@template_router.post("/{code}/report", status_code=201)
+async def report_server_template(
+    code: str,
+    body: TemplateReportIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    template = await db.scalar(
+        select(ServerTemplate).where(
+            ServerTemplate.code == code.strip().lower(),
+            ServerTemplate.taken_down.is_(False),
+        )
+    )
+    if template is None:
+        raise not_found("服务器模板")
+    existing = await db.scalar(
+        select(TemplateReport).where(
+            TemplateReport.reporter_id == user.id,
+            TemplateReport.template_id == template.id,
+        )
+    )
+    if existing is not None:
+        existing.reason = body.reason.strip()[:64]
+        existing.detail = body.detail.strip()[:500]
+        await db.commit()
+        return {"id": existing.id, "merged": True}
+    report = TemplateReport(
+        template_id=template.id,
+        reporter_id=user.id,
+        reason=body.reason.strip()[:64],
+        detail=body.detail.strip()[:500],
+    )
+    db.add(report)
+    emails = {
+        item.strip().lower()
+        for item in settings.platform_admin_emails.split(",")
+        if item.strip()
+    }
+    if emails:
+        admins = (
+            await db.scalars(select(User).where(func.lower(User.email).in_(emails)))
+        ).all()
+        for admin in admins:
+            notifications.create(
+                db,
+                admin.id,
+                "template_report",
+                "template",
+                template.id,
+                title="模板举报",
+                body=f"{template.name}：{body.reason.strip() or '未填写原因'}",
+            )
+    await db.commit()
+    await db.refresh(report)
+    return {"id": report.id, "merged": False}
+
+
 @template_router.get("/{code}", response_model=ServerTemplateOut)
 async def get_server_template(
     code: str, db: AsyncSession = Depends(get_db)
 ) -> ServerTemplateOut:
     row = await db.scalar(
-        select(ServerTemplate).where(ServerTemplate.code == code.strip().lower())
+        select(ServerTemplate).where(
+            ServerTemplate.code == code.strip().lower(),
+            ServerTemplate.taken_down.is_(False),
+        )
     )
     if row is None:
         raise not_found("服务器模板")

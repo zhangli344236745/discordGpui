@@ -108,6 +108,25 @@ class ServerTemplate(Base, IdMixin, CreatedAtMixin):
     )
     structure: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     usage_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    taken_down: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class TemplateReport(Base, IdMixin, CreatedAtMixin):
+    """模板举报：去重后由平台管理员处理。"""
+
+    __tablename__ = "template_reports"
+
+    template_id: Mapped[str] = mapped_column(
+        ForeignKey("server_templates.id", ondelete="CASCADE"), index=True
+    )
+    reporter_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    reason: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    detail: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+
+    __table_args__ = (
+        Index("uq_template_reports_reporter", "reporter_id", "template_id", unique=True),
+    )
 
 
 class ServerMember(Base):

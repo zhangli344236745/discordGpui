@@ -28,6 +28,7 @@ from app.models.guild import (
     ServerMember,
     ServerOncallShift,
     ServerTemplate,
+    TemplateReport,
 )
 from app.models.integration import (
     BotApplication,
@@ -197,6 +198,7 @@ __all__ = [
     "PermissionTemplate",
     "ServerOncallShift",
     "ServerTemplate",
+    "TemplateReport",
     "SlashCommand",
     "Session",
     "Thread",

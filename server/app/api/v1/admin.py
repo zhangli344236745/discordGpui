@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db, utcnow
 from app.deps import platform_admin
+from app.errors import not_found
 from app.models import (
     Attachment,
     Channel,
@@ -18,10 +19,89 @@ from app.models import (
     Message,
     Report,
     Server,
+    ServerTemplate,
+    TemplateReport,
     User,
 )
+from app.schemas.guild import TemplateReportResolve, TemplateVisibilityIn
 
 router = APIRouter(tags=["admin"])
+
+
+@router.get("/admin/template-reports")
+async def admin_template_reports(
+    status: str = Query(default="pending", max_length=16),
+    _: User = Depends(platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    query = select(TemplateReport, ServerTemplate, User).join(
+        ServerTemplate, ServerTemplate.id == TemplateReport.template_id
+    ).join(User, User.id == TemplateReport.reporter_id)
+    if status:
+        query = query.where(TemplateReport.status == status)
+    rows = (
+        await db.execute(query.order_by(TemplateReport.created_at.desc()).limit(200))
+    ).all()
+    return [
+        {
+            "id": report.id,
+            "status": report.status,
+            "reason": report.reason,
+            "detail": report.detail,
+            "created_at": report.created_at.isoformat().replace("+00:00", "Z"),
+            "reporter": {
+                "id": reporter.id,
+                "name": reporter.display_name,
+            },
+            "template": {
+                "id": template.id,
+                "code": template.code,
+                "name": template.name,
+                "taken_down": template.taken_down,
+            },
+        }
+        for report, template, reporter in rows
+    ]
+
+
+@router.post("/admin/template-reports/{report_id}/resolve")
+async def resolve_template_report(
+    report_id: str,
+    body: TemplateReportResolve,
+    _: User = Depends(platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    report = await db.get(TemplateReport, report_id)
+    if report is None:
+        raise not_found("模板举报")
+    template = await db.get(ServerTemplate, report.template_id)
+    if body.action == "takedown" and template is not None:
+        template.taken_down = True
+        report.status = "resolved"
+    else:
+        report.status = "rejected"
+    await db.commit()
+    return {
+        "id": report.id,
+        "status": report.status,
+        "template_taken_down": bool(template and template.taken_down),
+        "note": body.note,
+    }
+
+
+@router.patch("/admin/templates/{template_id}/visibility")
+async def set_template_visibility(
+    template_id: str,
+    body: TemplateVisibilityIn,
+    _: User = Depends(platform_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    template = await db.get(ServerTemplate, template_id)
+    if template is None:
+        raise not_found("服务器模板")
+    template.taken_down = body.taken_down
+    await db.commit()
+    return {"id": template.id, "taken_down": template.taken_down}
 
 
 @router.get("/admin/overview")

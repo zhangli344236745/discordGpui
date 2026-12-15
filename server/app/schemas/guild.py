@@ -44,6 +44,20 @@ class ServerTemplateApplyIn(BaseModel):
     template_id: str = Field(min_length=1, max_length=24)
 
 
+class TemplateReportIn(BaseModel):
+    reason: str = Field(default="", max_length=64)
+    detail: str = Field(default="", max_length=500)
+
+
+class TemplateReportResolve(BaseModel):
+    action: str = Field(pattern="^(takedown|reject)$")
+    note: str = Field(default="", max_length=300)
+
+
+class TemplateVisibilityIn(BaseModel):
+    taken_down: bool
+
+
 class ServerTemplateOut(BaseModel):
     id: str
     code: str
@@ -53,6 +67,7 @@ class ServerTemplateOut(BaseModel):
     categories: int
     channels: int
     created_at: str
+    taken_down: bool = False
     preview: list[dict] | None = None
 
 
