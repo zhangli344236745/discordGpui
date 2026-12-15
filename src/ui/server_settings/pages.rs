@@ -109,7 +109,7 @@ fn chip_label(text: &'static str) -> Div {
         .text_size(px(11.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(palette::text_muted()))
-        .child(text)
+        .child(crate::i18n::t(text))
 }
 
 // ---------------------------------------------------------------------------
@@ -6770,7 +6770,7 @@ fn boost(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(fg))
-        .child(label)
+        .child(crate::i18n::t(label))
         .id("boost-toggle")
         .on_click(cx.listener(|this, _, _, cx| this.toggle_boost(cx)));
 

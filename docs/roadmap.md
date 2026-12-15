@@ -114,6 +114,7 @@
 | M96 | 共享控件英文文案 | Shared UI i18n | `ui-helper-i18n` | ✅ 已完成 |
 | M97 | 状态自定义清除分钟 | Custom Status Minutes | `status-custom-minutes` | ✅ 已完成 |
 | M98 | 审核备注过滤 | Member Note Filters | `member-notes-filters` | ✅ 已完成 |
+| M99 | 设置页英文补齐 | Settings i18n Sweep | `settings-i18n-sweep` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -642,6 +643,13 @@
 - 列表与 CSV 导出支持按作者与天数过滤，非法天数 422。
 - 浮层新增作者与时间芯片，搜索继续叠加在结果上。
 - 空结果区分「暂无备注」与「没有匹配」。
+
+### M99 设置页英文补齐（完成）
+
+- 补齐 134 条设置页小标题、字段标签、说明与空状态英文文案。
+- 规则芯片与加成按钮在控件内部翻译，占位符原样保留。
+- English UI 下设置页不再中英混排。
+
 
 
 
