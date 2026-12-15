@@ -129,6 +129,7 @@
 | M111 | 模板审核管理页 | Template Review UI | `template-review-ui` | ✅ 已完成 |
 | M112 | 加入审批 | Join Approval | `join-approval` | ✅ 已完成 |
 | M113 | 加入申请通知跳转 | Join Request Notifications | `join-request-notifications` | ✅ 已完成 |
+| M114 | 邀请加入审批 | Invite Join Approval | `invite-join-approval` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -747,6 +748,13 @@
 - 新增「加入申请」通知类型并对齐系统筛选。
 - 点击申请通知跳到服务器「加入申请」页，结果通知跳到对应服务器。
 - 拒绝申请时通知申请人；水合与实时通知共用映射。
+
+### M114 邀请加入审批（完成）
+
+- 加入申请记录来源邀请码，开启审批时接受邀请返回 pending。
+- 审批通过才消耗邀请次数并写入使用记录，拒绝不消耗。
+- 客户端接受邀请收到 pending 时提示等待审批。
+
 
 
 

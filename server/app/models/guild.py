@@ -142,6 +142,7 @@ class JoinRequest(Base, IdMixin, CreatedAtMixin):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    invite_code: Mapped[str | None] = mapped_column(String(24), nullable=True)
 
     __table_args__ = (
         Index("uq_join_requests_server_user", "server_id", "user_id", unique=True),

@@ -108,3 +108,76 @@ async def test_join_approval_flow(client: AsyncClient, world: dict) -> None:
         f"/api/v1/servers/{server_id}/join-requests", headers=world["bob"]
     )
     assert forbidden.status_code == 403
+
+
+async def test_invite_accept_goes_through_approval(
+    client: AsyncClient, world: dict
+) -> None:
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import Invite, InviteUse
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_approval": True},
+    )
+    invite = (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/invites",
+            headers=alice,
+            json={"expiry": "1h", "max_uses": 5},
+        )
+    ).json()
+    code = invite["code"]
+
+    erin_tokens = await register(client, "erin-join@example.com")
+    erin = {"Authorization": f"Bearer {erin_tokens['access_token']}"}
+    accepted = await client.post(f"/api/v1/invites/{code}/accept", headers=erin)
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["pending"] is True
+    request_id = accepted.json()["request_id"]
+    assert (await client.get("/api/v1/servers", headers=erin)).json() == []
+
+    again = await client.post(f"/api/v1/invites/{code}/accept", headers=erin)
+    assert again.json()["request_id"] == request_id
+
+    async with SessionLocal() as db:
+        row = await db.get(Invite, code)
+        assert row.uses == 0
+
+    approved = await client.post(
+        f"/api/v1/servers/{server_id}/join-requests/{request_id}/approve",
+        headers=alice,
+    )
+    assert approved.status_code == 200, approved.text
+    servers = (await client.get("/api/v1/servers", headers=erin)).json()
+    assert any(server["id"] == server_id for server in servers)
+
+    async with SessionLocal() as db:
+        row = await db.get(Invite, code)
+        assert row.uses == 1
+        use = await db.scalar(
+            select(InviteUse).where(
+                InviteUse.invite_code == code, InviteUse.user_id != ""
+            )
+        )
+        assert use is not None
+
+    # 拒绝不消耗邀请次数
+    frank_tokens = await register(client, "frank-join@example.com")
+    frank = {"Authorization": f"Bearer {frank_tokens['access_token']}"}
+    frank_req = (
+        await client.post(f"/api/v1/invites/{code}/accept", headers=frank)
+    ).json()["request_id"]
+    await client.post(
+        f"/api/v1/servers/{server_id}/join-requests/{frank_req}/reject",
+        headers=alice,
+    )
+    async with SessionLocal() as db:
+        row = await db.get(Invite, code)
+        assert row.uses == 1

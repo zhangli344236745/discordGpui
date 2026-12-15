@@ -14,6 +14,7 @@ from app.ids import new_code
 from app.models import (
     Invite,
     InviteUse,
+    JoinRequest,
     MemberRole,
     Role,
     Server,
@@ -28,7 +29,7 @@ from app.realtime import outbox
 from app.realtime.events import Event
 from app.schemas.community import InviteCreate
 from app.schemas.guild import ServerOut
-from app.services import audit, guild_admin, member_events, member_join
+from app.services import audit, guild_admin, member_events, member_join, notifications
 from app.services.permissions import effective_permissions
 
 router = APIRouter(tags=["invites"])
@@ -303,6 +304,45 @@ async def accept_invite(
         raise not_found("邀请")
 
     member = await db.get(ServerMember, (server.id, user.id))
+    if member is None and server.join_approval:
+        existing = await db.scalar(
+            select(JoinRequest).where(
+                JoinRequest.server_id == server.id, JoinRequest.user_id == user.id
+            )
+        )
+        if existing is None:
+            existing = JoinRequest(
+                server_id=server.id, user_id=user.id, invite_code=code
+            )
+            db.add(existing)
+            await db.flush()
+            notifications.create(
+                db,
+                server.owner_id,
+                "join_request",
+                "join_request",
+                server.id,
+                title="新的加入申请",
+                body=f"{user.display_name} 通过邀请申请加入服务器",
+            )
+        else:
+            notify = existing.status != "pending"
+            existing.status = "pending"
+            existing.invite_code = code
+            if notify:
+                existing.created_at = now
+                notifications.create(
+                    db,
+                    server.owner_id,
+                    "join_request",
+                    "join_request",
+                    server.id,
+                    title="新的加入申请",
+                    body=f"{user.display_name} 通过邀请申请加入服务器",
+                )
+        await db.commit()
+        return {"pending": True, "request_id": existing.id}
+
     if member is None:
         # SQLite 存的是 naive UTC，比较参数也去掉 tz，避免 ORM 同步求值报混用
         now_sql = now.replace(tzinfo=None)

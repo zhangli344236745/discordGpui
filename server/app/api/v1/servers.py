@@ -15,6 +15,8 @@ from app.models import (
     Attachment,
     Category,
     Channel,
+    Invite,
+    InviteUse,
     JoinRequest,
     MemberEvent,
     MemberRole,
@@ -1406,7 +1408,28 @@ async def approve_join_request(
     if applicant is None:
         raise not_found("用户")
     if row.status != "approved":
-        added = await _add_member_from_join(db, ctx.server, applicant, "approval")
+        source = "approval"
+        if row.invite_code:
+            invite = await db.get(Invite, row.invite_code)
+            if invite is not None:
+                invite.uses += 1
+                db.add(
+                    InviteUse(
+                        invite_code=row.invite_code,
+                        server_id=server_id,
+                        user_id=applicant.id,
+                        created_at=utcnow(),
+                    )
+                )
+                source = "invite"
+                audit.log(
+                    db,
+                    server_id,
+                    ctx.user.id,
+                    audit.KIND_MEMBER,
+                    "通过邀请加入了服务器（审批通过）",
+                )
+        added = await _add_member_from_join(db, ctx.server, applicant, source)
         row.status = "approved"
         notifications.create(
             db,

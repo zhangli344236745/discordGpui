@@ -8739,12 +8739,22 @@ impl DiscordApp {
                     let result = net.execute(api::accept_invite(&code), true).await;
                     let _ = this.update(cx, |app, cx| match result {
                         Ok(value) => {
-                            if let Some(server) = value.get("server").and_then(|item| item.get("id")) {
-                                app.pending_server_id =
-                                    server.as_str().map(str::to_string);
+                            if value.get("pending").and_then(|item| item.as_bool())
+                                == Some(true)
+                            {
+                                app.automod_notice =
+                                    Some("已提交加入申请，等待管理员审批".into());
+                                cx.notify();
+                            } else {
+                                if let Some(server) =
+                                    value.get("server").and_then(|item| item.get("id"))
+                                {
+                                    app.pending_server_id =
+                                        server.as_str().map(str::to_string);
+                                }
+                                app.automod_notice = Some("已通过邀请加入服务器".into());
+                                app.refresh_structure(cx);
                             }
-                            app.automod_notice = Some("已通过邀请加入服务器".into());
-                            app.refresh_structure(cx);
                         }
                         Err(error) => {
                             app.automod_notice = Some(format!("接受邀请失败：{}", error.user_message()));

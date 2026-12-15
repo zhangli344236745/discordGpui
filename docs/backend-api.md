@@ -355,7 +355,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/servers/{id}/invites` | 已创建列表（含失效态：过期/用完） | 邀请管理 |
 | DELETE | `/invites/{code}` | 撤销 | 撤销按钮 |
 | GET | `/invites/{code}` | 解析预览（服务器名/成员数/在线数） | 加入前预览 |
-| POST | `/invites/{code}/accept` | 加入服务器 | 接受邀请 |
+| POST | `/invites/{code}/accept` | 加入服务器；开启 `join_approval` 时返回 `pending`，审批通过后才计入邀请次数 | 接受邀请 |
 
 ### 3.14 审核日志与自动审核（7）
 
