@@ -118,6 +118,7 @@
 | M100 | 收藏频道排序 | Favorite Order | `channel-favorite-order` | ✅ 已完成 |
 | M101 | 服务器模板分享 | Server Templates | `server-templates` | ✅ 已完成 |
 | M102 | 模板结构预览 | Template Preview | `template-preview` | ✅ 已完成 |
+| M103 | 设置搜索关键词 | Settings Search | `settings-search-keywords` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -670,6 +671,13 @@
 - 公开模板摘要返回分类与频道结构预览。
 - 新建弹层支持按钮/Enter 预览模板码，展示名称、使用次数与结构。
 - 修改模板码清空旧预览，无效码与离线均有提示。
+
+### M103 设置搜索关键词（完成）
+
+- 14 个用户设置分类补充中英文功能关键词。
+- 搜索同时匹配两种语言的标题与关键词，空查询显示全部。
+- 新增纯函数与单元测试覆盖跨语言搜索。
+
 
 
 

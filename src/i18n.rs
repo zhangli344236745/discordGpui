@@ -1052,6 +1052,61 @@ pub fn tr(language: Language, key: &str) -> &'static str {
     }
 }
 
+/// 设置搜索的补充关键词：覆盖功能名、同义词与常见英文。
+pub fn settings_section_keywords(
+    language: Language,
+    section: SettingsSection,
+) -> &'static str {
+    match (language, section) {
+        (Language::Zh, SettingsSection::Account) => "账户 账号 密码 邮箱 验证 会话 2fa 安全 头像 简介",
+        (Language::En, SettingsSection::Account) => "account profile password email verification sessions 2fa avatar bio",
+        (Language::Zh, SettingsSection::Privacy) => "隐私 屏蔽 安全 会话 登录",
+        (Language::En, SettingsSection::Privacy) => "privacy blocked security sessions login",
+        (Language::Zh, SettingsSection::Appearance) => "外观 主题 深色 浅色 紧凑 时间戳",
+        (Language::En, SettingsSection::Appearance) => "appearance theme dark light compact timestamps",
+        (Language::Zh, SettingsSection::ServerFolders) => "服务器 文件夹 分组 颜色 排序",
+        (Language::En, SettingsSection::ServerFolders) => "server folders groups color order",
+        (Language::Zh, SettingsSection::VoiceVideo) => "声音 语音 视频 麦克风 摄像头 音量 降噪 回声",
+        (Language::En, SettingsSection::VoiceVideo) => "voice video mic camera volume noise echo",
+        (Language::Zh, SettingsSection::Notifications) => "通知 免打扰 静音 提示音 角标",
+        (Language::En, SettingsSection::Notifications) => "notifications dnd mute sound badge quiet",
+        (Language::Zh, SettingsSection::TextImage) => "文字 图片 表情 预览 附件",
+        (Language::En, SettingsSection::TextImage) => "text image emoji preview attachments",
+        (Language::Zh, SettingsSection::Keybinds) => "快捷键 键盘 鼠标",
+        (Language::En, SettingsSection::Keybinds) => "shortcuts keyboard mouse",
+        (Language::Zh, SettingsSection::Language) => "语言 翻译 中文 英文",
+        (Language::En, SettingsSection::Language) => "language translation translate chinese english",
+        (Language::Zh, SettingsSection::Data) => "数据 存储 导出 删除 账号",
+        (Language::En, SettingsSection::Data) => "data storage export delete account",
+        (Language::Zh, SettingsSection::Support) => "支持 工单 状态 帮助",
+        (Language::En, SettingsSection::Support) => "support ticket status help",
+        (Language::Zh, SettingsSection::Developer) => "开发者 应用 机器人",
+        (Language::En, SettingsSection::Developer) => "developer apps bots",
+        (Language::Zh, SettingsSection::AppReview) => "应用 审核 上架",
+        (Language::En, SettingsSection::AppReview) => "app review listing",
+        (Language::Zh, SettingsSection::ServerReview) => "服务器 审核 上架",
+        (Language::En, SettingsSection::ServerReview) => "server review listing",
+        (Language::Zh, SettingsSection::OpsDashboard) => "运营 看板 指标",
+        (Language::En, SettingsSection::OpsDashboard) => "ops dashboard metrics",
+    }
+}
+
+/// 设置搜索匹配：中英文标题与关键词都参与，空查询匹配全部。
+pub fn settings_section_matches(section: SettingsSection, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return true;
+    }
+    [Language::Zh, Language::En].iter().any(|language| {
+        settings_section_label(*language, section)
+            .to_lowercase()
+            .contains(&query)
+            || settings_section_keywords(*language, section)
+                .to_lowercase()
+                .contains(&query)
+    })
+}
+
 pub fn settings_section_label(language: Language, section: SettingsSection) -> &'static str {
     let key = match section {
         SettingsSection::Account => "settings.account",
@@ -1205,6 +1260,35 @@ mod tests {
         let mut bad = Vec::new();
         walk(&root, &mut bad);
         assert!(bad.is_empty(), "untranslated direct child strings: {bad:?}");
+    }
+
+    #[test]
+    fn settings_search_matches_keywords_in_both_languages() {
+        use crate::app::SettingsSection;
+        assert!(super::settings_section_matches(
+            SettingsSection::Notifications,
+            "免打扰"
+        ));
+        assert!(super::settings_section_matches(
+            SettingsSection::Language,
+            "translate"
+        ));
+        assert!(super::settings_section_matches(
+            SettingsSection::ServerFolders,
+            "文件夹"
+        ));
+        assert!(super::settings_section_matches(
+            SettingsSection::VoiceVideo,
+            "麦克风"
+        ));
+        assert!(!super::settings_section_matches(
+            SettingsSection::Account,
+            "no-such-section"
+        ));
+        assert!(super::settings_section_matches(
+            SettingsSection::Account,
+            "   "
+        ));
     }
 
     #[test]

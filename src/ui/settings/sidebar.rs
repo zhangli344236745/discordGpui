@@ -71,9 +71,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             continue;
         }
         let label = crate::i18n::settings_section_label(app.language, *section);
-        if !app.settings_query.is_empty()
-            && !label.to_lowercase().contains(&app.settings_query)
-        {
+        if !crate::i18n::settings_section_matches(*section, &app.settings_query) {
             continue;
         }
         matches += 1;
