@@ -1189,6 +1189,8 @@ pub struct DiscordApp {
     pub(crate) member_notes: Vec<MemberNote>,
     pub(crate) member_notes_loading: bool,
     pub(crate) member_notes_query: String,
+    pub(crate) member_notes_author: Option<String>,
+    pub(crate) member_notes_days: Option<u32>,
     pub(crate) member_notes_notice: Option<String>,
     pub(crate) member_notes_info: Option<String>,
     pub(crate) member_note_input: Entity<InputState>,
@@ -3733,6 +3735,8 @@ impl DiscordApp {
             member_notes: Vec::new(),
             member_notes_loading: false,
             member_notes_query: String::new(),
+            member_notes_author: None,
+            member_notes_days: None,
             member_notes_notice: None,
             member_notes_info: None,
             member_note_input,
@@ -18462,6 +18466,8 @@ impl DiscordApp {
         self.member_notes_notice = None;
         self.member_notes_info = None;
         self.member_notes_query.clear();
+        self.member_notes_author = None;
+        self.member_notes_days = None;
         self.member_notes_search
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.show_member_notes = true;
@@ -18478,6 +18484,8 @@ impl DiscordApp {
         self.member_notes_notice = None;
         self.member_notes_info = None;
         self.member_notes_query.clear();
+        self.member_notes_author = None;
+        self.member_notes_days = None;
         self.member_notes_loading = false;
         cx.notify();
     }
@@ -18502,11 +18510,13 @@ impl DiscordApp {
             return;
         };
         let user_id = self.member_notes_target_id.clone();
+        let author_id = self.member_notes_author.clone();
+        let days = self.member_notes_days;
         self.member_notes_loading = true;
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<Vec<crate::net::dto::MemberNoteDto>>(
-                    api::member_notes(&server_id, &user_id),
+                    api::member_notes(&server_id, &user_id, author_id.as_deref(), days),
                     true,
                 )
                 .await;
@@ -18520,6 +18530,7 @@ impl DiscordApp {
                                 id: row.id,
                                 content: row.content,
                                 created_at: row.created_at,
+                                author_id: row.author.id,
                                 author_name: row.author.name,
                                 author_color: row.author.color,
                                 can_delete: row.can_delete,
@@ -18595,11 +18606,30 @@ impl DiscordApp {
                 id: format!("local-{stamp}"),
                 content,
                 created_at: "刚刚".into(),
+                author_id: self.remote.me_id.clone(),
                 author_name: "你".into(),
                 author_color: self.me.color,
                 can_delete: true,
             },
         );
+        cx.notify();
+    }
+
+    pub(crate) fn set_member_notes_author(
+        &mut self,
+        author: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.member_notes_author = author;
+        self.member_notes_info = None;
+        self.refresh_member_notes(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn set_member_notes_days(&mut self, days: Option<u32>, cx: &mut Context<Self>) {
+        self.member_notes_days = days;
+        self.member_notes_info = None;
+        self.refresh_member_notes(cx);
         cx.notify();
     }
 

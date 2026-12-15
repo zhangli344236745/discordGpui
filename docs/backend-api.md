@@ -312,10 +312,10 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | --- | --- | --- | --- |
 | GET | `/servers/{id}/members` | 成员（含服务器昵称、角色、在线状态） | `member_list.rs` |
 | PATCH | `/servers/{id}/members/{uid}` | 改服务器昵称（空串清除） | `member_nick_dialog.rs` |
-| GET | `/servers/{id}/members/{uid}/notes` | 成员审核备注（需 `KICK_MEMBERS`） | `member_notes_panel.rs` |
+| GET | `/servers/{id}/members/{uid}/notes` | 成员审核备注（需 `KICK_MEMBERS`；`author_id`/`days` 过滤） | `member_notes_panel.rs` |
 | POST | `/servers/{id}/members/{uid}/notes` | 添加审核备注（≤500 字） | 同上 |
 | DELETE | `/servers/{id}/members/{uid}/notes/{nid}` | 删除（作者或 `MANAGE_SERVER`） | 同上 |
-| GET | `/servers/{id}/members/{uid}/notes/export` | 审核备注 CSV（≤ 全部记录） | 「复制 CSV」/交接存档 |
+| GET | `/servers/{id}/members/{uid}/notes/export` | 审核备注 CSV（同样支持 `author_id`/`days`） | 「复制 CSV」/交接存档 |
 | DELETE | `/servers/{id}/members/{uid}` | 移出（踢） | 成员菜单 |
 | GET | `/servers/{id}/roles` | 角色表（按 position 降序） | 设置 → 角色 |
 | POST | `/servers/{id}/roles` | 新建角色 | 同上 |

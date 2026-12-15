@@ -103,3 +103,52 @@ async def test_member_notes_csv_export(client: AsyncClient, world: dict) -> None
     body = exported.text
     assert body.startswith("created_at,author,content\r\n")
     assert '"带,逗号\n换行 ""引号"""' in body, body
+
+
+async def test_member_notes_author_and_time_filters(
+    client: AsyncClient, world: dict
+) -> None:
+    from datetime import timedelta
+
+    from app.db import SessionLocal, utcnow
+    from app.models import MemberNote
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    alice_id = world["alice_user"]["id"]
+    await add_member(server_id, bob_id)
+
+    created = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes",
+        headers=alice,
+        json={"content": "十天前的观察"},
+    )
+    assert created.status_code == 201, created.text
+    note_id = created.json()["id"]
+
+    async with SessionLocal() as db:
+        note = await db.get(MemberNote, note_id)
+        note.created_at = utcnow() - timedelta(days=10)
+        await db.commit()
+
+    base = f"/api/v1/servers/{server_id}/members/{bob_id}/notes"
+    recent = await client.get(f"{base}?days=1", headers=alice)
+    assert recent.status_code == 200, recent.text
+    assert recent.json() == []
+
+    month = await client.get(f"{base}?days=30", headers=alice)
+    assert [row["id"] for row in month.json()] == [note_id]
+
+    by_author = await client.get(f"{base}?author_id={alice_id}", headers=alice)
+    assert [row["id"] for row in by_author.json()] == [note_id]
+    by_other = await client.get(f"{base}?author_id={bob_id}", headers=alice)
+    assert by_other.json() == []
+
+    invalid = await client.get(f"{base}?days=0", headers=alice)
+    assert invalid.status_code == 422
+
+    export_recent = await client.get(f"{base}/export?days=1", headers=alice)
+    assert export_recent.text == "created_at,author,content\r\n"
+    export_month = await client.get(f"{base}/export?days=30", headers=alice)
+    assert "十天前的观察" in export_month.text

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_db
+from app.db import get_db, utcnow
 from app.deps import ChannelContext, ServerContext, channel_context, current_user, server_context
 from app.errors import ApiError, ErrorCode, forbidden, not_found
 from app.ids import new_id
@@ -184,20 +184,24 @@ def _member_note_out(note: MemberNote, author: User, can_delete: bool) -> dict:
 async def list_member_notes(
     server_id: str,
     user_id: str,
+    author_id: str | None = Query(default=None),
+    days: int | None = Query(default=None, ge=1, le=3650),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     ctx.require("KICK_MEMBERS")
     await guild_admin.get_member(db, server_id, user_id)
+    query = select(MemberNote, User).join(User, User.id == MemberNote.author_id).where(
+        MemberNote.server_id == server_id,
+        MemberNote.target_id == user_id,
+    )
+    if author_id:
+        query = query.where(MemberNote.author_id == author_id)
+    if days is not None:
+        query = query.where(MemberNote.created_at >= utcnow() - timedelta(days=days))
     rows = (
         await db.execute(
-            select(MemberNote, User)
-            .join(User, User.id == MemberNote.author_id)
-            .where(
-                MemberNote.server_id == server_id,
-                MemberNote.target_id == user_id,
-            )
-            .order_by(MemberNote.created_at.desc(), MemberNote.id.desc())
+            query.order_by(MemberNote.created_at.desc(), MemberNote.id.desc())
         )
     ).all()
     can_manage = "MANAGE_SERVER" in ctx.perms
@@ -247,20 +251,24 @@ async def create_member_note(
 async def export_member_notes(
     server_id: str,
     user_id: str,
+    author_id: str | None = Query(default=None),
+    days: int | None = Query(default=None, ge=1, le=3650),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     ctx.require("KICK_MEMBERS")
     await guild_admin.get_member(db, server_id, user_id)
+    query = select(MemberNote, User).join(User, User.id == MemberNote.author_id).where(
+        MemberNote.server_id == server_id,
+        MemberNote.target_id == user_id,
+    )
+    if author_id:
+        query = query.where(MemberNote.author_id == author_id)
+    if days is not None:
+        query = query.where(MemberNote.created_at >= utcnow() - timedelta(days=days))
     rows = (
         await db.execute(
-            select(MemberNote, User)
-            .join(User, User.id == MemberNote.author_id)
-            .where(
-                MemberNote.server_id == server_id,
-                MemberNote.target_id == user_id,
-            )
-            .order_by(MemberNote.created_at.desc(), MemberNote.id.desc())
+            query.order_by(MemberNote.created_at.desc(), MemberNote.id.desc())
         )
     ).all()
     lines = ["created_at,author,content"]

@@ -1179,6 +1179,7 @@ pub struct MemberNote {
     pub id: String,
     pub content: String,
     pub created_at: String,
+    pub author_id: String,
     pub author_name: String,
     pub author_color: u32,
     pub can_delete: bool,

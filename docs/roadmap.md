@@ -113,6 +113,7 @@
 | M95 | 频道收藏 | Channel Favorites | `channel-favorites` | ✅ 已完成 |
 | M96 | 共享控件英文文案 | Shared UI i18n | `ui-helper-i18n` | ✅ 已完成 |
 | M97 | 状态自定义清除分钟 | Custom Status Minutes | `status-custom-minutes` | ✅ 已完成 |
+| M98 | 审核备注过滤 | Member Note Filters | `member-notes-filters` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -635,6 +636,13 @@
 - 自定义状态支持 1–10080 分钟任意清除时长与回车应用。
 - 非法输入本地提示且不改变选择，非预设时长高亮自定义入口。
 - 新增「清除状态」一键清空文本与过期时间。
+
+### M98 审核备注过滤（完成）
+
+- 列表与 CSV 导出支持按作者与天数过滤，非法天数 422。
+- 浮层新增作者与时间芯片，搜索继续叠加在结果上。
+- 空结果区分「暂无备注」与「没有匹配」。
+
 
 
 

@@ -296,11 +296,25 @@ pub fn delete_server_folder(folder_id: &str) -> ApiRequest {
     )
 }
 
-pub fn member_notes(server_id: &str, user_id: &str) -> ApiRequest {
-    ApiRequest::new(
-        Method::Get,
-        format!("/api/v1/servers/{server_id}/members/{user_id}/notes"),
-    )
+pub fn member_notes(
+    server_id: &str,
+    user_id: &str,
+    author_id: Option<&str>,
+    days: Option<u32>,
+) -> ApiRequest {
+    let mut path = format!("/api/v1/servers/{server_id}/members/{user_id}/notes");
+    let mut params: Vec<String> = Vec::new();
+    if let Some(author_id) = author_id {
+        params.push(format!("author_id={}", encode_component(author_id)));
+    }
+    if let Some(days) = days {
+        params.push(format!("days={days}"));
+    }
+    if !params.is_empty() {
+        path.push('?');
+        path.push_str(&params.join("&"));
+    }
+    ApiRequest::new(Method::Get, path)
 }
 
 pub fn add_member_note(server_id: &str, user_id: &str, content: &str) -> ApiRequest {

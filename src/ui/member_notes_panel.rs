@@ -35,6 +35,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         })
         .collect();
     let count = filtered.len();
+    let filters_active = app.member_notes_author.is_some() || app.member_notes_days.is_some();
+    let mut authors: Vec<(String, String)> = Vec::new();
+    for note in &app.member_notes {
+        if !authors
+            .iter()
+            .any(|(author_id, _)| author_id == &note.author_id)
+        {
+            authors.push((note.author_id.clone(), note.author_name.clone()));
+        }
+    }
 
     let mut list = v_flex()
         .w_full()
@@ -54,7 +64,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             div()
                 .text_size(px(12.))
                 .text_color(rgb(palette::text_dim()))
-                .child(crate::i18n::t("暂无审核备注")),
+                .child(if filters_active || !query.is_empty() {
+                    crate::i18n::t("没有匹配的备注")
+                } else {
+                    crate::i18n::t("暂无审核备注")
+                }),
         );
     } else if filtered.is_empty() {
         list = list.child(
@@ -197,6 +211,80 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .id("member-notes-close")
                         .on_click(cx.listener(|this, _, _, cx| this.close_member_notes(cx))),
                 ),
+        )
+        .when(!authors.is_empty(), |el| {
+            let mut row = h_flex()
+                .w_full()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("作者")),
+                )
+                .child(filter_chip(
+                    crate::i18n::t("全部作者"),
+                    app.member_notes_author.is_none(),
+                    "member-notes-author-all",
+                    Box::new(|this, _, cx| this.set_member_notes_author(None, cx)),
+                    cx,
+                ));
+            for (index, (author_id, name)) in authors.into_iter().enumerate() {
+                let selected = app.member_notes_author.as_deref() == Some(author_id.as_str());
+                row = row.child(filter_chip(
+                    name,
+                    selected,
+                    format!("member-notes-author-{index}"),
+                    Box::new(move |this, _, cx| {
+                        this.set_member_notes_author(Some(author_id.clone()), cx)
+                    }),
+                    cx,
+                ));
+            }
+            el.child(row)
+        })
+        .child(
+            h_flex()
+                .w_full()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("时间")),
+                )
+                .child(filter_chip(
+                    crate::i18n::t("全部时间"),
+                    app.member_notes_days.is_none(),
+                    "member-notes-days-all",
+                    Box::new(|this, _, cx| this.set_member_notes_days(None, cx)),
+                    cx,
+                ))
+                .child(filter_chip(
+                    crate::i18n::t("最近 24 小时"),
+                    app.member_notes_days == Some(1),
+                    "member-notes-days-1",
+                    Box::new(|this, _, cx| this.set_member_notes_days(Some(1), cx)),
+                    cx,
+                ))
+                .child(filter_chip(
+                    crate::i18n::t("最近 7 天"),
+                    app.member_notes_days == Some(7),
+                    "member-notes-days-7",
+                    Box::new(|this, _, cx| this.set_member_notes_days(Some(7), cx)),
+                    cx,
+                ))
+                .child(filter_chip(
+                    crate::i18n::t("最近 30 天"),
+                    app.member_notes_days == Some(30),
+                    "member-notes-days-30",
+                    Box::new(|this, _, cx| this.set_member_notes_days(Some(30), cx)),
+                    cx,
+                )),
         )
         .child(
             h_flex()
