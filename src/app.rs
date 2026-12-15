@@ -1097,6 +1097,7 @@ pub struct DiscordApp {
     pub(crate) account_status_input: Entity<InputState>,
     /// `None` 表示保存时保留当前过期时间；`Some(0)` 表示永久。
     pub(crate) custom_status_duration: Option<u32>,
+    pub(crate) custom_status_custom_input: Entity<InputState>,
     /// 删除账号确认：密码输入、弹层显隐与结果提示。
     pub(crate) delete_password_input: Entity<InputState>,
     pub(crate) show_delete_account: bool,
@@ -2804,6 +2805,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("备注仅自己可见"));
         let member_note_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("补充审核上下文，最多 500 字"));
+        let custom_status_custom_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟（1–10080）"));
         let member_notes_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索审核备注"));
         let topic_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入频道主题"));
@@ -3065,6 +3068,13 @@ impl DiscordApp {
                 this.member_notes_query = this.member_notes_search.read(cx).value().to_string();
                 this.member_notes_info = None;
                 cx.notify();
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&custom_status_custom_input, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.apply_custom_status_minutes(cx);
             }
         })
         .detach();
@@ -3653,6 +3663,7 @@ impl DiscordApp {
             account_bio_input,
             account_status_input,
             custom_status_duration: None,
+            custom_status_custom_input,
             delete_password_input,
             show_delete_account: false,
             privacy_notice: None,
@@ -25534,6 +25545,9 @@ impl DiscordApp {
             input.set_value(me.custom_status.clone(), window, cx)
         });
         self.custom_status_duration = None;
+        self.custom_status_custom_input.update(cx, |input, cx| {
+            input.set_value("", window, cx)
+        });
         self.account_notice = None;
     }
 
@@ -25614,6 +25628,36 @@ impl DiscordApp {
     pub(crate) fn reset_account_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_account_form(window, cx);
         cx.notify();
+    }
+
+    /// 应用自定义分钟数（1–10080）；非法输入给出提示且不改变选择。
+    pub(crate) fn apply_custom_status_minutes(&mut self, cx: &mut Context<Self>) {
+        let raw = self
+            .custom_status_custom_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        match raw.parse::<u32>() {
+            Ok(minutes) if (1..=10080).contains(&minutes) => {
+                self.custom_status_duration = Some(minutes);
+                self.account_notice = Some(crate::i18n::t("已选择自定义清除时长"));
+            }
+            _ => {
+                self.account_notice =
+                    Some(crate::i18n::t("请输入 1–10080 之间的分钟数"));
+            }
+        }
+        cx.notify();
+    }
+
+    /// 立即清空自定义状态与过期时间。
+    pub(crate) fn clear_custom_status(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.account_status_input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+        });
+        self.custom_status_duration = Some(0);
+        self.save_account(cx);
     }
 
     /// 选择自定义状态自动清除时长（分钟）；0 表示永久。

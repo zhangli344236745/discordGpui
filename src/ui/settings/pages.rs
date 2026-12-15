@@ -449,6 +449,42 @@ fn account(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         },
                     )),
             )
+            .child({
+                let custom_active = app.custom_status_duration.is_some_and(|minutes| {
+                    minutes > 0
+                        && !STATUS_DURATIONS
+                            .iter()
+                            .any(|(_, preset)| *preset == minutes)
+                });
+                h_flex()
+                    .w_full()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .w(px(180.))
+                            .child(<Input as Sizable>::with_size(
+                                Input::new(&app.custom_status_custom_input),
+                                Size::Small,
+                            )
+                            .w_full()),
+                    )
+                    .child(filter_chip(
+                        crate::i18n::t("应用自定义"),
+                        custom_active,
+                        "status-duration-custom",
+                        Box::new(|this, _, cx| this.apply_custom_status_minutes(cx)),
+                        cx,
+                    ))
+                    .child(filter_chip(
+                        crate::i18n::t("清除状态"),
+                        false,
+                        "status-clear",
+                        Box::new(|this, window, cx| this.clear_custom_status(window, cx)),
+                        cx,
+                    ))
+            })
             .child(
                 div()
                     .text_size(px(11.))
