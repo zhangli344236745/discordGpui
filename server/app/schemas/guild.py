@@ -15,6 +15,7 @@ class ServerOut(BaseModel):
     category: str
     tags: list[str] = Field(default_factory=list)
     verification_level: int = 0
+    join_approval: bool = False
     member_count: int
     notify_level: str
     discovery_status: str = "draft"
@@ -83,6 +84,7 @@ class ServerPatch(BaseModel):
     category: str | None = Field(default=None, max_length=32)
     tags: list[str] | None = Field(default=None, max_length=5)
     verification_level: int | None = Field(default=None, ge=0, le=3)
+    join_approval: bool | None = None
     notify_level: str | None = Field(default=None, pattern="^(all|mentions|none)$")
     join_notify: bool | None = None
     join_role_ids: list[str] | None = Field(default=None, max_length=10)

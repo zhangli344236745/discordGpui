@@ -852,6 +852,9 @@ pub struct Server {
     /// 发言验证等级：0 无 / 1 邮箱 / 2 邮箱+5 分钟 / 3 邮箱+10 分钟。
     #[serde(default)]
     pub verification_level: u8,
+    /// 发现页加入是否需要管理员审批。
+    #[serde(default)]
+    pub join_approval: bool,
     /// 新成员加入时是否通知所有者。
     #[serde(default = "default_true")]
     pub join_notify: bool,
@@ -884,6 +887,7 @@ impl Server {
             notify: NotifyLevel::All,
             description: "刚创建的新服务器，快去邀请朋友吧。".into(),
             verification_level: 0,
+            join_approval: false,
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),
@@ -2742,6 +2746,7 @@ impl ServerTemplate {
             notify: NotifyLevel::All,
             description: self.tagline.to_string(),
             verification_level: 0,
+            join_approval: false,
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),

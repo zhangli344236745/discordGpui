@@ -1523,6 +1523,33 @@ pub fn set_server_join_notify(server_id: &str, enabled: bool) -> ApiRequest {
         .with_body(json!({ "join_notify": enabled }))
 }
 
+pub fn set_server_join_approval(server_id: &str, enabled: bool) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
+        .with_body(json!({ "join_approval": enabled }))
+}
+
+pub fn join_requests(server_id: &str, status: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/join-requests?status={status}"),
+    )
+}
+
+pub fn approve_join_request(server_id: &str, request_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/join-requests/{request_id}/approve"),
+    )
+}
+
+pub fn reject_join_request(server_id: &str, request_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/join-requests/{request_id}/reject"),
+    )
+}
+
+
 pub fn set_server_verification(server_id: &str, level: u8) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
         .with_body(json!({ "verification_level": level }))

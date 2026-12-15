@@ -36,6 +36,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ServerSettingsSection::Soundboard => soundboard(app, cx),
         ServerSettingsSection::Invites => invites(app, cx),
         ServerSettingsSection::Members => members(app, cx),
+        ServerSettingsSection::JoinRequests => join_requests(app, cx),
         ServerSettingsSection::Commands => commands(app, cx),
         ServerSettingsSection::Integrations => integrations(app, cx),
         ServerSettingsSection::EventSubs => event_subscriptions(app, cx),
@@ -367,6 +368,25 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(field_label("新成员加入通知"))
             .child(chips)
             .child(hint("通过邀请或发现页加入时，向服务器所有者发送通知。"))
+    })
+    .child({
+        let enabled = app.active_server_ref().join_approval;
+        let mut chips = h_flex().gap_2();
+        for (value, label) in [(true, "启用"), (false, "关闭")] {
+            chips = chips.child(filter_chip(
+                label,
+                enabled == value,
+                format!("server-join-approval-{value}"),
+                Box::new(move |this: &mut DiscordApp, _, cx| {
+                    this.set_server_join_approval(value, cx);
+                }),
+                cx,
+            ));
+        }
+        card()
+            .child(field_label("加入需要审批"))
+            .child(chips)
+            .child(hint("开启后，通过发现页加入需管理员在「加入申请」中审批。"))
     })
     .child({
         let current = app.active_server_ref().welcome_channel_id.clone();
@@ -4511,6 +4531,96 @@ fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             )
             .child(rows),
     )
+}
+
+fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let mut page = shell(
+        "加入申请",
+        "通过发现页申请加入的成员；通过后自动成为成员并发送欢迎。需要 MANAGE_SERVER。",
+    );
+    if let Some(notice) = app.join_requests_notice {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::accent()))
+                .child(crate::i18n::t(notice)),
+        );
+    }
+    if app.join_requests_loading {
+        page = page.child(card().child(hint("正在加载加入申请…")));
+        return page;
+    }
+    if app.server_join_requests.is_empty() {
+        page = page.child(card().child(hint("当前没有待处理的加入申请。")));
+        return page;
+    }
+    let mut rows = v_flex().gap_1();
+    for (index, request) in app.server_join_requests.iter().enumerate() {
+        let approve_id = request.id.clone();
+        let reject_id = request.id.clone();
+        rows = rows.child(
+            h_flex()
+                .w_full()
+                .px_2()
+                .py_2()
+                .gap_2()
+                .items_center()
+                .rounded(px(6.))
+                .bg(rgb(palette::bg_sidebar()))
+                .child(
+                    div()
+                        .w(px(10.))
+                        .h(px(10.))
+                        .rounded_full()
+                        .bg(rgb(request.user.color)),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(palette::text_primary()))
+                                .child(request.user.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(
+                                    request
+                                        .created_at
+                                        .get(0..16)
+                                        .unwrap_or(&request.created_at)
+                                        .to_string(),
+                                ),
+                        ),
+                )
+                .child(filter_chip(
+                    crate::i18n::t("拒绝"),
+                    false,
+                    format!("join-request-reject-{index}"),
+                    Box::new(move |this, _, cx| {
+                        this.resolve_join_request(reject_id.clone(), false, cx)
+                    }),
+                    cx,
+                ))
+                .child(filter_chip(
+                    crate::i18n::t("通过"),
+                    true,
+                    format!("join-request-approve-{index}"),
+                    Box::new(move |this, _, cx| {
+                        this.resolve_join_request(approve_id.clone(), true, cx)
+                    }),
+                    cx,
+                )),
+        );
+    }
+    page.child(card().child(rows))
 }
 
 fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {

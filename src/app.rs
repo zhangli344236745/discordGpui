@@ -647,6 +647,7 @@ pub(crate) enum ServerSettingsSection {
     Soundboard,
     Invites,
     Members,
+    JoinRequests,
     Commands,
     Integrations,
     EventSubs,
@@ -1333,6 +1334,9 @@ pub struct DiscordApp {
     pub(crate) template_review_reports: Vec<crate::net::dto::TemplateReportDto>,
     pub(crate) template_review_loading: bool,
     pub(crate) template_review_notice: Option<&'static str>,
+    pub(crate) server_join_requests: Vec<crate::net::dto::JoinRequestDto>,
+    pub(crate) join_requests_loading: bool,
+    pub(crate) join_requests_notice: Option<&'static str>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
     pub(crate) profile_mutual_dms: usize,
@@ -3906,6 +3910,9 @@ impl DiscordApp {
             template_review_reports: Vec::new(),
             template_review_loading: false,
             template_review_notice: None,
+            server_join_requests: Vec::new(),
+            join_requests_loading: false,
+            join_requests_notice: None,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
             profile_mutual_dms: 0,
@@ -20404,9 +20411,15 @@ impl DiscordApp {
                 .execute(api::join_discover_server(&server_id), true)
                 .await;
             let _ = this.update(cx, |app, cx| match result {
-                Ok(_) => {
-                    app.refresh_structure(cx);
-                    app.open_welcome(server_name.clone(), cx);
+                Ok(value) => {
+                    if value.get("pending").and_then(|item| item.as_bool()) == Some(true) {
+                        app.discover_notice =
+                            Some("已提交加入申请，等待管理员审批".into());
+                        cx.notify();
+                    } else {
+                        app.refresh_structure(cx);
+                        app.open_welcome(server_name.clone(), cx);
+                    }
                 }
                 Err(error) => {
                     if error.status == Some(403) && error.message.contains("封禁") {
@@ -20601,6 +20614,9 @@ impl DiscordApp {
         self.automod_notice = None;
         self.boost_notice = None;
         self.template_notice = None;
+        if section == ServerSettingsSection::JoinRequests {
+            self.refresh_join_requests(cx);
+        }
         if section == ServerSettingsSection::Templates {
             self.template_name_input.update(cx, |input, cx| {
                 input.set_value("", window, cx)
@@ -22496,6 +22512,118 @@ impl DiscordApp {
             })
             .detach();
         }
+        cx.notify();
+    }
+
+    pub(crate) fn set_server_join_approval(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        let index = self.active_server;
+        let old = self.servers[index].join_approval;
+        self.servers[index].join_approval = enabled;
+        let current = self.servers[index].name.clone();
+        if let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&current).cloned(),
+            self.net.clone(),
+        ) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_join_approval(&server_id, enabled), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        app.servers[index].join_approval = old;
+                        app.automod_notice =
+                            Some(format!("加入审批设置失败：{}", error.user_message()));
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_join_requests(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            self.server_join_requests.clear();
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.join_requests_loading = true;
+        self.join_requests_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::JoinRequestDto>>(
+                    api::join_requests(&server_id, "pending"),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.join_requests_loading = false;
+                match result {
+                    Ok(rows) => {
+                        app.server_join_requests = rows;
+                        app.join_requests_notice = None;
+                    }
+                    Err(error) => {
+                        app.server_join_requests.clear();
+                        app.join_requests_notice = Some(if error.status == Some(403) {
+                            "需要 MANAGE_SERVER 权限"
+                        } else {
+                            "加入申请加载失败"
+                        });
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn resolve_join_request(
+        &mut self,
+        request_id: String,
+        approve: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.join_requests_notice = None;
+        cx.spawn(async move |this, cx| {
+            let request = if approve {
+                api::approve_join_request(&server_id, &request_id)
+            } else {
+                api::reject_join_request(&server_id, &request_id)
+            };
+            let result = net.execute(request, true).await;
+            let _ = this.update(cx, |app, cx| {
+                if result.is_ok() {
+                    app.join_requests_notice = Some(if approve {
+                        "已通过加入申请"
+                    } else {
+                        "已拒绝加入申请"
+                    });
+                    if approve {
+                        app.refresh_structure(cx);
+                    }
+                    app.refresh_join_requests(cx);
+                } else {
+                    app.join_requests_notice = Some("处理加入申请失败");
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
         cx.notify();
     }
 

@@ -127,6 +127,7 @@
 | M109 | 模板应用到服务器 | Template Apply | `template-apply` | ✅ 已完成 |
 | M110 | 模板举报与下架 | Template Reports | `template-reports` | ✅ 已完成 |
 | M111 | 模板审核管理页 | Template Review UI | `template-review-ui` | ✅ 已完成 |
+| M112 | 加入审批 | Join Approval | `join-approval` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -733,6 +734,13 @@
 - 用户设置新增平台管理员可见的「模板审核」分类。
 - 展示待处理举报详情并提供下架/驳回操作。
 - 补全加载、空状态、失败提示与搜索关键词。
+
+### M112 加入审批（完成）
+
+- 服务器新增 join_approval 开关与加入申请表。
+- 发现页加入在开启审批时创建/复用申请并通知所有者。
+- 新增待处理申请列表、通过（复用成员加入流程）、拒绝接口与设置页。
+
 
 
 

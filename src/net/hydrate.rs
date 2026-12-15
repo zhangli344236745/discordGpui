@@ -872,6 +872,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             welcome_message_template: server_dto.welcome_message_template.clone(),
             description: server_dto.description.clone(),
             verification_level: server_dto.verification_level,
+            join_approval: server_dto.join_approval,
             categories,
         });
         members_by_server.insert(server_dto.name.clone(), members);
@@ -1426,6 +1427,7 @@ pub fn fallback_server(display_name: &str) -> (Server, Vec<Member>) {
             name: name.clone(),
             badge: name.chars().next().unwrap_or('?').to_string(),
             verification_level: 0,
+            join_approval: false,
             icon_url: String::new(),
             banner_url: String::new(),
             join_notify: true,

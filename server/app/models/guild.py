@@ -31,6 +31,7 @@ class Server(Base, IdMixin, CreatedAtMixin):
     tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     # 0 无 / 1 需验证邮箱 / 2 验证邮箱 + 账号满 5 分钟 / 3 + 满 10 分钟
     verification_level: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    join_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     template_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
     member_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notify_level: Mapped[str] = mapped_column(String(16), default="all", nullable=False)
@@ -126,6 +127,24 @@ class TemplateReport(Base, IdMixin, CreatedAtMixin):
 
     __table_args__ = (
         Index("uq_template_reports_reporter", "reporter_id", "template_id", unique=True),
+    )
+
+
+class JoinRequest(Base, IdMixin, CreatedAtMixin):
+    """发现页加入申请：服务器开启 join_approval 后需管理员审批。"""
+
+    __tablename__ = "join_requests"
+
+    server_id: Mapped[str] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+
+    __table_args__ = (
+        Index("uq_join_requests_server_user", "server_id", "user_id", unique=True),
     )
 
 

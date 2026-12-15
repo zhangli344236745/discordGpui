@@ -15,6 +15,7 @@ from app.models import (
     Attachment,
     Category,
     Channel,
+    JoinRequest,
     MemberEvent,
     MemberRole,
     Message,
@@ -634,6 +635,8 @@ async def patch_server(
         ctx.server.category = body.category.strip() or "other"
     if body.verification_level is not None:
         ctx.server.verification_level = body.verification_level
+    if body.join_approval is not None:
+        ctx.server.join_approval = body.join_approval
     if body.tags is not None:
         seen: list[str] = []
         for tag in body.tags:
@@ -1257,6 +1260,42 @@ async def discover_recommended(
     ]
 
 
+async def _add_member_from_join(
+    db: AsyncSession, server: Server, user: User, source: str
+) -> bool:
+    existing = await db.scalar(
+        select(ServerMember).where(
+            ServerMember.server_id == server.id, ServerMember.user_id == user.id
+        )
+    )
+    if existing is not None:
+        return False
+    db.add(ServerMember(server_id=server.id, user_id=user.id, nickname=""))
+    server.member_count += 1
+    everyone = await db.scalar(
+        select(Role).where(Role.server_id == server.id, Role.is_everyone.is_(True))
+    )
+    if everyone is not None:
+        db.add(MemberRole(server_id=server.id, user_id=user.id, role_id=everyone.id))
+    member_events.record(db, server.id, user.id, "join", source)
+    await member_join.apply_join_roles(db, server, user)
+    await member_join.send_welcome(db, server, user)
+    return True
+
+
+def _join_request_out(row: JoinRequest, user: User) -> dict:
+    return {
+        "id": row.id,
+        "status": row.status,
+        "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
+        "user": {
+            "id": user.id,
+            "name": user.display_name,
+            "color": user.avatar_color,
+        },
+    }
+
+
 @discover_router.post("/servers/{server_id}/join")
 async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)) -> dict:
     server = await db.get(Server, server_id)
@@ -1273,17 +1312,37 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
     member = await db.scalar(
         select(ServerMember).where(ServerMember.server_id == server_id, ServerMember.user_id == user.id)
     )
+    if member is None and server.join_approval:
+        existing = await db.scalar(
+            select(JoinRequest).where(
+                JoinRequest.server_id == server_id, JoinRequest.user_id == user.id
+            )
+        )
+        if existing is not None:
+            if existing.status != "pending":
+                existing.status = "pending"
+                existing.created_at = utcnow()
+                await db.commit()
+            return {"pending": True, "request_id": existing.id}
+        row = JoinRequest(server_id=server_id, user_id=user.id)
+        db.add(row)
+        await db.flush()
+        notifications.create(
+            db,
+            server.owner_id,
+            "join_request",
+            "server",
+            server_id,
+            title="新的加入申请",
+            body=f"{user.display_name} 申请加入服务器",
+        )
+        await db.commit()
+        return {"pending": True, "request_id": row.id}
+
     if member is None:
-        db.add(ServerMember(server_id=server_id, user_id=user.id, nickname=""))
-        server.member_count += 1
-        # 默认给 @everyone
-        everyone = await db.scalar(select(Role).where(Role.server_id == server_id, Role.is_everyone.is_(True)))
-        if everyone is not None:
-            db.add(MemberRole(server_id=server_id, user_id=user.id, role_id=everyone.id))
-        member_events.record(db, server_id, user.id, "join", "discover")
-        await member_join.apply_join_roles(db, server, user)
-        await member_join.notify_owner(db, server, user, "通过发现页加入了服务器")
-        await member_join.send_welcome(db, server, user)
+        added = await _add_member_from_join(db, server, user, "discover")
+        if added:
+            await member_join.notify_owner(db, server, user, "通过发现页加入了服务器")
         await db.commit()
         await bus.to_server(server_id, Event.MEMBER_JOIN, {"server_id": server_id, "user_id": user.id})
 
@@ -1308,6 +1367,87 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
             "recommended": list(recommended),
             "accepted": accepted is not None,
         },
+    }
+
+
+@router.get("/{server_id}/join-requests")
+async def list_join_requests(
+    server_id: str,
+    status: str = Query(default="pending", max_length=16),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    ctx.require("MANAGE_SERVER")
+    query = (
+        select(JoinRequest, User)
+        .join(User, User.id == JoinRequest.user_id)
+        .where(JoinRequest.server_id == server_id)
+    )
+    if status:
+        query = query.where(JoinRequest.status == status)
+    rows = (
+        await db.execute(query.order_by(JoinRequest.created_at.desc()).limit(200))
+    ).all()
+    return [_join_request_out(row, user) for row, user in rows]
+
+
+@router.post("/{server_id}/join-requests/{request_id}/approve")
+async def approve_join_request(
+    server_id: str,
+    request_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    row = await db.get(JoinRequest, request_id)
+    if row is None or row.server_id != server_id:
+        raise not_found("加入申请")
+    applicant = await db.get(User, row.user_id)
+    if applicant is None:
+        raise not_found("用户")
+    if row.status != "approved":
+        added = await _add_member_from_join(db, ctx.server, applicant, "approval")
+        row.status = "approved"
+        notifications.create(
+            db,
+            applicant.id,
+            "join_request",
+            "server",
+            server_id,
+            title="加入申请已通过",
+            body=f"你已加入 {ctx.server.name}",
+        )
+        await db.commit()
+        if added:
+            await bus.to_server(
+                server_id,
+                Event.MEMBER_JOIN,
+                {"server_id": server_id, "user_id": applicant.id},
+            )
+    await db.refresh(row)
+    return _join_request_out(row, applicant)
+
+
+@router.post("/{server_id}/join-requests/{request_id}/reject")
+async def reject_join_request(
+    server_id: str,
+    request_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    row = await db.get(JoinRequest, request_id)
+    if row is None or row.server_id != server_id:
+        raise not_found("加入申请")
+    if row.status == "pending":
+        row.status = "rejected"
+        await db.commit()
+    applicant = await db.get(User, row.user_id)
+    return _join_request_out(row, applicant) if applicant else {
+        "id": row.id,
+        "status": row.status,
+        "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
+        "user": {"id": row.user_id, "name": "已注销用户", "color": 0x808080},
     }
 
 

@@ -14,6 +14,7 @@ pub fn seed_servers() -> Vec<Server> {
     vec![
         Server {
             verification_level: 0,
+            join_approval: false,
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),
@@ -63,6 +64,7 @@ pub fn seed_servers() -> Vec<Server> {
         },
         Server {
             verification_level: 0,
+            join_approval: false,
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),
@@ -92,6 +94,7 @@ pub fn seed_servers() -> Vec<Server> {
         },
         Server {
             verification_level: 0,
+            join_approval: false,
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),
@@ -114,6 +117,7 @@ pub fn seed_servers() -> Vec<Server> {
         },
         Server {
             verification_level: 0,
+            join_approval: false,
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),

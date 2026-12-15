@@ -40,6 +40,7 @@ pub(crate) const SECTIONS: &[(ServerSettingsSection, &str, IconName)] = &[
     (ServerSettingsSection::Soundboard, "音板", IconName::Music),
     (ServerSettingsSection::Invites, "邀请", IconName::Link),
     (ServerSettingsSection::Members, "成员", IconName::Users),
+    (ServerSettingsSection::JoinRequests, "加入申请", IconName::UserPlus),
     (ServerSettingsSection::Commands, "斜杠命令", IconName::Hash),
     (
         ServerSettingsSection::Integrations,

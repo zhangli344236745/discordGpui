@@ -114,6 +114,8 @@ pub struct ServerDto {
     #[serde(default)]
     pub verification_level: u8,
     #[serde(default)]
+    pub join_approval: bool,
+    #[serde(default)]
     pub member_count: u32,
     #[serde(default)]
     pub notify_level: String,
@@ -1849,6 +1851,27 @@ pub struct BlockDto {
     pub reason: String,
     #[serde(default)]
     pub created_at: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct JoinRequestUserDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub color: u32,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct JoinRequestDto {
+    pub id: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub user: JoinRequestUserDto,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

@@ -17,6 +17,7 @@ from app.models.forum import ForumPost, ForumReply, ForumTag
 from app.models.guild import (
     Ban,
     ChannelOverride,
+    JoinRequest,
     MemberEvent,
     MemberNote,
     MemberRole,
@@ -191,6 +192,7 @@ __all__ = [
     "ServerEmoji",
     "ServerEvent",
     "ServerFolder",
+    "JoinRequest",
     "MemberEvent",
     "MemberNote",
     "ServerMember",

@@ -220,6 +220,9 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/servers/{id}/template` | 保存当前分类/频道为模板 | 同上 |
 | DELETE | `/servers/{id}/templates/{tid}` | 删除模板 | 同上 |
 | POST | `/servers/{id}/templates/apply` | 把模板结构合并到该服务器 | 模板详情「应用到服务器」 |
+| GET | `/servers/{id}/join-requests` | 待处理加入申请（需 `MANAGE_SERVER`） | 设置 → 加入申请 |
+| POST | `/servers/{id}/join-requests/{rid}/approve` | 通过并加入成员 | 同上 |
+| POST | `/servers/{id}/join-requests/{rid}/reject` | 拒绝 | 同上 |
 | GET | `/templates` | 公开模板目录（`q`、`limit`；按使用次数排序） | 新建弹层「热门模板」 |
 | GET | `/templates/{code}` | 公开模板摘要（名称/说明/使用次数/结构规模 + `preview` 分类频道） | 模板码预览 |
 | POST | `/templates/{code}/report` | 举报模板（去重，通知平台管理员） | 模板详情「举报模板」 |
@@ -232,7 +235,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/admin/template-reports/{id}/resolve` | `takedown` 下架或 `reject` 驳回 |
 | PATCH | `/admin/templates/{id}/visibility` | 直接下架 / 恢复模板 |
 | GET | `/discover/servers` | 公开服务器（`q`、`category`、`cursor`） | `discover.rs` |
-| POST | `/discover/servers/{id}/join` | 加入，返回 `welcome` 配置 | 探索页「加入」 |
+| POST | `/discover/servers/{id}/join` | 加入；开启 `join_approval` 时返回 `pending`，否则返回 `welcome` | 探索页「加入」 |
 | PUT | `/servers/{id}/order` | 侧栏服务器排序 | 预留（拖拽） |
 
 ### 3.6 分类与频道（10）
@@ -531,7 +534,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 
 ## 5. SQLite 数据模型
 
-### 5.1 表清单（55）
+### 5.1 表清单（56）
 
 ```text
 users(id, username, tag, email, password_hash, display_name, avatar_color,
@@ -555,6 +558,7 @@ channel_favorites(user_id, channel_id, position, created_at, PRIMARY KEY(user_id
 server_templates(id, code, name, description, creator_id, source_server_id,
                  structure, usage_count, taken_down, created_at)
 template_reports(id, template_id, reporter_id, reason, detail, status, created_at)
+join_requests(id, server_id, user_id, status, created_at, UNIQUE(server_id,user_id))
 roles(id, server_id, name, color, position, is_everyone, created_at)
 member_roles(server_id, user_id, role_id, PRIMARY KEY(server_id,user_id,role_id))
 permission_grants(server_id, role_id, permission, state)   -- inherit/allow/deny
