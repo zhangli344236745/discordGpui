@@ -398,6 +398,9 @@ async def server_template_stats(
             )
         ).all()
     cutoff = utcnow() - timedelta(days=30)
+    today = utcnow().date()
+    daily_dates = [today - timedelta(days=offset) for offset in range(13, -1, -1)]
+    daily = {day: 0 for day in daily_dates}
     per_template: dict[str, list] = {template.id: [] for template in templates}
     kind_totals = {"create": 0, "apply": 0}
     user_counts: dict[str, int] = {}
@@ -408,6 +411,9 @@ async def server_template_stats(
             created = created.replace(tzinfo=UTC)
         recent = created >= cutoff
         per_template[use.template_id].append((created, recent, use.kind))
+        day = created.astimezone(UTC).date()
+        if day in daily:
+            daily[day] += 1
         if use.kind in kind_totals:
             kind_totals[use.kind] += 1
         user_counts[user.id] = user_counts.get(user.id, 0) + 1
@@ -446,6 +452,7 @@ async def server_template_stats(
         "uses_30d": recent_uses,
         "by_kind": kind_totals,
         "top_users": top_users,
+        "daily": [{"date": day.isoformat(), "count": count} for day, count in daily.items()],
         "templates": items,
     }
 

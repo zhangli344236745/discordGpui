@@ -1322,6 +1322,7 @@ pub struct DiscordApp {
     pub(crate) template_stats_create: u32,
     pub(crate) template_stats_apply: u32,
     pub(crate) template_stats_top_users: Vec<crate::net::dto::TemplateTopUserDto>,
+    pub(crate) template_stats_daily: Vec<crate::net::dto::TemplateDailyDto>,
     pub(crate) template_preview_categories: Vec<TemplatePreviewCategory>,
     pub(crate) template_preview_name: String,
     pub(crate) template_preview_description: String,
@@ -3918,6 +3919,7 @@ impl DiscordApp {
             template_stats_create: 0,
             template_stats_apply: 0,
             template_stats_top_users: Vec::new(),
+            template_stats_daily: Vec::new(),
             template_preview_categories: Vec::new(),
             template_preview_name: String::new(),
             template_preview_description: String::new(),
@@ -16073,6 +16075,7 @@ impl DiscordApp {
                     app.template_stats_create = stats.by_kind.create;
                     app.template_stats_apply = stats.by_kind.apply;
                     app.template_stats_top_users = stats.top_users;
+                    app.template_stats_daily = stats.daily;
                     app.template_stats = stats.templates;
                     cx.notify();
                 });

@@ -138,6 +138,7 @@
 | M120 | 审核备注批量导出 | Member Notes Batch | `member-notes-batch` | ✅ 已完成 |
 | M121 | 模板使用统计 | Template Usage Stats | `template-usage-stats` | ✅ 已完成 |
 | M122 | 模板统计明细 | Template Stats Detail | `template-stats-detail` | ✅ 已完成 |
+| M123 | 模板每日趋势 | Template Stats Daily | `template-stats-daily` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -810,6 +811,12 @@
 - 统计接口新增 create/apply 分布与 Top 5 使用者。
 - 改为单次查询内存聚合，减少数据库往返。
 - 模板页展示创建/应用次数与常用使用者。
+
+### M123 模板每日趋势（完成）
+
+- 统计接口新增最近 14 天每日使用次数（缺失补 0）。
+- 模板页展示 14 根归一化迷你柱状图，无使用日为灰色基线。
+
 
 
 

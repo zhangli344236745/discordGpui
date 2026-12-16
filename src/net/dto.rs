@@ -1992,6 +1992,14 @@ pub struct TemplateTopUserDto {
     pub count: u32,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct TemplateDailyDto {
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub count: u32,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct TemplateStatsDto {
     #[serde(default)]
@@ -2002,6 +2010,8 @@ pub struct TemplateStatsDto {
     pub by_kind: TemplateKindCountsDto,
     #[serde(default)]
     pub top_users: Vec<TemplateTopUserDto>,
+    #[serde(default)]
+    pub daily: Vec<TemplateDailyDto>,
     #[serde(default)]
     pub templates: Vec<TemplateUsageStatDto>,
 }

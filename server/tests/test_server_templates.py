@@ -212,6 +212,9 @@ async def test_template_usage_stats(client: AsyncClient, world: dict) -> None:
     assert body["by_kind"] == {"create": 1, "apply": 1}
     assert body["top_users"][0]["count"] == 2
     assert body["top_users"][0]["name"] == "alice_u"
+    assert len(body["daily"]) == 14
+    assert sum(day["count"] for day in body["daily"]) == 2
+    assert body["daily"][-1]["count"] >= 1
 
     async with SessionLocal() as db:
         rows = (
@@ -229,6 +232,7 @@ async def test_template_usage_stats(client: AsyncClient, world: dict) -> None:
     assert stats.json()["total_uses"] == 2
     assert stats.json()["uses_30d"] == 1
     assert stats.json()["by_kind"] == {"create": 1, "apply": 1}
+    assert sum(day["count"] for day in stats.json()["daily"]) == 1
 
     denied = await client.get(f"/api/v1/servers/{server_id}/templates/stats", headers=bob)
     assert denied.status_code == 403

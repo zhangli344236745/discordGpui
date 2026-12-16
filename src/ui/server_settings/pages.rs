@@ -4647,7 +4647,35 @@ fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     )
                                 }),
                         )
-                    }),
+                    })
+                    .when(
+                        app.template_stats_total > 0 && !app.template_stats_daily.is_empty(),
+                        |el| {
+                            let max = app
+                                .template_stats_daily
+                                .iter()
+                                .map(|day| day.count)
+                                .max()
+                                .unwrap_or(0)
+                                .max(1) as f32;
+                            let mut bars = h_flex().items_end().gap(px(2.)).h(px(24.));
+                            for day in &app.template_stats_daily {
+                                let height = 2.0 + 20.0 * (day.count as f32 / max);
+                                bars = bars.child(
+                                    div()
+                                        .w(px(6.))
+                                        .h(px(height))
+                                        .rounded(px(1.))
+                                        .bg(rgb(if day.count > 0 {
+                                            palette::accent()
+                                        } else {
+                                            palette::bg_divider()
+                                        })),
+                                );
+                            }
+                            el.child(bars)
+                        },
+                    ),
             )
             .child(rows),
     )
