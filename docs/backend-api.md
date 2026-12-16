@@ -323,7 +323,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | DELETE | `/replies/{id}` | 删回帖 | 预留 |
 | GET | `/channels/{id}/tags` | 该频道热门标签（补全用） | 标签输入 |
 
-### 3.12 成员 / 角色 / 权限（19）
+### 3.12 成员 / 角色 / 权限（21）
 
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
@@ -332,7 +332,9 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/servers/{id}/members/{uid}/notes` | 成员审核备注（需 `KICK_MEMBERS`；`author_id`/`days` 过滤） | `member_notes_panel.rs` |
 | POST | `/servers/{id}/members/{uid}/notes` | 添加审核备注（≤500 字） | 同上 |
 | DELETE | `/servers/{id}/members/{uid}/notes/{nid}` | 删除（作者或 `MANAGE_SERVER`） | 同上 |
-| GET | `/servers/{id}/members/{uid}/notes/export` | 审核备注 CSV（同样支持 `author_id`/`days`） | 「复制 CSV」/交接存档 |
+| GET | `/servers/{id}/members/{uid}/notes/export` | 单成员审核备注 CSV（支持 `author_id`/`days`） | 成员浮层「复制 CSV」 |
+| GET | `/servers/{id}/member-notes` | 全服务器审核备注（含目标成员，支持 `author_id`/`days`） | 成员页「导出审核备注」 |
+| GET | `/servers/{id}/member-notes/export` | 全服务器审核备注 CSV | 批量存档 |
 | DELETE | `/servers/{id}/members/{uid}` | 移出（踢） | 成员菜单 |
 | GET | `/servers/{id}/roles` | 角色表（按 position 降序） | 设置 → 角色 |
 | POST | `/servers/{id}/roles` | 新建角色 | 同上 |

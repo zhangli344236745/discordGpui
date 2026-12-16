@@ -1344,6 +1344,7 @@ pub struct DiscordApp {
     pub(crate) join_requests_pending: usize,
     pub(crate) join_requests_notice: Option<&'static str>,
     pub(crate) join_reject_target: Option<String>,
+    pub(crate) member_notes_batch_notice: Option<String>,
     pub(crate) join_reject_reason_input: Entity<InputState>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
@@ -3935,6 +3936,7 @@ impl DiscordApp {
             join_requests_pending: 0,
             join_requests_notice: None,
             join_reject_target: None,
+            member_notes_batch_notice: None,
             join_reject_reason_input,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
@@ -19611,6 +19613,72 @@ impl DiscordApp {
         self.member_notes_days = days;
         self.member_notes_info = None;
         self.refresh_member_notes(cx);
+        cx.notify();
+    }
+
+    /// 拉取当前服务器全部审核备注并复制为 CSV。
+    pub(crate) fn copy_server_member_notes_csv(&mut self, cx: &mut Context<Self>) {
+        if !self.is_online() {
+            self.member_notes_batch_notice = Some("导出审核备注需要联网".into());
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.member_notes_batch_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<Vec<crate::net::dto::MemberNoteBatchDto>>(
+                    api::server_member_notes(&server_id),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(rows) => {
+                    let cell = |value: &str| -> String {
+                        if value.contains([',', '"', '\n', '\r']) {
+                            format!("\"{}\"", value.replace('"', "\"\""))
+                        } else {
+                            value.to_string()
+                        }
+                    };
+                    let mut csv =
+                        String::from("target_id,target_name,created_at,author,content\r\n");
+                    for row in &rows {
+                        csv.push_str(&cell(&row.target.id));
+                        csv.push(',');
+                        csv.push_str(&cell(&row.target.name));
+                        csv.push(',');
+                        csv.push_str(&cell(&row.created_at));
+                        csv.push(',');
+                        csv.push_str(&cell(&row.author.name));
+                        csv.push(',');
+                        csv.push_str(&cell(&row.content));
+                        csv.push_str("\r\n");
+                    }
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(csv));
+                    app.member_notes_batch_notice = Some(if crate::i18n::is_en() {
+                        format!("Copied {} moderation note(s) as CSV", rows.len())
+                    } else {
+                        format!("已复制 {} 条审核备注 CSV", rows.len())
+                    });
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.member_notes_batch_notice = Some(if error.status == Some(403) {
+                        "需要 KICK_MEMBERS 权限".into()
+                    } else {
+                        "导出审核备注失败".into()
+                    });
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
         cx.notify();
     }
 

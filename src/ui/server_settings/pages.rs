@@ -6666,6 +6666,13 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             "members-export",
             Box::new(|this: &mut DiscordApp, _, cx| this.export_members_csv(cx)),
             cx,
+        ))
+        .child(filter_chip(
+            crate::i18n::t("导出审核备注"),
+            false,
+            "members-export-notes",
+            Box::new(|this: &mut DiscordApp, _, cx| this.copy_server_member_notes_csv(cx)),
+            cx,
         ));
     if !query.is_empty() {
         search = search.child(
@@ -6993,7 +7000,24 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         "成员",
         "搜索、改昵称、移出或封禁成员；封禁记录只在本机留存，可随时撤销。",
     )
-    .child(card().child(search).child(filters).child(rows))
+    .child(
+        card()
+            .child(search)
+            .child(filters)
+            .when(app.member_notes_batch_notice.is_some(), |el| {
+                el.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::accent()))
+                        .child(
+                            app.member_notes_batch_notice
+                                .clone()
+                                .unwrap_or_default(),
+                        ),
+                )
+            })
+            .child(rows),
+    )
     .child(
         card()
             .child(

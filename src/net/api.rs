@@ -322,6 +322,13 @@ pub fn member_notes(
     ApiRequest::new(Method::Get, path)
 }
 
+pub fn server_member_notes(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/member-notes"),
+    )
+}
+
 pub fn add_member_note(server_id: &str, user_id: &str, content: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

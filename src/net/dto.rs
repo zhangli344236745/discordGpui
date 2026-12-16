@@ -1854,6 +1854,27 @@ pub struct BlockDto {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct MemberNotePartyDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct MemberNoteBatchDto {
+    pub id: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub target: MemberNotePartyDto,
+    #[serde(default)]
+    pub author: MemberNotePartyDto,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct JoinRequestUserDto {
     #[serde(default)]
     pub id: String,

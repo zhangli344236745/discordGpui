@@ -152,3 +152,58 @@ async def test_member_notes_author_and_time_filters(
     assert export_recent.text == "created_at,author,content\r\n"
     export_month = await client.get(f"{base}/export?days=30", headers=alice)
     assert "十天前的观察" in export_month.text
+
+
+async def test_server_member_notes_batch_export(
+    client: AsyncClient, world: dict
+) -> None:
+    from datetime import timedelta
+
+    from app.db import SessionLocal, utcnow
+    from app.models import MemberNote
+
+    alice = world["alice"]
+    bob = world["bob"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await add_member(server_id, bob_id)
+
+    first = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes",
+        headers=alice,
+        json={"content": "近期观察"},
+    )
+    second = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes",
+        headers=alice,
+        json={"content": '旧备注,含"引号"'},
+    )
+    async with SessionLocal() as db:
+        row = await db.get(MemberNote, second.json()["id"])
+        row.created_at = utcnow() - timedelta(days=20)
+        await db.commit()
+
+    denied = await client.get(f"/api/v1/servers/{server_id}/member-notes", headers=bob)
+    assert denied.status_code == 403
+
+    listed = await client.get(f"/api/v1/servers/{server_id}/member-notes", headers=alice)
+    assert listed.status_code == 200, listed.text
+    assert [row["id"] for row in listed.json()] == [
+        first.json()["id"],
+        second.json()["id"],
+    ]
+    assert listed.json()[0]["target"]["name"] == "bob_u"
+    assert listed.json()[0]["author"]["name"] == "alice_u"
+
+    recent = await client.get(
+        f"/api/v1/servers/{server_id}/member-notes?days=7", headers=alice
+    )
+    assert [row["id"] for row in recent.json()] == [first.json()["id"]]
+
+    exported = await client.get(
+        f"/api/v1/servers/{server_id}/member-notes/export", headers=alice
+    )
+    assert exported.status_code == 200, exported.text
+    assert exported.text.startswith("target_id,target_name,created_at,author,content\r\n")
+    assert '"旧备注,含""引号"""' in exported.text
+    assert "近期观察" in exported.text

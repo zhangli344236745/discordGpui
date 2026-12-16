@@ -135,6 +135,7 @@
 | M117 | 译文逐条查看原文 | Reveal Original | `translation-reveal` | ✅ 已完成 |
 | M118 | 概览加入申请入口 | Overview Join Requests | `overview-join-requests` | ✅ 已完成 |
 | M119 | 批量展开收起原文 | Reveal All | `translation-reveal-all` | ✅ 已完成 |
+| M120 | 审核备注批量导出 | Member Notes Batch | `member-notes-batch` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -789,6 +790,13 @@
 - 语言设置新增「全部展开原文 / 全部收起原文」。
 - 覆盖本次运行已加载的频道、私信与群组消息。
 - 新消息保持默认隐藏；不写入持久化。
+
+### M120 审核备注批量导出（完成）
+
+- 新增全服务器审核备注查询与 CSV 导出接口，支持作者/天数过滤。
+- 成员页新增「导出审核备注」，复制 CSV 到剪贴板并提示条数。
+- 无权限、离线、失败均有提示。
+
 
 
 

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.db import get_db, utcnow
 from app.deps import ChannelContext, ServerContext, channel_context, current_user, server_context
@@ -245,6 +246,99 @@ async def create_member_note(
     await db.commit()
     await db.refresh(note)
     return _member_note_out(note, ctx.user, True)
+
+
+@router.get("/servers/{server_id}/member-notes")
+async def list_server_member_notes(
+    server_id: str,
+    author_id: str | None = Query(default=None),
+    days: int | None = Query(default=None, ge=1, le=3650),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    ctx.require("KICK_MEMBERS")
+    target_user = aliased(User)
+    query = (
+        select(MemberNote, User, target_user)
+        .join(User, User.id == MemberNote.author_id)
+        .join(target_user, target_user.id == MemberNote.target_id)
+        .where(MemberNote.server_id == server_id)
+    )
+    if author_id:
+        query = query.where(MemberNote.author_id == author_id)
+    if days is not None:
+        query = query.where(MemberNote.created_at >= utcnow() - timedelta(days=days))
+    rows = (
+        await db.execute(
+            query.order_by(
+                target_user.display_name,
+                MemberNote.created_at.desc(),
+                MemberNote.id.desc(),
+            ).limit(5000)
+        )
+    ).all()
+    return [
+        {
+            "id": note.id,
+            "content": note.content,
+            "created_at": note.created_at.isoformat().replace("+00:00", "Z"),
+            "target": {"id": target.id, "name": target.display_name},
+            "author": {"id": author.id, "name": author.display_name},
+        }
+        for note, author, target in rows
+    ]
+
+
+@router.get("/servers/{server_id}/member-notes/export")
+async def export_server_member_notes(
+    server_id: str,
+    author_id: str | None = Query(default=None),
+    days: int | None = Query(default=None, ge=1, le=3650),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    ctx.require("KICK_MEMBERS")
+    target_user = aliased(User)
+    query = (
+        select(MemberNote, User, target_user)
+        .join(User, User.id == MemberNote.author_id)
+        .join(target_user, target_user.id == MemberNote.target_id)
+        .where(MemberNote.server_id == server_id)
+    )
+    if author_id:
+        query = query.where(MemberNote.author_id == author_id)
+    if days is not None:
+        query = query.where(MemberNote.created_at >= utcnow() - timedelta(days=days))
+    rows = (
+        await db.execute(
+            query.order_by(
+                target_user.display_name,
+                MemberNote.created_at.desc(),
+                MemberNote.id.desc(),
+            ).limit(5000)
+        )
+    ).all()
+    lines = ["target_id,target_name,created_at,author,content"]
+    for note, author, target in rows:
+        lines.append(
+            ",".join(
+                [
+                    _csv_cell(target.id),
+                    _csv_cell(target.display_name),
+                    _csv_cell(guild_admin.iso(note.created_at) or ""),
+                    _csv_cell(author.display_name),
+                    _csv_cell(note.content),
+                ]
+            )
+        )
+    body = "\r\n".join(lines) + "\r\n"
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="member-notes-{server_id}.csv"'
+        },
+    )
 
 
 @router.get("/servers/{server_id}/members/{user_id}/notes/export")
