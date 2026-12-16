@@ -222,6 +222,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | DELETE | `/servers/{id}/templates/{tid}` | 删除模板 | 同上 |
 | POST | `/servers/{id}/templates/apply` | 把模板结构合并到该服务器 | 模板详情「应用到服务器」 |
 | GET | `/servers/{id}/join-requests` | 待处理加入申请（需 `MANAGE_SERVER`） | 设置 → 加入申请 |
+| GET | `/servers/{id}/join-requests/page` | 分页申请列表（`status`、`before`、`limit` ≤ 50，返回 `items/has_more/total`） | 加入申请分页加载 |
 | POST | `/servers/{id}/join-requests/{rid}/approve` | 通过并加入成员 | 同上 |
 | POST | `/servers/{id}/join-requests/{rid}/reject` | 拒绝（可选 `reason`；拒绝后 24 小时内不可重新申请） | 拒绝弹层 |
 | POST | `/servers/{id}/join-requests/batch` | 批量通过/拒绝（最多 50 条，含 `reason`） | 全部通过 |

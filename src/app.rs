@@ -1350,6 +1350,8 @@ pub struct DiscordApp {
     pub(crate) server_join_requests: Vec<crate::net::dto::JoinRequestDto>,
     pub(crate) join_requests_loading: bool,
     pub(crate) join_requests_pending: usize,
+    pub(crate) join_requests_has_more: bool,
+    pub(crate) join_requests_loading_more: bool,
     pub(crate) join_requests_notice: Option<&'static str>,
     pub(crate) join_reject_target: Option<String>,
     pub(crate) join_requests_info: Option<String>,
@@ -3961,6 +3963,8 @@ impl DiscordApp {
             server_join_requests: Vec::new(),
             join_requests_loading: false,
             join_requests_pending: 0,
+            join_requests_has_more: false,
+            join_requests_loading_more: false,
             join_requests_notice: None,
             join_reject_target: None,
             join_requests_info: None,
@@ -22853,15 +22857,14 @@ impl DiscordApp {
         };
         cx.spawn(async move |this, cx| {
             let result = net
-                .execute_as::<Vec<crate::net::dto::JoinRequestDto>>(
-                    api::join_requests(&server_id, "pending"),
+                .execute_as::<crate::net::dto::JoinRequestPageDto>(
+                    api::join_requests_page(&server_id, "pending", None, 1),
                     true,
                 )
                 .await;
             let _ = this.update(cx, |app, cx| {
-                if let Ok(rows) = result {
-                    app.join_requests_pending = rows.len();
-                    app.server_join_requests = rows;
+                if let Ok(page) = result {
+                    app.join_requests_pending = page.total as usize;
                     cx.notify();
                 }
             });
@@ -22886,21 +22889,23 @@ impl DiscordApp {
         self.join_requests_info = None;
         cx.spawn(async move |this, cx| {
             let result = net
-                .execute_as::<Vec<crate::net::dto::JoinRequestDto>>(
-                    api::join_requests(&server_id, "pending"),
+                .execute_as::<crate::net::dto::JoinRequestPageDto>(
+                    api::join_requests_page(&server_id, "pending", None, 20),
                     true,
                 )
                 .await;
             let _ = this.update(cx, |app, cx| {
                 app.join_requests_loading = false;
                 match result {
-                    Ok(rows) => {
-                        app.join_requests_pending = rows.len();
-                        app.server_join_requests = rows;
+                    Ok(page) => {
+                        app.join_requests_pending = page.total as usize;
+                        app.server_join_requests = page.items;
+                        app.join_requests_has_more = page.has_more;
                         app.join_requests_notice = None;
                     }
                     Err(error) => {
                         app.server_join_requests.clear();
+                        app.join_requests_has_more = false;
                         app.join_requests_notice = Some(if error.status == Some(403) {
                             "需要 MANAGE_SERVER 权限"
                         } else {
@@ -22966,6 +22971,56 @@ impl DiscordApp {
                     app.join_requests_notice = Some("处理加入申请失败");
                     cx.notify();
                 }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn load_more_join_requests(&mut self, cx: &mut Context<Self>) {
+        if self.join_requests_loading_more
+            || !self.join_requests_has_more
+            || !self.is_online()
+        {
+            return;
+        }
+        let Some(cursor) = self
+            .server_join_requests
+            .last()
+            .map(|request| request.id.clone())
+        else {
+            return;
+        };
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.join_requests_loading_more = true;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute_as::<crate::net::dto::JoinRequestPageDto>(
+                    api::join_requests_page(&server_id, "pending", Some(&cursor), 20),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.join_requests_loading_more = false;
+                if let Ok(page) = result {
+                    for item in page.items {
+                        if !app
+                            .server_join_requests
+                            .iter()
+                            .any(|existing| existing.id == item.id)
+                        {
+                            app.server_join_requests.push(item);
+                        }
+                    }
+                    app.join_requests_has_more = page.has_more;
+                    app.join_requests_pending = page.total as usize;
+                }
+                cx.notify();
             });
         })
         .detach();

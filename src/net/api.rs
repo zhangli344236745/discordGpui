@@ -1557,6 +1557,22 @@ pub fn approve_join_request(server_id: &str, request_id: &str) -> ApiRequest {
     )
 }
 
+pub fn join_requests_page(
+    server_id: &str,
+    status: &str,
+    before: Option<&str>,
+    limit: u32,
+) -> ApiRequest {
+    let mut path = format!(
+        "/api/v1/servers/{server_id}/join-requests/page?status={status}&limit={limit}"
+    );
+    if let Some(before) = before {
+        path.push_str("&before=");
+        path.push_str(before);
+    }
+    ApiRequest::new(Method::Get, path)
+}
+
 pub fn batch_join_requests(
     server_id: &str,
     action: &str,

@@ -1853,6 +1853,16 @@ pub struct BlockDto {
     pub created_at: String,
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct JoinRequestPageDto {
+    #[serde(default)]
+    pub items: Vec<JoinRequestDto>,
+    #[serde(default)]
+    pub has_more: bool,
+    #[serde(default)]
+    pub total: u32,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct MemberNotePartyDto {
     #[serde(default)]

@@ -1573,6 +1573,49 @@ def _reject_pending_request(
     )
 
 
+@router.get("/{server_id}/join-requests/page")
+async def page_join_requests(
+    server_id: str,
+    status: str = Query(default="pending", max_length=16),
+    before: str | None = Query(default=None, max_length=24),
+    limit: int = Query(default=20, ge=1, le=50),
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    total = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(JoinRequest)
+            .where(
+                JoinRequest.server_id == server_id,
+                JoinRequest.status == status,
+            )
+        )
+        or 0
+    )
+    query = (
+        select(JoinRequest, User)
+        .join(User, User.id == JoinRequest.user_id)
+        .where(
+            JoinRequest.server_id == server_id,
+            JoinRequest.status == status,
+        )
+    )
+    if before:
+        query = query.where(JoinRequest.id < before)
+    rows = (
+        await db.execute(query.order_by(JoinRequest.id.desc()).limit(limit + 1))
+    ).all()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    return {
+        "items": [_join_request_out(row, user) for row, user in rows],
+        "has_more": has_more,
+        "total": total,
+    }
+
+
 @router.post("/{server_id}/join-requests/batch")
 async def batch_join_requests(
     server_id: str,

@@ -4710,7 +4710,7 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         page = page.child(card().child(hint("当前没有待处理的加入申请。")));
         return page;
     }
-    if app.server_join_requests.len() > 1 {
+    if app.server_join_requests.len() > 1 && !app.join_requests_has_more {
         page = page.child(
             h_flex().w_full().justify_end().child(filter_chip(
                 crate::i18n::t("全部通过"),
@@ -4787,7 +4787,23 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 )),
         );
     }
-    page.child(card().child(rows))
+    let mut card = card().child(rows);
+    if app.join_requests_has_more {
+        card = card.child(
+            h_flex().w_full().justify_center().pt_2().child(filter_chip(
+                crate::i18n::t(if app.join_requests_loading_more {
+                    "加载中…"
+                } else {
+                    "加载更多"
+                }),
+                false,
+                "join-requests-load-more",
+                Box::new(|this, _, cx| this.load_more_join_requests(cx)),
+                cx,
+            )),
+        );
+    }
+    page.child(card)
 }
 
 fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {

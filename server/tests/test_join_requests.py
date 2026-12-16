@@ -329,3 +329,49 @@ async def test_batch_join_requests(client: AsyncClient, world: dict) -> None:
         json={"action": "approve", "request_ids": []},
     )
     assert empty.status_code == 422
+
+
+async def test_paginated_join_requests(client: AsyncClient, world: dict) -> None:
+    from tests.conftest import register
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_approval": True},
+    )
+    ids: list[str] = []
+    for index in range(3):
+        tokens = await register(client, f"page-{index}@example.com")
+        headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+        joined = await client.post(
+            f"/api/v1/discover/servers/{server_id}/join", headers=headers
+        )
+        ids.append(joined.json()["request_id"])
+
+    first = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page?limit=2", headers=alice
+    )
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["total"] == 3
+    assert body["has_more"] is True
+    assert len(body["items"]) == 2
+    assert [row["id"] for row in body["items"]] == sorted(ids, reverse=True)[:2]
+
+    cursor = body["items"][-1]["id"]
+    second = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page?limit=2&before={cursor}",
+        headers=alice,
+    )
+    body = second.json()
+    assert body["has_more"] is False
+    assert body["total"] == 3
+    assert [row["id"] for row in body["items"]] == [sorted(ids)[0]]
+
+    await add_member(server_id, world["bob_user"]["id"])
+    denied = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page", headers=world["bob"]
+    )
+    assert denied.status_code == 403

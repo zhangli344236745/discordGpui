@@ -141,6 +141,7 @@
 | M123 | 模板每日趋势 | Template Stats Daily | `template-stats-daily` | ✅ 已完成 |
 | M124 | 清理旧审核备注 | Prune Old Notes | `member-notes-prune` | ✅ 已完成 |
 | M125 | 批量处理加入申请 | Join Requests Batch | `join-requests-batch` | ✅ 已完成 |
+| M126 | 加入申请分页加载 | Join Requests Pagination | `join-requests-pagination` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -830,6 +831,13 @@
 - 新增批量通过/拒绝接口（最多 50 条），复用审批与拒绝流程。
 - 加入申请页新增「全部通过」，成功后刷新结构、列表与角标。
 - 非 pending 或不存在的 ID 计入 skipped。
+
+### M126 加入申请分页加载（完成）
+
+- 新增分页接口（before 游标、limit 1–50、items/has_more/total）。
+- 加入申请页每页 20 条并提供加载更多，按 ID 去重。
+- 角标改为 limit=1 仅取总数；未全部加载时不显示全部通过。
+
 
 
 
