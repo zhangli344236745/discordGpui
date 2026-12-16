@@ -90,6 +90,10 @@ pub struct DiscoverServerDto {
     pub joined: bool,
     #[serde(default)]
     pub reason: String,
+    #[serde(default)]
+    pub join_approval: bool,
+    #[serde(default)]
+    pub join_question: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -115,6 +119,8 @@ pub struct ServerDto {
     pub verification_level: u8,
     #[serde(default)]
     pub join_approval: bool,
+    #[serde(default)]
+    pub join_question: String,
     #[serde(default)]
     pub member_count: u32,
     #[serde(default)]
@@ -1901,6 +1907,10 @@ pub struct JoinRequestDto {
     pub status: String,
     #[serde(default)]
     pub reject_reason: String,
+    #[serde(default)]
+    pub question: String,
+    #[serde(default)]
+    pub answer: String,
     #[serde(default)]
     pub created_at: String,
     #[serde(default)]

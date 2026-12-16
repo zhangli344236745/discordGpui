@@ -40,6 +40,7 @@ from app.realtime.events import Event
 from app.schemas.guild import (
     DiscoverPreviewChannelIn,
     DiscoverReviewIn,
+    JoinApplyIn,
     JoinRequestBatchIn,
     JoinRequestReject,
     SelfRoleToggle,
@@ -744,6 +745,8 @@ async def patch_server(
         ctx.server.verification_level = body.verification_level
     if body.join_approval is not None:
         ctx.server.join_approval = body.join_approval
+    if body.join_question is not None:
+        ctx.server.join_question = body.join_question.strip()[:200]
     if body.tags is not None:
         seen: list[str] = []
         for tag in body.tags:
@@ -1396,6 +1399,8 @@ def _join_request_out(row: JoinRequest, user: User) -> dict:
         "status": row.status,
         "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
         "reject_reason": row.reject_reason,
+        "question": row.question,
+        "answer": row.answer,
         "user": {
             "id": user.id,
             "name": user.display_name,
@@ -1405,7 +1410,12 @@ def _join_request_out(row: JoinRequest, user: User) -> dict:
 
 
 @discover_router.post("/servers/{server_id}/join")
-async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)) -> dict:
+async def join_server(
+    server_id: str,
+    body: JoinApplyIn | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
     server = await db.get(Server, server_id)
     if server is None or not server.is_public:
         raise not_found("服务器")
@@ -1421,6 +1431,8 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
         select(ServerMember).where(ServerMember.server_id == server_id, ServerMember.user_id == user.id)
     )
     if member is None and server.join_approval:
+        question = server.join_question if server.join_question else ""
+        answer = (body.answer.strip()[:500] if body else "")
         existing = await db.scalar(
             select(JoinRequest).where(
                 JoinRequest.server_id == server_id, JoinRequest.user_id == user.id
@@ -1440,9 +1452,16 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
                 existing.status = "pending"
                 existing.invite_code = None
                 existing.created_at = utcnow()
-                await db.commit()
+            existing.question = question
+            existing.answer = answer
+            await db.commit()
             return {"pending": True, "request_id": existing.id}
-        row = JoinRequest(server_id=server_id, user_id=user.id)
+        row = JoinRequest(
+            server_id=server_id,
+            user_id=user.id,
+            question=question,
+            answer=answer,
+        )
         db.add(row)
         await db.flush()
         notifications.create(

@@ -41,7 +41,8 @@ use crate::ui::theme::palette;
 use crate::ui::{
     call_history_panel, camera_preview, category_dialog, category_menu, channel_menu,
     channel_sidebar, chat, create_dialog, dm_call_panel,
-    dm_sidebar, discover, events_panel, friend_group_dialog, friend_group_menu, friend_note_dialog, forum, friends,
+    dm_sidebar, discover, discover_join_dialog, events_panel, friend_group_dialog, friend_group_menu,
+    friend_note_dialog, forum, friends,
     join_reject_dialog,
     help_center, invite_dialog, member_list, member_nick_dialog, member_notes_panel,
     member_notes_prune_dialog,
@@ -1356,6 +1357,10 @@ pub struct DiscordApp {
     pub(crate) join_requests_notice: Option<&'static str>,
     pub(crate) join_reject_target: Option<String>,
     pub(crate) join_requests_info: Option<String>,
+    pub(crate) join_question_input: Entity<InputState>,
+    pub(crate) join_question_notice: Option<&'static str>,
+    pub(crate) discover_join_prompt: Option<usize>,
+    pub(crate) discover_join_answer_input: Entity<InputState>,
     pub(crate) member_notes_batch_notice: Option<String>,
     pub(crate) show_member_notes_prune: bool,
     pub(crate) member_notes_prune_input: Entity<InputState>,
@@ -2877,6 +2882,10 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("拒绝理由（可选）"));
         let member_notes_prune_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("天数（1–3650）"));
+        let join_question_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("入群问题（可选，最多 200 字）"));
+        let discover_join_answer_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("填写你的回答"));
         let template_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("模板名称（留空使用服务器名称）"));
         let template_desc_input =
@@ -3168,6 +3177,20 @@ impl DiscordApp {
         cx.subscribe_in(&custom_status_custom_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.apply_custom_status_minutes(cx);
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&join_question_input, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.save_server_join_question(cx);
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&discover_join_answer_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.submit_discover_join_answer(window, cx);
             }
         })
         .detach();
@@ -3970,6 +3993,10 @@ impl DiscordApp {
             join_requests_notice: None,
             join_reject_target: None,
             join_requests_info: None,
+            join_question_input,
+            join_question_notice: None,
+            discover_join_prompt: None,
+            discover_join_answer_input,
             member_notes_batch_notice: None,
             show_member_notes_prune: false,
             member_notes_prune_input,
@@ -20323,6 +20350,7 @@ impl DiscordApp {
     pub(crate) fn open_discover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.view_mode = ViewMode::Discover;
         self.discover_templates_mode = false;
+        self.discover_join_prompt = None;
         self.refresh_discover_favorites(cx);
         self.show_voice_room = false;
         self.show_search_center = false;
@@ -20653,7 +20681,7 @@ impl DiscordApp {
         self.pending_server_id = Some(server_id.clone());
         cx.spawn(async move |this, cx| {
             let result = net
-                .execute(api::join_discover_server(&server_id), true)
+                .execute(api::join_discover_server(&server_id, ""), true)
                 .await;
             let _ = this.update(cx, |app, cx| match result {
                 Ok(_) => {
@@ -20675,10 +20703,61 @@ impl DiscordApp {
         self.refresh_discover(false, cx);
     }
 
-    /// 加入探索服务器：在线走服务端加入，离线回退本地演示。
-    pub(crate) fn join_discover_server(
+    pub(crate) fn begin_discover_join(
         &mut self,
         index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(entry) = self.discover_servers.get(index).cloned() else {
+            return;
+        };
+        if entry.join_approval
+            && !entry.join_question.is_empty()
+            && !entry.id.is_empty()
+            && !self
+                .servers
+                .iter()
+                .any(|server| server.name == entry.name)
+        {
+            self.discover_join_prompt = Some(index);
+            self.discover_join_answer_input
+                .update(cx, |input, cx| input.set_value("", window, cx));
+            cx.notify();
+            return;
+        }
+        self.join_discover_server_with_answer(index, String::new(), window, cx);
+    }
+
+    pub(crate) fn close_discover_join_prompt(&mut self, cx: &mut Context<Self>) {
+        self.discover_join_prompt = None;
+        cx.notify();
+    }
+
+    pub(crate) fn submit_discover_join_answer(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(index) = self.discover_join_prompt.take() else {
+            return;
+        };
+        let answer = self
+            .discover_join_answer_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        self.discover_join_answer_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.join_discover_server_with_answer(index, answer, window, cx);
+    }
+
+    /// 加入探索服务器：在线走服务端加入，离线回退本地演示。
+    pub(crate) fn join_discover_server_with_answer(
+        &mut self,
+        index: usize,
+        answer: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -20709,7 +20788,7 @@ impl DiscordApp {
         self.pending_server_id = Some(server_id.clone());
         cx.spawn(async move |this, cx| {
             let result = net
-                .execute(api::join_discover_server(&server_id), true)
+                .execute(api::join_discover_server(&server_id, &answer), true)
                 .await;
             let _ = this.update(cx, |app, cx| match result {
                 Ok(value) => {
@@ -20855,6 +20934,10 @@ impl DiscordApp {
             .update(cx, |input, cx| input.set_value(name, window, cx));
         self.server_desc_edit
             .update(cx, |input, cx| input.set_value(description, window, cx));
+        let join_question = self.servers[self.active_server].join_question.clone();
+        self.join_question_input
+            .update(cx, |input, cx| input.set_value(join_question, window, cx));
+        self.join_question_notice = None;
         let template = self.servers[self.active_server]
             .welcome_message_template
             .clone();
@@ -22816,6 +22899,48 @@ impl DiscordApp {
                 });
             })
             .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn save_server_join_question(&mut self, cx: &mut Context<Self>) {
+        let question = self
+            .join_question_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        if question.chars().count() > 200 {
+            self.join_question_notice = Some("入群问题最多 200 个字符");
+            cx.notify();
+            return;
+        }
+        let index = self.active_server;
+        let old = self.servers[index].join_question.clone();
+        self.servers[index].join_question = question.clone();
+        let current = self.servers[index].name.clone();
+        self.join_question_notice = None;
+        if let (Some(server_id), Some(net)) = (
+            self.remote.servers.get(&current).cloned(),
+            self.net.clone(),
+        ) {
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(api::set_server_join_question(&server_id, &question), true)
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if result.is_err() {
+                        app.servers[index].join_question = old;
+                        app.join_question_notice = Some("入群问题保存失败，请稍后重试");
+                    } else {
+                        app.join_question_notice = Some("问题已保存");
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        } else {
+            self.join_question_notice = Some("问题已保存");
         }
         cx.notify();
     }
@@ -32371,6 +32496,9 @@ impl DiscordApp {
             })
             .when(self.show_member_notes_prune, |el| {
                 el.child(member_notes_prune_dialog::render(self, cx))
+            })
+            .when(self.discover_join_prompt.is_some(), |el| {
+                el.child(discover_join_dialog::render(self, cx))
             })
             .when(self.join_reject_target.is_some(), |el| {
                 el.child(join_reject_dialog::render(self, cx))

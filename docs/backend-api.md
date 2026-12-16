@@ -222,7 +222,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | DELETE | `/servers/{id}/templates/{tid}` | 删除模板 | 同上 |
 | POST | `/servers/{id}/templates/apply` | 把模板结构合并到该服务器 | 模板详情「应用到服务器」 |
 | GET | `/servers/{id}/join-requests` | 待处理加入申请（需 `MANAGE_SERVER`） | 设置 → 加入申请 |
-| GET | `/servers/{id}/join-requests/page` | 分页申请列表（`status=pending/approved/rejected`、`before`、`limit` ≤ 50，返回 `items/has_more/total`，含 `reject_reason`） | 加入申请状态筛选与分页 |
+| GET | `/servers/{id}/join-requests/page` | 分页申请列表（`status=pending/approved/rejected`、`before`、`limit` ≤ 50，返回 `items/has_more/total`，含 `reject_reason`、`question`、`answer`） | 加入申请状态筛选与分页 |
 | POST | `/servers/{id}/join-requests/{rid}/approve` | 通过并加入成员 | 同上 |
 | POST | `/servers/{id}/join-requests/{rid}/reject` | 拒绝（可选 `reason`；拒绝后 24 小时内不可重新申请） | 拒绝弹层 |
 | POST | `/servers/{id}/join-requests/batch` | 批量通过/拒绝（最多 50 条，含 `reason`） | 全部通过 |
@@ -238,7 +238,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/admin/template-reports/{id}/resolve` | `takedown` 下架或 `reject` 驳回 |
 | PATCH | `/admin/templates/{id}/visibility` | 直接下架 / 恢复模板 |
 | GET | `/discover/servers` | 公开服务器（`q`、`category`、`cursor`） | `discover.rs` |
-| POST | `/discover/servers/{id}/join` | 加入；开启 `join_approval` 时返回 `pending`，否则返回 `welcome` | 探索页「加入」 |
+| POST | `/discover/servers/{id}/join` | 加入（可带 `answer`）；开启 `join_approval` 时返回 `pending`，否则返回 `welcome` | 探索页「加入」/入群问题弹层 |
 | PUT | `/servers/{id}/order` | 侧栏服务器排序 | 预留（拖拽） |
 
 ### 3.6 分类与频道（10）
@@ -568,7 +568,7 @@ server_templates(id, code, name, description, creator_id, source_server_id,
 template_reports(id, template_id, reporter_id, reason, detail, status, created_at)
 template_uses(id, template_id, user_id, server_id, kind, created_at)
 join_requests(id, server_id, user_id, status, invite_code, reject_reason, decided_at,
-              created_at, UNIQUE(server_id,user_id))
+              question, answer, created_at, UNIQUE(server_id,user_id))
 roles(id, server_id, name, color, position, is_everyone, created_at)
 member_roles(server_id, user_id, role_id, PRIMARY KEY(server_id,user_id,role_id))
 permission_grants(server_id, role_id, permission, state)   -- inherit/allow/deny

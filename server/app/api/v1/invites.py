@@ -312,7 +312,11 @@ async def accept_invite(
         )
         if existing is None:
             existing = JoinRequest(
-                server_id=server.id, user_id=user.id, invite_code=code
+                server_id=server.id,
+                user_id=user.id,
+                invite_code=code,
+                question=server.join_question if server.join_question else "",
+                answer="",
             )
             db.add(existing)
             await db.flush()
@@ -338,6 +342,8 @@ async def accept_invite(
             notify = existing.status != "pending"
             existing.status = "pending"
             existing.invite_code = code
+            existing.question = server.join_question if server.join_question else ""
+            existing.answer = ""
             if notify:
                 existing.created_at = now
                 notifications.create(

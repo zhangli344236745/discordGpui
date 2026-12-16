@@ -382,3 +382,65 @@ async def test_paginated_join_requests(client: AsyncClient, world: dict) -> None
         f"/api/v1/servers/{server_id}/join-requests/page", headers=world["bob"]
     )
     assert denied.status_code == 403
+
+
+async def test_join_question_and_answer(client: AsyncClient, world: dict) -> None:
+    from tests.conftest import register
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    patched = await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_approval": True, "join_question": "  想加入的原因？  "},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["join_question"] == "想加入的原因？"
+
+    tokens = await register(client, "question-user@example.com")
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+    joined = await client.post(
+        f"/api/v1/discover/servers/{server_id}/join",
+        headers=headers,
+        json={"answer": "  一起学习  "},
+    )
+    assert joined.status_code == 200, joined.text
+    request_id = joined.json()["request_id"]
+
+    page = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page", headers=alice
+    )
+    item = page.json()["items"][0]
+    assert item["question"] == "想加入的原因？"
+    assert item["answer"] == "一起学习"
+
+    again = await client.post(
+        f"/api/v1/discover/servers/{server_id}/join",
+        headers=headers,
+        json={"answer": "补充回答"},
+    )
+    assert again.json()["request_id"] == request_id
+    page = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page", headers=alice
+    )
+    assert page.json()["items"][0]["answer"] == "补充回答"
+
+    # 邀请接受同样记录问题快照（答案为空）
+    invite = (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/invites",
+            headers=alice,
+            json={"expiry": "1h", "max_uses": 5},
+        )
+    ).json()
+    t2 = await register(client, "question-invite@example.com")
+    h2 = {"Authorization": f"Bearer {t2['access_token']}"}
+    inv = await client.post(f"/api/v1/invites/{invite['code']}/accept", headers=h2)
+    assert inv.json()["pending"] is True
+    page = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page", headers=alice
+    )
+    invite_item = next(row for row in page.json()["items"] if row["id"] == inv.json()["request_id"])
+    assert invite_item["question"] == "想加入的原因？"
+    assert invite_item["answer"] == ""

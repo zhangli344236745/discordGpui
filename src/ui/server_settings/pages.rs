@@ -387,6 +387,41 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(field_label("加入需要审批"))
             .child(chips)
             .child(hint("开启后，通过发现页加入需管理员在「加入申请」中审批。"))
+            .child(field_label("入群问题"))
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .rounded(px(6.))
+                            .bg(rgb(palette::bg_composer()))
+                            .child(<Input as Sizable>::with_size(
+                                Input::new(&app.join_question_input),
+                                Size::Small,
+                            )
+                            .w_full()),
+                    )
+                    .child(filter_chip(
+                        crate::i18n::t("保存问题"),
+                        true,
+                        "save-join-question",
+                        Box::new(|this, _, cx| this.save_server_join_question(cx)),
+                        cx,
+                    )),
+            )
+            .child(hint("入群问题会显示在加入申请弹层中，申请人填写回答后管理员可见。"))
+            .when(app.join_question_notice.is_some(), |el| {
+                el.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::accent()))
+                        .child(app.join_question_notice.unwrap_or_default()),
+                )
+            })
     })
     .child({
         let pending = app.join_requests_pending;
@@ -4788,7 +4823,23 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .unwrap_or(&request.created_at)
                                         .to_string(),
                                 ),
-                        ),
+                        )
+                        .when(!request.question.is_empty(), |col| {
+                            col.child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .child(format!(
+                                        "{}：{}",
+                                        request.question,
+                                        if request.answer.is_empty() {
+                                            crate::i18n::t("未回答").to_string()
+                                        } else {
+                                            request.answer.clone()
+                                        }
+                                    )),
+                            )
+                        }),
                 )
                 .when(request.status == "pending", |row| {
                     row.child(filter_chip(

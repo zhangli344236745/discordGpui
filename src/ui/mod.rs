@@ -8,6 +8,7 @@ pub mod chat;
 pub mod create_dialog;
 pub mod discover;
 pub mod dm_call_panel;
+pub mod discover_join_dialog;
 pub mod dm_sidebar;
 pub mod events_panel;
 pub mod friend_group_dialog;

@@ -1566,7 +1566,7 @@ fn card(
                                 }))
                                 .id(format!("discover-join-{index}"))
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.join_discover_server(index, window, cx);
+                                    this.begin_discover_join(index, window, cx);
                                 })),
                         ),
                 ),

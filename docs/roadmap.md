@@ -143,6 +143,7 @@
 | M125 | 批量处理加入申请 | Join Requests Batch | `join-requests-batch` | ✅ 已完成 |
 | M126 | 加入申请分页加载 | Join Requests Pagination | `join-requests-pagination` | ✅ 已完成 |
 | M127 | 加入申请状态筛选 | Join Requests Filter | `join-requests-status-filter` | ✅ 已完成 |
+| M128 | 入群问题 | Join Question | `join-question` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -844,6 +845,13 @@
 - 加入申请页新增待处理/已通过/已拒绝筛选。
 - 历史记录显示状态与拒绝理由，角标只统计待处理。
 - 全部通过仅在待处理且已加载全部时显示。
+
+### M128 入群问题（完成）
+
+- 服务器支持设置入群问题，发现页申请记录问题快照与回答。
+- 探索页加入带问题服务器时弹出回答弹层；概览可编辑问题。
+- 管理端申请列表显示问题与回答（邀请申请回答为空）。
+
 
 
 

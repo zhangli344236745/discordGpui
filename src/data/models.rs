@@ -855,6 +855,9 @@ pub struct Server {
     /// 发现页加入是否需要管理员审批。
     #[serde(default)]
     pub join_approval: bool,
+    /// 入群问题（可选，最多 200 字）。
+    #[serde(default)]
+    pub join_question: String,
     /// 新成员加入时是否通知所有者。
     #[serde(default = "default_true")]
     pub join_notify: bool,
@@ -888,6 +891,7 @@ impl Server {
             description: "刚创建的新服务器，快去邀请朋友吧。".into(),
             verification_level: 0,
             join_approval: false,
+            join_question: String::new(),
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),
@@ -1246,6 +1250,8 @@ pub struct DiscoverServer {
     pub tags: Vec<String>,
     pub joined: bool,
     pub reason: String,
+    pub join_approval: bool,
+    pub join_question: String,
 }
 
 impl DiscoverServer {
@@ -1267,6 +1273,8 @@ impl DiscoverServer {
             description: description.into(),
             tags: Vec::new(),
             joined: false,
+            join_approval: false,
+            join_question: String::new(),
             reason: String::new(),
         }
     }
@@ -2753,6 +2761,7 @@ impl ServerTemplate {
             description: self.tagline.to_string(),
             verification_level: 0,
             join_approval: false,
+            join_question: String::new(),
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),

@@ -32,6 +32,7 @@ class Server(Base, IdMixin, CreatedAtMixin):
     # 0 无 / 1 需验证邮箱 / 2 验证邮箱 + 账号满 5 分钟 / 3 + 满 10 分钟
     verification_level: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     join_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    join_question: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     template_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
     member_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notify_level: Mapped[str] = mapped_column(String(16), default="all", nullable=False)
@@ -159,6 +160,8 @@ class JoinRequest(Base, IdMixin, CreatedAtMixin):
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     invite_code: Mapped[str | None] = mapped_column(String(24), nullable=True)
     reject_reason: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    question: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    answer: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     decided_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
