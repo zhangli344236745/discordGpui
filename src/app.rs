@@ -27268,6 +27268,26 @@ impl DiscordApp {
             .contains(&Self::translation_key(message))
     }
 
+    /// 把当前已加载的全部译文消息标记为展开原文。
+    pub(crate) fn reveal_all_translations(&mut self, cx: &mut Context<Self>) {
+        let keys: Vec<String> = self
+            .messages
+            .values()
+            .chain(self.dm_messages.values())
+            .chain(self.group_messages.values())
+            .flatten()
+            .filter(|message| !message.translation.is_empty())
+            .map(Self::translation_key)
+            .collect();
+        self.revealed_translations.extend(keys);
+        cx.notify();
+    }
+
+    pub(crate) fn collapse_all_translations(&mut self, cx: &mut Context<Self>) {
+        self.revealed_translations.clear();
+        cx.notify();
+    }
+
     pub(crate) fn toggle_translation_reveal(&mut self, key: String, cx: &mut Context<Self>) {
         if !self.revealed_translations.remove(&key) {
             self.revealed_translations.insert(key);

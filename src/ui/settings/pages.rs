@@ -2076,6 +2076,34 @@ fn language(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(
             h_flex()
                 .w_full()
+                .items_center()
+                .gap_2()
+                .child(filter_chip(
+                    crate::i18n::t("全部展开原文"),
+                    false,
+                    "translation-reveal-all",
+                    Box::new(|this, _, cx| this.reveal_all_translations(cx)),
+                    cx,
+                ))
+                .child(filter_chip(
+                    crate::i18n::t("全部收起原文"),
+                    false,
+                    "translation-collapse-all",
+                    Box::new(|this, _, cx| this.collapse_all_translations(cx)),
+                    cx,
+                ))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_muted()))
+                        .child(crate::i18n::t(
+                            "作用于本次运行已加载的消息；新消息默认隐藏原文。",
+                        )),
+                ),
+        )
+        .child(
+            h_flex()
+                .w_full()
                 .justify_end()
                 .child(crate::ui::filter_chip(
                     crate::i18n::t("重置翻译偏好"),

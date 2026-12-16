@@ -134,6 +134,7 @@
 | M116 | 拒绝理由与申请冷却 | Reject Reason & Cooldown | `join-reject-cooldown` | ✅ 已完成 |
 | M117 | 译文逐条查看原文 | Reveal Original | `translation-reveal` | ✅ 已完成 |
 | M118 | 概览加入申请入口 | Overview Join Requests | `overview-join-requests` | ✅ 已完成 |
+| M119 | 批量展开收起原文 | Reveal All | `translation-reveal-all` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -782,6 +783,13 @@
 - 服务器概览新增待处理加入申请卡片，显示数量与申请人。
 - 有待处理时提供「查看加入申请」直达入口。
 - 打开设置静默拉取并清理上一服务器的旧列表。
+
+### M119 批量展开收起原文（完成）
+
+- 语言设置新增「全部展开原文 / 全部收起原文」。
+- 覆盖本次运行已加载的频道、私信与群组消息。
+- 新消息保持默认隐藏；不写入持久化。
+
 
 
 
