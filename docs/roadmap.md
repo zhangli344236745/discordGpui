@@ -137,6 +137,7 @@
 | M119 | 批量展开收起原文 | Reveal All | `translation-reveal-all` | ✅ 已完成 |
 | M120 | 审核备注批量导出 | Member Notes Batch | `member-notes-batch` | ✅ 已完成 |
 | M121 | 模板使用统计 | Template Usage Stats | `template-usage-stats` | ✅ 已完成 |
+| M122 | 模板统计明细 | Template Stats Detail | `template-stats-detail` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -803,6 +804,13 @@
 - 新增模板使用记录表，创建服务器与合并应用时写入。
 - 新增统计接口返回总使用、近 30 天、最近使用时间与每模板明细。
 - 服务器模板页展示汇总与单模板近期统计。
+
+### M122 模板统计明细（完成）
+
+- 统计接口新增 create/apply 分布与 Top 5 使用者。
+- 改为单次查询内存聚合，减少数据库往返。
+- 模板页展示创建/应用次数与常用使用者。
+
 
 
 

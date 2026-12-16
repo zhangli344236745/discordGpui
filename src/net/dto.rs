@@ -1974,12 +1974,34 @@ pub struct TemplateUsageStatDto {
     pub last_used_at: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct TemplateKindCountsDto {
+    #[serde(default)]
+    pub create: u32,
+    #[serde(default)]
+    pub apply: u32,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct TemplateTopUserDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub count: u32,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct TemplateStatsDto {
     #[serde(default)]
     pub total_uses: u32,
     #[serde(default)]
     pub uses_30d: u32,
+    #[serde(default)]
+    pub by_kind: TemplateKindCountsDto,
+    #[serde(default)]
+    pub top_users: Vec<TemplateTopUserDto>,
     #[serde(default)]
     pub templates: Vec<TemplateUsageStatDto>,
 }

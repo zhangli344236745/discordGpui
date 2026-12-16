@@ -387,35 +387,40 @@ async def server_template_stats(
             )
         ).all()
     )
+    template_ids = [template.id for template in templates]
+    rows = []
+    if template_ids:
+        rows = (
+            await db.execute(
+                select(TemplateUse, User)
+                .join(User, User.id == TemplateUse.user_id)
+                .where(TemplateUse.template_id.in_(template_ids))
+            )
+        ).all()
     cutoff = utcnow() - timedelta(days=30)
+    per_template: dict[str, list] = {template.id: [] for template in templates}
+    kind_totals = {"create": 0, "apply": 0}
+    user_counts: dict[str, int] = {}
+    user_names: dict[str, str] = {}
+    for use, user in rows:
+        created = use.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=UTC)
+        recent = created >= cutoff
+        per_template[use.template_id].append((created, recent, use.kind))
+        if use.kind in kind_totals:
+            kind_totals[use.kind] += 1
+        user_counts[user.id] = user_counts.get(user.id, 0) + 1
+        user_names[user.id] = user.display_name
+
     items = []
     total_uses = 0
     recent_uses = 0
     for template in templates:
-        total = int(
-            await db.scalar(
-                select(func.count())
-                .select_from(TemplateUse)
-                .where(TemplateUse.template_id == template.id)
-            )
-            or 0
-        )
-        recent = int(
-            await db.scalar(
-                select(func.count())
-                .select_from(TemplateUse)
-                .where(
-                    TemplateUse.template_id == template.id,
-                    TemplateUse.created_at >= cutoff,
-                )
-            )
-            or 0
-        )
-        last_used = await db.scalar(
-            select(func.max(TemplateUse.created_at)).where(
-                TemplateUse.template_id == template.id
-            )
-        )
+        uses = per_template[template.id]
+        total = len(uses)
+        recent = sum(1 for _, is_recent, _ in uses if is_recent)
+        last_used = max((created for created, _, _ in uses), default=None)
         total_uses += total
         recent_uses += recent
         items.append(
@@ -425,12 +430,22 @@ async def server_template_stats(
                 "name": template.name,
                 "total_uses": total,
                 "uses_30d": recent,
-                "last_used_at": guild_admin.iso(last_used),
+                "last_used_at": last_used.isoformat().replace("+00:00", "Z")
+                if last_used is not None
+                else None,
             }
         )
+    top_users = [
+        {"id": user_id, "name": user_names.get(user_id, "已注销用户"), "count": count}
+        for user_id, count in sorted(
+            user_counts.items(), key=lambda item: (-item[1], user_names.get(item[0], ""))
+        )[:5]
+    ]
     return {
         "total_uses": total_uses,
         "uses_30d": recent_uses,
+        "by_kind": kind_totals,
+        "top_users": top_users,
         "templates": items,
     }
 

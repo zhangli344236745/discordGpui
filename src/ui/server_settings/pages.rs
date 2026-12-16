@@ -4619,7 +4619,35 @@ fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     app.template_stats_total, app.template_stats_recent
                                 )
                             }),
-                    ),
+                    )
+                    .when(app.template_stats_total > 0, |el| {
+                        let top: Vec<String> = app
+                            .template_stats_top_users
+                            .iter()
+                            .take(3)
+                            .map(|user| format!("{} {}", user.name, user.count))
+                            .collect();
+                        el.child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(if crate::i18n::is_en() {
+                                    format!(
+                                        "Created {} · Applied {} · Top: {}",
+                                        app.template_stats_create,
+                                        app.template_stats_apply,
+                                        top.join(", ")
+                                    )
+                                } else {
+                                    format!(
+                                        "创建 {} 次 · 应用 {} 次 · 常用：{}",
+                                        app.template_stats_create,
+                                        app.template_stats_apply,
+                                        top.join("、")
+                                    )
+                                }),
+                        )
+                    }),
             )
             .child(rows),
     )

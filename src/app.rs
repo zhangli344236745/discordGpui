@@ -1319,6 +1319,9 @@ pub struct DiscordApp {
     pub(crate) template_stats_total: u32,
     pub(crate) template_stats_recent: u32,
     pub(crate) template_stats: Vec<crate::net::dto::TemplateUsageStatDto>,
+    pub(crate) template_stats_create: u32,
+    pub(crate) template_stats_apply: u32,
+    pub(crate) template_stats_top_users: Vec<crate::net::dto::TemplateTopUserDto>,
     pub(crate) template_preview_categories: Vec<TemplatePreviewCategory>,
     pub(crate) template_preview_name: String,
     pub(crate) template_preview_description: String,
@@ -3912,6 +3915,9 @@ impl DiscordApp {
             template_stats_total: 0,
             template_stats_recent: 0,
             template_stats: Vec::new(),
+            template_stats_create: 0,
+            template_stats_apply: 0,
+            template_stats_top_users: Vec::new(),
             template_preview_categories: Vec::new(),
             template_preview_name: String::new(),
             template_preview_description: String::new(),
@@ -16064,6 +16070,9 @@ impl DiscordApp {
                 let _ = this.update(cx, |app, cx| {
                     app.template_stats_total = stats.total_uses;
                     app.template_stats_recent = stats.uses_30d;
+                    app.template_stats_create = stats.by_kind.create;
+                    app.template_stats_apply = stats.by_kind.apply;
+                    app.template_stats_top_users = stats.top_users;
                     app.template_stats = stats.templates;
                     cx.notify();
                 });
