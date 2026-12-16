@@ -389,6 +389,48 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(hint("开启后，通过发现页加入需管理员在「加入申请」中审批。"))
     })
     .child({
+        let pending = app.join_requests_pending;
+        let names: Vec<String> = app
+            .server_join_requests
+            .iter()
+            .take(3)
+            .map(|request| request.user.name.clone())
+            .collect();
+        let mut card = card()
+            .child(field_label("待处理加入申请"))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .child(if pending == 0 {
+                        crate::i18n::t("当前没有待处理的加入申请。").to_string()
+                    } else if crate::i18n::is_en() {
+                        format!("{pending} pending · {}", names.join(", "))
+                    } else {
+                        format!("{pending} 条待处理 · {}", names.join("、"))
+                    }),
+            )
+            .child(hint("审批通过后自动成为成员；可前往「加入申请」查看全部。"));
+        if pending > 0 {
+            card = card.child(
+                h_flex().w_full().justify_end().child(filter_chip(
+                    crate::i18n::t("查看加入申请"),
+                    true,
+                    "overview-join-requests",
+                    Box::new(|this: &mut DiscordApp, window, cx| {
+                        this.select_server_settings_section(
+                            crate::app::ServerSettingsSection::JoinRequests,
+                            window,
+                            cx,
+                        );
+                    }),
+                    cx,
+                )),
+            );
+        }
+        card
+    })
+    .child({
         let current = app.active_server_ref().welcome_channel_id.clone();
         let channels: Vec<String> = app
             .active_server_ref()

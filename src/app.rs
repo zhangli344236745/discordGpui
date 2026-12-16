@@ -20665,6 +20665,7 @@ impl DiscordApp {
         self.member_menu = None;
         self.server_settings_section = ServerSettingsSection::Overview;
         self.join_requests_pending = 0;
+        self.server_join_requests.clear();
         self.refresh_join_requests_badge(cx);
         self.boost_notice = None;
         self.invite_copied_code = None;
@@ -22662,11 +22663,7 @@ impl DiscordApp {
             let _ = this.update(cx, |app, cx| {
                 if let Ok(rows) = result {
                     app.join_requests_pending = rows.len();
-                    if app.show_server_settings
-                        && app.server_settings_section == ServerSettingsSection::JoinRequests
-                    {
-                        app.server_join_requests = rows;
-                    }
+                    app.server_join_requests = rows;
                     cx.notify();
                 }
             });

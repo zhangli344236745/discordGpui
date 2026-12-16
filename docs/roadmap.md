@@ -133,6 +133,7 @@
 | M115 | 加入申请角标 | Join Request Badge | `join-request-badge` | ✅ 已完成 |
 | M116 | 拒绝理由与申请冷却 | Reject Reason & Cooldown | `join-reject-cooldown` | ✅ 已完成 |
 | M117 | 译文逐条查看原文 | Reveal Original | `translation-reveal` | ✅ 已完成 |
+| M118 | 概览加入申请入口 | Overview Join Requests | `overview-join-requests` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -775,6 +776,13 @@
 - 开启隐藏原文后，每条译文提供「查看原文 / 收起原文」。
 - 按消息键临时展开，互不影响；不写入持久化。
 - 全局关闭隐藏原文时不显示按钮。
+
+### M118 概览加入申请入口（完成）
+
+- 服务器概览新增待处理加入申请卡片，显示数量与申请人。
+- 有待处理时提供「查看加入申请」直达入口。
+- 打开设置静默拉取并清理上一服务器的旧列表。
+
 
 
 
