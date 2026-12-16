@@ -1846,6 +1846,13 @@ pub fn server_template(code: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/templates/{code}"))
 }
 
+pub fn server_template_stats(server_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/servers/{server_id}/templates/stats"),
+    )
+}
+
 pub fn server_templates(server_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/servers/{server_id}/templates"))
 }

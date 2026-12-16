@@ -28,6 +28,7 @@ from app.models import (
     ServerOncallShift,
     ServerTemplate,
     TemplateReport,
+    TemplateUse,
     User,
     WelcomeAccept,
     WelcomeRecommended,
@@ -267,6 +268,14 @@ async def create_server(
         await _apply_structure(db, server.id, custom_template.structure or {})
         await _provision_welcome(db, server.id, None, [])
         custom_template.usage_count += 1
+        db.add(
+            TemplateUse(
+                template_id=custom_template.id,
+                user_id=user.id,
+                server_id=server.id,
+                kind="create",
+            )
+        )
     else:
         recommended = await _default_layout(db, server.id, template)
         await _provision_welcome(db, server.id, template, recommended)
@@ -360,6 +369,70 @@ async def save_server_template(
     await db.commit()
     await db.refresh(row)
     return ServerTemplateOut(**_template_out(row))
+
+
+@router.get("/{server_id}/templates/stats")
+async def server_template_stats(
+    server_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    templates = list(
+        (
+            await db.scalars(
+                select(ServerTemplate).where(
+                    ServerTemplate.source_server_id == server_id
+                )
+            )
+        ).all()
+    )
+    cutoff = utcnow() - timedelta(days=30)
+    items = []
+    total_uses = 0
+    recent_uses = 0
+    for template in templates:
+        total = int(
+            await db.scalar(
+                select(func.count())
+                .select_from(TemplateUse)
+                .where(TemplateUse.template_id == template.id)
+            )
+            or 0
+        )
+        recent = int(
+            await db.scalar(
+                select(func.count())
+                .select_from(TemplateUse)
+                .where(
+                    TemplateUse.template_id == template.id,
+                    TemplateUse.created_at >= cutoff,
+                )
+            )
+            or 0
+        )
+        last_used = await db.scalar(
+            select(func.max(TemplateUse.created_at)).where(
+                TemplateUse.template_id == template.id
+            )
+        )
+        total_uses += total
+        recent_uses += recent
+        items.append(
+            {
+                "id": template.id,
+                "code": template.code,
+                "name": template.name,
+                "total_uses": total,
+                "uses_30d": recent,
+                "last_used_at": guild_admin.iso(last_used),
+            }
+        )
+    return {
+        "total_uses": total_uses,
+        "uses_30d": recent_uses,
+        "templates": items,
+    }
 
 
 @router.get("/{server_id}/templates", response_model=list[ServerTemplateOut])
@@ -466,6 +539,14 @@ async def apply_server_template(
             existing.add(ch_name.casefold())
             created_channels += 1
     template.usage_count += 1
+    db.add(
+        TemplateUse(
+            template_id=template.id,
+            user_id=ctx.user.id,
+            server_id=server_id,
+            kind="apply",
+        )
+    )
     audit.log(
         db,
         server_id,

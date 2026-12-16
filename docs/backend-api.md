@@ -206,7 +206,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/friend-notes` | 我的全部好友备注 | 资料卡 |
 | PUT | `/friend-notes/{id}` | 保存或清除好友备注 | 备注弹层 |
 
-### 3.5 服务器（14）
+### 3.5 服务器（15）
 
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
@@ -217,6 +217,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | DELETE | `/servers/{id}` | 解散（仅 owner） | 概览（预留） |
 | POST | `/servers/{id}/leave` | 离开 | 服务器菜单「离开服务器」 |
 | GET | `/servers/{id}/templates` | 本服务器保存的模板（需 `MANAGE_SERVER`） | 设置 → 服务器模板 |
+| GET | `/servers/{id}/templates/stats` | 模板使用统计（总次数、近 30 天、最近使用时间） | 设置 → 服务器模板 |
 | POST | `/servers/{id}/template` | 保存当前分类/频道为模板 | 同上 |
 | DELETE | `/servers/{id}/templates/{tid}` | 删除模板 | 同上 |
 | POST | `/servers/{id}/templates/apply` | 把模板结构合并到该服务器 | 模板详情「应用到服务器」 |
@@ -538,7 +539,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 
 ## 5. SQLite 数据模型
 
-### 5.1 表清单（56）
+### 5.1 表清单（57）
 
 ```text
 users(id, username, tag, email, password_hash, display_name, avatar_color,
@@ -562,6 +563,7 @@ channel_favorites(user_id, channel_id, position, created_at, PRIMARY KEY(user_id
 server_templates(id, code, name, description, creator_id, source_server_id,
                  structure, usage_count, taken_down, created_at)
 template_reports(id, template_id, reporter_id, reason, detail, status, created_at)
+template_uses(id, template_id, user_id, server_id, kind, created_at)
 join_requests(id, server_id, user_id, status, invite_code, reject_reason, decided_at,
               created_at, UNIQUE(server_id,user_id))
 roles(id, server_id, name, color, position, is_everyone, created_at)

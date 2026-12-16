@@ -4500,6 +4500,40 @@ fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     .child(template.description.clone()),
                             )
                         })
+                        .child({
+                            let stat = app
+                                .template_stats
+                                .iter()
+                                .find(|stat| stat.id == template.id);
+                            let text = match stat {
+                                Some(stat) => {
+                                    if let Some(last) = &stat.last_used_at {
+                                        if crate::i18n::is_en() {
+                                            format!(
+                                                "{} in last 30d · last {}",
+                                                stat.uses_30d,
+                                                last.get(0..16).unwrap_or(last)
+                                            )
+                                        } else {
+                                            format!(
+                                                "近 30 天 {} 次 · 最近 {}",
+                                                stat.uses_30d,
+                                                last.get(0..16).unwrap_or(last)
+                                            )
+                                        }
+                                    } else if crate::i18n::is_en() {
+                                        format!("{} in last 30d", stat.uses_30d)
+                                    } else {
+                                        format!("近 30 天 {} 次", stat.uses_30d)
+                                    }
+                                }
+                                None => crate::i18n::t("暂无使用记录").to_string(),
+                            };
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(text)
+                        })
                         .child(
                             div()
                                 .text_size(px(11.))
@@ -4568,6 +4602,22 @@ fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 format!("Saved templates ({})", app.server_templates.len())
                             } else {
                                 format!("已保存模板 ({})", app.server_templates.len())
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_muted()))
+                            .child(if crate::i18n::is_en() {
+                                format!(
+                                    "{} uses total · {} in last 30d",
+                                    app.template_stats_total, app.template_stats_recent
+                                )
+                            } else {
+                                format!(
+                                    "总使用 {} 次 · 近 30 天 {} 次",
+                                    app.template_stats_total, app.template_stats_recent
+                                )
                             }),
                     ),
             )

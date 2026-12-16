@@ -1959,6 +1959,32 @@ pub struct TemplatePreviewCategoryDto {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct TemplateUsageStatDto {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub total_uses: u32,
+    #[serde(default)]
+    pub uses_30d: u32,
+    #[serde(default)]
+    pub last_used_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct TemplateStatsDto {
+    #[serde(default)]
+    pub total_uses: u32,
+    #[serde(default)]
+    pub uses_30d: u32,
+    #[serde(default)]
+    pub templates: Vec<TemplateUsageStatDto>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct ServerTemplateDto {
     pub id: String,
     pub code: String,

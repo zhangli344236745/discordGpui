@@ -313,6 +313,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "预览模板需要联网" => "Template preview requires a connection",
         "模板码无效或已删除" => "Invalid or deleted template code",
         "热门模板" => "Popular templates",
+        "暂无使用记录" => "No usage yet",
         "模板目录" => "Template directory",
         "用社区分享的分类与频道结构快速创建服务器。" => "Create a server quickly from a shared category and channel structure.",
         "正在加载模板…" => "Loading templates…",

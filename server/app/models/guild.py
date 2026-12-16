@@ -112,6 +112,21 @@ class ServerTemplate(Base, IdMixin, CreatedAtMixin):
     taken_down: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
+class TemplateUse(Base, IdMixin, CreatedAtMixin):
+    """模板使用记录：按模板记录创建/应用的时间与服务器。"""
+
+    __tablename__ = "template_uses"
+
+    template_id: Mapped[str] = mapped_column(
+        ForeignKey("server_templates.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    server_id: Mapped[str | None] = mapped_column(
+        ForeignKey("servers.id", ondelete="SET NULL"), nullable=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), default="create", nullable=False)
+
+
 class TemplateReport(Base, IdMixin, CreatedAtMixin):
     """模板举报：去重后由平台管理员处理。"""
 

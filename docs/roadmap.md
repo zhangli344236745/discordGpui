@@ -136,6 +136,7 @@
 | M118 | 概览加入申请入口 | Overview Join Requests | `overview-join-requests` | ✅ 已完成 |
 | M119 | 批量展开收起原文 | Reveal All | `translation-reveal-all` | ✅ 已完成 |
 | M120 | 审核备注批量导出 | Member Notes Batch | `member-notes-batch` | ✅ 已完成 |
+| M121 | 模板使用统计 | Template Usage Stats | `template-usage-stats` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -796,6 +797,13 @@
 - 新增全服务器审核备注查询与 CSV 导出接口，支持作者/天数过滤。
 - 成员页新增「导出审核备注」，复制 CSV 到剪贴板并提示条数。
 - 无权限、离线、失败均有提示。
+
+### M121 模板使用统计（完成）
+
+- 新增模板使用记录表，创建服务器与合并应用时写入。
+- 新增统计接口返回总使用、近 30 天、最近使用时间与每模板明细。
+- 服务器模板页展示汇总与单模板近期统计。
+
 
 
 

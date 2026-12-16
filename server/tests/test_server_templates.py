@@ -162,3 +162,69 @@ async def test_apply_template_to_existing_server(client: AsyncClient, world: dic
 
     refreshed = await client.get(f"/api/v1/templates/{template['code']}")
     assert refreshed.json()["usage_count"] == 2
+
+
+async def test_template_usage_stats(client: AsyncClient, world: dict) -> None:
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.db import SessionLocal, utcnow
+    from app.models import TemplateUse
+
+    alice = world["alice"]
+    bob = world["bob"]
+    server_id = world["server"]["id"]
+    await add_member(server_id, world["bob_user"]["id"])
+
+    template = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/template",
+            headers=alice,
+            json={"name": "统计模板"},
+        )
+    ).json()
+
+    created = await client.post(
+        "/api/v1/servers",
+        headers=alice,
+        json={"name": "统计实例", "template_code": template["code"]},
+    )
+    assert created.status_code == 201, created.text
+    target = await client.post("/api/v1/servers", headers=alice, json={"name": "统计目标"})
+    applied = await client.post(
+        f"/api/v1/servers/{target.json()['id']}/templates/apply",
+        headers=alice,
+        json={"template_id": template["id"]},
+    )
+    assert applied.status_code == 200, applied.text
+
+    stats = await client.get(f"/api/v1/servers/{server_id}/templates/stats", headers=alice)
+    assert stats.status_code == 200, stats.text
+    body = stats.json()
+    assert body["total_uses"] == 2
+    assert body["uses_30d"] == 2
+    entry = body["templates"][0]
+    assert entry["id"] == template["id"]
+    assert entry["total_uses"] == 2
+    assert entry["uses_30d"] == 2
+    assert entry["last_used_at"] is not None
+
+    async with SessionLocal() as db:
+        rows = (
+            await db.scalars(
+                select(TemplateUse)
+                .where(TemplateUse.template_id == template["id"])
+                .order_by(TemplateUse.created_at)
+            )
+        ).all()
+        assert {row.kind for row in rows} == {"create", "apply"}
+        rows[0].created_at = utcnow() - timedelta(days=40)
+        await db.commit()
+
+    stats = await client.get(f"/api/v1/servers/{server_id}/templates/stats", headers=alice)
+    assert stats.json()["total_uses"] == 2
+    assert stats.json()["uses_30d"] == 1
+
+    denied = await client.get(f"/api/v1/servers/{server_id}/templates/stats", headers=bob)
+    assert denied.status_code == 403
