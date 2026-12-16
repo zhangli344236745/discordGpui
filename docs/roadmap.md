@@ -144,6 +144,7 @@
 | M126 | 加入申请分页加载 | Join Requests Pagination | `join-requests-pagination` | ✅ 已完成 |
 | M127 | 加入申请状态筛选 | Join Requests Filter | `join-requests-status-filter` | ✅ 已完成 |
 | M128 | 入群问题 | Join Question | `join-question` | ✅ 已完成 |
+| M129 | 模板目录排序与趋势标签 | Template Sort & Trend Label | `template-directory-sort` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -851,6 +852,13 @@
 - 服务器支持设置入群问题，发现页申请记录问题快照与回答。
 - 探索页加入带问题服务器时弹出回答弹层；概览可编辑问题。
 - 管理端申请列表显示问题与回答（邀请申请回答为空）。
+
+### M129 模板目录排序与趋势标签（完成）
+
+- 公开模板目录新增热门/最新排序参数与非法值校验。
+- 探索页模板目录新增排序芯片并重新拉取。
+- 模板趋势图补充近 14 天起止日期标签。
+
 
 
 

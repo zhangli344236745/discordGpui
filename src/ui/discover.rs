@@ -811,14 +811,42 @@ fn templates_content(
         )
         .child(mode_row)
         .child(
-            div()
-                .text_size(px(11.))
-                .text_color(rgb(palette::text_dim()))
-                .child(if crate::i18n::is_en() {
-                    format!("{} templates", count)
-                } else {
-                    format!("共 {count} 个模板")
-                }),
+            h_flex()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(if crate::i18n::is_en() {
+                            format!("{} templates", count)
+                        } else {
+                            format!("共 {count} 个模板")
+                        }),
+                )
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .child(crate::ui::filter_chip(
+                            crate::i18n::t("热门"),
+                            app.discover_templates_sort == "popular",
+                            "discover-templates-sort-popular",
+                            Box::new(|this, _, cx| {
+                                this.set_discover_templates_sort("popular", cx)
+                            }),
+                            cx,
+                        ))
+                        .child(crate::ui::filter_chip(
+                            crate::i18n::t("最新"),
+                            app.discover_templates_sort == "recent",
+                            "discover-templates-sort-recent",
+                            Box::new(|this, _, cx| {
+                                this.set_discover_templates_sort("recent", cx)
+                            }),
+                            cx,
+                        )),
+                ),
         )
         .child(grid)
 }

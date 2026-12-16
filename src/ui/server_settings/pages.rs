@@ -4708,7 +4708,32 @@ fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         })),
                                 );
                             }
-                            el.child(bars)
+                            let first = app
+                                .template_stats_daily
+                                .first()
+                                .map(|day| day.date.get(5..).unwrap_or(&day.date))
+                                .unwrap_or("");
+                            let last = app
+                                .template_stats_daily
+                                .last()
+                                .map(|day| day.date.get(5..).unwrap_or(&day.date))
+                                .unwrap_or("");
+                            let label = if crate::i18n::is_en() {
+                                format!("Last 14 days · {first} – {last}")
+                            } else {
+                                format!("近 14 天 · {first} – {last}")
+                            };
+                            el.child(
+                                v_flex()
+                                    .gap(px(2.))
+                                    .child(bars)
+                                    .child(
+                                        div()
+                                            .text_size(px(10.))
+                                            .text_color(rgb(palette::text_dim()))
+                                            .child(label),
+                                    ),
+                            )
                         },
                     ),
             )

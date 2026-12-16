@@ -1881,8 +1881,11 @@ pub fn user_mutual(user_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Get, format!("/api/v1/users/{user_id}/mutual"))
 }
 
-pub fn public_server_templates(limit: u32) -> ApiRequest {
-    ApiRequest::new(Method::Get, format!("/api/v1/templates?limit={limit}"))
+pub fn public_server_templates(limit: u32, sort: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Get,
+        format!("/api/v1/templates?limit={limit}&sort={sort}"),
+    )
 }
 
 pub fn server_template(code: &str) -> ApiRequest {

@@ -615,6 +615,7 @@ async def delete_server_template(
 @template_router.get("", response_model=list[ServerTemplateOut])
 async def list_public_templates(
     q: str | None = Query(default=None, max_length=80),
+    sort: str = Query(default="popular", pattern="^(popular|recent)$"),
     limit: int = Query(default=5, ge=1, le=50),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
@@ -627,13 +628,12 @@ async def list_public_templates(
                 ServerTemplate.description.ilike(pattern),
             )
         )
-    rows = (
-        await db.scalars(
-            query.order_by(
-                ServerTemplate.usage_count.desc(), ServerTemplate.created_at.desc()
-            ).limit(limit)
-        )
-    ).all()
+    order = (
+        (ServerTemplate.created_at.desc(),)
+        if sort == "recent"
+        else (ServerTemplate.usage_count.desc(), ServerTemplate.created_at.desc())
+    )
+    rows = (await db.scalars(query.order_by(*order).limit(limit))).all()
     return [_template_out(row) for row in rows]
 
 

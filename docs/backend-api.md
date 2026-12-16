@@ -226,7 +226,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/servers/{id}/join-requests/{rid}/approve` | 通过并加入成员 | 同上 |
 | POST | `/servers/{id}/join-requests/{rid}/reject` | 拒绝（可选 `reason`；拒绝后 24 小时内不可重新申请） | 拒绝弹层 |
 | POST | `/servers/{id}/join-requests/batch` | 批量通过/拒绝（最多 50 条，含 `reason`） | 全部通过 |
-| GET | `/templates` | 公开模板目录（`q`、`limit`；按使用次数排序） | 新建弹层「热门模板」 |
+| GET | `/templates` | 公开模板目录（`q`、`limit`、`sort=popular/recent`） | 新建弹层「热门模板」、探索页模板目录 |
 | GET | `/templates/{code}` | 公开模板摘要（名称/说明/使用次数/结构规模 + `preview` 分类频道） | 模板码预览 |
 | POST | `/templates/{code}/report` | 举报模板（去重，通知平台管理员） | 模板详情「举报模板」 |
 

@@ -236,3 +236,36 @@ async def test_template_usage_stats(client: AsyncClient, world: dict) -> None:
 
     denied = await client.get(f"/api/v1/servers/{server_id}/templates/stats", headers=bob)
     assert denied.status_code == 403
+
+
+async def test_public_template_directory_sort(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+
+    popular = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/template",
+            headers=alice,
+            json={"name": "热门排序"},
+        )
+    ).json()
+    await client.post(
+        "/api/v1/servers",
+        headers=alice,
+        json={"name": "热门排序实例", "template_code": popular["code"]},
+    )
+    newest = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/template",
+            headers=alice,
+            json={"name": "最新排序"},
+        )
+    ).json()
+
+    popular_list = await client.get("/api/v1/templates?sort=popular")
+    assert popular_list.json()[0]["code"] == popular["code"]
+    recent_list = await client.get("/api/v1/templates?sort=recent")
+    assert recent_list.json()[0]["code"] == newest["code"]
+
+    invalid = await client.get("/api/v1/templates?sort=bad")
+    assert invalid.status_code == 422

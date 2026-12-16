@@ -1336,6 +1336,7 @@ pub struct DiscordApp {
     pub(crate) discover_templates_loading: bool,
     pub(crate) discover_templates_loaded: bool,
     pub(crate) discover_templates_mode: bool,
+    pub(crate) discover_templates_sort: &'static str,
     pub(crate) template_detail: Option<SavedServerTemplate>,
     pub(crate) template_detail_preview: Vec<TemplatePreviewCategory>,
     pub(crate) template_detail_loading: bool,
@@ -3970,6 +3971,7 @@ impl DiscordApp {
             discover_templates_loading: false,
             discover_templates_loaded: false,
             discover_templates_mode: false,
+            discover_templates_sort: "popular",
             template_detail: None,
             template_detail_preview: Vec::new(),
             template_detail_loading: false,
@@ -16145,7 +16147,7 @@ impl DiscordApp {
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<Vec<crate::net::dto::ServerTemplateDto>>(
-                    api::public_server_templates(6),
+                    api::public_server_templates(6, "popular"),
                     true,
                 )
                 .await;
@@ -16439,6 +16441,21 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn set_discover_templates_sort(
+        &mut self,
+        sort: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        if self.discover_templates_sort == sort {
+            return;
+        }
+        self.discover_templates_sort = sort;
+        self.discover_templates.clear();
+        self.discover_templates_loaded = false;
+        self.refresh_discover_templates(cx);
+        cx.notify();
+    }
+
     pub(crate) fn refresh_discover_templates(&mut self, cx: &mut Context<Self>) {
         if self.discover_templates_loading || !self.is_online() {
             return;
@@ -16446,11 +16463,12 @@ impl DiscordApp {
         let Some(net) = self.net.clone() else {
             return;
         };
+        let sort = self.discover_templates_sort;
         self.discover_templates_loading = true;
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<Vec<crate::net::dto::ServerTemplateDto>>(
-                    api::public_server_templates(50),
+                    api::public_server_templates(50, sort),
                     true,
                 )
                 .await;
