@@ -6779,6 +6779,15 @@ fn members(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             "members-export-notes",
             Box::new(|this: &mut DiscordApp, _, cx| this.copy_server_member_notes_csv(cx)),
             cx,
+        ))
+        .child(filter_chip(
+            crate::i18n::t("清理旧备注"),
+            false,
+            "members-prune-notes",
+            Box::new(|this: &mut DiscordApp, window, cx| {
+                this.open_member_notes_prune(window, cx)
+            }),
+            cx,
         ));
     if !query.is_empty() {
         search = search.child(

@@ -207,3 +207,57 @@ async def test_server_member_notes_batch_export(
     assert exported.text.startswith("target_id,target_name,created_at,author,content\r\n")
     assert '"旧备注,含""引号"""' in exported.text
     assert "近期观察" in exported.text
+
+
+async def test_prune_old_member_notes(client: AsyncClient, world: dict) -> None:
+    from datetime import timedelta
+
+    from app.db import SessionLocal, utcnow
+    from app.models import MemberNote
+
+    alice = world["alice"]
+    bob = world["bob"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await add_member(server_id, bob_id)
+
+    old = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes",
+        headers=alice,
+        json={"content": "很久以前"},
+    )
+    recent = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes",
+        headers=alice,
+        json={"content": "最近"},
+    )
+    async with SessionLocal() as db:
+        row = await db.get(MemberNote, old.json()["id"])
+        row.created_at = utcnow() - timedelta(days=40)
+        await db.commit()
+
+    denied = await client.post(
+        f"/api/v1/servers/{server_id}/member-notes/prune",
+        headers=bob,
+        json={"days": 30},
+    )
+    assert denied.status_code == 403
+
+    invalid = await client.post(
+        f"/api/v1/servers/{server_id}/member-notes/prune",
+        headers=alice,
+        json={"days": 0},
+    )
+    assert invalid.status_code == 422
+
+    pruned = await client.post(
+        f"/api/v1/servers/{server_id}/member-notes/prune",
+        headers=alice,
+        json={"days": 30},
+    )
+    assert pruned.status_code == 200, pruned.text
+    assert pruned.json()["deleted"] == 1
+    remaining = await client.get(
+        f"/api/v1/servers/{server_id}/member-notes", headers=alice
+    )
+    assert [row["id"] for row in remaining.json()] == [recent.json()["id"]]

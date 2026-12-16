@@ -31,6 +31,7 @@ from app.schemas.guild_admin import (
     BanIn,
     BatchOverridesIn,
     MemberNoteIn,
+    MemberNotePruneIn,
     MemberPatch,
     MemberTimeoutIn,
     PermissionMatrixIn,
@@ -246,6 +247,33 @@ async def create_member_note(
     await db.commit()
     await db.refresh(note)
     return _member_note_out(note, ctx.user, True)
+
+
+@router.post("/servers/{server_id}/member-notes/prune")
+async def prune_member_notes(
+    server_id: str,
+    body: MemberNotePruneIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    cutoff = utcnow() - timedelta(days=body.days)
+    result = await db.execute(
+        delete(MemberNote).where(
+            MemberNote.server_id == server_id,
+            MemberNote.created_at < cutoff,
+        )
+    )
+    deleted = int(result.rowcount or 0)
+    audit.log(
+        db,
+        server_id,
+        ctx.user.id,
+        audit.KIND_MEMBER,
+        f"清理了 {deleted} 条旧审核备注（早于 {body.days} 天）",
+    )
+    await db.commit()
+    return {"deleted": deleted}
 
 
 @router.get("/servers/{server_id}/member-notes")

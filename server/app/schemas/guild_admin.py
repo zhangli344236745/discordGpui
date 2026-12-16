@@ -18,6 +18,10 @@ class MemberOut(BaseModel):
     is_owner: bool = False
 
 
+class MemberNotePruneIn(BaseModel):
+    days: int = Field(ge=1, le=3650)
+
+
 class MemberNoteIn(BaseModel):
     content: str = Field(min_length=1, max_length=500)
 

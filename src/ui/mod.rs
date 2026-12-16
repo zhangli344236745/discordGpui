@@ -24,6 +24,7 @@ pub mod member_list;
 pub mod member_menu;
 pub mod member_nick_dialog;
 pub mod member_notes_panel;
+pub mod member_notes_prune_dialog;
 pub mod message_requests_panel;
 pub mod profile_card;
 pub mod server_folder_dialog;

@@ -322,6 +322,14 @@ pub fn member_notes(
     ApiRequest::new(Method::Get, path)
 }
 
+pub fn prune_member_notes(server_id: &str, days: u32) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/member-notes/prune"),
+    )
+    .with_body(json!({ "days": days }))
+}
+
 pub fn server_member_notes(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

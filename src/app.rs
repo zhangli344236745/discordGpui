@@ -44,6 +44,7 @@ use crate::ui::{
     dm_sidebar, discover, events_panel, friend_group_dialog, friend_group_menu, friend_note_dialog, forum, friends,
     join_reject_dialog,
     help_center, invite_dialog, member_list, member_nick_dialog, member_notes_panel,
+    member_notes_prune_dialog,
     message_requests_panel, profile_card,
     server_folder_dialog, server_menu, server_rail,
     login, member_menu, screen_picker, search_center, server_settings, settings, status_menu,
@@ -1352,6 +1353,8 @@ pub struct DiscordApp {
     pub(crate) join_requests_notice: Option<&'static str>,
     pub(crate) join_reject_target: Option<String>,
     pub(crate) member_notes_batch_notice: Option<String>,
+    pub(crate) show_member_notes_prune: bool,
+    pub(crate) member_notes_prune_input: Entity<InputState>,
     pub(crate) join_reject_reason_input: Entity<InputState>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
@@ -2868,6 +2871,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟（1–10080）"));
         let join_reject_reason_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("拒绝理由（可选）"));
+        let member_notes_prune_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("天数（1–3650）"));
         let template_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("模板名称（留空使用服务器名称）"));
         let template_desc_input =
@@ -3159,6 +3164,13 @@ impl DiscordApp {
         cx.subscribe_in(&custom_status_custom_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.apply_custom_status_minutes(cx);
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&member_notes_prune_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.submit_member_notes_prune(window, cx);
             }
         })
         .detach();
@@ -3951,6 +3963,8 @@ impl DiscordApp {
             join_requests_notice: None,
             join_reject_target: None,
             member_notes_batch_notice: None,
+            show_member_notes_prune: false,
+            member_notes_prune_input,
             join_reject_reason_input,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
@@ -19648,6 +19662,88 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn open_member_notes_prune(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.member_notes_prune_input
+            .update(cx, |input, cx| input.set_value("30", window, cx));
+        self.show_member_notes_prune = true;
+        cx.notify();
+    }
+
+    pub(crate) fn close_member_notes_prune(&mut self, cx: &mut Context<Self>) {
+        self.show_member_notes_prune = false;
+        cx.notify();
+    }
+
+    pub(crate) fn submit_member_notes_prune(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let raw = self
+            .member_notes_prune_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        let days = match raw.parse::<u32>() {
+            Ok(days) if (1..=3650).contains(&days) => days,
+            _ => {
+                self.member_notes_batch_notice =
+                    Some("请输入 1–3650 之间的天数".into());
+                cx.notify();
+                return;
+            }
+        };
+        self.show_member_notes_prune = false;
+        self.member_notes_prune_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        if !self.is_online() {
+            self.member_notes_batch_notice = Some("清理旧备注需要联网".into());
+            cx.notify();
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.member_notes_batch_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::prune_member_notes(&server_id, days), true)
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(value) => {
+                    let deleted = value
+                        .get("deleted")
+                        .and_then(|item| item.as_u64())
+                        .unwrap_or(0);
+                    app.member_notes_batch_notice = Some(if crate::i18n::is_en() {
+                        format!("Pruned {deleted} old moderation note(s)")
+                    } else {
+                        format!("已清理 {deleted} 条旧审核备注")
+                    });
+                    cx.notify();
+                }
+                Err(error) => {
+                    app.member_notes_batch_notice = Some(if error.status == Some(403) {
+                        "需要 MANAGE_SERVER 权限".into()
+                    } else {
+                        "清理旧备注失败".into()
+                    });
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// 拉取当前服务器全部审核备注并复制为 CSV。
     pub(crate) fn copy_server_member_notes_csv(&mut self, cx: &mut Context<Self>) {
         if !self.is_online() {
@@ -32133,6 +32229,9 @@ impl DiscordApp {
             })
             .when(self.show_member_notes, |el| {
                 el.child(member_notes_panel::render(self, cx))
+            })
+            .when(self.show_member_notes_prune, |el| {
+                el.child(member_notes_prune_dialog::render(self, cx))
             })
             .when(self.join_reject_target.is_some(), |el| {
                 el.child(join_reject_dialog::render(self, cx))

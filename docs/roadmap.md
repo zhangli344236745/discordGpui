@@ -139,6 +139,7 @@
 | M121 | 模板使用统计 | Template Usage Stats | `template-usage-stats` | ✅ 已完成 |
 | M122 | 模板统计明细 | Template Stats Detail | `template-stats-detail` | ✅ 已完成 |
 | M123 | 模板每日趋势 | Template Stats Daily | `template-stats-daily` | ✅ 已完成 |
+| M124 | 清理旧审核备注 | Prune Old Notes | `member-notes-prune` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -816,6 +817,13 @@
 
 - 统计接口新增最近 14 天每日使用次数（缺失补 0）。
 - 模板页展示 14 根归一化迷你柱状图，无使用日为灰色基线。
+
+### M124 清理旧审核备注（完成）
+
+- 新增按天数清理审核备注接口与审计记录。
+- 成员页新增「清理旧备注」弹层，默认 30 天，非法输入本地提示。
+- 清理结果显示在成员页提示位。
+
 
 
 
