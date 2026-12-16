@@ -4702,15 +4702,38 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(info.clone()),
         );
     }
+    let mut statuses = h_flex().w_full().gap_2();
+    for (value, label) in [
+        ("pending", "待处理"),
+        ("approved", "已通过"),
+        ("rejected", "已拒绝"),
+    ] {
+        statuses = statuses.child(filter_chip(
+            crate::i18n::t(label),
+            app.join_requests_status == value,
+            format!("join-requests-status-{value}"),
+            Box::new(move |this, _, cx| this.set_join_requests_status(value, cx)),
+            cx,
+        ));
+    }
+    page = page.child(statuses);
     if app.join_requests_loading {
         page = page.child(card().child(hint("正在加载加入申请…")));
         return page;
     }
     if app.server_join_requests.is_empty() {
-        page = page.child(card().child(hint("当前没有待处理的加入申请。")));
+        let empty = match app.join_requests_status {
+            "approved" => "没有已通过的加入申请。",
+            "rejected" => "没有已拒绝的加入申请。",
+            _ => "当前没有待处理的加入申请。",
+        };
+        page = page.child(card().child(hint(empty)));
         return page;
     }
-    if app.server_join_requests.len() > 1 && !app.join_requests_has_more {
+    if app.join_requests_status == "pending"
+        && app.server_join_requests.len() > 1
+        && !app.join_requests_has_more
+    {
         page = page.child(
             h_flex().w_full().justify_end().child(filter_chip(
                 crate::i18n::t("全部通过"),
@@ -4767,24 +4790,56 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 ),
                         ),
                 )
-                .child(filter_chip(
-                    crate::i18n::t("拒绝"),
-                    false,
-                    format!("join-request-reject-{index}"),
-                    Box::new(move |this, window, cx| {
-                        this.open_join_reject(reject_id.clone(), window, cx)
-                    }),
-                    cx,
-                ))
-                .child(filter_chip(
-                    crate::i18n::t("通过"),
-                    true,
-                    format!("join-request-approve-{index}"),
-                    Box::new(move |this, _, cx| {
-                        this.resolve_join_request(approve_id.clone(), true, cx)
-                    }),
-                    cx,
-                )),
+                .when(request.status == "pending", |row| {
+                    row.child(filter_chip(
+                        crate::i18n::t("拒绝"),
+                        false,
+                        format!("join-request-reject-{index}"),
+                        Box::new(move |this, window, cx| {
+                            this.open_join_reject(reject_id.clone(), window, cx)
+                        }),
+                        cx,
+                    ))
+                    .child(filter_chip(
+                        crate::i18n::t("通过"),
+                        true,
+                        format!("join-request-approve-{index}"),
+                        Box::new(move |this, _, cx| {
+                            this.resolve_join_request(approve_id.clone(), true, cx)
+                        }),
+                        cx,
+                    ))
+                })
+                .when(request.status != "pending", |row| {
+                    let label = if request.status == "approved" {
+                        crate::i18n::t("已通过")
+                    } else {
+                        crate::i18n::t("已拒绝")
+                    };
+                    let mut col = v_flex().flex_shrink_0().items_end().gap(px(2.)).child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(if request.status == "approved" {
+                                palette::success()
+                            } else {
+                                palette::danger()
+                            }))
+                            .child(label),
+                    );
+                    if !request.reject_reason.is_empty() {
+                        col = col.child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_muted()))
+                                .child(format!(
+                                    "{}：{}",
+                                    crate::i18n::t("拒绝理由"),
+                                    request.reject_reason
+                                )),
+                        );
+                    }
+                    row.child(col)
+                }),
         );
     }
     let mut card = card().child(rows);

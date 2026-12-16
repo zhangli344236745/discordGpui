@@ -1352,6 +1352,7 @@ pub struct DiscordApp {
     pub(crate) join_requests_pending: usize,
     pub(crate) join_requests_has_more: bool,
     pub(crate) join_requests_loading_more: bool,
+    pub(crate) join_requests_status: &'static str,
     pub(crate) join_requests_notice: Option<&'static str>,
     pub(crate) join_reject_target: Option<String>,
     pub(crate) join_requests_info: Option<String>,
@@ -3965,6 +3966,7 @@ impl DiscordApp {
             join_requests_pending: 0,
             join_requests_has_more: false,
             join_requests_loading_more: false,
+            join_requests_status: "pending",
             join_requests_notice: None,
             join_reject_target: None,
             join_requests_info: None,
@@ -20866,6 +20868,7 @@ impl DiscordApp {
         self.close_thread(); self.close_read_receipts(); self.close_edit_history();
         self.member_menu = None;
         self.server_settings_section = ServerSettingsSection::Overview;
+        self.join_requests_status = "pending";
         self.join_requests_pending = 0;
         self.server_join_requests.clear();
         self.refresh_join_requests_badge(cx);
@@ -22887,10 +22890,11 @@ impl DiscordApp {
         self.join_requests_loading = true;
         self.join_requests_notice = None;
         self.join_requests_info = None;
+        let status = self.join_requests_status;
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<crate::net::dto::JoinRequestPageDto>(
-                    api::join_requests_page(&server_id, "pending", None, 20),
+                    api::join_requests_page(&server_id, status, None, 20),
                     true,
                 )
                 .await;
@@ -22898,7 +22902,9 @@ impl DiscordApp {
                 app.join_requests_loading = false;
                 match result {
                     Ok(page) => {
-                        app.join_requests_pending = page.total as usize;
+                        if status == "pending" {
+                            app.join_requests_pending = page.total as usize;
+                        }
                         app.server_join_requests = page.items;
                         app.join_requests_has_more = page.has_more;
                         app.join_requests_notice = None;
@@ -22977,6 +22983,23 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn set_join_requests_status(
+        &mut self,
+        status: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        if self.join_requests_status == status {
+            return;
+        }
+        self.join_requests_status = status;
+        self.server_join_requests.clear();
+        self.join_requests_has_more = false;
+        self.join_requests_notice = None;
+        self.join_requests_info = None;
+        self.refresh_join_requests(cx);
+        cx.notify();
+    }
+
     pub(crate) fn load_more_join_requests(&mut self, cx: &mut Context<Self>) {
         if self.join_requests_loading_more
             || !self.join_requests_has_more
@@ -22997,11 +23020,12 @@ impl DiscordApp {
         let Some(net) = self.net.clone() else {
             return;
         };
+        let status = self.join_requests_status;
         self.join_requests_loading_more = true;
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<crate::net::dto::JoinRequestPageDto>(
-                    api::join_requests_page(&server_id, "pending", Some(&cursor), 20),
+                    api::join_requests_page(&server_id, status, Some(&cursor), 20),
                     true,
                 )
                 .await;
@@ -23018,7 +23042,9 @@ impl DiscordApp {
                         }
                     }
                     app.join_requests_has_more = page.has_more;
-                    app.join_requests_pending = page.total as usize;
+                    if status == "pending" {
+                        app.join_requests_pending = page.total as usize;
+                    }
                 }
                 cx.notify();
             });
@@ -23028,6 +23054,9 @@ impl DiscordApp {
     }
 
     pub(crate) fn approve_all_join_requests(&mut self, cx: &mut Context<Self>) {
+        if self.join_requests_status != "pending" {
+            return;
+        }
         let ids: Vec<String> = self
             .server_join_requests
             .iter()

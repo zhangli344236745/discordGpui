@@ -1900,6 +1900,8 @@ pub struct JoinRequestDto {
     #[serde(default)]
     pub status: String,
     #[serde(default)]
+    pub reject_reason: String,
+    #[serde(default)]
     pub created_at: String,
     #[serde(default)]
     pub user: JoinRequestUserDto,

@@ -237,6 +237,13 @@ async def test_join_reject_reason_and_cooldown(client: AsyncClient, world: dict)
     assert rejected.json()["reject_reason"] == "资料不完整"
     assert rejected.json()["status"] == "rejected"
 
+    rejected_page = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page?status=rejected",
+        headers=alice,
+    )
+    assert rejected_page.json()["total"] == 1
+    assert rejected_page.json()["items"][0]["reject_reason"] == "资料不完整"
+
     async with SessionLocal() as db:
         grace_user = await db.scalar(
             select(User).where(User.email == "grace-join@example.com")

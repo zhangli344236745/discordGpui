@@ -142,6 +142,7 @@
 | M124 | 清理旧审核备注 | Prune Old Notes | `member-notes-prune` | ✅ 已完成 |
 | M125 | 批量处理加入申请 | Join Requests Batch | `join-requests-batch` | ✅ 已完成 |
 | M126 | 加入申请分页加载 | Join Requests Pagination | `join-requests-pagination` | ✅ 已完成 |
+| M127 | 加入申请状态筛选 | Join Requests Filter | `join-requests-status-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -837,6 +838,13 @@
 - 新增分页接口（before 游标、limit 1–50、items/has_more/total）。
 - 加入申请页每页 20 条并提供加载更多，按 ID 去重。
 - 角标改为 limit=1 仅取总数；未全部加载时不显示全部通过。
+
+### M127 加入申请状态筛选（完成）
+
+- 加入申请页新增待处理/已通过/已拒绝筛选。
+- 历史记录显示状态与拒绝理由，角标只统计待处理。
+- 全部通过仅在待处理且已加载全部时显示。
+
 
 
 
