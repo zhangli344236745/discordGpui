@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use async_channel::Receiver;
@@ -1145,6 +1145,8 @@ pub struct DiscordApp {
     pub(crate) language: crate::i18n::Language,
     pub(crate) translation_target: String,
     pub(crate) translation_hide_original: bool,
+    /// 全局隐藏原文时，临时展开某条消息原文的键集合。
+    pub(crate) revealed_translations: HashSet<String>,
     pub(crate) language_notice: Option<String>,
     pub(crate) compact_messages: bool,
     pub(crate) show_timestamps: bool,
@@ -3776,6 +3778,7 @@ impl DiscordApp {
             language: crate::i18n::Language::Zh,
             translation_target: String::new(),
             translation_hide_original: false,
+            revealed_translations: HashSet::new(),
             language_notice: None,
             compact_messages: false,
             show_timestamps: true,
@@ -27249,6 +27252,30 @@ impl DiscordApp {
             });
         })
         .detach();
+    }
+
+    /// 消息翻译原文/译文的稳定键：优先后端 ID，本地消息用作者+时间+正文。
+    pub(crate) fn translation_key(message: &crate::data::Message) -> String {
+        if !message.id.is_empty() {
+            format!("id:{}", message.id)
+        } else {
+            format!(
+                "local:{}:{}:{}",
+                message.author, message.time, message.text
+            )
+        }
+    }
+
+    pub(crate) fn translation_revealed(&self, message: &crate::data::Message) -> bool {
+        self.revealed_translations
+            .contains(&Self::translation_key(message))
+    }
+
+    pub(crate) fn toggle_translation_reveal(&mut self, key: String, cx: &mut Context<Self>) {
+        if !self.revealed_translations.remove(&key) {
+            self.revealed_translations.insert(key);
+        }
+        cx.notify();
     }
 
     pub(crate) fn reset_translation_preferences(&mut self, cx: &mut Context<Self>) {

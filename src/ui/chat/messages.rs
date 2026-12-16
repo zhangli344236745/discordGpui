@@ -1936,9 +1936,13 @@ fn message_row(
             if let Some(reply) = &message.reply_to {
                 content = content.child(reply_quote_row(reply, index, cx));
             }
+            let translation_key = crate::app::DiscordApp::translation_key(message);
+            let translation_revealed = app.translation_revealed(message);
             if !message.text.is_empty()
                 && message.call.is_none()
-                && (!app.translation_hide_original || message.translation.is_empty())
+                && (!app.translation_hide_original
+                    || message.translation.is_empty()
+                    || translation_revealed)
             {
                 content = content.child(
                     div()
@@ -1960,13 +1964,39 @@ fn message_row(
                         .border_l_2()
                         .border_color(rgb(palette::accent()))
                         .child(
-                            div()
-                                .text_size(px(10.))
-                                .text_color(rgb(palette::text_dim()))
-                                .child(if crate::i18n::is_en() {
-                                    format!("Translation · {}", message.translation_lang)
-                                } else {
-                                    format!("译文 · {}", message.translation_lang)
+                            h_flex()
+                                .w_full()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(if crate::i18n::is_en() {
+                                            format!(
+                                                "Translation · {}",
+                                                message.translation_lang
+                                            )
+                                        } else {
+                                            format!("译文 · {}", message.translation_lang)
+                                        }),
+                                )
+                                .when(app.translation_hide_original, |el| {
+                                    let key = translation_key.clone();
+                                    el.child(crate::ui::filter_chip(
+                                        if translation_revealed {
+                                            crate::i18n::t("收起原文")
+                                        } else {
+                                            crate::i18n::t("查看原文")
+                                        },
+                                        translation_revealed,
+                                        format!("translation-toggle-{index}"),
+                                        Box::new(move |this, _, cx| {
+                                            this.toggle_translation_reveal(key.clone(), cx)
+                                        }),
+                                        cx,
+                                    ))
                                 }),
                         )
                         .child(

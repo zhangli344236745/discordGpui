@@ -132,6 +132,7 @@
 | M114 | 邀请加入审批 | Invite Join Approval | `invite-join-approval` | ✅ 已完成 |
 | M115 | 加入申请角标 | Join Request Badge | `join-request-badge` | ✅ 已完成 |
 | M116 | 拒绝理由与申请冷却 | Reject Reason & Cooldown | `join-reject-cooldown` | ✅ 已完成 |
+| M117 | 译文逐条查看原文 | Reveal Original | `translation-reveal` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -768,6 +769,13 @@
 - 加入申请记录拒绝理由与决策时间，拒绝通知附带原因。
 - 被拒后 24 小时内发现页/邀请再申请返回 403，冷却结束可复用原记录。
 - 管理端拒绝改为理由弹层，Enter 或按钮提交。
+
+### M117 译文逐条查看原文（完成）
+
+- 开启隐藏原文后，每条译文提供「查看原文 / 收起原文」。
+- 按消息键临时展开，互不影响；不写入持久化。
+- 全局关闭隐藏原文时不显示按钮。
+
 
 
 

@@ -601,6 +601,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "请输入 1–10080 之间的分钟数" => "Enter a number of minutes from 1 to 10080",
         "重置翻译偏好" => "Reset translation preferences",
         "翻译时隐藏原文" => "Hide original when translated",
+        "收起原文" => "Hide original",
+        "查看原文" => "Show original",
         "开启后已翻译消息只显示译文，原文仍可通过关闭开关查看。" => "Translated messages show only the translation; turn this off to see the original.",
         "收藏" => "Favorites",
         "收藏频道" => "Favorite channel",
