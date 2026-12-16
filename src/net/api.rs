@@ -1557,6 +1557,19 @@ pub fn approve_join_request(server_id: &str, request_id: &str) -> ApiRequest {
     )
 }
 
+pub fn batch_join_requests(
+    server_id: &str,
+    action: &str,
+    request_ids: &[String],
+    reason: &str,
+) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/join-requests/batch"),
+    )
+    .with_body(json!({ "action": action, "request_ids": request_ids, "reason": reason }))
+}
+
 pub fn reject_join_request(server_id: &str, request_id: &str, reason: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,

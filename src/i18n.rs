@@ -349,6 +349,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "开启后，通过发现页加入需管理员在「加入申请」中审批。" => "When enabled, joining from Discover requires approval under Join requests.",
         "加入需要审批" => "Require approval to join",
         "加入申请" => "Join requests",
+        "批量处理加入申请失败" => "Failed to resolve join requests in bulk",
+        "全部通过" => "Approve all",
         "查看加入申请" => "View join requests",
         "审批通过后自动成为成员；可前往「加入申请」查看全部。" => "Approved applicants become members automatically; open Join requests to see them all.",
         "待处理加入申请" => "Pending join requests",

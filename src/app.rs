@@ -1352,6 +1352,7 @@ pub struct DiscordApp {
     pub(crate) join_requests_pending: usize,
     pub(crate) join_requests_notice: Option<&'static str>,
     pub(crate) join_reject_target: Option<String>,
+    pub(crate) join_requests_info: Option<String>,
     pub(crate) member_notes_batch_notice: Option<String>,
     pub(crate) show_member_notes_prune: bool,
     pub(crate) member_notes_prune_input: Entity<InputState>,
@@ -3962,6 +3963,7 @@ impl DiscordApp {
             join_requests_pending: 0,
             join_requests_notice: None,
             join_reject_target: None,
+            join_requests_info: None,
             member_notes_batch_notice: None,
             show_member_notes_prune: false,
             member_notes_prune_input,
@@ -22881,6 +22883,7 @@ impl DiscordApp {
         };
         self.join_requests_loading = true;
         self.join_requests_notice = None;
+        self.join_requests_info = None;
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<Vec<crate::net::dto::JoinRequestDto>>(
@@ -22961,6 +22964,58 @@ impl DiscordApp {
                     app.refresh_join_requests(cx);
                 } else {
                     app.join_requests_notice = Some("处理加入申请失败");
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn approve_all_join_requests(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<String> = self
+            .server_join_requests
+            .iter()
+            .filter(|request| request.status == "pending")
+            .map(|request| request.id.clone())
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.join_requests_notice = None;
+        self.join_requests_info = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::batch_join_requests(&server_id, "approve", &ids, ""),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(value) => {
+                    let approved = value
+                        .get("approved")
+                        .and_then(|item| item.as_u64())
+                        .unwrap_or(0);
+                    app.join_requests_info = Some(if crate::i18n::is_en() {
+                        format!("Approved {approved} join request(s)")
+                    } else {
+                        format!("已通过 {approved} 条加入申请")
+                    });
+                    if approved > 0 {
+                        app.refresh_structure(cx);
+                    }
+                    app.refresh_join_requests(cx);
+                    cx.notify();
+                }
+                Err(_) => {
+                    app.join_requests_notice = Some("批量处理加入申请失败");
                     cx.notify();
                 }
             });

@@ -45,6 +45,12 @@ class JoinRequestReject(BaseModel):
     reason: str = Field(default="", max_length=200)
 
 
+class JoinRequestBatchIn(BaseModel):
+    action: str = Field(pattern="^(approve|reject)$")
+    request_ids: list[str] = Field(min_length=1, max_length=50)
+    reason: str = Field(default="", max_length=200)
+
+
 class ServerTemplateApplyIn(BaseModel):
     template_id: str = Field(min_length=1, max_length=24)
 

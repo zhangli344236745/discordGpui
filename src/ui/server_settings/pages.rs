@@ -4694,6 +4694,14 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(crate::i18n::t(notice)),
         );
     }
+    if let Some(info) = &app.join_requests_info {
+        page = page.child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(palette::accent()))
+                .child(info.clone()),
+        );
+    }
     if app.join_requests_loading {
         page = page.child(card().child(hint("正在加载加入申请…")));
         return page;
@@ -4701,6 +4709,17 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     if app.server_join_requests.is_empty() {
         page = page.child(card().child(hint("当前没有待处理的加入申请。")));
         return page;
+    }
+    if app.server_join_requests.len() > 1 {
+        page = page.child(
+            h_flex().w_full().justify_end().child(filter_chip(
+                crate::i18n::t("全部通过"),
+                true,
+                "join-requests-approve-all",
+                Box::new(|this, _, cx| this.approve_all_join_requests(cx)),
+                cx,
+            )),
+        );
     }
     let mut rows = v_flex().gap_1();
     for (index, request) in app.server_join_requests.iter().enumerate() {

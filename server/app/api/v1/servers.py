@@ -40,6 +40,7 @@ from app.realtime.events import Event
 from app.schemas.guild import (
     DiscoverPreviewChannelIn,
     DiscoverReviewIn,
+    JoinRequestBatchIn,
     JoinRequestReject,
     SelfRoleToggle,
     ServerCreate,
@@ -1508,6 +1509,111 @@ async def list_join_requests(
     return [_join_request_out(row, user) for row, user in rows]
 
 
+async def _approve_pending_request(
+    db: AsyncSession, server: Server, row: JoinRequest, actor_id: str
+) -> tuple[User, bool]:
+    applicant = await db.get(User, row.user_id)
+    if applicant is None:
+        raise not_found("用户")
+    source = "approval"
+    if row.invite_code:
+        invite = await db.get(Invite, row.invite_code)
+        if invite is not None:
+            invite.uses += 1
+            db.add(
+                InviteUse(
+                    invite_code=row.invite_code,
+                    server_id=server.id,
+                    user_id=applicant.id,
+                    created_at=utcnow(),
+                )
+            )
+            source = "invite"
+            audit.log(
+                db,
+                server.id,
+                actor_id,
+                audit.KIND_MEMBER,
+                "通过邀请加入了服务器（审批通过）",
+            )
+    added = await _add_member_from_join(db, server, applicant, source)
+    row.status = "approved"
+    row.decided_at = utcnow()
+    row.reject_reason = ""
+    notifications.create(
+        db,
+        applicant.id,
+        "join_request",
+        "server",
+        server.id,
+        title="加入申请已通过",
+        body=f"你已加入 {server.name}",
+    )
+    return applicant, added
+
+
+def _reject_pending_request(
+    db: AsyncSession, server: Server, row: JoinRequest, reason: str
+) -> None:
+    reason = reason.strip()[:200]
+    row.status = "rejected"
+    row.reject_reason = reason
+    row.decided_at = utcnow()
+    body_text = f"你的加入申请未通过：{server.name}"
+    if reason:
+        body_text = f"{body_text}（原因：{reason}）"
+    notifications.create(
+        db,
+        row.user_id,
+        "join_request",
+        "server",
+        server.id,
+        title="加入申请未通过",
+        body=body_text,
+    )
+
+
+@router.post("/{server_id}/join-requests/batch")
+async def batch_join_requests(
+    server_id: str,
+    body: JoinRequestBatchIn,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("MANAGE_SERVER")
+    approved = 0
+    rejected = 0
+    skipped = 0
+    joined: list[str] = []
+    for request_id in body.request_ids:
+        row = await db.get(JoinRequest, request_id)
+        if row is None or row.server_id != server_id or row.status != "pending":
+            skipped += 1
+            continue
+        if body.action == "approve":
+            try:
+                applicant, added = await _approve_pending_request(
+                    db, ctx.server, row, ctx.user.id
+                )
+            except ApiError:
+                skipped += 1
+                continue
+            approved += 1
+            if added:
+                joined.append(applicant.id)
+        else:
+            _reject_pending_request(db, ctx.server, row, body.reason)
+            rejected += 1
+    await db.commit()
+    for user_id in joined:
+        await bus.to_server(
+            server_id,
+            Event.MEMBER_JOIN,
+            {"server_id": server_id, "user_id": user_id},
+        )
+    return {"approved": approved, "rejected": rejected, "skipped": skipped}
+
+
 @router.post("/{server_id}/join-requests/{request_id}/approve")
 async def approve_join_request(
     server_id: str,
@@ -1519,43 +1625,9 @@ async def approve_join_request(
     row = await db.get(JoinRequest, request_id)
     if row is None or row.server_id != server_id:
         raise not_found("加入申请")
-    applicant = await db.get(User, row.user_id)
-    if applicant is None:
-        raise not_found("用户")
     if row.status != "approved":
-        source = "approval"
-        if row.invite_code:
-            invite = await db.get(Invite, row.invite_code)
-            if invite is not None:
-                invite.uses += 1
-                db.add(
-                    InviteUse(
-                        invite_code=row.invite_code,
-                        server_id=server_id,
-                        user_id=applicant.id,
-                        created_at=utcnow(),
-                    )
-                )
-                source = "invite"
-                audit.log(
-                    db,
-                    server_id,
-                    ctx.user.id,
-                    audit.KIND_MEMBER,
-                    "通过邀请加入了服务器（审批通过）",
-                )
-        added = await _add_member_from_join(db, ctx.server, applicant, source)
-        row.status = "approved"
-        row.decided_at = utcnow()
-        row.reject_reason = ""
-        notifications.create(
-            db,
-            applicant.id,
-            "join_request",
-            "server",
-            server_id,
-            title="加入申请已通过",
-            body=f"你已加入 {ctx.server.name}",
+        applicant, added = await _approve_pending_request(
+            db, ctx.server, row, ctx.user.id
         )
         await db.commit()
         if added:
@@ -1564,6 +1636,10 @@ async def approve_join_request(
                 Event.MEMBER_JOIN,
                 {"server_id": server_id, "user_id": applicant.id},
             )
+    else:
+        applicant = await db.get(User, row.user_id)
+        if applicant is None:
+            raise not_found("用户")
     await db.refresh(row)
     return _join_request_out(row, applicant)
 
@@ -1581,22 +1657,8 @@ async def reject_join_request(
     if row is None or row.server_id != server_id:
         raise not_found("加入申请")
     if row.status == "pending":
-        reason = (body.reason.strip() if body else "")[:200]
-        row.status = "rejected"
-        row.reject_reason = reason
-        row.decided_at = utcnow()
-        body_text = f"你的加入申请未通过：{ctx.server.name}"
-        if reason:
-            body_text = f"{body_text}（原因：{reason}）"
-        notifications.create(
-            db,
-            row.user_id,
-            "join_request",
-            "server",
-            server_id,
-            title="加入申请未通过",
-            body=body_text,
-        )
+        reason = body.reason if body else ""
+        _reject_pending_request(db, ctx.server, row, reason)
         await db.commit()
     applicant = await db.get(User, row.user_id)
     return _join_request_out(row, applicant) if applicant else {

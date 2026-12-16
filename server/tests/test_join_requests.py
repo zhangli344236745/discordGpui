@@ -270,3 +270,62 @@ async def test_join_reject_reason_and_cooldown(client: AsyncClient, world: dict)
     )
     assert again.status_code == 200, again.text
     assert again.json() == {"pending": True, "request_id": request_id}
+
+
+async def test_batch_join_requests(client: AsyncClient, world: dict) -> None:
+    from tests.conftest import register
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_approval": True},
+    )
+
+    request_ids: list[str] = []
+    headers_list = []
+    for name in ("batch-one", "batch-two", "batch-three"):
+        tokens = await register(client, f"{name}@example.com")
+        headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+        headers_list.append(headers)
+        joined = await client.post(
+            f"/api/v1/discover/servers/{server_id}/join", headers=headers
+        )
+        request_ids.append(joined.json()["request_id"])
+
+    rejected = await client.post(
+        f"/api/v1/servers/{server_id}/join-requests/batch",
+        headers=alice,
+        json={"action": "reject", "request_ids": [request_ids[2]], "reason": "批量拒绝"},
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json() == {"approved": 0, "rejected": 1, "skipped": 0}
+
+    approved = await client.post(
+        f"/api/v1/servers/{server_id}/join-requests/batch",
+        headers=alice,
+        json={"action": "approve", "request_ids": request_ids},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json() == {"approved": 2, "rejected": 0, "skipped": 1}
+
+    for headers in headers_list[:2]:
+        servers = (await client.get("/api/v1/servers", headers=headers)).json()
+        assert any(server["id"] == server_id for server in servers)
+    third = (await client.get("/api/v1/servers", headers=headers_list[2])).json()
+    assert third == []
+
+    again = await client.post(
+        f"/api/v1/servers/{server_id}/join-requests/batch",
+        headers=alice,
+        json={"action": "approve", "request_ids": request_ids},
+    )
+    assert again.json() == {"approved": 0, "rejected": 0, "skipped": 3}
+
+    empty = await client.post(
+        f"/api/v1/servers/{server_id}/join-requests/batch",
+        headers=alice,
+        json={"action": "approve", "request_ids": []},
+    )
+    assert empty.status_code == 422

@@ -140,6 +140,7 @@
 | M122 | 模板统计明细 | Template Stats Detail | `template-stats-detail` | ✅ 已完成 |
 | M123 | 模板每日趋势 | Template Stats Daily | `template-stats-daily` | ✅ 已完成 |
 | M124 | 清理旧审核备注 | Prune Old Notes | `member-notes-prune` | ✅ 已完成 |
+| M125 | 批量处理加入申请 | Join Requests Batch | `join-requests-batch` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -823,6 +824,13 @@
 - 新增按天数清理审核备注接口与审计记录。
 - 成员页新增「清理旧备注」弹层，默认 30 天，非法输入本地提示。
 - 清理结果显示在成员页提示位。
+
+### M125 批量处理加入申请（完成）
+
+- 新增批量通过/拒绝接口（最多 50 条），复用审批与拒绝流程。
+- 加入申请页新增「全部通过」，成功后刷新结构、列表与角标。
+- 非 pending 或不存在的 ID 计入 skipped。
+
 
 
 
