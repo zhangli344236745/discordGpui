@@ -39,6 +39,7 @@ from app.realtime.events import Event
 from app.schemas.guild import (
     DiscoverPreviewChannelIn,
     DiscoverReviewIn,
+    JoinRequestReject,
     SelfRoleToggle,
     ServerCreate,
     ServerIconIn,
@@ -1290,6 +1291,7 @@ def _join_request_out(row: JoinRequest, user: User) -> dict:
         "id": row.id,
         "status": row.status,
         "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
+        "reject_reason": row.reject_reason,
         "user": {
             "id": user.id,
             "name": user.display_name,
@@ -1321,8 +1323,18 @@ async def join_server(server_id: str, db: AsyncSession = Depends(get_db), user: 
             )
         )
         if existing is not None:
+            remaining = guild_admin.join_request_cooldown_seconds(existing)
+            if remaining > 0:
+                hours = max(1, (remaining + 3599) // 3600)
+                raise ApiError(
+                    403,
+                    ErrorCode.FORBIDDEN,
+                    f"加入申请被拒绝后需等待冷却，约 {hours} 小时后再试",
+                    "server_id",
+                )
             if existing.status != "pending":
                 existing.status = "pending"
+                existing.invite_code = None
                 existing.created_at = utcnow()
                 await db.commit()
             return {"pending": True, "request_id": existing.id}
@@ -1431,6 +1443,8 @@ async def approve_join_request(
                 )
         added = await _add_member_from_join(db, ctx.server, applicant, source)
         row.status = "approved"
+        row.decided_at = utcnow()
+        row.reject_reason = ""
         notifications.create(
             db,
             applicant.id,
@@ -1455,6 +1469,7 @@ async def approve_join_request(
 async def reject_join_request(
     server_id: str,
     request_id: str,
+    body: JoinRequestReject | None = None,
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -1463,7 +1478,13 @@ async def reject_join_request(
     if row is None or row.server_id != server_id:
         raise not_found("加入申请")
     if row.status == "pending":
+        reason = (body.reason.strip() if body else "")[:200]
         row.status = "rejected"
+        row.reject_reason = reason
+        row.decided_at = utcnow()
+        body_text = f"你的加入申请未通过：{ctx.server.name}"
+        if reason:
+            body_text = f"{body_text}（原因：{reason}）"
         notifications.create(
             db,
             row.user_id,
@@ -1471,7 +1492,7 @@ async def reject_join_request(
             "server",
             server_id,
             title="加入申请未通过",
-            body=f"你的加入申请未通过：{ctx.server.name}",
+            body=body_text,
         )
         await db.commit()
     applicant = await db.get(User, row.user_id)

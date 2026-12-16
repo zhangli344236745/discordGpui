@@ -131,6 +131,7 @@
 | M113 | 加入申请通知跳转 | Join Request Notifications | `join-request-notifications` | ✅ 已完成 |
 | M114 | 邀请加入审批 | Invite Join Approval | `invite-join-approval` | ✅ 已完成 |
 | M115 | 加入申请角标 | Join Request Badge | `join-request-badge` | ✅ 已完成 |
+| M116 | 拒绝理由与申请冷却 | Reject Reason & Cooldown | `join-reject-cooldown` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -761,6 +762,13 @@
 - 打开服务器设置时静默拉取待处理数量，侧栏「加入申请」显示角标。
 - 收到当前服务器申请通知时更新角标或刷新列表。
 - 处理申请后数量同步；侧栏分类文案接入翻译。
+
+### M116 拒绝理由与申请冷却（完成）
+
+- 加入申请记录拒绝理由与决策时间，拒绝通知附带原因。
+- 被拒后 24 小时内发现页/邀请再申请返回 403，冷却结束可复用原记录。
+- 管理端拒绝改为理由弹层，Enter 或按钮提交。
+
 
 
 

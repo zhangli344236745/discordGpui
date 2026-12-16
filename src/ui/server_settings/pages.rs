@@ -4604,8 +4604,8 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     crate::i18n::t("拒绝"),
                     false,
                     format!("join-request-reject-{index}"),
-                    Box::new(move |this, _, cx| {
-                        this.resolve_join_request(reject_id.clone(), false, cx)
+                    Box::new(move |this, window, cx| {
+                        this.open_join_reject(reject_id.clone(), window, cx)
                     }),
                     cx,
                 ))

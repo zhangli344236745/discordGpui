@@ -99,6 +99,20 @@ async def test_join_approval_flow(client: AsyncClient, world: dict) -> None:
     reapply = await client.post(
         f"/api/v1/discover/servers/{server_id}/join", headers=dave
     )
+    assert reapply.status_code == 403
+
+    from datetime import timedelta
+
+    from app.db import utcnow
+    from app.models import JoinRequest
+
+    async with SessionLocal() as db:
+        row = await db.get(JoinRequest, reject_id)
+        row.decided_at = utcnow() - timedelta(hours=25)
+        await db.commit()
+    reapply = await client.post(
+        f"/api/v1/discover/servers/{server_id}/join", headers=dave
+    )
     assert reapply.json() == {"pending": True, "request_id": reject_id}
 
     # 普通成员不能审批
@@ -181,3 +195,78 @@ async def test_invite_accept_goes_through_approval(
     async with SessionLocal() as db:
         row = await db.get(Invite, code)
         assert row.uses == 1
+
+
+async def test_join_reject_reason_and_cooldown(client: AsyncClient, world: dict) -> None:
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.db import SessionLocal, utcnow
+    from app.models import JoinRequest, Notification, User
+    from tests.conftest import register
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    channel_id = world["channel"]["id"]
+    await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_approval": True},
+    )
+    invite = (
+        await client.post(
+            f"/api/v1/channels/{channel_id}/invites",
+            headers=alice,
+            json={"expiry": "1h", "max_uses": 5},
+        )
+    ).json()
+
+    grace_tokens = await register(client, "grace-join@example.com")
+    grace = {"Authorization": f"Bearer {grace_tokens['access_token']}"}
+    request_id = (
+        await client.post(f"/api/v1/invites/{invite['code']}/accept", headers=grace)
+    ).json()["request_id"]
+
+    rejected = await client.post(
+        f"/api/v1/servers/{server_id}/join-requests/{request_id}/reject",
+        headers=alice,
+        json={"reason": "资料不完整"},
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["reject_reason"] == "资料不完整"
+    assert rejected.json()["status"] == "rejected"
+
+    async with SessionLocal() as db:
+        grace_user = await db.scalar(
+            select(User).where(User.email == "grace-join@example.com")
+        )
+        note = await db.scalar(
+            select(Notification).where(
+                Notification.user_id == grace_user.id,
+                Notification.title == "加入申请未通过",
+            )
+        )
+        assert note is not None and "资料不完整" in note.body
+
+    blocked_discover = await client.post(
+        f"/api/v1/discover/servers/{server_id}/join", headers=grace
+    )
+    assert blocked_discover.status_code == 403
+    assert "冷却" in blocked_discover.json()["error"]["message"]
+
+    blocked_invite = await client.post(
+        f"/api/v1/invites/{invite['code']}/accept", headers=grace
+    )
+    assert blocked_invite.status_code == 403
+
+    # 冷却结束后可以重新申请，并复用原记录
+    async with SessionLocal() as db:
+        row = await db.get(JoinRequest, request_id)
+        row.decided_at = utcnow() - timedelta(hours=25)
+        await db.commit()
+    again = await client.post(
+        f"/api/v1/invites/{invite['code']}/accept", headers=grace
+    )
+    assert again.status_code == 200, again.text
+    assert again.json() == {"pending": True, "request_id": request_id}

@@ -326,6 +326,15 @@ async def accept_invite(
                 body=f"{user.display_name} 通过邀请申请加入服务器",
             )
         else:
+            remaining = guild_admin.join_request_cooldown_seconds(existing)
+            if remaining > 0:
+                hours = max(1, (remaining + 3599) // 3600)
+                raise ApiError(
+                    403,
+                    ErrorCode.FORBIDDEN,
+                    f"加入申请被拒绝后需等待冷却，约 {hours} 小时后再试",
+                    "server_id",
+                )
             notify = existing.status != "pending"
             existing.status = "pending"
             existing.invite_code = code

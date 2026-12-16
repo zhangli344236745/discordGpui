@@ -42,6 +42,7 @@ use crate::ui::{
     call_history_panel, camera_preview, category_dialog, category_menu, channel_menu,
     channel_sidebar, chat, create_dialog, dm_call_panel,
     dm_sidebar, discover, events_panel, friend_group_dialog, friend_group_menu, friend_note_dialog, forum, friends,
+    join_reject_dialog,
     help_center, invite_dialog, member_list, member_nick_dialog, member_notes_panel,
     message_requests_panel, profile_card,
     server_folder_dialog, server_menu, server_rail,
@@ -1340,6 +1341,8 @@ pub struct DiscordApp {
     pub(crate) join_requests_loading: bool,
     pub(crate) join_requests_pending: usize,
     pub(crate) join_requests_notice: Option<&'static str>,
+    pub(crate) join_reject_target: Option<String>,
+    pub(crate) join_reject_reason_input: Entity<InputState>,
     pub(crate) profile_mutual_servers: Vec<String>,
     pub(crate) profile_mutual_friends: Vec<String>,
     pub(crate) profile_mutual_dms: usize,
@@ -2853,6 +2856,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("补充审核上下文，最多 500 字"));
         let custom_status_custom_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟（1–10080）"));
+        let join_reject_reason_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("拒绝理由（可选）"));
         let template_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("模板名称（留空使用服务器名称）"));
         let template_desc_input =
@@ -3144,6 +3149,13 @@ impl DiscordApp {
         cx.subscribe_in(&custom_status_custom_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.apply_custom_status_minutes(cx);
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&join_reject_reason_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.submit_join_reject(window, cx);
             }
         })
         .detach();
@@ -3919,6 +3931,8 @@ impl DiscordApp {
             join_requests_loading: false,
             join_requests_pending: 0,
             join_requests_notice: None,
+            join_reject_target: None,
+            join_reject_reason_input,
             profile_mutual_servers: Vec::new(),
             profile_mutual_friends: Vec::new(),
             profile_mutual_dms: 0,
@@ -22702,6 +22716,63 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn open_join_reject(
+        &mut self,
+        request_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.join_reject_target = Some(request_id);
+        self.join_reject_reason_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn close_join_reject(&mut self, cx: &mut Context<Self>) {
+        self.join_reject_target = None;
+        cx.notify();
+    }
+
+    pub(crate) fn submit_join_reject(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(request_id) = self.join_reject_target.take() else {
+            return;
+        };
+        let reason = self
+            .join_reject_reason_input
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
+        self.join_reject_reason_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        let Some(server_id) = self.remote.servers.get(&self.active_server_name()).cloned() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        self.join_requests_notice = None;
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(
+                    api::reject_join_request(&server_id, &request_id, &reason),
+                    true,
+                )
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if result.is_ok() {
+                    app.join_requests_notice = Some("已拒绝加入申请");
+                    app.refresh_join_requests(cx);
+                } else {
+                    app.join_requests_notice = Some("处理加入申请失败");
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn resolve_join_request(
         &mut self,
         request_id: String,
@@ -22719,7 +22790,7 @@ impl DiscordApp {
             let request = if approve {
                 api::approve_join_request(&server_id, &request_id)
             } else {
-                api::reject_join_request(&server_id, &request_id)
+                api::reject_join_request(&server_id, &request_id, "")
             };
             let result = net.execute(request, true).await;
             let _ = this.update(cx, |app, cx| {
@@ -31918,6 +31989,9 @@ impl DiscordApp {
             })
             .when(self.show_member_notes, |el| {
                 el.child(member_notes_panel::render(self, cx))
+            })
+            .when(self.join_reject_target.is_some(), |el| {
+                el.child(join_reject_dialog::render(self, cx))
             })
             .when(self.show_friend_note, |el| {
                 el.child(friend_note_dialog::render(self, cx))

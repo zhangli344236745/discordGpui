@@ -222,7 +222,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/servers/{id}/templates/apply` | 把模板结构合并到该服务器 | 模板详情「应用到服务器」 |
 | GET | `/servers/{id}/join-requests` | 待处理加入申请（需 `MANAGE_SERVER`） | 设置 → 加入申请 |
 | POST | `/servers/{id}/join-requests/{rid}/approve` | 通过并加入成员 | 同上 |
-| POST | `/servers/{id}/join-requests/{rid}/reject` | 拒绝 | 同上 |
+| POST | `/servers/{id}/join-requests/{rid}/reject` | 拒绝（可选 `reason`；拒绝后 24 小时内不可重新申请） | 拒绝弹层 |
 | GET | `/templates` | 公开模板目录（`q`、`limit`；按使用次数排序） | 新建弹层「热门模板」 |
 | GET | `/templates/{code}` | 公开模板摘要（名称/说明/使用次数/结构规模 + `preview` 分类频道） | 模板码预览 |
 | POST | `/templates/{code}/report` | 举报模板（去重，通知平台管理员） | 模板详情「举报模板」 |
@@ -560,7 +560,8 @@ channel_favorites(user_id, channel_id, position, created_at, PRIMARY KEY(user_id
 server_templates(id, code, name, description, creator_id, source_server_id,
                  structure, usage_count, taken_down, created_at)
 template_reports(id, template_id, reporter_id, reason, detail, status, created_at)
-join_requests(id, server_id, user_id, status, created_at, UNIQUE(server_id,user_id))
+join_requests(id, server_id, user_id, status, invite_code, reject_reason, decided_at,
+              created_at, UNIQUE(server_id,user_id))
 roles(id, server_id, name, color, position, is_everyone, created_at)
 member_roles(server_id, user_id, role_id, PRIMARY KEY(server_id,user_id,role_id))
 permission_grants(server_id, role_id, permission, state)   -- inherit/allow/deny

@@ -14,6 +14,21 @@ from app.services.permissions import assert_can_act
 from app.services.social import active_custom_status
 
 OWNER_POSITION = 1_000_000
+JOIN_REQUEST_COOLDOWN_SECONDS = 24 * 3600
+
+
+def join_request_cooldown_seconds(request, now: datetime | None = None) -> int:
+    """被拒绝后的再次申请冷却剩余秒数；非拒绝状态返回 0。"""
+    if request.status != "rejected" or request.decided_at is None:
+        return 0
+    decided = request.decided_at
+    if decided.tzinfo is None:
+        decided = decided.replace(tzinfo=UTC)
+    current = now or utcnow()
+    remaining = (
+        decided + timedelta(seconds=JOIN_REQUEST_COOLDOWN_SECONDS) - current
+    ).total_seconds()
+    return max(0, int(remaining))
 
 
 def iso(value: datetime | None) -> str | None:

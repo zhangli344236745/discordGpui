@@ -18,6 +18,7 @@ pub mod friends;
 pub mod group_call_invite;
 pub mod help_center;
 pub mod invite_dialog;
+pub mod join_reject_dialog;
 pub mod login;
 pub mod member_list;
 pub mod member_menu;

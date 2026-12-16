@@ -1542,11 +1542,12 @@ pub fn approve_join_request(server_id: &str, request_id: &str) -> ApiRequest {
     )
 }
 
-pub fn reject_join_request(server_id: &str, request_id: &str) -> ApiRequest {
+pub fn reject_join_request(server_id: &str, request_id: &str, reason: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Post,
         format!("/api/v1/servers/{server_id}/join-requests/{request_id}/reject"),
     )
+    .with_body(json!({ "reason": reason }))
 }
 
 
