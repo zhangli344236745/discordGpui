@@ -5,7 +5,7 @@
 use gpui_kit::*;
 
 use crate::app::{DiscordApp, EventFilter};
-use crate::data::{EventCategory, ServerEvent, ServerEventStatus};
+use crate::data::{ChannelKind, EventCategory, ServerEvent, ServerEventStatus};
 use crate::ui::theme::palette;
 use crate::ui::{filter_chip, ico};
 
@@ -20,6 +20,15 @@ fn status_color(status: ServerEventStatus) -> u32 {
         ServerEventStatus::Upcoming => palette::accent(),
         ServerEventStatus::Live => palette::success(),
         ServerEventStatus::Ended => palette::text_dim(),
+    }
+}
+
+fn channel_kind_icon(kind: ChannelKind) -> IconName {
+    match kind {
+        ChannelKind::Text => IconName::Hash,
+        ChannelKind::Voice => IconName::Volume2,
+        ChannelKind::Stage => IconName::Radio,
+        ChannelKind::Forum => IconName::MessageSquare,
     }
 }
 
@@ -96,6 +105,12 @@ fn stepper(
 /// 创建活动表单（面板内嵌展开区）。
 fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     let title_empty = app.event_title_edit.read(cx).value().trim().is_empty();
+    let channel_choices = app.event_channel_choices();
+    let selected_kind = channel_choices
+        .iter()
+        .find(|(name, _)| name == &app.event_channel)
+        .map(|(_, kind)| *kind);
+    let channel_empty = channel_choices.is_empty();
     let mut categories = h_flex().gap_1().flex_wrap();
     for category in EventCategory::ALL {
         let active = app.event_category == category;
@@ -203,17 +218,19 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                         .bg(rgb(palette::bg_composer()))
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_primary()))
-                        .child(app.event_channel.clone())
+                        .when_some(selected_kind, |el, kind| {
+                            el.child(ico(channel_kind_icon(kind), Size::XSmall))
+                        })
+                        .child(if channel_empty {
+                            crate::i18n::t("无可用频道").to_string()
+                        } else {
+                            app.event_channel.clone()
+                        })
                         .child(ico(IconName::ChevronDown, Size::XSmall))
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
                         .id("event-cycle-channel")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let next = match this.event_channel.as_str() {
-                                "一般" => "闲聊",
-                                "闲聊" => "技术闲聊",
-                                _ => "一般",
-                            };
-                            this.set_event_channel(next.to_string(), cx);
+                            this.cycle_event_channel(cx);
                         })),
                 )
                 .child(
@@ -232,12 +249,12 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                 .items_center()
                 .justify_center()
                 .rounded(px(6.))
-                .bg(if title_empty {
+                .bg(if title_empty || channel_empty {
                     rgb(palette::bg_composer())
                 } else {
                     rgb(palette::accent())
                 })
-                .text_color(if title_empty {
+                .text_color(if title_empty || channel_empty {
                     rgb(palette::text_dim())
                 } else {
                     rgb(palette::WHITE)

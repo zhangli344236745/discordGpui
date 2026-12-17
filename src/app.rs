@@ -2471,6 +2471,42 @@ fn target_matches_server(target: &NotificationTarget, filter: Option<usize>) -> 
     })
 }
 
+/// 当前服务器可作为活动落地的频道（按分类顺序，排除论坛）。
+pub(crate) fn event_channel_choices_for(server: &Server) -> Vec<(String, ChannelKind)> {
+    server
+        .categories
+        .iter()
+        .flat_map(|category| category.channels.iter())
+        .filter(|channel| channel.kind != ChannelKind::Forum)
+        .map(|channel| (channel.name.clone(), channel.kind))
+        .collect()
+}
+
+/// 默认落地频道：优先第一个语音/Stage，否则第一个可用频道。
+pub(crate) fn default_event_channel_in(choices: &[(String, ChannelKind)]) -> Option<String> {
+    choices
+        .iter()
+        .find(|(_, kind)| matches!(kind, ChannelKind::Voice | ChannelKind::Stage))
+        .or_else(|| choices.first())
+        .map(|(name, _)| name.clone())
+}
+
+/// 下一个落地频道；当前值不在列表中时回到第一项。
+pub(crate) fn next_event_channel_in(
+    choices: &[(String, ChannelKind)],
+    current: &str,
+) -> Option<String> {
+    if choices.is_empty() {
+        return None;
+    }
+    let index = choices
+        .iter()
+        .position(|(name, _)| name == current)
+        .map(|position| (position + 1) % choices.len())
+        .unwrap_or(0);
+    choices.get(index).map(|(name, _)| name.clone())
+}
+
 /// 通知搜索：空查询匹配全部；否则标题或正文包含关键词（不区分大小写）。
 pub(crate) fn notification_matches_query(title: &str, body: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -5777,6 +5813,7 @@ impl DiscordApp {
         self.ensure_channel_loaded(cx);
         self.position_after_open(cx);
         self.refresh_channel_read_states(cx);
+        self.ensure_event_channel();
         if self.is_stage_view() {
             self.refresh_stage(cx);
         }
@@ -13329,6 +13366,35 @@ impl DiscordApp {
         list
     }
 
+    /// 当前服务器可作为活动落地的真实频道列表。
+    pub(crate) fn event_channel_choices(&self) -> Vec<(String, ChannelKind)> {
+        self.servers
+            .get(self.active_server)
+            .map(event_channel_choices_for)
+            .unwrap_or_default()
+    }
+
+    /// 当前落地频道失效时校正为默认值。
+    pub(crate) fn ensure_event_channel(&mut self) {
+        let choices = self.event_channel_choices();
+        if choices
+            .iter()
+            .any(|(name, _)| name == &self.event_channel)
+        {
+            return;
+        }
+        self.event_channel = default_event_channel_in(&choices).unwrap_or_default();
+    }
+
+    /// 在当前服务器真实频道间循环切换落地频道。
+    pub(crate) fn cycle_event_channel(&mut self, cx: &mut Context<Self>) {
+        let choices = self.event_channel_choices();
+        if let Some(next) = next_event_channel_in(&choices, &self.event_channel) {
+            self.event_channel = next;
+        }
+        cx.notify();
+    }
+
     /// 解析活动绑定的频道：返回（服务器索引、频道名、频道类型）。
     pub(crate) fn event_channel_target(
         &self,
@@ -13503,7 +13569,8 @@ impl DiscordApp {
         self.show_event_create = opening;
         if opening {
             self.event_notice = None;
-            self.event_channel = "一般".into();
+            self.event_channel.clear();
+            self.ensure_event_channel();
             self.event_category = EventCategory::Community;
             self.event_starts_in = 60;
             self.event_duration = 60;
@@ -13521,11 +13588,6 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.event_category = category;
-        cx.notify();
-    }
-
-    pub(crate) fn set_event_channel(&mut self, channel: String, cx: &mut Context<Self>) {
-        self.event_channel = channel;
         cx.notify();
     }
 
@@ -13550,6 +13612,15 @@ impl DiscordApp {
             cx.notify();
             return;
         }
+        let choices = self.event_channel_choices();
+        if !choices.iter().any(|(name, _)| name == &self.event_channel) {
+            if choices.is_empty() {
+                self.event_notice = Some(crate::i18n::t("当前服务器没有可用频道").into());
+                cx.notify();
+                return;
+            }
+            self.event_channel = default_event_channel_in(&choices).unwrap_or_default();
+        }
         let description = self.event_desc_edit.read(cx).value().trim().to_string();
         let server = self.active_server_name();
         if self.is_online()
@@ -13559,11 +13630,16 @@ impl DiscordApp {
             )
         {
             let category = event_category_key(self.event_category);
-            let channel_id = self
+            let Some(channel_id) = self
                 .remote
                 .channels
                 .get(&format!("{server}/{}", self.event_channel))
-                .cloned();
+                .cloned()
+            else {
+                self.event_notice = Some(crate::i18n::t("落地频道无效，请重新选择").into());
+                cx.notify();
+                return;
+            };
             let starts_at = iso_utc_after_minutes(self.event_starts_in as i64);
             let duration = self.event_duration;
             let description_for_event = description.clone();
@@ -13576,7 +13652,7 @@ impl DiscordApp {
                             &title_for_event,
                             &description_for_event,
                             category,
-                            channel_id.as_deref(),
+                            Some(&channel_id),
                             &starts_at,
                             duration,
                         ),
@@ -34301,6 +34377,42 @@ mod tests {
         assert!(target_matches_server(&event, None));
         assert!(target_matches_server(&event, Some(2)));
         assert!(!target_matches_server(&event, Some(1)));
+    }
+
+    #[test]
+    fn event_channel_choices_use_real_server_channels() {
+        use super::{
+            default_event_channel_in, event_channel_choices_for, next_event_channel_in,
+        };
+        use crate::data::{seed_servers, ChannelKind};
+
+        let servers = seed_servers();
+        let dev = servers
+            .iter()
+            .find(|server| server.name == "开发者社区")
+            .expect("seed server");
+        let choices = event_channel_choices_for(dev);
+        assert!(choices.iter().all(|(_, kind)| *kind != ChannelKind::Forum));
+        assert!(choices.contains(&("公告".to_string(), ChannelKind::Text)));
+        assert!(choices.contains(&("技术闲聊".to_string(), ChannelKind::Voice)));
+        assert_eq!(default_event_channel_in(&choices).as_deref(), Some("一般"));
+        assert_eq!(
+            next_event_channel_in(&choices, "一般").as_deref(),
+            Some("技术闲聊")
+        );
+        assert_eq!(
+            next_event_channel_in(&choices, "技术闲聊").as_deref(),
+            Some("公告")
+        );
+        assert_eq!(
+            next_event_channel_in(&choices, "不存在的频道").as_deref(),
+            Some("公告")
+        );
+        assert_eq!(
+            default_event_channel_in(&[("公告".to_string(), ChannelKind::Text)]).as_deref(),
+            Some("公告")
+        );
+        assert_eq!(next_event_channel_in(&[], "一般"), None);
     }
 
     #[test]

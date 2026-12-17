@@ -162,6 +162,7 @@
 | M144 | 输入灵敏度与语音活动检测 | Input Sensitivity & VAD | `voice-input-sensitivity` | ✅ 已完成 |
 | M145 | 活动频道联动与一键加入 | Event Channel Join | `event-channel-join` | ✅ 已完成 |
 | M146 | 活动通知本地提醒与点击直达 | Event Notification Jump | `event-notifications-join` | ✅ 已完成 |
+| M147 | 活动落地频道真实选择 | Event Channel Picker | `event-channel-picker` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -980,6 +981,12 @@
 - 新增本地事件通知目标 `NotificationTarget::Event`，为通知键、服务器筛选与频道静音提供独立语义。
 - 离线/演示聚合通知为已报名活动生成「活动提醒」/「活动已开始」本地通知。
 - 点击服务端 `kind=event` 通知或本地事件通知时打开绑定频道、展开日程并选中活动；进行中且绑定语音/Stage 频道时直接加入。
+
+### M147 活动落地频道真实选择（完成）
+
+- 活动创建落地频道改为当前服务器真实频道列表（按分类顺序，排除论坛），优先默认第一个语音/Stage 频道。
+- 创建表单展示频道类型图标与名称并循环切换；打开表单、切换服务器与创建前自动校正失效频道；无可用频道时禁止创建并提示。
+- 在线创建校验并绑定真实 `channel_id`，离线创建写入真实频道名。
 
 
 
