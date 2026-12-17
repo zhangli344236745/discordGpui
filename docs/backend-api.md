@@ -448,7 +448,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/channels/{id}/voice/participants` | 当前参与者（进频道前先看有谁） | 语音频道行 |
 | GET | `/channels/{id}/voice/permissions` | 当前用户有效语音治理能力（`manage_channels`、`mute_members`、`deafen_members`、`move_members`） | 语音房间治理按钮 |
 | PATCH | `/voice/{room}/participants/{identity}` | 静音/摄像头/共享（`MUTE_MEMBERS` 或 `MANAGE_CHANNELS`）、服务器 Deafen（`DEAFEN_MEMBERS` 或 `MANAGE_CHANNELS`）、移出/移动成员（`MOVE_MEMBERS` 或 `MANAGE_CHANNELS`；`move` 需 `channel_id` 且目标为同服务器语音/Stage 频道） | `voice_room.rs` |
-| PUT | `/voice/{room}/me` | 本机麦克风 / 摄像头 / 屏幕分享 / Deafen 状态同步（`deaf` 布尔） | 状态条 / 耳机按钮 |
+| PUT | `/voice/{room}/me` | 本机麦克风 / 摄像头 / 屏幕分享 / Deafen 状态同步（`deaf` 布尔；`server_muted=true` 时忽略 `mic=true`） | 状态条 / 耳机按钮 |
 | POST | `/dms/{id}/call` | 发起私信语音/视频，返回 LiveKit token | `dm_call_panel.rs` |
 | POST | `/dms/{id}/call/accept` | 接听（ringing → active，签发订阅 token） | 模拟接通 → 真实 |
 | POST | `/dms/{id}/call/decline` | 拒接 | 预留 |
@@ -621,7 +621,7 @@ welcome_rules(server_id, position, title, body)
 welcome_recommended(server_id, channel_id)
 welcome_accepts(server_id, user_id, accepted_at, PRIMARY KEY(server_id,user_id))
 boosts(server_id, user_id, created_at, PRIMARY KEY(server_id,user_id))
-voice_participants(room, user_id, mic, camera, screen, deaf, server_deaf, joined_at,
+voice_participants(room, user_id, mic, camera, screen, deaf, server_deaf, server_muted, joined_at,
                    PRIMARY KEY(room,user_id))                  -- LiveKit webhook 回写
 
 notifications(id, user_id, kind, target_kind, target_id, read, created_at)

@@ -150,6 +150,7 @@
 | M132 | 语音 Deafen 真实静音与同步 | Voice Deafen Sync | `voice-deafen-sync` | ✅ 已完成 |
 | M133 | 语音治理权限与服务器 Deafen | Voice Governance | `voice-governance-permissions` | ✅ 已完成 |
 | M134 | 移动语音成员 | Move Members | `voice-move-members` | ✅ 已完成 |
+| M135 | 服务器静音强制状态 | Server Mute | `voice-server-mute` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -898,6 +899,13 @@
 - `PATCH /voice/{room}/participants/{identity}` 支持 `action=move` 与 `channel_id`，校验同服务器语音/Stage 频道且不能与当前频道相同。
 - 移动成功后删除旧房间投影并通过 `moderated.action=move` / `target_channel_id` 广播；被移动客户端自动切换并加入目标频道。
 - 语音房间参与者行新增移动按钮与同服务器语音/Stage 频道选择列表。
+
+### M135 服务器静音强制状态（完成）
+
+- `voice_participants.server_muted` 字段与迁移；管理员 mute/unmute 写入并广播。
+- 被服务器静音的成员无法通过 `PUT /voice/{room}/me` 或客户端麦克风按钮自行开麦；仅管理员解除。
+- 管理员解除后恢复本人本地麦克风偏好并重新同步；本地静音与服务器静音保持正交。
+- 语音房间/底栏/头部/Stage 使用有效麦克风状态，参与者行显示「服务器静音」。
 
 
 

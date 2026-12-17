@@ -278,11 +278,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         );
                         if app.group_call_connected {
                             row = row.child(crate::ui::icon_button(
-                                if app.mic_on { IconName::Mic } else { IconName::MicOff },
+                                if app.voice_mic_enabled() { IconName::Mic } else { IconName::MicOff },
                                 Size::Small,
                                 px(24.),
                                 "chat-group-call-mic",
-                                !app.mic_on,
+                                !app.voice_mic_enabled(),
                                 Box::new(|this, _, cx| this.toggle_mic(cx)),
                                 cx,
                             ))

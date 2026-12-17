@@ -1522,6 +1522,7 @@ pub struct DiscordApp {
     pub(crate) voice_can_deafen: bool,
     pub(crate) voice_can_move: bool,
     pub(crate) voice_server_deafened: bool,
+    pub(crate) voice_server_muted: bool,
     pub(crate) voice_move_target: Option<String>,
     pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
     pub(crate) soundboard_open: bool,
@@ -4171,6 +4172,7 @@ impl DiscordApp {
             voice_can_deafen: false,
             voice_can_move: false,
             voice_server_deafened: false,
+            voice_server_muted: false,
             voice_move_target: None,
             soundboard_sounds: Vec::new(),
             soundboard_open: false,
@@ -17775,6 +17777,7 @@ impl DiscordApp {
                                     screen: participant.screen,
                                     deaf: participant.deaf,
                                     server_deaf: participant.server_deaf,
+                                    server_muted: participant.server_muted,
                                 });
                             }
                             let self_server_deaf = join
@@ -17783,6 +17786,12 @@ impl DiscordApp {
                                 .find(|participant| participant.user_id == app.remote.me_id)
                                 .is_some_and(|participant| participant.server_deaf);
                             app.apply_self_server_deaf(self_server_deaf);
+                            let self_server_muted = join
+                                .participants
+                                .iter()
+                                .find(|participant| participant.user_id == app.remote.me_id)
+                                .is_some_and(|participant| participant.server_muted);
+                            app.apply_self_server_muted(self_server_muted, cx);
                             app.fetch_voice_permissions(cx);
                             app.refresh_soundboard(cx);
                         }
@@ -17819,6 +17828,7 @@ impl DiscordApp {
         self.voice_can_deafen = false;
         self.voice_can_move = false;
         self.voice_server_deafened = false;
+        self.voice_server_muted = false;
         self.voice_move_target = None;
         self.screen_paused = false;
         self.screen_target_last = None;
@@ -18015,6 +18025,9 @@ impl DiscordApp {
                     fps: self.screen_fps,
                     share_audio: self.screen_share_audio,
                 });
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetMic(self.voice_mic_enabled()));
             let _ = handle
                 .commands
                 .send_blocking(crate::voice::VoiceCommand::SetDeafen(self.voice_deafened()));
@@ -18229,6 +18242,7 @@ impl DiscordApp {
                                 screen: participant.screen,
                                 deaf: participant.deaf,
                                 server_deaf: participant.server_deaf,
+                                server_muted: participant.server_muted,
                             });
                         }
                         app.fetch_voice_permissions(cx);
@@ -18257,6 +18271,7 @@ impl DiscordApp {
                                 screen: participant.screen,
                                 deaf: participant.deaf,
                                 server_deaf: participant.server_deaf,
+                                server_muted: participant.server_muted,
                             });
                         }
                         let self_server_deaf = join
@@ -18265,6 +18280,12 @@ impl DiscordApp {
                             .find(|participant| participant.user_id == app.remote.me_id)
                             .is_some_and(|participant| participant.server_deaf);
                         app.apply_self_server_deaf(self_server_deaf);
+                        let self_server_muted = join
+                            .participants
+                            .iter()
+                            .find(|participant| participant.user_id == app.remote.me_id)
+                            .is_some_and(|participant| participant.server_muted);
+                        app.apply_self_server_muted(self_server_muted, cx);
                         app.fetch_voice_permissions(cx);
                         cx.notify();
                     }
@@ -18289,6 +18310,7 @@ impl DiscordApp {
                 screen: false,
                 deaf: false,
                 server_deaf: false,
+                server_muted: false,
             })
             .collect()
     }
@@ -19488,6 +19510,10 @@ impl DiscordApp {
                         .iter()
                         .find(|participant| participant.user_id == app.remote.me_id)
                         .is_some_and(|participant| participant.server_deaf);
+                    let self_server_muted = rows
+                        .iter()
+                        .find(|participant| participant.user_id == app.remote.me_id)
+                        .is_some_and(|participant| participant.server_muted);
                     app.voice_participants = rows
                         .into_iter()
                         .map(|participant| VoiceParticipant {
@@ -19499,9 +19525,11 @@ impl DiscordApp {
                             screen: participant.screen,
                             deaf: participant.deaf,
                             server_deaf: participant.server_deaf,
+                            server_muted: participant.server_muted,
                         })
                         .collect();
                     app.apply_self_server_deaf(self_server_deaf);
+                    app.apply_self_server_muted(self_server_muted, cx);
                     cx.notify();
                 }
             });
@@ -29328,6 +29356,7 @@ impl DiscordApp {
                         self.voice_participants.clear();
                         let mut self_mic = None;
                         let mut self_server_deaf = None;
+                        let mut self_server_muted = None;
                         for participant in participants {
                             let name = participant
                                 .get("name")
@@ -29359,11 +29388,16 @@ impl DiscordApp {
                                 .get("server_deaf")
                                 .and_then(|value| value.as_bool())
                                 .unwrap_or(false);
+                            let server_muted = participant
+                                .get("server_muted")
+                                .and_then(|value| value.as_bool())
+                                .unwrap_or(false);
                             if !self.remote.me_id.is_empty()
                                 && user_id == self.remote.me_id
                             {
                                 self_mic = Some(mic);
                                 self_server_deaf = Some(server_deaf);
+                                self_server_muted = Some(server_muted);
                             }
                             self.voice_participants.push(VoiceParticipant {
                                 user_id,
@@ -29374,12 +29408,16 @@ impl DiscordApp {
                                 screen,
                                 deaf,
                                 server_deaf,
+                                server_muted,
                             });
                         }
                         if let Some(server_deaf) = self_server_deaf {
                             self.apply_self_server_deaf(server_deaf);
                         }
-                        if self_mic == Some(false) && self.mic_on {
+                        if let Some(server_muted) = self_server_muted {
+                            self.apply_self_server_muted(server_muted, cx);
+                        }
+                        if self_mic == Some(false) && self.mic_on && !self.voice_server_muted {
                             self.mic_on = false;
                             if let Some(handle) = &self.voice_handle {
                                 let _ = handle
@@ -31854,6 +31892,12 @@ impl DiscordApp {
     }
 
     pub(crate) fn toggle_mic(&mut self, cx: &mut Context<Self>) {
+        if self.voice_server_muted {
+            self.voice_notice =
+                Some("管理员已对你启用服务器静音，无法自行解除".into());
+            cx.notify();
+            return;
+        }
         self.mic_on = !self.mic_on;
         self.sync_voice_state(cx);
         self.sync_group_call_state(cx);
@@ -32634,7 +32678,7 @@ impl DiscordApp {
         if let Some(handle) = &self.voice_handle {
             let _ = handle
                 .commands
-                .send_blocking(crate::voice::VoiceCommand::SetMic(self.mic_on));
+                .send_blocking(crate::voice::VoiceCommand::SetMic(self.voice_mic_enabled()));
         }
         let (Some(room), Some(net)) = (self.voice_room.clone(), self.net.clone()) else {
             return;
@@ -32642,7 +32686,7 @@ impl DiscordApp {
         if !self.is_online() {
             return;
         }
-        let mic = self.mic_on;
+        let mic = self.voice_mic_enabled();
         let camera = self.voice_camera_on;
         let screen = self.voice_screen_on && !self.screen_paused;
         let deaf = !self.headphones_on;
@@ -32660,6 +32704,30 @@ impl DiscordApp {
     /// 有效 Deafen：本地耳机按钮关闭或管理员对该成员启用服务器 Deafen。
     pub(crate) fn voice_deafened(&self) -> bool {
         !self.headphones_on || self.voice_server_deafened
+    }
+
+    /// 有效麦克风：本人本地开麦且未被管理员服务器静音。
+    pub(crate) fn voice_mic_enabled(&self) -> bool {
+        self.mic_on && !self.voice_server_muted
+    }
+
+    fn apply_self_server_muted(&mut self, server_muted: bool, cx: &mut Context<Self>) {
+        if self.voice_server_muted == server_muted {
+            return;
+        }
+        self.voice_server_muted = server_muted;
+        if server_muted {
+            self.voice_notice = Some("管理员已对你启用服务器静音".into());
+        }
+        let mic = self.voice_mic_enabled();
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetMic(mic));
+        }
+        if !server_muted {
+            self.sync_voice_state(cx);
+        }
     }
 
     fn apply_self_server_deaf(&mut self, server_deaf: bool) {

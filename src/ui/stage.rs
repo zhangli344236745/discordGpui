@@ -181,13 +181,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .flex()
                                 .items_center()
                                 .rounded(px(4.))
-                                .bg(rgb(if app.mic_on {
+                                .bg(rgb(if app.voice_mic_enabled() {
                                     palette::success()
                                 } else {
                                     palette::bg_rail()
                                 }))
                                 .text_size(px(11.))
-                                .text_color(rgb(if app.mic_on {
+                                .text_color(rgb(if app.voice_mic_enabled() {
                                     palette::WHITE
                                 } else {
                                     palette::text_secondary()
@@ -196,7 +196,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_mic(cx);
                                 }))
-                                .child(if app.mic_on {
+                                .child(if app.voice_mic_enabled() {
                                     "麦克风已开"
                                 } else {
                                     "打开麦克风"

@@ -153,6 +153,7 @@ async def _participants(db: AsyncSession, room: str) -> list[dict]:
             "screen": r.screen,
             "deaf": r.deaf,
             "server_deaf": r.server_deaf,
+            "server_muted": r.server_muted,
             "joined_at": r.joined_at.isoformat(),
         }
         for r in rows
@@ -306,6 +307,12 @@ async def moderate_participant(
 
     if action in {"deafen", "undeafen"}:
         row.server_deaf = action == "deafen"
+    elif action == "mute":
+        row.server_muted = True
+        row.mic = False
+    elif action == "unmute":
+        row.server_muted = False
+        row.mic = True
     elif action == "move":
         # 移动后旧房间立即移除投影；目标客户端收到广播后重新 join 新频道。
         await db.delete(row)
@@ -313,8 +320,6 @@ async def moderate_participant(
         # 未启用或 RoomService 不可达：回退 Demo 投影
         if action == "remove":
             await db.delete(row)
-        elif action in {"mute", "unmute"}:
-            row.mic = action == "unmute"
         elif action in {"camera_on", "camera_off"}:
             row.camera = action == "camera_on"
         elif action in {"screen_on", "screen_off"}:
@@ -374,7 +379,8 @@ async def update_my_voice_state(
     if row is None:
         raise not_found("参与者")
     if "mic" in body:
-        row.mic = bool(body["mic"])
+        # 管理员服务器静音期间忽略本人开麦请求；仅管理员可解除。
+        row.mic = False if row.server_muted else bool(body["mic"])
     if "camera" in body:
         row.camera = bool(body["camera"])
     if "screen" in body:

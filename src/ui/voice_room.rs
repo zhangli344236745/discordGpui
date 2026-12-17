@@ -291,13 +291,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             )
             .child(
                 div()
-                    .text_color(rgb(if app.mic_on {
+                    .text_color(rgb(if app.voice_mic_enabled() {
                         palette::success()
                     } else {
                         palette::danger()
                     }))
                     .child(ico(
-                        if app.mic_on {
+                        if app.voice_mic_enabled() {
                             IconName::Mic
                         } else {
                             IconName::MicOff
@@ -316,6 +316,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
 
     for (index, participant) in app.voice_participants.iter().enumerate() {
         let muted = participant.muted;
+        let server_muted = participant.server_muted;
         let camera = participant.camera;
         let screen = participant.screen;
         let server_deaf = participant.server_deaf;
@@ -550,7 +551,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .child(crate::i18n::t("服务器 Deafen")),
                     )
                 })
-                .when(muted, |el| {
+                .when(server_muted, |el| {
+                    el.child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::danger()))
+                            .child(crate::i18n::t("服务器静音")),
+                    )
+                })
+                .when(muted && !server_muted, |el| {
                     el.child(
                         div()
                             .text_size(px(10.))
@@ -856,27 +865,27 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .justify_center()
                         .gap_1()
                         .rounded(px(4.))
-                        .bg(if app.mic_on {
+                        .bg(if app.voice_mic_enabled() {
                             rgb(palette::bg_rail())
                         } else {
                             rgb(palette::danger())
                         })
                         .text_size(px(11.))
-                        .text_color(if app.mic_on {
+                        .text_color(if app.voice_mic_enabled() {
                             rgb(palette::text_secondary())
                         } else {
                             rgb(palette::WHITE)
                         })
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
                         .child(ico(
-                            if app.mic_on {
+                            if app.voice_mic_enabled() {
                                 IconName::Mic
                             } else {
                                 IconName::MicOff
                             },
                             Size::XSmall,
                         ))
-                        .child(if app.mic_on {
+                        .child(if app.voice_mic_enabled() {
                             crate::i18n::t("静音")
                         } else {
                             crate::i18n::t("取消静音")

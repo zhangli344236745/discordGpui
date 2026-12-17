@@ -2084,6 +2084,8 @@ pub struct VoiceParticipant {
     pub deaf: bool,
     /// 管理员对该成员启用服务器 Deafen；本人无法自行解除。
     pub server_deaf: bool,
+    /// 管理员对该成员启用服务器静音；本人无法自行解除。
+    pub server_muted: bool,
 }
 
 /// 成员栏角色分组：由 app 层按角色聚合成员后供视图渲染。

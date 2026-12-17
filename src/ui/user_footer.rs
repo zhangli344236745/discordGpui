@@ -65,7 +65,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .items_center()
                 .justify_center()
                 .rounded(px(4.))
-                .text_color(if app.mic_on {
+                .text_color(if app.voice_mic_enabled() {
                     rgb(palette::text_message())
                 } else {
                     rgb(palette::danger())

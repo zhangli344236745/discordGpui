@@ -32,6 +32,7 @@ async def test_join_voice_returns_livekit_token(client: AsyncClient) -> None:
     assert body["participants"][0]["mic"] is True
     assert body["participants"][0]["deaf"] is False
     assert body["participants"][0]["server_deaf"] is False
+    assert body["participants"][0]["server_muted"] is False
 
 
 async def test_voice_state_and_leave(client: AsyncClient) -> None:
@@ -167,6 +168,7 @@ async def test_voice_moderation_permissions_and_server_deafen(
     ).json()
     target_row = next(p for p in participants if p["user_id"] == target_id)
     assert target_row["mic"] is False
+    assert target_row["server_muted"] is True
     assert target_row["server_deaf"] is False
 
     need_deafen = await client.patch(
@@ -214,7 +216,10 @@ async def test_voice_moderation_permissions_and_server_deafen(
     participants = (
         await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
     ).json()
-    assert next(p for p in participants if p["user_id"] == target_id)["server_deaf"] is True
+    target_row = next(p for p in participants if p["user_id"] == target_id)
+    assert target_row["server_deaf"] is True
+    assert target_row["server_muted"] is True
+    assert target_row["mic"] is False
 
     undeafened = await client.patch(
         f"/api/v1/voice/{room}/participants/{target_id}",
@@ -225,7 +230,22 @@ async def test_voice_moderation_permissions_and_server_deafen(
     participants = (
         await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
     ).json()
-    assert next(p for p in participants if p["user_id"] == target_id)["server_deaf"] is False
+    target_row = next(p for p in participants if p["user_id"] == target_id)
+    assert target_row["server_deaf"] is False
+    assert target_row["server_muted"] is True
+
+    unmuted = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "unmute"},
+    )
+    assert unmuted.status_code == 200, unmuted.text
+    participants = (
+        await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
+    ).json()
+    target_row = next(p for p in participants if p["user_id"] == target_id)
+    assert target_row["server_muted"] is False
+    assert target_row["mic"] is True
 
     # MOVE_MEMBERS：可移动/移出成员；未授予前 403
     grant3 = await client.put(

@@ -723,6 +723,8 @@ pub struct VoiceParticipantDto {
     #[serde(default)]
     pub server_deaf: bool,
     #[serde(default)]
+    pub server_muted: bool,
+    #[serde(default)]
     pub joined_at: String,
 }
 
