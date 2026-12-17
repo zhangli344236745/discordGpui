@@ -1024,6 +1024,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "保存活动" => "Save event",
         "我发起的" => "Hosted by me",
         "已结束的活动不能编辑" => "Ended events cannot be edited",
+        "只有活动发起人或管理员可以删除活动" => "Only the event host or an admin can delete this event",
+        "确定删除该活动？" => "Delete this event?",
         "只有活动发起人可以编辑" => "Only the event host can edit",
         "活动不存在或已被删除" => "The event no longer exists",
         "群公告" => "Group announcement",

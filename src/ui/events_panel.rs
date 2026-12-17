@@ -257,33 +257,57 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                 ),
         )
         .child(
-            div()
-                .h(px(30.))
-                .flex()
+            h_flex()
+                .gap_2()
                 .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .bg(if title_empty || channel_empty {
-                    rgb(palette::bg_composer())
-                } else {
-                    rgb(palette::accent())
-                })
-                .text_color(if title_empty || channel_empty {
-                    rgb(palette::text_dim())
-                } else {
-                    rgb(palette::WHITE)
-                })
-                .text_size(px(12.))
-                .font_weight(FontWeight::MEDIUM)
-                .child(crate::i18n::t(if editing {
-                    "保存活动"
-                } else {
-                    "创建活动"
-                }))
-                .id("event-create-submit")
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.create_event(window, cx);
-                })),
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(30.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .bg(if title_empty || channel_empty {
+                            rgb(palette::bg_composer())
+                        } else {
+                            rgb(palette::accent())
+                        })
+                        .text_color(if title_empty || channel_empty {
+                            rgb(palette::text_dim())
+                        } else {
+                            rgb(palette::WHITE)
+                        })
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(crate::i18n::t(if editing {
+                            "保存活动"
+                        } else {
+                            "创建活动"
+                        }))
+                        .id("event-create-submit")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.create_event(window, cx);
+                        })),
+                )
+                .child(
+                    div()
+                        .h(px(30.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .bg(rgb(palette::bg_composer()))
+                        .text_color(rgb(palette::text_secondary()))
+                        .text_size(px(12.))
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .child(crate::i18n::t("取消"))
+                        .id("event-form-cancel")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.cancel_event_form(window, cx);
+                        })),
+                ),
         )
 }
 
@@ -294,6 +318,7 @@ fn event_card(
     joinable: bool,
     hosted: bool,
     can_edit: bool,
+    confirm_delete: bool,
     cx: &mut Context<DiscordApp>,
 ) -> impl IntoElement {
     let id = event.id.clone();
@@ -302,6 +327,7 @@ fn event_card(
     let id_for_channel = id.clone();
     let id_for_edit = id.clone();
     let id_for_delete = id.clone();
+    let id_for_confirm = id.clone();
     let id_for_reminder = id.clone();
     let id_for_export = id.clone();
     let status = event.status();
@@ -546,11 +572,57 @@ fn event_card(
                             .child(ico(IconName::Trash, Size::XSmall))
                             .id(format!("event-delete-{}", event.id))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.delete_event(id_for_delete.clone(), cx);
+                                this.request_event_delete(id_for_delete.clone(), cx);
                             })),
                     )
                 }),
         )
+        .when(confirm_delete, |el| {
+            el.child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(6.))
+                    .bg(rgb(palette::bg_rail()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .child(crate::i18n::t("确定删除该活动？")),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::danger()))
+                            .text_color(rgb(palette::WHITE))
+                            .text_size(px(11.))
+                            .child(crate::i18n::t("删除"))
+                            .id(format!("event-delete-confirm-{}", event.id))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.delete_event(id_for_confirm.clone(), cx);
+                            })),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_composer()))
+                            .text_color(rgb(palette::text_secondary()))
+                            .text_size(px(11.))
+                            .child(crate::i18n::t("取消"))
+                            .id(format!("event-delete-cancel-{}", event.id))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.cancel_event_delete(cx);
+                            })),
+                    ),
+            )
+        })
         .when(attending && status == ServerEventStatus::Upcoming, |el| {
             let mut chips = h_flex().gap_1().flex_wrap();
             for (minutes, label) in [
@@ -738,12 +810,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         let joinable = app.event_channel_joinable(event);
         let hosted = app.event_is_hosted_by_me(event);
         let can_edit = hosted && event.status() != ServerEventStatus::Ended;
+        let confirm_delete = app.event_delete_confirm.as_deref() == Some(event.id.as_str());
         body = body.child(event_card(
             event,
             selected,
             joinable,
             hosted,
             can_edit,
+            confirm_delete,
             cx,
         ));
     }

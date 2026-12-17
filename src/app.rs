@@ -940,6 +940,8 @@ pub struct DiscordApp {
     pub(crate) show_event_create: bool,
     /// 正在编辑的活动 ID；None 表示创建新活动。
     pub(crate) event_editing_id: Option<String>,
+    /// 等待用户确认删除的活动 ID。
+    pub(crate) event_delete_confirm: Option<String>,
     pub(crate) event_search_input: Entity<InputState>,
     pub(crate) event_title_edit: Entity<InputState>,
     pub(crate) event_desc_edit: Entity<InputState>,
@@ -3803,6 +3805,7 @@ impl DiscordApp {
             event_feed_created_at: None,
             show_event_create: false,
             event_editing_id: None,
+            event_delete_confirm: None,
             event_search_input,
             event_title_edit,
             event_desc_edit,
@@ -6984,6 +6987,7 @@ impl DiscordApp {
         self.show_events = false;
         self.show_event_create = false;
         self.event_editing_id = None;
+        self.event_delete_confirm = None;
         self.event_notice = None;
         self.show_message_requests = false;
         self.message_request_notice = None;
@@ -13561,9 +13565,12 @@ impl DiscordApp {
             self.show_message_requests = false;
             self.show_bookmarks = false;
             self.event_notice = None;
+            self.event_delete_confirm = None;
             self.refresh_event_feed_status(cx);
         } else {
             self.show_event_create = false;
+            self.event_editing_id = None;
+            self.event_delete_confirm = None;
         }
         cx.notify();
     }
@@ -13571,6 +13578,8 @@ impl DiscordApp {
     pub(crate) fn close_events(&mut self, cx: &mut Context<Self>) {
         self.show_events = false;
         self.show_event_create = false;
+        self.event_editing_id = None;
+        self.event_delete_confirm = None;
         self.event_notice = None;
         cx.notify();
     }
@@ -13582,6 +13591,7 @@ impl DiscordApp {
 
     pub(crate) fn select_event(&mut self, id: String, cx: &mut Context<Self>) {
         self.selected_event = Some(id);
+        self.event_delete_confirm = None;
         self.event_notice = None;
         cx.notify();
     }
@@ -13591,6 +13601,7 @@ impl DiscordApp {
         let opening = !self.show_event_create;
         self.show_event_create = opening;
         self.event_editing_id = None;
+        self.event_delete_confirm = None;
         if opening {
             self.event_notice = None;
             self.event_channel.clear();
@@ -13649,6 +13660,7 @@ impl DiscordApp {
             return;
         }
         self.event_editing_id = Some(event.id.clone());
+        self.event_delete_confirm = None;
         self.show_event_create = true;
         self.show_events = true;
         self.event_notice = None;
@@ -13672,6 +13684,28 @@ impl DiscordApp {
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.event_desc_edit
             .update(cx, |input, cx| input.set_value("", window, cx));
+    }
+
+    /// 取消创建或编辑：关闭表单并清空草稿。
+    pub(crate) fn cancel_event_form(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.reset_event_form(window, cx);
+        self.event_notice = None;
+        cx.notify();
+    }
+
+    /// 请求删除活动：先进入卡片内确认态。
+    pub(crate) fn request_event_delete(&mut self, id: String, cx: &mut Context<Self>) {
+        self.event_delete_confirm = Some(id);
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_event_delete(&mut self, cx: &mut Context<Self>) {
+        self.event_delete_confirm = None;
+        cx.notify();
     }
 
     /// 用草稿创建或更新活动：标题非空、落地频道有效，归属当前服务器。
@@ -13830,6 +13864,9 @@ impl DiscordApp {
 
     /// 删除指定 id 的活动（不限归属，按 id 精确匹配）。
     pub(crate) fn delete_event(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.event_delete_confirm.as_deref() == Some(id.as_str()) {
+            self.event_delete_confirm = None;
+        }
         if self.is_online()
             && !id.starts_with("evt-")
             && let Some(net) = self.net.clone()
@@ -13837,14 +13874,24 @@ impl DiscordApp {
             let event_id = id.clone();
             cx.spawn(async move |this, cx| {
                 let result = net.execute(api::delete_event(&event_id), true).await;
-                let _ = this.update(cx, |app, cx| match result {
-                    Ok(_) => {
-                        app.event_notice = Some("活动已删除".into());
-                        app.refresh_structure(cx);
-                    }
-                    Err(error) => {
-                        app.event_notice = Some(format!("删除活动失败：{}", error.user_message()));
-                        cx.notify();
+                let _ = this.update(cx, |app, cx| {
+                    app.event_delete_confirm = None;
+                    match result {
+                        Ok(_) => {
+                            app.event_notice = Some("活动已删除".into());
+                            app.refresh_structure(cx);
+                        }
+                        Err(error) => {
+                            app.event_notice = Some(if error.kind == NetErrorKind::Forbidden {
+                                crate::i18n::t(
+                                    "只有活动发起人或管理员可以删除活动",
+                                )
+                                .into()
+                            } else {
+                                format!("删除活动失败：{}", error.user_message())
+                            });
+                            cx.notify();
+                        }
                     }
                 });
             })
@@ -32001,6 +32048,7 @@ impl DiscordApp {
         self.event_notice = None;
         self.show_event_create = false;
         self.event_editing_id = None;
+        self.event_delete_confirm = None;
         self.message_requests = seed_message_requests();
         self.show_message_requests = false;
         self.message_request_filter = MessageRequestFilter::Pending;
