@@ -1093,6 +1093,23 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         Box::new(|this, _, _| this.adjust_output_volume(5)),
         cx,
     ));
+    page = page.child(volume_row(
+        "音板音量",
+        app.soundboard_volume,
+        "settings-soundboard-volume-dec".into(),
+        "settings-soundboard-volume-inc".into(),
+        Box::new(|this, _, _| this.adjust_soundboard_volume(-5)),
+        Box::new(|this, _, _| this.adjust_soundboard_volume(5)),
+        cx,
+    ));
+    page = page.child(toggle_row(
+        "音板静音",
+        "仅本机静音音板与远端音效，不影响其他声音。",
+        app.soundboard_muted,
+        "settings-soundboard-muted",
+        Box::new(|this, _, cx| this.toggle_soundboard_muted(cx)),
+        cx,
+    ));
     page = page.child(group("语音输入")).child(toggle_row(
         "按键说话（V）",
         "开启后默认静音，按住 V 时临时开麦；输入框聚焦时不触发。",

@@ -4,7 +4,7 @@ use gpui_kit::*;
 
 use crate::app::DiscordApp;
 use crate::ui::theme::palette;
-use crate::ui::{avatar, ico};
+use crate::ui::{avatar, filter_chip, ico};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
@@ -751,11 +751,62 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     .rounded(px(4.))
                     .bg(rgb(palette::bg_sidebar()))
                     .child(
-                        div()
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(palette::text_muted()))
-                            .child(crate::i18n::t("音板")),
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(palette::text_muted()))
+                                    .child(crate::i18n::t("音板")),
+                            )
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(filter_chip(
+                                        "−",
+                                        false,
+                                        "voice-soundboard-volume-dec",
+                                        Box::new(|this, _, cx| {
+                                            this.adjust_soundboard_volume(-5);
+                                            cx.notify();
+                                        }),
+                                        cx,
+                                    ))
+                                    .child(
+                                        div()
+                                            .text_size(px(9.5))
+                                            .text_color(rgb(palette::text_dim()))
+                                            .child(format!("{}%", app.soundboard_volume)),
+                                    )
+                                    .child(filter_chip(
+                                        "+",
+                                        false,
+                                        "voice-soundboard-volume-inc",
+                                        Box::new(|this, _, cx| {
+                                            this.adjust_soundboard_volume(5);
+                                            cx.notify();
+                                        }),
+                                        cx,
+                                    ))
+                                    .child(filter_chip(
+                                        crate::i18n::t(if app.soundboard_muted {
+                                            "取消静音"
+                                        } else {
+                                            "静音"
+                                        }),
+                                        app.soundboard_muted,
+                                        "voice-soundboard-mute",
+                                        Box::new(|this, _, cx| {
+                                            this.toggle_soundboard_muted(cx);
+                                        }),
+                                        cx,
+                                    )),
+                            ),
                     )
                     .child(grid)
                     .when(app.soundboard_notice.is_some(), |el| {

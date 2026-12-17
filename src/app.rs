@@ -1166,6 +1166,8 @@ pub struct DiscordApp {
     pub(crate) show_emoji: bool,
     pub(crate) input_volume: u8,
     pub(crate) output_volume: u8,
+    pub(crate) soundboard_muted: bool,
+    pub(crate) soundboard_volume: u8,
 
     // 新建服务器 / 频道弹层：输入草稿 + 弹层显隐。
     pub(crate) show_create_server: bool,
@@ -3890,6 +3892,8 @@ impl DiscordApp {
             show_emoji: true,
             input_volume: 80,
             output_volume: 100,
+            soundboard_muted: false,
+            soundboard_volume: 100,
             show_create_server: false,
             show_create_channel: false,
             create_template: None,
@@ -7434,6 +7438,14 @@ impl DiscordApp {
             self.output_volume = Self::clamp_volume(value as i16);
             applied += 1;
         }
+        if let Some(value) = prefs.soundboard_muted {
+            self.soundboard_muted = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.soundboard_volume {
+            self.soundboard_volume = Self::clamp_volume(value as i16);
+            applied += 1;
+        }
         if let Some(value) = prefs.camera_device_id.as_deref() {
             if !value.is_empty() {
                 self.voice_camera_device = Some(value.to_string());
@@ -9789,6 +9801,7 @@ impl DiscordApp {
                 url.clone(),
                 position,
                 state.rate,
+                self.output_volume,
             ));
             state.started = Some(std::time::Instant::now());
             state.generation += 1;
@@ -9804,7 +9817,12 @@ impl DiscordApp {
             duration_ms,
             position_ms: 0,
             started: Some(std::time::Instant::now()),
-            handle: Some(crate::ui::sound::play_remote_controlled(url, 0, rate)),
+            handle: Some(crate::ui::sound::play_remote_controlled(
+                url,
+                0,
+                rate,
+                self.output_volume,
+            )),
             generation: 1,
             rate,
         });
@@ -9835,6 +9853,7 @@ impl DiscordApp {
                     state.url.clone(),
                     state.position_ms,
                     next,
+                    self.output_volume,
                 ));
                 state.started = Some(std::time::Instant::now());
                 restart = Some((state.key.clone(), state.generation));
@@ -9868,6 +9887,7 @@ impl DiscordApp {
                 state.url.clone(),
                 state.position_ms,
                 state.rate,
+                self.output_volume,
             ));
             state.started = Some(std::time::Instant::now());
             let generation = state.generation;
@@ -18389,7 +18409,10 @@ impl DiscordApp {
                         }
                         crate::voice::VoiceEvent::Soundboard { name, url } => {
                             app.voice_notice = Some(format!("{name} 播放了音效"));
-                            crate::ui::sound::play_remote(url.clone());
+                            crate::ui::sound::play_remote(
+                                url.clone(),
+                                app.soundboard_playback_volume(),
+                            );
                         }
                         crate::voice::VoiceEvent::RemoteAudio { identity, muted } => {
                             // e2e/调试：DISCORD_VOICE_AUTO_MUTE_REMOTE=<显示名> 自动本地静音。
@@ -18636,7 +18659,7 @@ impl DiscordApp {
                     url: sound.url.clone(),
                 });
         }
-        crate::ui::sound::play_remote(sound.url.clone());
+        crate::ui::sound::play_remote(sound.url.clone(), self.soundboard_playback_volume());
         self.voice_notice = Some(format!("播放音效：{}", sound.name));
         cx.notify();
     }
@@ -31509,6 +31532,8 @@ impl DiscordApp {
             show_members: Some(self.show_members),
             input_volume: Some(self.input_volume),
             output_volume: Some(self.output_volume),
+            soundboard_muted: Some(self.soundboard_muted),
+            soundboard_volume: Some(self.soundboard_volume),
             camera_device_id: self.voice_camera_device.clone(),
             camera_quality: Some(self.voice_camera_quality.key().to_string()),
             screen_fps: Some(self.screen_fps.key().to_string()),
@@ -32130,6 +32155,25 @@ impl DiscordApp {
         self.output_volume = Self::clamp_volume(self.output_volume as i16 + delta as i16);
     }
 
+    /// 音板实际播放音量：本机静音时为 0，否则按输出音量 × 音板音量百分比计算。
+    pub(crate) fn soundboard_playback_volume(&self) -> u8 {
+        crate::ui::sound::mixed_volume(
+            self.output_volume,
+            self.soundboard_volume,
+            self.soundboard_muted,
+        )
+    }
+
+    pub(crate) fn adjust_soundboard_volume(&mut self, delta: i8) {
+        self.soundboard_volume =
+            Self::clamp_volume(self.soundboard_volume as i16 + delta as i16);
+    }
+
+    pub(crate) fn toggle_soundboard_muted(&mut self, cx: &mut Context<Self>) {
+        self.soundboard_muted = !self.soundboard_muted;
+        cx.notify();
+    }
+
     /// 把设置项恢复为初始值。
     pub(crate) fn reset_settings(&mut self) {
         self.theme_choice = ThemeChoice::Dark;
@@ -32142,6 +32186,8 @@ impl DiscordApp {
         self.show_emoji = true;
         self.input_volume = 80;
         self.output_volume = 100;
+        self.soundboard_muted = false;
+        self.soundboard_volume = 100;
         self.notifications_on = true;
     }
 

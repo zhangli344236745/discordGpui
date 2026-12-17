@@ -155,6 +155,7 @@
 | M137 | 语音频道状态 | Voice Channel Status | `voice-channel-status` | ✅ 已完成 |
 | M138 | Stage 发言权限与主持管理 | Stage Speak & Host | `stage-speak-permission` | ✅ 已完成 |
 | M139 | 语音治理角色层级 | Voice Moderation Hierarchy | `voice-moderation-hierarchy` | ✅ 已完成 |
+| M140 | 语音播放音量与音板静音 | Audio Playback Volume | `voice-audio-volume` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -933,6 +934,12 @@
 
 - 语音治理动作在权限校验后增加角色层级校验：非所有者且非本人操作时，操作者最高角色必须严格高于目标成员，否则返回 403。
 - 适用于静音/取消静音、服务器 Deafen、摄像头/共享关闭、移出与移动成员；所有者与操作自己不受层级拦截。
+
+### M140 语音播放音量与音板静音（完成）
+
+- 输出音量接入语音消息所有播放入口（开始、恢复、变速、seek 重播）。
+- 音板本端/远端播放按 `output_volume × soundboard_volume / 100` 生效，并支持本机静音。
+- 新增持久化偏好 `soundboard_muted` / `soundboard_volume`；设置页与语音房间音板面板提供快捷控件。
 
 
 

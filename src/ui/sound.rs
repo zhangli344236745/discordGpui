@@ -63,20 +63,47 @@ fn throttle_then(action: impl FnOnce()) {
     action();
 }
 
+fn clamp_volume(volume: u8) -> u8 {
+    volume.min(100)
+}
+
+/// 音板实际音量：本机静音时为 0，否则按输出音量 × 音板音量百分比计算。
+pub fn mixed_volume(output: u8, soundboard: u8, muted: bool) -> u8 {
+    if muted {
+        0
+    } else {
+        ((clamp_volume(output) as u16 * clamp_volume(soundboard) as u16) / 100) as u8
+    }
+}
+
 #[cfg(target_os = "macos")]
-fn audio_command(path: &std::path::Path) -> std::process::Command {
+fn audio_command_with_volume(path: &std::path::Path, volume: u8) -> std::process::Command {
     let mut command = std::process::Command::new("/usr/bin/afplay");
-    command.arg(path);
+    command
+        .arg(path)
+        .arg("-v")
+        .arg(format!("{:.2}", clamp_volume(volume) as f32 / 100.0));
     command
 }
 
 #[cfg(not(target_os = "macos"))]
-fn audio_command(path: &std::path::Path) -> std::process::Command {
+fn audio_command_with_volume(path: &std::path::Path, volume: u8) -> std::process::Command {
     let mut command = std::process::Command::new("ffplay");
     command
-        .args(["-nodisp", "-autoexit", "-loglevel", "quiet"])
+        .args([
+            "-nodisp",
+            "-autoexit",
+            "-loglevel",
+            "quiet",
+            "-volume",
+            &clamp_volume(volume).to_string(),
+        ])
         .arg(path);
     command
+}
+
+fn audio_command(path: &std::path::Path) -> std::process::Command {
+    audio_command_with_volume(path, 100)
 }
 
 /// 可控远端播放：可停止当前播放子进程。
@@ -169,7 +196,12 @@ pub fn precise_trim_args(source: &str, start_ms: u32, target: &str) -> Vec<Strin
     ]
 }
 
-pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> PlaybackHandle {
+pub fn play_remote_controlled(
+    url: String,
+    start_ms: u32,
+    rate: f32,
+    volume: u8,
+) -> PlaybackHandle {
     let stop = Arc::new(AtomicBool::new(false));
     let child = Arc::new(std::sync::Mutex::new(None));
     let flag = stop.clone();
@@ -228,6 +260,7 @@ pub fn play_remote_controlled(url: String, start_ms: u32, rate: f32) -> Playback
             }
             let mut command = std::process::Command::new("ffplay");
             command.args(["-nodisp", "-autoexit", "-loglevel", "quiet"]);
+            command.args(["-volume", &clamp_volume(volume).to_string()]);
             if temp_clip.is_none() && start_ms > 0 {
                 command
                     .args(["-ss", &format!("{:.2}", start_ms as f64 / 1000.0)]);
@@ -275,7 +308,7 @@ pub fn play_local(path: std::path::PathBuf) {
 }
 
 /// 下载并播放远端音频（音板）；非 macOS 为空操作。
-pub fn play_remote(url: String) {
+pub fn play_remote(url: String, volume: u8) {
     std::thread::Builder::new()
         .name("dgpui-soundboard".into())
         .spawn(move || {
@@ -295,7 +328,7 @@ pub fn play_remote(url: String) {
             if std::fs::write(&path, &data).is_err() {
                 return;
             }
-            let _ = audio_command(&path)
+            let _ = audio_command_with_volume(&path, volume)
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .status();
@@ -328,6 +361,21 @@ fn play_file(_path: &str, _volume: f32) {}
 #[cfg(test)]
 mod tests {
     use super::{next_rate, rate_filter, rate_label, voice_cache_path};
+
+    #[test]
+    fn volume_is_clamped_to_percent_range() {
+        assert_eq!(super::clamp_volume(0), 0);
+        assert_eq!(super::clamp_volume(80), 80);
+        assert_eq!(super::clamp_volume(240), 100);
+    }
+
+    #[test]
+    fn soundboard_volume_mixes_output_and_mute() {
+        assert_eq!(super::mixed_volume(80, 50, false), 40);
+        assert_eq!(super::mixed_volume(100, 100, false), 100);
+        assert_eq!(super::mixed_volume(80, 50, true), 0);
+        assert_eq!(super::mixed_volume(200, 200, false), 100);
+    }
 
     #[test]
     fn rate_filter_skips_normal_speed() {

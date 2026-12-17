@@ -189,6 +189,10 @@ pub struct Preferences {
     #[serde(default)]
     pub output_volume: Option<u8>,
     #[serde(default)]
+    pub soundboard_muted: Option<bool>,
+    #[serde(default)]
+    pub soundboard_volume: Option<u8>,
+    #[serde(default)]
     pub camera_device_id: Option<String>,
     #[serde(default)]
     pub camera_quality: Option<String>,
