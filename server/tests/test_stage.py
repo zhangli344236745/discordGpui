@@ -88,3 +88,105 @@ async def test_stage_start_request_promote_and_end(
         f"/api/v1/channels/{channel['id']}/stage", headers=owner
     )
     assert empty.json()["stage"] is None
+
+
+async def test_stage_request_to_speak_permission_and_host_manage(
+    client: AsyncClient, monkeypatch
+) -> None:
+    from app.livekit import rooms as livekit_rooms
+
+    async def fake_mute(room, identity, muted, transport=None):
+        return True
+
+    monkeypatch.setattr(livekit_rooms, "mute_published_track", fake_mute)
+    owner = await auth_headers(client, "stageperm-owner@example.com")
+    server = await create_server(client, owner, "Stage 权限服")
+    channel = await create_channel(
+        client, owner, server["id"], name="权限舞台", kind="stage"
+    )
+    member, member_me = await _member(
+        client, "stageperm-member@example.com", server["id"]
+    )
+    started = await client.post(
+        f"/api/v1/channels/{channel['id']}/stage",
+        headers=owner,
+        json={"topic": "权限说明"},
+    )
+    stage = started.json()["stage"]
+    await client.post(f"/api/v1/stages/{stage['id']}/join", headers=member)
+
+    role = await client.post(
+        f"/api/v1/servers/{server['id']}/roles",
+        headers=owner,
+        json={"name": "禁发言"},
+    )
+    role_id = role.json()["id"]
+    assigned = await client.put(
+        f"/api/v1/servers/{server['id']}/members/{member_me['id']}/roles/{role_id}",
+        headers=owner,
+        json={"assigned": True},
+    )
+    assert assigned.status_code == 200, assigned.text
+    denied_matrix = await client.put(
+        f"/api/v1/servers/{server['id']}/permissions",
+        headers=owner,
+        json={
+            "items": [
+                {
+                    "role_id": role_id,
+                    "permission": "REQUEST_TO_SPEAK",
+                    "state": "deny",
+                }
+            ]
+        },
+    )
+    assert denied_matrix.status_code == 200, denied_matrix.text
+    denied = await client.post(
+        f"/api/v1/stages/{stage['id']}/request", headers=member
+    )
+    assert denied.status_code == 403, denied.text
+
+    allowed_matrix = await client.put(
+        f"/api/v1/servers/{server['id']}/permissions",
+        headers=owner,
+        json={
+            "items": [
+                {
+                    "role_id": role_id,
+                    "permission": "REQUEST_TO_SPEAK",
+                    "state": "allow",
+                }
+            ]
+        },
+    )
+    assert allowed_matrix.status_code == 200, allowed_matrix.text
+    requested = await client.post(
+        f"/api/v1/stages/{stage['id']}/request", headers=member
+    )
+    assert requested.status_code == 204, requested.text
+
+    # 主持人直接邀请尚未申请的听众发言，再降为听众。
+    other, other_me = await _member(
+        client, "stageperm-other@example.com", server["id"]
+    )
+    await client.post(f"/api/v1/stages/{stage['id']}/join", headers=other)
+    invited = await client.post(
+        f"/api/v1/stages/{stage['id']}/speakers/{other_me['id']}",
+        headers=owner,
+        json={"role": "speaker"},
+    )
+    assert invited.status_code == 204, invited.text
+    current = (
+        await client.get(f"/api/v1/channels/{channel['id']}/stage", headers=owner)
+    ).json()["stage"]
+    assert other_me["id"] in {row["id"] for row in current["speakers"]}
+    demoted = await client.post(
+        f"/api/v1/stages/{stage['id']}/speakers/{other_me['id']}",
+        headers=owner,
+        json={"role": "audience"},
+    )
+    assert demoted.status_code == 204, demoted.text
+    current = (
+        await client.get(f"/api/v1/channels/{channel['id']}/stage", headers=owner)
+    ).json()["stage"]
+    assert other_me["id"] in {row["id"] for row in current["audience"]}

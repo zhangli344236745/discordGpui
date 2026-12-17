@@ -24,6 +24,7 @@ PERMISSIONS: tuple[str, ...] = (
     "MENTION_EVERYONE",
     "CONNECT_VOICE",
     "SPEAK",
+    "REQUEST_TO_SPEAK",
     "MUTE_MEMBERS",
     "DEAFEN_MEMBERS",
     "MOVE_MEMBERS",
@@ -33,7 +34,14 @@ PERMISSIONS: tuple[str, ...] = (
 
 # @everyone 基线：能看到、能说话、能建邀请、能进语音
 BASE_PERMISSIONS: frozenset[str] = frozenset(
-    {"VIEW_CHANNEL", "SEND_MESSAGES", "CREATE_INVITE", "CONNECT_VOICE", "SPEAK"}
+    {
+        "VIEW_CHANNEL",
+        "SEND_MESSAGES",
+        "CREATE_INVITE",
+        "CONNECT_VOICE",
+        "SPEAK",
+        "REQUEST_TO_SPEAK",
+    }
 )
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)

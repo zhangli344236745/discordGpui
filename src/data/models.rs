@@ -1462,6 +1462,12 @@ pub const PERMISSIONS: &[PermissionDef] = &[
         group: PermissionGroup::Voice,
     },
     PermissionDef {
+        key: "REQUEST_TO_SPEAK",
+        label: "请求发言",
+        hint: "在 Stage 申请上麦发言",
+        group: PermissionGroup::Voice,
+    },
+    PermissionDef {
         key: "MUTE_MEMBERS",
         label: "静音成员",
         hint: "服务器静音成员并关闭其摄像头或共享",
@@ -1545,6 +1551,7 @@ mod permission_tests {
                 "MENTION_EVERYONE",
                 "CONNECT_VOICE",
                 "SPEAK",
+                "REQUEST_TO_SPEAK",
                 "MUTE_MEMBERS",
                 "DEAFEN_MEMBERS",
                 "MOVE_MEMBERS",
@@ -3589,10 +3596,10 @@ impl RolePermissionPreset {
     }
 }
 
-/// 角色模板的 17 项权限状态，顺序与 `PERMISSIONS` 一致。
+/// 角色模板的 18 项权限状态，顺序与 `PERMISSIONS` 一致。
 pub fn role_permission_preset(
     preset: RolePermissionPreset,
-) -> [(&'static str, PermissionState); 17] {
+) -> [(&'static str, PermissionState); 18] {
     use PermissionState::{Allow, Deny, Unset};
     use RolePermissionPreset::{Admin, Member, Moderator, ReadOnly};
     let member = [
@@ -3602,6 +3609,7 @@ pub fn role_permission_preset(
         ("MENTION_EVERYONE", Allow),
         ("CONNECT_VOICE", Allow),
         ("SPEAK", Allow),
+        ("REQUEST_TO_SPEAK", Unset),
         ("MUTE_MEMBERS", Unset),
         ("DEAFEN_MEMBERS", Unset),
         ("MOVE_MEMBERS", Unset),
@@ -3622,6 +3630,7 @@ pub fn role_permission_preset(
             ("MENTION_EVERYONE", Deny),
             ("CONNECT_VOICE", Unset),
             ("SPEAK", Unset),
+            ("REQUEST_TO_SPEAK", Deny),
             ("MUTE_MEMBERS", Deny),
             ("DEAFEN_MEMBERS", Deny),
             ("MOVE_MEMBERS", Deny),
@@ -3642,6 +3651,7 @@ pub fn role_permission_preset(
             ("MENTION_EVERYONE", Allow),
             ("CONNECT_VOICE", Allow),
             ("SPEAK", Allow),
+            ("REQUEST_TO_SPEAK", Allow),
             ("MUTE_MEMBERS", Allow),
             ("DEAFEN_MEMBERS", Allow),
             ("MOVE_MEMBERS", Allow),
@@ -3661,6 +3671,7 @@ pub fn role_permission_preset(
             ("MENTION_EVERYONE", Allow),
             ("CONNECT_VOICE", Allow),
             ("SPEAK", Allow),
+            ("REQUEST_TO_SPEAK", Allow),
             ("MUTE_MEMBERS", Allow),
             ("DEAFEN_MEMBERS", Allow),
             ("MOVE_MEMBERS", Allow),

@@ -164,6 +164,9 @@ async def request_to_speak(
     row = await db.get(StageMember, (stage.id, user.id))
     if row is not None and row.role == "speaker":
         return
+    perms = await effective_permissions(db, stage.server_id, user.id, stage.channel_id)
+    if "REQUEST_TO_SPEAK" not in perms:
+        raise forbidden("REQUEST_TO_SPEAK")
     await _upsert_member(db, stage.id, user.id, "requested")
     await db.commit()
     await _broadcast(db, stage)
@@ -179,7 +182,7 @@ async def promote_speaker(
 ) -> None:
     stage = await _stage_for_user(db, stage_id, user)
     perms = await effective_permissions(db, stage.server_id, user.id, stage.channel_id)
-    if "MANAGE_CHANNELS" not in perms:
+    if stage.started_by != user.id and "MANAGE_CHANNELS" not in perms:
         raise forbidden("MANAGE_CHANNELS")
     await _upsert_member(db, stage.id, user_id, body.role)
     await db.commit()

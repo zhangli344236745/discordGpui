@@ -13982,9 +13982,12 @@ impl DiscordApp {
             return;
         };
         cx.spawn(async move |this, cx| {
-            let _ = net.execute(api::request_stage_speak(&stage.id), true).await;
+            let result = net.execute(api::request_stage_speak(&stage.id), true).await;
             let _ = this.update(cx, |app, cx| {
-                app.stage_notice = Some("已申请发言，等待主持人".into());
+                app.stage_notice = Some(match result {
+                    Ok(_) => "已申请发言，等待主持人".into(),
+                    Err(error) => format!("申请发言失败：{}", error.user_message()),
+                });
                 app.refresh_stage(cx);
                 cx.notify();
             });
@@ -14005,10 +14008,14 @@ impl DiscordApp {
             return;
         };
         cx.spawn(async move |this, cx| {
-            let _ = net
+            let result = net
                 .execute(api::promote_stage_speaker(&stage.id, &user_id, role), true)
                 .await;
             let _ = this.update(cx, |app, cx| {
+                app.stage_notice = match result {
+                    Ok(_) => None,
+                    Err(error) => Some(format!("Stage 操作失败：{}", error.user_message())),
+                };
                 app.refresh_stage(cx);
                 cx.notify();
             });

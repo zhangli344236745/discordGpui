@@ -153,6 +153,7 @@
 | M135 | 服务器静音强制状态 | Server Mute | `voice-server-mute` | ✅ 已完成 |
 | M136 | 语音频道人数上限 | Voice User Limit | `voice-user-limit` | ✅ 已完成 |
 | M137 | 语音频道状态 | Voice Channel Status | `voice-channel-status` | ✅ 已完成 |
+| M138 | Stage 发言权限与主持管理 | Stage Speak & Host | `stage-speak-permission` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -920,6 +921,12 @@
 - 新增 `SET_VOICE_CHANNEL_STATUS` 权限（共 17 项），角色模板与种子同步。
 - `channels.voice_status` 字段与迁移；`PATCH /channels/{id}/voice-status` 支持设置/清空，校验语音/Stage 类型、权限与 100 字上限，写审计并广播。
 - 频道菜单新增「设置语音频道状态」弹层，乐观保存、失败回滚；侧栏/收藏行第二行与语音房间副标题展示状态。
+
+### M138 Stage 发言权限与主持管理（完成）
+
+- 新增 `REQUEST_TO_SPEAK` 权限（共 18 项，加入默认基线），角色/频道覆盖可拒绝申请上麦。
+- Stage 席位调整允许发起人（主持人）或 `MANAGE_CHANNELS` 执行，支持邀请发言与降为听众。
+- 客户端 Stage 页面：主持人可邀请听众发言、降级其他发言人、允许或拒绝上麦申请；请求失败显示错误提示。
 
 
 

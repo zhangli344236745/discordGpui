@@ -24,6 +24,10 @@ fn member_row(
         .stage_data
         .as_ref()
         .is_some_and(|stage| stage.started_by == app.remote.me_id);
+    let is_me = app.remote.me_id == id;
+    let allow_id = user_id.clone();
+    let reject_id = user_id.clone();
+    let demote_id = user_id.clone();
     h_flex()
         .h(px(36.))
         .gap_2()
@@ -42,20 +46,58 @@ fn member_row(
         )
         .when(role == "requested" && can_promote, |el| {
             el.child(
+                h_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .px_2()
+                            .h(px(24.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::accent()))
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::WHITE))
+                            .id(format!("stage-promote-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.promote_stage_member(allow_id.clone(), "speaker", cx);
+                            }))
+                            .child(crate::i18n::t("允许发言")),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .h(px(24.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_rail()))
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .id(format!("stage-reject-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.promote_stage_member(reject_id.clone(), "audience", cx);
+                            }))
+                            .child(crate::i18n::t("拒绝")),
+                    ),
+            )
+        })
+        .when(role == "speaker" && can_promote && !is_me, |el| {
+            el.child(
                 div()
                     .px_2()
                     .h(px(24.))
                     .flex()
                     .items_center()
                     .rounded(px(4.))
-                    .bg(rgb(palette::accent()))
+                    .bg(rgb(palette::bg_rail()))
                     .text_size(px(10.))
-                    .text_color(rgb(palette::WHITE))
-                    .id(format!("stage-promote-{index}"))
+                    .text_color(rgb(palette::text_secondary()))
+                    .id(format!("stage-demote-{index}"))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.promote_stage_member(user_id.clone(), "speaker", cx);
+                        this.promote_stage_member(demote_id.clone(), "audience", cx);
                     }))
-                    .child(crate::i18n::t("允许发言")),
+                    .child(crate::i18n::t("降为听众")),
             )
         })
         .into_any_element()
@@ -305,7 +347,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     }
 
     let mut audience = h_flex().flex_wrap().gap_2();
-    for row in &stage.audience {
+    let can_promote = stage.started_by == me;
+    for (index, row) in stage.audience.iter().enumerate() {
+        let row_id = row.id.clone();
+        let can_invite = can_promote && row.id != me;
         audience = audience.child(
             h_flex()
                 .gap_1()
@@ -325,7 +370,25 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_secondary()))
                         .child(row.name.clone()),
-                ),
+                )
+                .when(can_invite, |el| {
+                    el.child(
+                        div()
+                            .px_1()
+                            .h(px(18.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(3.))
+                            .bg(rgb(palette::accent()))
+                            .text_size(px(9.))
+                            .text_color(rgb(palette::WHITE))
+                            .id(format!("stage-invite-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.promote_stage_member(row_id.clone(), "speaker", cx);
+                            }))
+                            .child(crate::i18n::t("邀请发言")),
+                    )
+                }),
         );
     }
     page = page.child(
