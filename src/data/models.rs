@@ -2272,6 +2272,12 @@ pub enum NotificationKind {
 #[derive(Clone)]
 pub enum NotificationTarget {
     Channel { server: usize, channel: String },
+    /// 本地聚合生成的活动通知：定位到服务器/频道与具体活动。
+    Event {
+        server: usize,
+        channel: String,
+        event_id: String,
+    },
     Dm(String),
     Group { id: String },
     Friends,

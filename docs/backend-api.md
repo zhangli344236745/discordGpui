@@ -438,7 +438,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/notifications/unread-counts` | 各服务器/频道角标 | 侧栏角标 |
 | POST | `/push/subscribe` | 注册推送端点（WebPush / APNs） | 设置 → 通知 |
 
-通知 `kind=join_request`：`target_kind=join_request` 指向服务器「加入申请」页，`target_kind=server` 指向对应服务器；通知点击后自动标记已读并跳转。
+通知 `kind=join_request`：`target_kind=join_request` 指向服务器「加入申请」页，`target_kind=server` 指向对应服务器；通知点击后自动标记已读并跳转。通知 `kind=event`（活动提醒/开始/回顾）：`target_kind=channel`、`target_id` 为活动绑定频道（未绑定回退服务器首个频道），客户端点击后打开频道并定位对应活动，进行中且绑定语音/Stage 时可直接加入活动频道。
 
 ### 3.21 语音与 LiveKit（10）
 

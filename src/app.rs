@@ -2410,10 +2410,61 @@ fn contains_mention_handle(text: &str, handle: &str) -> bool {
     false
 }
 
+/// 离线/演示聚合通知：为已报名活动生成提醒与开始通知。
+pub(crate) fn local_event_notifications(
+    server_index: usize,
+    server_name: &str,
+    server_color: u32,
+    events: &[ServerEvent],
+) -> Vec<Notification> {
+    let mut items = Vec::new();
+    for event in events.iter().filter(|event| event.server == server_name) {
+        if !event.is_attending("你") {
+            continue;
+        }
+        let (title, body) = match event.status() {
+            crate::data::ServerEventStatus::Upcoming => {
+                if event.reminder_minutes == 0
+                    || event.starts_in_minutes <= 0
+                    || event.starts_in_minutes > event.reminder_minutes as i32
+                {
+                    continue;
+                }
+                (
+                    format!("活动提醒：{}", event.title),
+                    format!("活动将在 {} 分钟内开始。", event.starts_in_minutes),
+                )
+            }
+            crate::data::ServerEventStatus::Live => (
+                format!("活动已开始：{}", event.title),
+                "活动已经开始，点击前往。".to_string(),
+            ),
+            crate::data::ServerEventStatus::Ended => continue,
+        };
+        items.push(Notification {
+            id: String::new(),
+            kind: NotificationKind::Event,
+            title,
+            body,
+            time: "最近",
+            created_at: String::new(),
+            color: server_color,
+            read: false,
+            target: NotificationTarget::Event {
+                server: server_index,
+                channel: event.channel.clone(),
+                event_id: event.id.clone(),
+            },
+        });
+    }
+    items
+}
+
 /// 通知目标是否落在服务器筛选内；私信/好友只在「全部服务器」时命中。
 fn target_matches_server(target: &NotificationTarget, filter: Option<usize>) -> bool {
     filter.map_or(true, |index| {
         matches!(target, NotificationTarget::Channel { server, .. } if *server == index)
+            || matches!(target, NotificationTarget::Event { server, .. } if *server == index)
             || matches!(target, NotificationTarget::Group { .. })
             || matches!(target, NotificationTarget::Server(server) if *server == index)
             || matches!(target, NotificationTarget::ServerJoinRequests(server) if *server == index)
@@ -4903,6 +4954,11 @@ impl DiscordApp {
             NotificationTarget::Channel { server, channel } => {
                 format!("channel:{server}:{channel}")
             }
+            NotificationTarget::Event {
+                server,
+                event_id,
+                ..
+            } => format!("event:{server}:{event_id}:{}", notification.title),
             NotificationTarget::Dm(friend) => format!("dm:{friend}"),
             NotificationTarget::Group { id, .. } => format!("group:{id}"),
             NotificationTarget::Friends => "friends".into(),
@@ -4914,7 +4970,10 @@ impl DiscordApp {
     /// 静音使用的目标 key：频道带上服务器名，避免服务器顺序变化后误静音。
     fn notification_target_key(&self, notification: &Notification) -> String {
         match &notification.target {
-            NotificationTarget::Channel { server, channel } => {
+            NotificationTarget::Channel { server, channel }
+            | NotificationTarget::Event {
+                server, channel, ..
+            } => {
                 let server_name = self
                     .servers
                     .get(*server)
@@ -5234,6 +5293,14 @@ impl DiscordApp {
                     items.extend(scan_mentions(&key, &target, server.color));
                 }
             }
+            if !self.is_online() {
+                items.extend(local_event_notifications(
+                    server_index,
+                    &server.name,
+                    server.color,
+                    &self.events,
+                ));
+            }
         }
 
         for conversation in &self.dm_conversations {
@@ -5405,6 +5472,66 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 查找绑定到指定服务器频道的活动，优先进行中的活动。
+    fn event_for_channel(&self, server_index: usize, channel: &str) -> Option<ServerEvent> {
+        let server_name = self.servers.get(server_index)?.name.clone();
+        let mut fallback = None;
+        for event in self
+            .events
+            .iter()
+            .filter(|event| event.server == server_name)
+        {
+            let matches_channel = self
+                .event_channel_target(event)
+                .is_some_and(|(index, name, _)| index == server_index && name == channel);
+            if !matches_channel {
+                continue;
+            }
+            if event.status() == crate::data::ServerEventStatus::Live {
+                return Some(event.clone());
+            }
+            if fallback.is_none() {
+                fallback = Some(event.clone());
+            }
+        }
+        fallback
+    }
+
+    /// 活动通知跳转：打开绑定频道、定位活动并直接加入进行中的活动频道。
+    fn open_event_notification(
+        &mut self,
+        server: usize,
+        channel: String,
+        event_id: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.servers.is_empty() {
+            return;
+        }
+        let server = server.min(self.servers.len() - 1);
+        let event = event_id
+            .and_then(|id| self.events.iter().find(|event| event.id == id).cloned())
+            .or_else(|| self.event_for_channel(server, &channel));
+        if self.active_server != server {
+            self.select_server(server, window, cx);
+        }
+        if self.view_mode != ViewMode::Server || self.active_channel != channel {
+            self.select_channel(channel, window, cx);
+        }
+        if let Some(event) = event {
+            self.selected_event = Some(event.id.clone());
+            self.event_filter = EventFilter::All;
+            self.show_events = true;
+            if self.event_channel_joinable(&event) {
+                self.join_event_channel(event.id.clone(), window, cx);
+            } else {
+                self.event_notice =
+                    Some(crate::i18n::t("活动尚未开始或已结束，暂时无法加入频道").into());
+            }
+        }
+    }
+
     /// 点击通知：按目标跳转会话并标记已读。
     pub(crate) fn open_notification(
         &mut self,
@@ -5419,11 +5546,20 @@ impl DiscordApp {
         self.show_inbox = false;
         match notification.target {
             NotificationTarget::Channel { server, channel } => {
-                self.view_mode = ViewMode::Server;
-                self.active_server = server;
-                self.active_channel = channel;
-                self.reset_session(window, cx);
+                if notification.kind == NotificationKind::Event {
+                    self.open_event_notification(server, channel, None, window, cx);
+                } else {
+                    self.view_mode = ViewMode::Server;
+                    self.active_server = server;
+                    self.active_channel = channel;
+                    self.reset_session(window, cx);
+                }
             }
+            NotificationTarget::Event {
+                server,
+                channel,
+                event_id,
+            } => self.open_event_notification(server, channel, Some(event_id), window, cx),
             NotificationTarget::Dm(friend) => self.open_dm(friend, window, cx),
             NotificationTarget::Group { id, .. } => self.open_group(id, window, cx),
             NotificationTarget::Friends => {
@@ -34157,6 +34293,120 @@ mod tests {
             &NotificationTarget::Dm("阿岚".into()),
             Some(1)
         ));
+        let event = NotificationTarget::Event {
+            server: 2,
+            channel: "语音".into(),
+            event_id: "evt-1".into(),
+        };
+        assert!(target_matches_server(&event, None));
+        assert!(target_matches_server(&event, Some(2)));
+        assert!(!target_matches_server(&event, Some(1)));
+    }
+
+    #[test]
+    fn local_event_notifications_cover_reminder_started_and_filters() {
+        use super::{local_event_notifications, DiscordApp, NotificationKind, NotificationTarget};
+        use crate::data::{EventCategory, ServerEvent};
+
+        let mut upcoming = ServerEvent::new(
+            "evt-up",
+            "S",
+            "分享会",
+            "语音",
+            "Nova",
+            10,
+            60,
+            EventCategory::Community,
+        );
+        upcoming.reminder_minutes = 15;
+        upcoming.attendees.push("你".into());
+
+        let mut too_early = ServerEvent::new(
+            "evt-early",
+            "S",
+            "太早",
+            "语音",
+            "Nova",
+            30,
+            60,
+            EventCategory::Game,
+        );
+        too_early.reminder_minutes = 15;
+        too_early.attendees.push("你".into());
+
+        let mut live = ServerEvent::new(
+            "evt-live",
+            "S",
+            "游戏夜",
+            "技术闲聊",
+            "阿哲",
+            -5,
+            120,
+            EventCategory::Game,
+        );
+        live.attendees.push("你".into());
+
+        let mut other = ServerEvent::new(
+            "evt-other",
+            "S",
+            "未报名",
+            "语音",
+            "Nova",
+            -5,
+            60,
+            EventCategory::Game,
+        );
+        other.attendees.push("小满".into());
+
+        let ended = ServerEvent::new(
+            "evt-end",
+            "S",
+            "已结束",
+            "语音",
+            "Nova",
+            -180,
+            60,
+            EventCategory::Voice,
+        );
+        let items = local_event_notifications(
+            1,
+            "S",
+            0x5865f2,
+            &[upcoming, too_early, live, other, ended],
+        );
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().all(|item| item.kind == NotificationKind::Event));
+        assert!(items[0].title.starts_with("活动提醒："));
+        assert_eq!(items[0].body, "活动将在 10 分钟内开始。");
+        assert!(items[1].title.starts_with("活动已开始："));
+        let NotificationTarget::Event {
+            server,
+            channel,
+            event_id,
+        } = &items[0].target
+        else {
+            panic!("expected event target");
+        };
+        assert_eq!((*server, channel.as_str(), event_id.as_str()), (1, "语音", "evt-up"));
+
+        let channel_item = super::Notification {
+            id: String::new(),
+            kind: NotificationKind::UnreadChannel,
+            title: "频道未读".into(),
+            body: String::new(),
+            time: "最近",
+            created_at: String::new(),
+            color: 0,
+            read: false,
+            target: NotificationTarget::Channel {
+                server: 1,
+                channel: "语音".into(),
+            },
+        };
+        assert_ne!(
+            DiscordApp::notification_key(&items[0]),
+            DiscordApp::notification_key(&channel_item)
+        );
     }
 
     #[test]

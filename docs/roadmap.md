@@ -161,6 +161,7 @@
 | M143 | 输入音量与本地预览音量 | Input Gain & Preview Volume | `voice-input-gain` | ✅ 已完成 |
 | M144 | 输入灵敏度与语音活动检测 | Input Sensitivity & VAD | `voice-input-sensitivity` | ✅ 已完成 |
 | M145 | 活动频道联动与一键加入 | Event Channel Join | `event-channel-join` | ✅ 已完成 |
+| M146 | 活动通知本地提醒与点击直达 | Event Notification Jump | `event-notifications-join` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -973,6 +974,12 @@
 - 客户端活动模型保留服务端 `channel_id`（旧快照缺省兼容），同步时按 `channel_id` 解析频道名与类型；本地演示活动按频道名兜底。
 - 进行中且绑定语音/Stage 频道的活动卡片新增「加入活动频道」：切换服务器与频道、加入语音房间（已连接幂等）；在线 Stage 自动加入听众并刷新状态。
 - 活动未开始/已结束、绑定文字/论坛频道或频道不存在时给出活动提示，不执行加入。
+
+### M146 活动通知本地提醒与点击直达（完成）
+
+- 新增本地事件通知目标 `NotificationTarget::Event`，为通知键、服务器筛选与频道静音提供独立语义。
+- 离线/演示聚合通知为已报名活动生成「活动提醒」/「活动已开始」本地通知。
+- 点击服务端 `kind=event` 通知或本地事件通知时打开绑定频道、展开日程并选中活动；进行中且绑定语音/Stage 频道时直接加入。
 
 
 

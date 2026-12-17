@@ -215,7 +215,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         server_filter.map_or(true, |index| {
             matches!(
                 notification.target,
-                crate::data::NotificationTarget::Channel { server, .. } if server == index
+                crate::data::NotificationTarget::Channel { server, .. }
+                    | crate::data::NotificationTarget::Event { server, .. }
+                    if server == index
             )
         })
     };
@@ -242,12 +244,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     // 按服务器聚合（只统计频道通知）；多于一个服务器时显示筛选行。
     let mut server_counts: Vec<(usize, usize)> = Vec::new();
     for notification in &notifications {
-        if let crate::data::NotificationTarget::Channel { server, .. } = notification.target {
-            if let Some(entry) = server_counts.iter_mut().find(|(index, _)| *index == server) {
-                entry.1 += 1;
-            } else {
-                server_counts.push((server, 1));
+        match notification.target {
+            crate::data::NotificationTarget::Channel { server, .. }
+            | crate::data::NotificationTarget::Event { server, .. } => {
+                if let Some(entry) =
+                    server_counts.iter_mut().find(|(index, _)| *index == server)
+                {
+                    entry.1 += 1;
+                } else {
+                    server_counts.push((server, 1));
+                }
             }
+            _ => {}
         }
     }
     server_counts.sort_by_key(|(server, _)| *server);
