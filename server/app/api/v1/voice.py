@@ -152,6 +152,7 @@ async def _participants(db: AsyncSession, room: str) -> list[dict]:
             "camera": r.camera,
             "screen": r.screen,
             "deaf": r.deaf,
+            "server_deaf": r.server_deaf,
             "joined_at": r.joined_at.isoformat(),
         }
         for r in rows
@@ -216,10 +217,15 @@ async def voice_permissions(
     ctx.require("CONNECT_VOICE")
     from app.services.permissions import has_permission
 
+    manage_channels = await has_permission(
+        db, ctx.server_id, ctx.user.id, "MANAGE_CHANNELS"
+    )
     return {
-        "manage_channels": await has_permission(
-            db, ctx.server_id, ctx.user.id, "MANAGE_CHANNELS"
-        )
+        "manage_channels": manage_channels,
+        "mute_members": manage_channels
+        or await has_permission(db, ctx.server_id, ctx.user.id, "MUTE_MEMBERS"),
+        "deafen_members": manage_channels
+        or await has_permission(db, ctx.server_id, ctx.user.id, "DEAFEN_MEMBERS"),
     }
 
 
@@ -246,23 +252,39 @@ async def moderate_participant(
     server_id = parts[1]
     from app.services.permissions import has_permission
 
-    if not await has_permission(db, server_id, user.id, "MANAGE_CHANNELS"):
-        raise forbidden("MANAGE_CHANNELS")
+    action = body.get("action", "mute")
+    manage_channels = await has_permission(db, server_id, user.id, "MANAGE_CHANNELS")
+    if action in {"deafen", "undeafen"}:
+        allowed = manage_channels or await has_permission(
+            db, server_id, user.id, "DEAFEN_MEMBERS"
+        )
+        required = "DEAFEN_MEMBERS"
+    elif action in {"mute", "unmute", "camera_on", "camera_off", "screen_on", "screen_off"}:
+        allowed = manage_channels or await has_permission(
+            db, server_id, user.id, "MUTE_MEMBERS"
+        )
+        required = "MUTE_MEMBERS"
+    else:
+        allowed = manage_channels
+        required = "MANAGE_CHANNELS"
+    if not allowed:
+        raise forbidden(required)
 
     row = await db.get(VoiceParticipant, (room, identity))
     if row is None:
         raise not_found("参与者")
 
-    action = body.get("action", "mute")
     roomservice_ok = False
-    if livekit_rooms.enabled():
+    if livekit_rooms.enabled() and action not in {"deafen", "undeafen"}:
         # 真实部署：先调 RoomService，成功后状态由 webhook 回写
         if action == "remove":
             roomservice_ok = await livekit_rooms.remove_participant(room, identity)
         elif action in {"mute", "unmute"}:
             roomservice_ok = await livekit_rooms.mute_published_track(room, identity, action == "mute")
 
-    if not roomservice_ok:
+    if action in {"deafen", "undeafen"}:
+        row.server_deaf = action == "deafen"
+    elif not roomservice_ok:
         # 未启用或 RoomService 不可达：回退 Demo 投影
         if action == "remove":
             await db.delete(row)
@@ -282,6 +304,8 @@ async def moderate_participant(
         "camera_on": "开启摄像头",
         "screen_off": "停止共享",
         "screen_on": "开启共享",
+        "deafen": "服务器 Deafen",
+        "undeafen": "解除服务器 Deafen",
     }
     target_user = await db.get(User, identity)
     target_name = target_user.display_name if target_user else identity

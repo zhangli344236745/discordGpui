@@ -148,6 +148,7 @@
 | M130 | 多个入群问题 | Multi Join Questions | `multi-join-questions` | ✅ 已完成 |
 | M131 | 审核备注归档与恢复 | Member Notes Archive | `member-notes-archive` | ✅ 已完成 |
 | M132 | 语音 Deafen 真实静音与同步 | Voice Deafen Sync | `voice-deafen-sync` | ✅ 已完成 |
+| M133 | 语音治理权限与服务器 Deafen | Voice Governance | `voice-governance-permissions` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -882,6 +883,13 @@
 - 引擎启动/重连按已保存耳机偏好下发 Deafen；底栏与语音房间/群组通话新增耳机开关。
 - `voice_participants.deaf` 与 `group_call_participants.deaf` 字段及迁移，语音与群组通话状态接口同步并返回 `deaf`。
 - 语音房间与群组通话参与者行展示本人 Deafen 或他人 `deaf` 图标。
+
+### M133 语音治理权限与服务器 Deafen（完成）
+
+- 新增 `MUTE_MEMBERS`、`DEAFEN_MEMBERS` 权限（共 15 项），旧 `MANAGE_CHANNELS` 继续兼容；角色模板与种子同步。
+- 语音治理按动作校验权限，新增 `deafen`/`undeafen` 动作与 `voice_participants.server_deaf`。
+- 被服务器 Deafen 的成员强制静音全部远端音频且无法自行解除，管理员解除后恢复本地偏好。
+- 语音房间按有效权限显示静音、关闭画面/共享、服务器 Deafen 与移出按钮。
 
 
 

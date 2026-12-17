@@ -721,6 +721,8 @@ pub struct VoiceParticipantDto {
     #[serde(default)]
     pub deaf: bool,
     #[serde(default)]
+    pub server_deaf: bool,
+    #[serde(default)]
     pub joined_at: String,
 }
 
@@ -732,6 +734,10 @@ fn default_true() -> bool {
 pub struct VoicePermissionsDto {
     #[serde(default)]
     pub manage_channels: bool,
+    #[serde(default)]
+    pub mute_members: bool,
+    #[serde(default)]
+    pub deafen_members: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

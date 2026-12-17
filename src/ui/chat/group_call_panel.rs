@@ -385,18 +385,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 cx,
             ))
             .child(control(
-                if app.headphones_on {
+                if !app.voice_deafened() {
                     IconName::Headphones
                 } else {
                     IconName::HeadphoneOff
                 },
-                crate::i18n::t(if app.headphones_on {
+                crate::i18n::t(if !app.voice_deafened() {
                     "关闭耳机"
                 } else {
                     "开启耳机"
                 }),
                 "group-call-deafen",
-                !app.headphones_on,
+                app.voice_deafened(),
                 false,
                 Box::new(|this, _, cx| this.toggle_headphones(cx)),
                 cx,
@@ -469,7 +469,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         let mic_on = participant.mic_on && !participant.muted;
         let camera_on = participant.camera_on;
         let screen_on = participant.screen_on;
-        let deaf = participant.deaf || (participant.id == me_id && !app.headphones_on);
+        let deaf = participant.deaf || (participant.id == me_id && app.voice_deafened());
         let speaking = app
             .active_speakers
             .iter()

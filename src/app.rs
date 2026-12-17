@@ -1518,6 +1518,9 @@ pub struct DiscordApp {
     /// join 请求在途：避免 READY 重连校准与首次加入并发重复 join。
     pub(crate) voice_joining: bool,
     pub(crate) voice_can_moderate: bool,
+    pub(crate) voice_can_mute: bool,
+    pub(crate) voice_can_deafen: bool,
+    pub(crate) voice_server_deafened: bool,
     pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
@@ -4162,6 +4165,9 @@ impl DiscordApp {
             voice_autojoin_done: false,
             voice_joining: false,
             voice_can_moderate: false,
+            voice_can_mute: false,
+            voice_can_deafen: false,
+            voice_server_deafened: false,
             soundboard_sounds: Vec::new(),
             soundboard_open: false,
             soundboard_notice: None,
@@ -17764,8 +17770,15 @@ impl DiscordApp {
                                     camera: participant.camera,
                                     screen: participant.screen,
                                     deaf: participant.deaf,
+                                    server_deaf: participant.server_deaf,
                                 });
                             }
+                            let self_server_deaf = join
+                                .participants
+                                .iter()
+                                .find(|participant| participant.user_id == app.remote.me_id)
+                                .is_some_and(|participant| participant.server_deaf);
+                            app.apply_self_server_deaf(self_server_deaf);
                             app.fetch_voice_permissions(cx);
                             app.refresh_soundboard(cx);
                         }
@@ -17798,6 +17811,9 @@ impl DiscordApp {
         self.voice_camera_on = false;
         self.voice_screen_on = false;
         self.voice_can_moderate = false;
+        self.voice_can_mute = false;
+        self.voice_can_deafen = false;
+        self.voice_server_deafened = false;
         self.screen_paused = false;
         self.screen_target_last = None;
         self.voice_participants.clear();
@@ -17995,7 +18011,7 @@ impl DiscordApp {
                 });
             let _ = handle
                 .commands
-                .send_blocking(crate::voice::VoiceCommand::SetDeafen(!self.headphones_on));
+                .send_blocking(crate::voice::VoiceCommand::SetDeafen(self.voice_deafened()));
             for identity in &self.voice_local_muted {
                 let _ = handle
                     .commands
@@ -18206,6 +18222,7 @@ impl DiscordApp {
                                 camera: participant.camera,
                                 screen: participant.screen,
                                 deaf: participant.deaf,
+                                server_deaf: participant.server_deaf,
                             });
                         }
                         app.fetch_voice_permissions(cx);
@@ -18233,8 +18250,15 @@ impl DiscordApp {
                                 camera: participant.camera,
                                 screen: participant.screen,
                                 deaf: participant.deaf,
+                                server_deaf: participant.server_deaf,
                             });
                         }
+                        let self_server_deaf = join
+                            .participants
+                            .iter()
+                            .find(|participant| participant.user_id == app.remote.me_id)
+                            .is_some_and(|participant| participant.server_deaf);
+                        app.apply_self_server_deaf(self_server_deaf);
                         app.fetch_voice_permissions(cx);
                         cx.notify();
                     }
@@ -18258,6 +18282,7 @@ impl DiscordApp {
                 camera: false,
                 screen: false,
                 deaf: false,
+                server_deaf: false,
             })
             .collect()
     }
@@ -19428,6 +19453,8 @@ impl DiscordApp {
             let _ = this.update(cx, |app, cx| {
                 if let Ok(permissions) = result {
                     app.voice_can_moderate = permissions.manage_channels;
+                    app.voice_can_mute = permissions.mute_members;
+                    app.voice_can_deafen = permissions.deafen_members;
                     cx.notify();
                 }
             });
@@ -19450,6 +19477,10 @@ impl DiscordApp {
                 .await;
             let _ = this.update(cx, |app, cx| {
                 if let Ok(rows) = result {
+                    let self_server_deaf = rows
+                        .iter()
+                        .find(|participant| participant.user_id == app.remote.me_id)
+                        .is_some_and(|participant| participant.server_deaf);
                     app.voice_participants = rows
                         .into_iter()
                         .map(|participant| VoiceParticipant {
@@ -19460,8 +19491,10 @@ impl DiscordApp {
                             camera: participant.camera,
                             screen: participant.screen,
                             deaf: participant.deaf,
+                            server_deaf: participant.server_deaf,
                         })
                         .collect();
+                    app.apply_self_server_deaf(self_server_deaf);
                     cx.notify();
                 }
             });
@@ -29282,6 +29315,7 @@ impl DiscordApp {
                     if let Some(participants) = data.get("participants").and_then(|value| value.as_array()) {
                         self.voice_participants.clear();
                         let mut self_mic = None;
+                        let mut self_server_deaf = None;
                         for participant in participants {
                             let name = participant
                                 .get("name")
@@ -29309,10 +29343,15 @@ impl DiscordApp {
                                 .get("deaf")
                                 .and_then(|value| value.as_bool())
                                 .unwrap_or(false);
+                            let server_deaf = participant
+                                .get("server_deaf")
+                                .and_then(|value| value.as_bool())
+                                .unwrap_or(false);
                             if !self.remote.me_id.is_empty()
                                 && user_id == self.remote.me_id
                             {
                                 self_mic = Some(mic);
+                                self_server_deaf = Some(server_deaf);
                             }
                             self.voice_participants.push(VoiceParticipant {
                                 user_id,
@@ -29322,7 +29361,11 @@ impl DiscordApp {
                                 camera,
                                 screen,
                                 deaf,
+                                server_deaf,
                             });
+                        }
+                        if let Some(server_deaf) = self_server_deaf {
+                            self.apply_self_server_deaf(server_deaf);
                         }
                         if self_mic == Some(false) && self.mic_on {
                             self.mic_on = false;
@@ -32596,9 +32639,36 @@ impl DiscordApp {
         .detach();
     }
 
+    /// 有效 Deafen：本地耳机按钮关闭或管理员对该成员启用服务器 Deafen。
+    pub(crate) fn voice_deafened(&self) -> bool {
+        !self.headphones_on || self.voice_server_deafened
+    }
+
+    fn apply_self_server_deaf(&mut self, server_deaf: bool) {
+        if self.voice_server_deafened == server_deaf {
+            return;
+        }
+        self.voice_server_deafened = server_deaf;
+        if server_deaf {
+            self.voice_notice = Some("管理员已对你启用服务器 Deafen".into());
+        }
+        let effective = self.voice_deafened();
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetDeafen(effective));
+        }
+    }
+
     pub(crate) fn toggle_headphones(&mut self, cx: &mut Context<Self>) {
+        if self.voice_server_deafened {
+            self.voice_notice =
+                Some("管理员已对你启用服务器 Deafen，无法自行解除".into());
+            cx.notify();
+            return;
+        }
         self.headphones_on = !self.headphones_on;
-        let deaf = !self.headphones_on;
+        let deaf = self.voice_deafened();
         if let Some(handle) = &self.voice_handle {
             let _ = handle
                 .commands
@@ -32607,6 +32677,44 @@ impl DiscordApp {
         self.sync_voice_state(cx);
         self.sync_dm_call_state(cx);
         self.sync_group_call_state(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_voice_participant_deafen(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(participant) = self.voice_participants.get_mut(index) else {
+            return;
+        };
+        if participant.user_id.is_empty() {
+            return;
+        }
+        let user_id = participant.user_id.clone();
+        let next = !participant.server_deaf;
+        participant.server_deaf = next;
+        let Some(room) = self.voice_room.clone() else {
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        let action = if next { "deafen" } else { "undeafen" };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::moderate_voice_participant(&room, &user_id, action), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(error) = result {
+                    app.automod_notice =
+                        Some(format!("服务器 Deafen 操作失败：{}", error.user_message()));
+                    app.refresh_voice_participants(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 

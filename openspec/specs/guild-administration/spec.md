@@ -99,7 +99,7 @@
 
 ### Requirement: 权限矩阵读写
 
-系统 SHALL 提供角色 × 13 项权限的三态矩阵（`inherit/allow/deny`）。读取 MUST 只返回非 `inherit` 的项；写入 MUST 要求 `MANAGE_ROLES`（所有者短路），并拒绝未知权限名。
+系统 SHALL 提供角色 × 15 项权限的三态矩阵（`inherit/allow/deny`）。读取 MUST 只返回非 `inherit` 的项；写入 MUST 要求 `MANAGE_ROLES`（所有者短路），并拒绝未知权限名。
 
 #### Scenario: 读取矩阵
 
@@ -113,7 +113,7 @@
 
 #### Scenario: 未知权限
 
-- **WHEN** 请求体包含不在 13 项清单里的权限名
+- **WHEN** 请求体包含不在 15 项清单里的权限名
 - **THEN** 系统返回 400 `VALIDATION_ERROR`，整个批次不落库
 
 ### Requirement: 频道级权限覆盖
@@ -395,7 +395,7 @@
 #### Scenario: 键位一致
 
 - **WHEN** 客户端读取或写入角色权限矩阵
-- **THEN** 13 项权限键与服务端 `ALL_PERMISSIONS` 完全一致
+- **THEN** 15 项权限键（含 `MUTE_MEMBERS`、`DEAFEN_MEMBERS`）与服务端 `ALL_PERMISSIONS` 完全一致
 
 #### Scenario: 查看成员权限
 
@@ -419,7 +419,7 @@
 
 ### Requirement: 角色权限预设
 
-权限页 SHALL 提供只读、成员、版主、管理员四个角色模板，套用后 MUST 批量保存当前角色的 13 项权限。
+权限页 SHALL 提供只读、成员、版主、管理员四个角色模板，套用后 MUST 批量保存当前角色的 15 项权限。
 
 #### Scenario: 套用成员
 
@@ -429,12 +429,12 @@
 #### Scenario: 套用版主
 
 - **WHEN** 管理员点击「版主」模板
-- **THEN** 在成员基础上允许管理消息、移出与封禁成员
+- **THEN** 在成员基础上允许管理消息、静音成员、Deafen 成员、移出与封禁成员
 
 #### Scenario: 套用管理员
 
 - **WHEN** 管理员点击「管理员」模板
-- **THEN** 13 项权限全部允许
+- **THEN** 15 项权限全部允许
 
 #### Scenario: 微调
 

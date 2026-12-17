@@ -86,13 +86,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .items_center()
                 .justify_center()
                 .rounded(px(4.))
-                .text_color(if app.headphones_on {
+                .text_color(if !app.voice_deafened() {
                     rgb(palette::text_message())
                 } else {
                     rgb(palette::danger())
                 })
                 .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                .child(ico(IconName::Headphones, Size::Small))
+                .child(ico(
+                    if !app.voice_deafened() {
+                        IconName::Headphones
+                    } else {
+                        IconName::HeadphoneOff
+                    },
+                    Size::Small,
+                ))
                 .id("sidebar-toggle-headphones")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.toggle_headphones(cx);

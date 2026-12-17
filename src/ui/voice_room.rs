@@ -273,7 +273,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         Size::XSmall,
                     )),
             )
-            .when(!app.headphones_on, |el| {
+            .when(app.voice_deafened(), |el| {
                 el.child(
                     div()
                         .text_color(rgb(palette::danger()))
@@ -286,11 +286,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         let muted = participant.muted;
         let camera = participant.camera;
         let screen = participant.screen;
+        let server_deaf = participant.server_deaf;
         let speaking = app
             .active_speakers
             .iter()
             .any(|name| name == participant.name);
-        let manageable = !participant.user_id.is_empty() && app.voice_can_moderate;
+        let can_mute = !participant.user_id.is_empty() && app.voice_can_mute;
+        let can_deafen = !participant.user_id.is_empty() && app.voice_can_deafen;
+        let can_remove = !participant.user_id.is_empty() && app.voice_can_moderate;
         let local_muted = app.voice_local_muted.contains(participant.name);
         let mute_name = participant.name.to_string();
         rows = rows.child(
@@ -352,6 +355,46 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             this.toggle_voice_local_mute(&mute_name, cx);
                         })),
                 )
+                .when(can_deafen || server_deaf, |el| {
+                    let icon = if server_deaf {
+                        IconName::EarOff
+                    } else {
+                        IconName::Ear
+                    };
+                    if can_deafen {
+                        el.child(
+                            div()
+                                .w(px(20.))
+                                .h(px(20.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(3.))
+                                .text_color(rgb(if server_deaf {
+                                    palette::danger()
+                                } else {
+                                    palette::text_dim()
+                                }))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .child(ico(icon, Size::XSmall))
+                                .id(format!("voice-server-deafen-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.toggle_voice_participant_deafen(index, cx);
+                                })),
+                        )
+                    } else {
+                        el.child(
+                            div()
+                                .w(px(20.))
+                                .h(px(20.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_color(rgb(palette::danger()))
+                                .child(ico(IconName::EarOff, Size::XSmall)),
+                        )
+                    }
+                })
                 .when(camera, |el| {
                     let icon = div()
                         .w(px(20.))
@@ -362,7 +405,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .rounded(px(3.))
                         .text_color(rgb(palette::text_dim()))
                         .child(ico(IconName::Video, Size::XSmall));
-                    if manageable {
+                    if can_mute {
                         el.child(
                             icon.id(format!("voice-camera-off-{index}"))
                                 .hover(|el| {
@@ -387,7 +430,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .rounded(px(3.))
                         .text_color(rgb(palette::accent()))
                         .child(ico(IconName::ScreenShare, Size::XSmall));
-                    if manageable {
+                    if can_mute {
                         el.child(
                             icon.id(format!("voice-screen-off-{index}"))
                                 .hover(|el| {
@@ -402,7 +445,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         el.child(icon)
                     }
                 })
-                .when(manageable, |el| {
+                .when(can_mute, |el| {
                     el.child(
                         div()
                             .w(px(20.))
@@ -426,7 +469,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 this.toggle_participant_mute(index, cx);
                             })),
                     )
-                    .child(
+                })
+                .when(can_remove, |el| {
+                    el.child(
                         div()
                             .w(px(20.))
                             .h(px(20.))
@@ -444,6 +489,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.remove_voice_participant(index, cx);
                             })),
+                    )
+                })
+                .when(server_deaf, |el| {
+                    el.child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::danger()))
+                            .child(crate::i18n::t("服务器 Deafen")),
                     )
                 })
                 .when(muted, |el| {
@@ -726,19 +779,19 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .items_center()
                         .justify_center()
                         .rounded(px(4.))
-                        .bg(if app.headphones_on {
+                        .bg(if !app.voice_deafened() {
                             rgb(palette::bg_rail())
                         } else {
                             rgb(palette::danger())
                         })
-                        .text_color(if app.headphones_on {
+                        .text_color(if !app.voice_deafened() {
                             rgb(palette::text_secondary())
                         } else {
                             rgb(palette::WHITE)
                         })
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
                         .child(ico(
-                            if app.headphones_on {
+                            if !app.voice_deafened() {
                                 IconName::Headphones
                             } else {
                                 IconName::HeadphoneOff

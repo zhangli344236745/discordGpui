@@ -1450,6 +1450,18 @@ pub const PERMISSIONS: &[PermissionDef] = &[
         group: PermissionGroup::Voice,
     },
     PermissionDef {
+        key: "MUTE_MEMBERS",
+        label: "静音成员",
+        hint: "服务器静音成员并关闭其摄像头或共享",
+        group: PermissionGroup::Voice,
+    },
+    PermissionDef {
+        key: "DEAFEN_MEMBERS",
+        label: "Deafen 成员",
+        hint: "让成员无法听到语音中的其他人",
+        group: PermissionGroup::Voice,
+    },
+    PermissionDef {
         key: "MANAGE_MESSAGES",
         label: "管理消息",
         hint: "删除他人消息与置顶消息",
@@ -1509,6 +1521,8 @@ mod permission_tests {
                 "MENTION_EVERYONE",
                 "CONNECT_VOICE",
                 "SPEAK",
+                "MUTE_MEMBERS",
+                "DEAFEN_MEMBERS",
                 "MANAGE_MESSAGES",
                 "MANAGE_CHANNELS",
                 "MANAGE_ROLES",
@@ -2061,6 +2075,8 @@ pub struct VoiceParticipant {
     pub screen: bool,
     /// 服务端已 Deafen（关闭全部远端声音）；本地开关只读展示。
     pub deaf: bool,
+    /// 管理员对该成员启用服务器 Deafen；本人无法自行解除。
+    pub server_deaf: bool,
 }
 
 /// 成员栏角色分组：由 app 层按角色聚合成员后供视图渲染。
@@ -3545,10 +3561,10 @@ impl RolePermissionPreset {
     }
 }
 
-/// 角色模板的 13 项权限状态，顺序与 `PERMISSIONS` 一致。
+/// 角色模板的 15 项权限状态，顺序与 `PERMISSIONS` 一致。
 pub fn role_permission_preset(
     preset: RolePermissionPreset,
-) -> [(&'static str, PermissionState); 13] {
+) -> [(&'static str, PermissionState); 15] {
     use PermissionState::{Allow, Deny, Unset};
     use RolePermissionPreset::{Admin, Member, Moderator, ReadOnly};
     let member = [
@@ -3558,6 +3574,8 @@ pub fn role_permission_preset(
         ("MENTION_EVERYONE", Allow),
         ("CONNECT_VOICE", Allow),
         ("SPEAK", Allow),
+        ("MUTE_MEMBERS", Unset),
+        ("DEAFEN_MEMBERS", Unset),
         ("MANAGE_MESSAGES", Unset),
         ("MANAGE_CHANNELS", Unset),
         ("MANAGE_ROLES", Unset),
@@ -3574,6 +3592,8 @@ pub fn role_permission_preset(
             ("MENTION_EVERYONE", Deny),
             ("CONNECT_VOICE", Unset),
             ("SPEAK", Unset),
+            ("MUTE_MEMBERS", Deny),
+            ("DEAFEN_MEMBERS", Deny),
             ("MANAGE_MESSAGES", Deny),
             ("MANAGE_CHANNELS", Deny),
             ("MANAGE_ROLES", Deny),
@@ -3590,6 +3610,8 @@ pub fn role_permission_preset(
             ("MENTION_EVERYONE", Allow),
             ("CONNECT_VOICE", Allow),
             ("SPEAK", Allow),
+            ("MUTE_MEMBERS", Allow),
+            ("DEAFEN_MEMBERS", Allow),
             ("MANAGE_MESSAGES", Allow),
             ("MANAGE_CHANNELS", Unset),
             ("MANAGE_ROLES", Unset),
@@ -3605,6 +3627,8 @@ pub fn role_permission_preset(
             ("MENTION_EVERYONE", Allow),
             ("CONNECT_VOICE", Allow),
             ("SPEAK", Allow),
+            ("MUTE_MEMBERS", Allow),
+            ("DEAFEN_MEMBERS", Allow),
             ("MANAGE_MESSAGES", Allow),
             ("MANAGE_CHANNELS", Allow),
             ("MANAGE_ROLES", Allow),

@@ -1,4 +1,4 @@
-"""权限矩阵求解。界面里的 13 项权限在这里变成真正的门禁。
+"""权限矩阵求解。界面里的 15 项权限在这里变成真正的门禁。
 
 计算顺序：owner/ADMINISTRATOR 短路 → @everyone 基线 → 成员角色叠加 →
 频道级覆盖（deny 优先）。所有写接口先过这里，读接口用 visible_channel_ids()
@@ -24,6 +24,8 @@ PERMISSIONS: tuple[str, ...] = (
     "MENTION_EVERYONE",
     "CONNECT_VOICE",
     "SPEAK",
+    "MUTE_MEMBERS",
+    "DEAFEN_MEMBERS",
     "ADMINISTRATOR",
 )
 

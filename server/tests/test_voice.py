@@ -2,7 +2,7 @@ import jwt
 from httpx import AsyncClient
 
 from app.config import settings
-from tests.conftest import auth_headers
+from tests.conftest import add_member, auth_headers, register
 
 
 async def _voice_channel(client: AsyncClient, headers: dict) -> tuple[str, str]:
@@ -31,6 +31,7 @@ async def test_join_voice_returns_livekit_token(client: AsyncClient) -> None:
     assert len(body["participants"]) == 1
     assert body["participants"][0]["mic"] is True
     assert body["participants"][0]["deaf"] is False
+    assert body["participants"][0]["server_deaf"] is False
 
 
 async def test_voice_state_and_leave(client: AsyncClient) -> None:
@@ -87,4 +88,139 @@ async def test_voice_permissions_for_owner(client: AsyncClient) -> None:
     _, channel_id = await _voice_channel(client, headers)
     resp = await client.get(f"/api/v1/channels/{channel_id}/voice/permissions", headers=headers)
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"manage_channels": True}
+    assert resp.json() == {
+        "manage_channels": True,
+        "mute_members": True,
+        "deafen_members": True,
+    }
+
+
+
+async def test_voice_moderation_permissions_and_server_deafen(
+    client: AsyncClient, world: dict
+) -> None:
+    alice = world["alice"]
+    bob = world["bob"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await add_member(server_id, bob_id)
+    # 使用同一服务器下新建的语音频道，避免混淆
+    channel_id = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/channels",
+            headers=alice,
+            json={"name": "治理语音", "kind": "voice"},
+        )
+    ).json()["id"]
+    room = (
+        await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=alice)
+    ).json()["room"]
+
+    target_tokens = await register(client, "voice-target@example.com")
+    target = {"Authorization": f"Bearer {target_tokens['access_token']}"}
+    target_id = (await client.get("/api/v1/users/@me", headers=target)).json()["id"]
+    await add_member(server_id, target_id)
+    joined = await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=target)
+    assert joined.status_code == 200, joined.text
+    assert next(p for p in joined.json()["participants"] if p["user_id"] == target_id)[
+        "server_deaf"
+    ] is False
+
+    role = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=alice, json={"name": "语音版主"}
+    )
+    assert role.status_code == 201, role.text
+    role_id = role.json()["id"]
+    assigned = await client.put(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/roles/{role_id}",
+        headers=alice,
+        json={"assigned": True},
+    )
+    assert assigned.status_code == 200, assigned.text
+    grant = await client.put(
+        f"/api/v1/servers/{server_id}/permissions",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "MUTE_MEMBERS", "state": "allow"}
+            ]
+        },
+    )
+    assert grant.status_code == 200, grant.text
+
+    perms = await client.get(f"/api/v1/channels/{channel_id}/voice/permissions", headers=bob)
+    assert perms.json() == {
+        "manage_channels": False,
+        "mute_members": True,
+        "deafen_members": False,
+    }
+    muted = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "mute"},
+    )
+    assert muted.status_code == 200, muted.text
+    participants = (
+        await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
+    ).json()
+    target_row = next(p for p in participants if p["user_id"] == target_id)
+    assert target_row["mic"] is False
+    assert target_row["server_deaf"] is False
+
+    need_deafen = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "deafen"},
+    )
+    assert need_deafen.status_code == 403, need_deafen.text
+    need_remove = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "remove"},
+    )
+    assert need_remove.status_code == 403, need_remove.text
+
+    grant2 = await client.put(
+        f"/api/v1/servers/{server_id}/permissions",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "MUTE_MEMBERS", "state": "allow"},
+                {"role_id": role_id, "permission": "DEAFEN_MEMBERS", "state": "allow"},
+            ]
+        },
+    )
+    assert grant2.status_code == 200, grant2.text
+    deafened = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "deafen"},
+    )
+    assert deafened.status_code == 200, deafened.text
+    participants = (
+        await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
+    ).json()
+    assert next(p for p in participants if p["user_id"] == target_id)["server_deaf"] is True
+
+    # 本人状态上报不会清除管理员 Deafen
+    self_update = await client.put(
+        f"/api/v1/voice/{room}/me",
+        headers=target,
+        json={"deaf": False, "mic": True},
+    )
+    assert self_update.status_code == 204, self_update.text
+    participants = (
+        await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
+    ).json()
+    assert next(p for p in participants if p["user_id"] == target_id)["server_deaf"] is True
+
+    undeafened = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "undeafen"},
+    )
+    assert undeafened.status_code == 200, undeafened.text
+    participants = (
+        await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
+    ).json()
+    assert next(p for p in participants if p["user_id"] == target_id)["server_deaf"] is False
