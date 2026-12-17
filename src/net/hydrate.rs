@@ -637,6 +637,7 @@ fn channel_from(dto: &ChannelDto, unread: u32) -> Channel {
         topic: dto.topic.clone(),
         notify: notify_level(&dto.notify_level),
         user_limit: dto.user_limit.min(99) as u8,
+        voice_status: dto.voice_status.clone(),
     }
 }
 

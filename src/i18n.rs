@@ -387,6 +387,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "语音频道人数上限" => "Voice channel user limit",
         "设置人数上限" => "Set user limit",
         "保存人数上限失败" => "Failed to save user limit",
+        "设置语音频道状态" => "Set voice channel status",
+        "保存语音频道状态失败" => "Failed to save voice channel status",
         "没有其他语音频道" => "No other voice channels",
         "移动语音成员失败" => "Failed to move voice member",
         "已移动语音成员" => "Voice member moved",

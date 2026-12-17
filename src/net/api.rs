@@ -1698,6 +1698,14 @@ pub fn patch_channel(
         .with_body(Value::Object(body))
 }
 
+pub fn set_voice_channel_status(channel_id: &str, status: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/channels/{channel_id}/voice-status"),
+    )
+    .with_body(json!({ "status": status }))
+}
+
 pub fn set_channel_notify(channel_id: &str, level: &str) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/channels/{channel_id}/notify"))
         .with_body(json!({ "notify_level": level }))

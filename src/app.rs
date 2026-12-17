@@ -49,7 +49,8 @@ use crate::ui::{
     message_requests_panel, profile_card,
     server_folder_dialog, server_menu, server_rail,
     login, member_menu, screen_picker, search_center, server_settings, settings, status_menu,
-    stage, topic_dialog, voice_history_panel, voice_limit_dialog, voice_room, voice_status, welcome,
+    stage, topic_dialog, voice_history_panel, voice_limit_dialog, voice_room, voice_status,
+    voice_status_dialog, welcome,
 };
 
 /// 启动 / 登录阶段：检查后端 → 登录页 → 首屏同步 → 主界面。
@@ -1248,6 +1249,10 @@ pub struct DiscordApp {
     pub(crate) edit_voice_limit_target: String,
     pub(crate) voice_limit_input: Entity<InputState>,
     pub(crate) voice_limit_notice: Option<String>,
+    pub(crate) show_edit_voice_status: bool,
+    pub(crate) edit_voice_status_target: String,
+    pub(crate) voice_status_input: Entity<InputState>,
+    pub(crate) voice_status_notice: Option<String>,
 
     // 服务器下拉菜单（邀请 / 通知 / 静音 / 标记已读 / 创建频道 / 离开）与邀请弹层。
     pub(crate) show_server_menu: bool,
@@ -2915,6 +2920,8 @@ impl DiscordApp {
         let topic_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入频道主题"));
         let voice_limit_input = cx
             .new(|cx| InputState::new(window, cx).placeholder("0–99，0 表示不限"));
+        let voice_status_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder("输入语音频道状态（最多 100 字）"));
         let invite_input = cx.new(|cx| InputState::new(window, cx).placeholder("邀请链接"));
         let category_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入分类名称"));
@@ -3609,6 +3616,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&voice_status_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.save_voice_channel_status(window, cx);
+            }
+        })
+        .detach();
 
         let (net, auth_status) = match NetConfig::from_env() {
             Ok(config) if !config.demo => (Some(Arc::new(NetClient::spawn(config))), AuthStatus::Checking),
@@ -3943,6 +3956,10 @@ impl DiscordApp {
             edit_voice_limit_target: String::new(),
             voice_limit_input,
             voice_limit_notice: None,
+            show_edit_voice_status: false,
+            edit_voice_status_target: String::new(),
+            voice_status_input,
+            voice_status_notice: None,
             show_server_menu: false,
             self_roles: Vec::new(),
             server_notify_page: false,
@@ -6730,6 +6747,9 @@ impl DiscordApp {
         self.show_edit_voice_limit = false;
         self.edit_voice_limit_target.clear();
         self.voice_limit_notice = None;
+        self.show_edit_voice_status = false;
+        self.edit_voice_status_target.clear();
+        self.voice_status_notice = None;
         self.show_server_menu = false;
         self.show_invite = false;
         self.category_menu = None;
@@ -7170,6 +7190,17 @@ impl DiscordApp {
                 self.servers[self.active_server].categories[ci].channels[chi].user_limit
             })
             .unwrap_or(0)
+    }
+
+    /// 语音频道状态文本；空字符串表示未设置。
+    pub(crate) fn channel_voice_status_of(&self, name: &str) -> String {
+        self.channel_position(name)
+            .map(|(ci, chi)| {
+                self.servers[self.active_server].categories[ci].channels[chi]
+                    .voice_status
+                    .clone()
+            })
+            .unwrap_or_default()
     }
 
     /// 频道未读数，决定菜单里「标记为已读」是否高亮可用。
@@ -8367,6 +8398,106 @@ impl DiscordApp {
         self.show_edit_voice_limit = false;
         self.edit_voice_limit_target.clear();
         self.voice_limit_notice = None;
+    }
+
+    /// 打开语音频道状态弹层，预填当前状态。
+    pub(crate) fn open_voice_status_editor(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(name) = self.channel_menu.take().map(|menu| menu.name) else {
+            return;
+        };
+        if !matches!(
+            self.channel_kind(&name),
+            Some(ChannelKind::Voice) | Some(ChannelKind::Stage)
+        ) {
+            cx.notify();
+            return;
+        }
+        let status = self.channel_voice_status_of(&name);
+        self.voice_status_input
+            .update(cx, |input, cx| input.set_value(status, window, cx));
+        self.edit_voice_status_target = name;
+        self.voice_status_notice = None;
+        self.show_edit_voice_status = true;
+        cx.notify();
+    }
+
+    /// 保存语音频道状态：空值清空；乐观更新本地频道，失败回滚。
+    pub(crate) fn save_voice_channel_status(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let status = self.voice_status_input.read(cx).value().trim().to_string();
+        if status.chars().count() > 100 {
+            self.voice_status_notice = Some("语音频道状态最多 100 个字符".into());
+            cx.notify();
+            return;
+        }
+        let name = self.edit_voice_status_target.clone();
+        if name.is_empty() {
+            return;
+        }
+        let previous = self.channel_voice_status_of(&name);
+        if let Some((ci, chi)) = self.channel_position(&name) {
+            self.servers[self.active_server].categories[ci].channels[chi].voice_status =
+                status.clone();
+        }
+        self.voice_status_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.edit_voice_status_target.clear();
+        self.voice_status_notice = None;
+        self.show_edit_voice_status = false;
+        if self.is_online()
+            && let (Some(channel_id), Some(net)) = (
+                self.remote
+                    .channels
+                    .get(&format!("{}/{}", self.active_server_name(), name))
+                    .cloned(),
+                self.net.clone(),
+            )
+        {
+            let server_index = self.active_server;
+            let channel_name = name.clone();
+            let status_value = status.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::set_voice_channel_status(&channel_id, &status_value),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        if let Some(server) = app.servers.get_mut(server_index) {
+                            for category in &mut server.categories {
+                                if let Some(channel) = category
+                                    .channels
+                                    .iter_mut()
+                                    .find(|channel| channel.name == channel_name)
+                                {
+                                    channel.voice_status = previous.clone();
+                                }
+                            }
+                        }
+                        app.automod_notice =
+                            Some(format!("保存语音频道状态失败：{}", error.user_message()));
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn close_voice_status_editor(&mut self) {
+        self.show_edit_voice_status = false;
+        self.edit_voice_status_target.clear();
+        self.voice_status_notice = None;
     }
 
     /// 删除菜单指向的频道：至少保留一个文字频道，删掉当前频道后回退到第一个文字频道。
@@ -11566,6 +11697,9 @@ impl DiscordApp {
         self.show_edit_voice_limit = false;
         self.edit_voice_limit_target.clear();
         self.voice_limit_notice = None;
+        self.show_edit_voice_status = false;
+        self.edit_voice_status_target.clear();
+        self.voice_status_notice = None;
         self.show_rename_category = false;
         self.show_create_category = false;
         self.show_voice_room = false;
@@ -33175,6 +33309,9 @@ impl DiscordApp {
             })
             .when(self.show_edit_voice_limit, |el| {
                 el.child(voice_limit_dialog::render(self, cx))
+            })
+            .when(self.show_edit_voice_status, |el| {
+                el.child(voice_status_dialog::render(self, cx))
             })
             .when(self.show_appeal, |el| {
                 el.child(chat::appeal_dialog::render(self, cx))

@@ -35,6 +35,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let topic = app.channel_topic_of(&name);
     let slowmode = app.channel_slowmode_of(&name);
     let user_limit = app.channel_user_limit_of(&name);
+    let voice_status = app.channel_voice_status_of(&name);
     let level = app.channel_notify_of(&name);
     let resolved = app.effective_notify_of(&name);
     let favorite = app.is_channel_favorite(&name);
@@ -78,6 +79,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 favorite_up,
                 favorite_down,
                 user_limit,
+                voice_status,
                 cx,
             )
         }
@@ -120,6 +122,7 @@ fn actions_page(
     favorite_up: bool,
     favorite_down: bool,
     user_limit: u8,
+    voice_status: String,
     cx: &mut Context<DiscordApp>,
 ) -> Div {
     let perms_name = name.clone();
@@ -287,24 +290,45 @@ fn actions_page(
             cx,
         ));
     } else {
-        card = card.child(menu_item(
-            IconName::Users,
-            "设置人数上限",
-            Some(
-                div()
-                    .text_size(px(11.))
-                    .text_color(rgb(palette::text_dim()))
-                    .child(if user_limit == 0 {
-                        "不限".to_string()
-                    } else {
-                        format!("{user_limit} 人")
-                    })
-                    .into_any_element(),
-            ),
-            "channel-menu-voice-limit",
-            Box::new(|this, window, cx| this.open_voice_limit_editor(window, cx)),
-            cx,
-        ));
+        card = card
+            .child(menu_item(
+                IconName::MessageSquare,
+                "设置语音频道状态",
+                Some(
+                    div()
+                        .max_w(px(80.))
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(if voice_status.is_empty() {
+                            "未设置".to_string()
+                        } else {
+                            voice_status
+                        })
+                        .into_any_element(),
+                ),
+                "channel-menu-voice-status",
+                Box::new(|this, window, cx| this.open_voice_status_editor(window, cx)),
+                cx,
+            ))
+            .child(menu_item(
+                IconName::Users,
+                "设置人数上限",
+                Some(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(if user_limit == 0 {
+                            "不限".to_string()
+                        } else {
+                            format!("{user_limit} 人")
+                        })
+                        .into_any_element(),
+                ),
+                "channel-menu-voice-limit",
+                Box::new(|this, window, cx| this.open_voice_limit_editor(window, cx)),
+                cx,
+            ));
     }
 
     if !is_voice {

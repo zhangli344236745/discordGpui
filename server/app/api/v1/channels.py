@@ -28,6 +28,7 @@ from app.schemas.message import (
     ChannelOut,
     ChannelPatch,
     ServerTreeOut,
+    VoiceChannelStatusIn,
 )
 from app.services import audit
 from app.services.permissions import effective_permissions
@@ -123,6 +124,7 @@ async def channel_tree(
                 position=ch.position,
                 slowmode_seconds=ch.slowmode_seconds,
                 user_limit=ch.user_limit,
+                voice_status=ch.voice_status,
                 notify_level=st.notify_level if st else "inherit",
                 last_read_message_id=st.last_read_message_id if st else None,
             )
@@ -281,6 +283,41 @@ async def patch_channel(
             else f"设置语音频道人数上限 {body.user_limit}"
         )
         audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"{label} / #{channel.name}", target=channel.id)
+    await db.commit()
+    await bus.to_server(
+        ctx.server_id,
+        Event.CHANNEL_UPDATE,
+        {"channel": ChannelOut.model_validate(channel).model_dump()},
+    )
+    return ChannelOut.model_validate(channel)
+
+
+@router.patch("/channels/{channel_id}/voice-status", response_model=ChannelOut)
+async def set_voice_channel_status(
+    body: VoiceChannelStatusIn,
+    ctx: ChannelContext = Depends(channel_context),
+    db: AsyncSession = Depends(get_db),
+) -> ChannelOut:
+    if ctx.channel.kind not in {"voice", "stage"}:
+        raise not_found("语音频道")
+    perms = await effective_permissions(db, ctx.server_id, ctx.user.id, ctx.channel.id)
+    if "SET_VOICE_CHANNEL_STATUS" not in perms and "MANAGE_CHANNELS" not in perms:
+        raise forbidden("SET_VOICE_CHANNEL_STATUS")
+    channel = ctx.channel
+    status = body.status.strip()
+    channel.voice_status = status
+    audit.log(
+        db,
+        ctx.server_id,
+        ctx.user.id,
+        audit.KIND_CHANNEL,
+        (
+            f"清空了语音频道状态 / #{channel.name}"
+            if not status
+            else f"设置语音频道状态 / #{channel.name} · {status}"
+        ),
+        target=channel.id,
+    )
     await db.commit()
     await bus.to_server(
         ctx.server_id,

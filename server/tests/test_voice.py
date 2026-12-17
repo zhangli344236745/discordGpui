@@ -365,3 +365,91 @@ async def test_voice_channel_user_limit(client: AsyncClient) -> None:
     assert left.status_code == 204
     joined = await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=carol)
     assert joined.status_code == 200, joined.text
+
+
+async def test_voice_channel_status_permissions_and_validation(
+    client: AsyncClient,
+) -> None:
+    owner = await auth_headers(client, "vstatus-owner@example.com")
+    server_id, voice_id = await _voice_channel(client, owner)
+    text = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/channels",
+            headers=owner,
+            json={"name": "状态文字", "kind": "text"},
+        )
+    ).json()
+
+    set_status = await client.patch(
+        f"/api/v1/channels/{voice_id}/voice-status",
+        headers=owner,
+        json={"status": "  周五 8 点开黑  "},
+    )
+    assert set_status.status_code == 200, set_status.text
+    assert set_status.json()["voice_status"] == "周五 8 点开黑"
+    tree = (await client.get(f"/api/v1/servers/{server_id}/channels", headers=owner)).json()
+    assert next(c for c in tree["channels"] if c["id"] == voice_id)["voice_status"] == "周五 8 点开黑"
+
+    cleared = await client.patch(
+        f"/api/v1/channels/{voice_id}/voice-status",
+        headers=owner,
+        json={"status": "   "},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["voice_status"] == ""
+
+    text_denied = await client.patch(
+        f"/api/v1/channels/{text['id']}/voice-status",
+        headers=owner,
+        json={"status": "不可设置"},
+    )
+    assert text_denied.status_code == 404
+    too_long = await client.patch(
+        f"/api/v1/channels/{voice_id}/voice-status",
+        headers=owner,
+        json={"status": "x" * 101},
+    )
+    assert too_long.status_code == 422
+
+    bob_tokens = await register(client, "vstatus-bob@example.com")
+    bob = {"Authorization": f"Bearer {bob_tokens['access_token']}"}
+    bob_id = (await client.get("/api/v1/users/@me", headers=bob)).json()["id"]
+    await add_member(server_id, bob_id)
+    denied = await client.patch(
+        f"/api/v1/channels/{voice_id}/voice-status",
+        headers=bob,
+        json={"status": "越权设置"},
+    )
+    assert denied.status_code == 403
+
+    role = await client.post(
+        f"/api/v1/servers/{server_id}/roles", headers=owner, json={"name": "状态版主"}
+    )
+    role_id = role.json()["id"]
+    assigned = await client.put(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/roles/{role_id}",
+        headers=owner,
+        json={"assigned": True},
+    )
+    assert assigned.status_code == 200, assigned.text
+    grant = await client.put(
+        f"/api/v1/servers/{server_id}/permissions",
+        headers=owner,
+        json={
+            "items": [
+                {
+                    "role_id": role_id,
+                    "permission": "SET_VOICE_CHANNEL_STATUS",
+                    "state": "allow",
+                }
+            ]
+        },
+    )
+    assert grant.status_code == 200, grant.text
+    allowed = await client.patch(
+        f"/api/v1/channels/{voice_id}/voice-status",
+        headers=bob,
+        json={"status": "版主设置"},
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["voice_status"] == "版主设置"

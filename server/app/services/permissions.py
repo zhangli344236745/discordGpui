@@ -27,6 +27,7 @@ PERMISSIONS: tuple[str, ...] = (
     "MUTE_MEMBERS",
     "DEAFEN_MEMBERS",
     "MOVE_MEMBERS",
+    "SET_VOICE_CHANNEL_STATUS",
     "ADMINISTRATOR",
 )
 

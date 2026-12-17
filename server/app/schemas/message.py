@@ -25,6 +25,7 @@ class ChannelOut(BaseModel):
     position: int
     slowmode_seconds: int = 0
     user_limit: int = 0
+    voice_status: str = ""
     notify_level: str = "inherit"
     last_read_message_id: str | None = None
 
@@ -48,6 +49,10 @@ class ChannelPatch(BaseModel):
 
 class ChannelNotifyPatch(BaseModel):
     notify_level: str = Field(pattern="^(all|mentions|none|inherit)$")
+
+
+class VoiceChannelStatusIn(BaseModel):
+    status: str = Field(default="", max_length=100)
 
 
 class CategoryCreate(BaseModel):

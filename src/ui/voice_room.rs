@@ -48,6 +48,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         None => return div().into_any_element(),
     };
     let move_choices = voice_move_choices(app);
+    let voice_channel_status = app.channel_voice_status_of(&channel);
     let screen_count = app
         .voice_participants
         .iter()
@@ -614,7 +615,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .truncate()
                                 .text_size(px(10.))
                                 .text_color(rgb(palette::text_dim()))
-                                .child(server),
+                                .child(if voice_channel_status.is_empty() {
+                                    server
+                                } else {
+                                    format!("{server} · {voice_channel_status}")
+                                }),
                         ),
                 )
                 .child(

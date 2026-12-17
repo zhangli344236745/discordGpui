@@ -761,6 +761,8 @@ pub struct Channel {
     pub notify: NotifyLevel,
     /// 语音/Stage 频道人数上限；0 表示不限。
     pub user_limit: u8,
+    /// 语音/Stage 频道状态文本；空表示未设置。
+    pub voice_status: String,
 }
 
 impl Channel {
@@ -772,6 +774,7 @@ impl Channel {
             topic: topic.into(),
             notify: NotifyLevel::Inherit,
             user_limit: 0,
+            voice_status: String::new(),
         }
     }
 
@@ -783,6 +786,7 @@ impl Channel {
             topic: String::new(),
             notify: NotifyLevel::Inherit,
             user_limit: 0,
+            voice_status: String::new(),
         }
     }
 
@@ -794,6 +798,7 @@ impl Channel {
             topic: String::new(),
             notify: NotifyLevel::Inherit,
             user_limit: 0,
+            voice_status: String::new(),
         }
     }
 
@@ -805,6 +810,7 @@ impl Channel {
             topic: topic.into(),
             notify: NotifyLevel::Inherit,
             user_limit: 0,
+            voice_status: String::new(),
         }
     }
 
@@ -1474,6 +1480,12 @@ pub const PERMISSIONS: &[PermissionDef] = &[
         group: PermissionGroup::Voice,
     },
     PermissionDef {
+        key: "SET_VOICE_CHANNEL_STATUS",
+        label: "设置语音频道状态",
+        hint: "在语音频道下方设置状态文本",
+        group: PermissionGroup::Voice,
+    },
+    PermissionDef {
         key: "MANAGE_MESSAGES",
         label: "管理消息",
         hint: "删除他人消息与置顶消息",
@@ -1536,6 +1548,7 @@ mod permission_tests {
                 "MUTE_MEMBERS",
                 "DEAFEN_MEMBERS",
                 "MOVE_MEMBERS",
+                "SET_VOICE_CHANNEL_STATUS",
                 "MANAGE_MESSAGES",
                 "MANAGE_CHANNELS",
                 "MANAGE_ROLES",
@@ -3576,10 +3589,10 @@ impl RolePermissionPreset {
     }
 }
 
-/// 角色模板的 16 项权限状态，顺序与 `PERMISSIONS` 一致。
+/// 角色模板的 17 项权限状态，顺序与 `PERMISSIONS` 一致。
 pub fn role_permission_preset(
     preset: RolePermissionPreset,
-) -> [(&'static str, PermissionState); 16] {
+) -> [(&'static str, PermissionState); 17] {
     use PermissionState::{Allow, Deny, Unset};
     use RolePermissionPreset::{Admin, Member, Moderator, ReadOnly};
     let member = [
@@ -3592,6 +3605,7 @@ pub fn role_permission_preset(
         ("MUTE_MEMBERS", Unset),
         ("DEAFEN_MEMBERS", Unset),
         ("MOVE_MEMBERS", Unset),
+        ("SET_VOICE_CHANNEL_STATUS", Unset),
         ("MANAGE_MESSAGES", Unset),
         ("MANAGE_CHANNELS", Unset),
         ("MANAGE_ROLES", Unset),
@@ -3611,6 +3625,7 @@ pub fn role_permission_preset(
             ("MUTE_MEMBERS", Deny),
             ("DEAFEN_MEMBERS", Deny),
             ("MOVE_MEMBERS", Deny),
+            ("SET_VOICE_CHANNEL_STATUS", Deny),
             ("MANAGE_MESSAGES", Deny),
             ("MANAGE_CHANNELS", Deny),
             ("MANAGE_ROLES", Deny),
@@ -3630,6 +3645,7 @@ pub fn role_permission_preset(
             ("MUTE_MEMBERS", Allow),
             ("DEAFEN_MEMBERS", Allow),
             ("MOVE_MEMBERS", Allow),
+            ("SET_VOICE_CHANNEL_STATUS", Allow),
             ("MANAGE_MESSAGES", Allow),
             ("MANAGE_CHANNELS", Unset),
             ("MANAGE_ROLES", Unset),
@@ -3648,6 +3664,7 @@ pub fn role_permission_preset(
             ("MUTE_MEMBERS", Allow),
             ("DEAFEN_MEMBERS", Allow),
             ("MOVE_MEMBERS", Allow),
+            ("SET_VOICE_CHANNEL_STATUS", Allow),
             ("MANAGE_MESSAGES", Allow),
             ("MANAGE_CHANNELS", Allow),
             ("MANAGE_ROLES", Allow),

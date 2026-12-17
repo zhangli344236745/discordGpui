@@ -152,6 +152,7 @@
 | M134 | 移动语音成员 | Move Members | `voice-move-members` | ✅ 已完成 |
 | M135 | 服务器静音强制状态 | Server Mute | `voice-server-mute` | ✅ 已完成 |
 | M136 | 语音频道人数上限 | Voice User Limit | `voice-user-limit` | ✅ 已完成 |
+| M137 | 语音频道状态 | Voice Channel Status | `voice-channel-status` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -913,6 +914,12 @@
 - `channels.user_limit` 字段与迁移（0–99，0 表示不限）；非语音/Stage 频道设置返回 400。
 - 加入语音/Stage 时校验人数上限，满员返回 409；房间内成员重连不占新名额，离开后释放。
 - 频道菜单新增「设置人数上限」弹层，乐观保存并在失败时回滚；侧栏与收藏行显示人数上限标签。
+
+### M137 语音频道状态（完成）
+
+- 新增 `SET_VOICE_CHANNEL_STATUS` 权限（共 17 项），角色模板与种子同步。
+- `channels.voice_status` 字段与迁移；`PATCH /channels/{id}/voice-status` 支持设置/清空，校验语音/Stage 类型、权限与 100 字上限，写审计并广播。
+- 频道菜单新增「设置语音频道状态」弹层，乐观保存、失败回滚；侧栏/收藏行第二行与语音房间副标题展示状态。
 
 
 

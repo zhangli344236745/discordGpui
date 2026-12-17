@@ -189,8 +189,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             let muted = channel.notify.is_muted();
             let click_name = name.clone();
             let server_index = app.active_server;
+            let voice_status = if is_voice {
+                channel.voice_status.clone()
+            } else {
+                String::new()
+            };
             let mut row = h_flex()
-                .h(px(34.))
+                .h(if voice_status.is_empty() { px(34.) } else { px(46.) })
                 .mx_2()
                 .px_2()
                 .gap_1()
@@ -210,13 +215,35 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_color(rgb(palette::text_message()))
                 })
                 .child(ico(icon, Size::Small))
-                .child(
+                .child(if voice_status.is_empty() {
                     div()
                         .flex_1()
                         .truncate()
                         .text_size(px(14.))
-                        .child(name),
-                );
+                        .child(name)
+                        .into_any_element()
+                } else {
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(14.))
+                                .child(name)
+                                .into_any_element(),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(10.))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(voice_status)
+                                .into_any_element(),
+                        )
+                        .into_any_element()
+                });
             if is_voice && channel.user_limit > 0 {
                 row = row.child(
                     div()
@@ -361,9 +388,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 let menu_name = name.clone();
                 let server_index = app.active_server;
                 let channel_id = format!("sidebar-channel-{}-{}", app.active_server, name);
+                let voice_status = if is_voice {
+                    channel.voice_status.clone()
+                } else {
+                    String::new()
+                };
 
                 let mut row = h_flex()
-                    .h(px(34.))
+                    .h(if voice_status.is_empty() { px(34.) } else { px(46.) })
                     .mx_2()
                     .px_2()
                     .gap_1()
@@ -383,13 +415,35 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_color(rgb(palette::text_message()))
                     })
                     .child(ico(icon, Size::Small))
-                    .child(
+                    .child(if voice_status.is_empty() {
                         div()
                             .flex_1()
                             .truncate()
                             .text_size(px(14.))
-                            .child(name),
-                    );
+                            .child(name)
+                            .into_any_element()
+                    } else {
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(14.))
+                                    .child(name)
+                                    .into_any_element(),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .child(voice_status)
+                                    .into_any_element(),
+                            )
+                            .into_any_element()
+                    });
                 if is_voice && channel.user_limit > 0 {
                     row = row.child(
                         div()

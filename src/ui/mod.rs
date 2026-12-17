@@ -47,6 +47,7 @@ pub mod voice_history_panel;
 pub mod voice_limit_dialog;
 pub mod voice_room;
 pub mod voice_status;
+pub mod voice_status_dialog;
 pub mod welcome;
 pub mod widgets;
 
