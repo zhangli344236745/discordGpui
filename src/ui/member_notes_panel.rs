@@ -25,13 +25,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     }
     let target = app.member_notes_target.clone();
     let query = app.member_notes_query.trim().to_lowercase();
+    let scope = app.member_notes_scope;
     let filtered: Vec<&crate::data::MemberNote> = app
         .member_notes
         .iter()
         .filter(|note| {
-            query.is_empty()
-                || note.content.to_lowercase().contains(&query)
-                || note.author_name.to_lowercase().contains(&query)
+            let in_scope = match scope {
+                "archived" => note.archived,
+                "all" => true,
+                _ => !note.archived,
+            };
+            in_scope
+                && (query.is_empty()
+                    || note.content.to_lowercase().contains(&query)
+                    || note.author_name.to_lowercase().contains(&query))
         })
         .collect();
     let count = filtered.len();
@@ -120,6 +127,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                 .flex_shrink_0()
                                 .items_center()
                                 .gap_1()
+                                .when(note.archived, |el| {
+                                    el.child(
+                                        div()
+                                            .px_1()
+                                            .py(px(1.))
+                                            .rounded(px(3.))
+                                            .bg(rgb(palette::bg_channel_hover()))
+                                            .text_size(px(10.))
+                                            .text_color(rgb(palette::text_muted()))
+                                            .child(crate::i18n::t("已归档")),
+                                    )
+                                })
                                 .child(
                                     div()
                                         .text_size(px(11.))
@@ -127,7 +146,26 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         .child(short_time(&note.created_at)),
                                 )
                                 .when(note.can_delete, |el| {
+                                    let archived = note.archived;
+                                    let archive_id = note_id.clone();
                                     el.child(filter_chip(
+                                        crate::i18n::t(if archived {
+                                            "恢复备注"
+                                        } else {
+                                            "归档"
+                                        }),
+                                        false,
+                                        format!("member-note-archive-{index}"),
+                                        Box::new(move |this, _, cx| {
+                                            this.set_member_note_archived(
+                                                archive_id.clone(),
+                                                !archived,
+                                                cx,
+                                            )
+                                        }),
+                                        cx,
+                                    ))
+                                    .child(filter_chip(
                                         crate::i18n::t("删除"),
                                         false,
                                         format!("member-note-delete-{index}"),
@@ -211,6 +249,40 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .id("member-notes-close")
                         .on_click(cx.listener(|this, _, _, cx| this.close_member_notes(cx))),
                 ),
+        )
+        .child(
+            h_flex()
+                .w_full()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("状态")),
+                )
+                .child(filter_chip(
+                    crate::i18n::t("未归档"),
+                    scope == "active",
+                    "member-notes-scope-active",
+                    Box::new(|this, _, cx| this.set_member_notes_scope("active", cx)),
+                    cx,
+                ))
+                .child(filter_chip(
+                    crate::i18n::t("已归档"),
+                    scope == "archived",
+                    "member-notes-scope-archived",
+                    Box::new(|this, _, cx| this.set_member_notes_scope("archived", cx)),
+                    cx,
+                ))
+                .child(filter_chip(
+                    crate::i18n::t("全部"),
+                    scope == "all",
+                    "member-notes-scope-all",
+                    Box::new(|this, _, cx| this.set_member_notes_scope("all", cx)),
+                    cx,
+                )),
         )
         .when(!authors.is_empty(), |el| {
             let mut row = h_flex()

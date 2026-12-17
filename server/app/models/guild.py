@@ -95,6 +95,7 @@ class MemberNote(Base, IdMixin, CreatedAtMixin):
     )
     author_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     content: Mapped[str] = mapped_column(String(500), nullable=False)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class ServerTemplate(Base, IdMixin, CreatedAtMixin):

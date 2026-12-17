@@ -178,8 +178,30 @@ def _member_note_out(note: MemberNote, author: User, can_delete: bool) -> dict:
             "color": author.avatar_color,
             "bot": author.is_bot,
         },
+        "archived": note.archived,
         "can_delete": can_delete,
     }
+
+
+def _filter_note_scope(query, archived: str):
+    if archived == "active":
+        return query.where(MemberNote.archived.is_(False))
+    if archived == "archived":
+        return query.where(MemberNote.archived.is_(True))
+    return query
+
+
+async def _get_target_note(
+    db: AsyncSession, server_id: str, user_id: str, note_id: str
+) -> MemberNote:
+    note = await db.get(MemberNote, note_id)
+    if (
+        note is None
+        or note.server_id != server_id
+        or note.target_id != user_id
+    ):
+        raise not_found("审核备注")
+    return note
 
 
 @router.get("/servers/{server_id}/members/{user_id}/notes")
@@ -188,6 +210,7 @@ async def list_member_notes(
     user_id: str,
     author_id: str | None = Query(default=None),
     days: int | None = Query(default=None, ge=1, le=3650),
+    archived: str = Query(default="active", pattern="^(active|archived|all)$"),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
@@ -201,6 +224,7 @@ async def list_member_notes(
         query = query.where(MemberNote.author_id == author_id)
     if days is not None:
         query = query.where(MemberNote.created_at >= utcnow() - timedelta(days=days))
+    query = _filter_note_scope(query, archived)
     rows = (
         await db.execute(
             query.order_by(MemberNote.created_at.desc(), MemberNote.id.desc())
@@ -281,6 +305,7 @@ async def list_server_member_notes(
     server_id: str,
     author_id: str | None = Query(default=None),
     days: int | None = Query(default=None, ge=1, le=3650),
+    archived: str = Query(default="active", pattern="^(active|archived|all)$"),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
@@ -296,6 +321,7 @@ async def list_server_member_notes(
         query = query.where(MemberNote.author_id == author_id)
     if days is not None:
         query = query.where(MemberNote.created_at >= utcnow() - timedelta(days=days))
+    query = _filter_note_scope(query, archived)
     rows = (
         await db.execute(
             query.order_by(
@@ -310,6 +336,7 @@ async def list_server_member_notes(
             "id": note.id,
             "content": note.content,
             "created_at": note.created_at.isoformat().replace("+00:00", "Z"),
+            "archived": note.archived,
             "target": {"id": target.id, "name": target.display_name},
             "author": {"id": author.id, "name": author.display_name},
         }
@@ -322,6 +349,7 @@ async def export_server_member_notes(
     server_id: str,
     author_id: str | None = Query(default=None),
     days: int | None = Query(default=None, ge=1, le=3650),
+    archived: str = Query(default="active", pattern="^(active|archived|all)$"),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
@@ -337,6 +365,7 @@ async def export_server_member_notes(
         query = query.where(MemberNote.author_id == author_id)
     if days is not None:
         query = query.where(MemberNote.created_at >= utcnow() - timedelta(days=days))
+    query = _filter_note_scope(query, archived)
     rows = (
         await db.execute(
             query.order_by(
@@ -375,6 +404,7 @@ async def export_member_notes(
     user_id: str,
     author_id: str | None = Query(default=None),
     days: int | None = Query(default=None, ge=1, le=3650),
+    archived: str = Query(default="active", pattern="^(active|archived|all)$"),
     ctx: ServerContext = Depends(server_context),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
@@ -388,6 +418,7 @@ async def export_member_notes(
         query = query.where(MemberNote.author_id == author_id)
     if days is not None:
         query = query.where(MemberNote.created_at >= utcnow() - timedelta(days=days))
+    query = _filter_note_scope(query, archived)
     rows = (
         await db.execute(
             query.order_by(MemberNote.created_at.desc(), MemberNote.id.desc())
@@ -412,6 +443,58 @@ async def export_member_notes(
             "Content-Disposition": f'attachment; filename="member-notes-{user_id}.csv"'
         },
     )
+
+
+@router.post("/servers/{server_id}/members/{user_id}/notes/{note_id}/archive")
+async def archive_member_note(
+    server_id: str,
+    user_id: str,
+    note_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("KICK_MEMBERS")
+    note = await _get_target_note(db, server_id, user_id, note_id)
+    if note.author_id != ctx.user.id:
+        ctx.require("MANAGE_SERVER")
+    if not note.archived:
+        note.archived = True
+        audit.log(
+            db,
+            server_id,
+            ctx.user.id,
+            audit.KIND_MEMBER,
+            f"归档成员审核备注 / {user_id}",
+            target=user_id,
+        )
+        await db.commit()
+    return {"id": note.id, "archived": note.archived}
+
+
+@router.post("/servers/{server_id}/members/{user_id}/notes/{note_id}/restore")
+async def restore_member_note(
+    server_id: str,
+    user_id: str,
+    note_id: str,
+    ctx: ServerContext = Depends(server_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ctx.require("KICK_MEMBERS")
+    note = await _get_target_note(db, server_id, user_id, note_id)
+    if note.author_id != ctx.user.id:
+        ctx.require("MANAGE_SERVER")
+    if note.archived:
+        note.archived = False
+        audit.log(
+            db,
+            server_id,
+            ctx.user.id,
+            audit.KIND_MEMBER,
+            f"恢复成员审核备注 / {user_id}",
+            target=user_id,
+        )
+        await db.commit()
+    return {"id": note.id, "archived": note.archived}
 
 
 @router.delete(

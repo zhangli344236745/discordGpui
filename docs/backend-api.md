@@ -332,13 +332,15 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | --- | --- | --- | --- |
 | GET | `/servers/{id}/members` | 成员（含服务器昵称、角色、在线状态） | `member_list.rs` |
 | PATCH | `/servers/{id}/members/{uid}` | 改服务器昵称（空串清除） | `member_nick_dialog.rs` |
-| GET | `/servers/{id}/members/{uid}/notes` | 成员审核备注（需 `KICK_MEMBERS`；`author_id`/`days` 过滤） | `member_notes_panel.rs` |
+| GET | `/servers/{id}/members/{uid}/notes` | 成员审核备注（需 `KICK_MEMBERS`；`author_id`/`days`/`archived=active|archived|all` 过滤，默认 `active`，返回 `archived`） | `member_notes_panel.rs` |
 | POST | `/servers/{id}/members/{uid}/notes` | 添加审核备注（≤500 字） | 同上 |
+| POST | `/servers/{id}/members/{uid}/notes/{nid}/archive` | 归档审核备注（作者或 `MANAGE_SERVER`，幂等，写审计） | 同上「归档」 |
+| POST | `/servers/{id}/members/{uid}/notes/{nid}/restore` | 恢复审核备注（作者或 `MANAGE_SERVER`，幂等，写审计） | 同上「恢复备注」 |
 | DELETE | `/servers/{id}/members/{uid}/notes/{nid}` | 删除（作者或 `MANAGE_SERVER`） | 同上 |
-| GET | `/servers/{id}/members/{uid}/notes/export` | 单成员审核备注 CSV（支持 `author_id`/`days`） | 成员浮层「复制 CSV」 |
-| GET | `/servers/{id}/member-notes` | 全服务器审核备注（含目标成员，支持 `author_id`/`days`） | 成员页「导出审核备注」 |
-| GET | `/servers/{id}/member-notes/export` | 全服务器审核备注 CSV | 批量存档 |
-| POST | `/servers/{id}/member-notes/prune` | 清理早于 `days` 天的审核备注（1–3650，需 `MANAGE_SERVER`） | 成员页「清理旧备注」 |
+| GET | `/servers/{id}/members/{uid}/notes/export` | 单成员审核备注 CSV（支持 `author_id`/`days`/`archived`） | 成员浮层「复制 CSV」 |
+| GET | `/servers/{id}/member-notes` | 全服务器审核备注（含目标成员，支持 `author_id`/`days`/`archived` 与 `archived` 字段） | 成员页「导出审核备注」 |
+| GET | `/servers/{id}/member-notes/export` | 全服务器审核备注 CSV（支持 `archived` 过滤） | 批量存档 |
+| POST | `/servers/{id}/member-notes/prune` | 清理早于 `days` 天的审核备注（1–3650，需 `MANAGE_SERVER`，含已归档） | 成员页「清理旧备注」 |
 | DELETE | `/servers/{id}/members/{uid}` | 移出（踢） | 成员菜单 |
 | GET | `/servers/{id}/roles` | 角色表（按 position 降序） | 设置 → 角色 |
 | POST | `/servers/{id}/roles` | 新建角色 | 同上 |
@@ -561,7 +563,7 @@ blocks(owner_id, target_id, created_at)
 servers(id, name, icon_color, description, owner_id, is_public, category,
         join_approval, join_question, join_questions, template_key, created_at)
 server_members(server_id, user_id, nickname, joined_at, PRIMARY KEY(server_id,user_id))
-member_notes(id, server_id, target_id, author_id, content, created_at)
+member_notes(id, server_id, target_id, author_id, content, archived, created_at)
 channel_favorites(user_id, channel_id, position, created_at, PRIMARY KEY(user_id,channel_id))
 server_templates(id, code, name, description, creator_id, source_server_id,
                  structure, usage_count, taken_down, created_at)

@@ -235,6 +235,12 @@ async def test_prune_old_member_notes(client: AsyncClient, world: dict) -> None:
         row = await db.get(MemberNote, old.json()["id"])
         row.created_at = utcnow() - timedelta(days=40)
         await db.commit()
+    archived = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes/{old.json()['id']}/archive",
+        headers=alice,
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["archived"] is True
 
     denied = await client.post(
         f"/api/v1/servers/{server_id}/member-notes/prune",
@@ -261,3 +267,93 @@ async def test_prune_old_member_notes(client: AsyncClient, world: dict) -> None:
         f"/api/v1/servers/{server_id}/member-notes", headers=alice
     )
     assert [row["id"] for row in remaining.json()] == [recent.json()["id"]]
+
+
+
+async def test_member_notes_archive_and_restore(
+    client: AsyncClient, world: dict
+) -> None:
+    alice = world["alice"]
+    bob = world["bob"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await add_member(server_id, bob_id)
+
+    first = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes",
+        headers=alice,
+        json={"content": "已处理，保留备查"},
+    )
+    second = await client.post(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/notes",
+        headers=alice,
+        json={"content": "仍在观察"},
+    )
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+    first_id = first.json()["id"]
+    second_id = second.json()["id"]
+    assert first.json()["archived"] is False
+
+    base = f"/api/v1/servers/{server_id}/members/{bob_id}/notes"
+    server_base = f"/api/v1/servers/{server_id}/member-notes"
+    archive_url = f"{base}/{first_id}/archive"
+    restore_url = f"{base}/{first_id}/restore"
+
+    bob_archive = await client.post(archive_url, headers=bob)
+    assert bob_archive.status_code == 403
+    bob_restore = await client.post(restore_url, headers=bob)
+    assert bob_restore.status_code == 403
+    missing = await client.post(
+        f"{base}/missing-note/archive", headers=alice
+    )
+    assert missing.status_code == 404
+
+    archived = await client.post(archive_url, headers=alice)
+    assert archived.status_code == 200, archived.text
+    assert archived.json() == {"id": first_id, "archived": True}
+    again = await client.post(archive_url, headers=alice)
+    assert again.status_code == 200
+    assert again.json() == {"id": first_id, "archived": True}
+
+    active = await client.get(base, headers=alice)
+    assert active.status_code == 200, active.text
+    assert [row["id"] for row in active.json()] == [second_id]
+    assert active.json()[0]["archived"] is False
+
+    only_archived = await client.get(f"{base}?archived=archived", headers=alice)
+    assert [row["id"] for row in only_archived.json()] == [first_id]
+    assert only_archived.json()[0]["archived"] is True
+
+    all_notes = await client.get(f"{base}?archived=all", headers=alice)
+    assert [row["id"] for row in all_notes.json()] == [second_id, first_id]
+    invalid = await client.get(f"{base}?archived=bad", headers=alice)
+    assert invalid.status_code == 422
+
+    server_active = await client.get(server_base, headers=alice)
+    assert [row["id"] for row in server_active.json()] == [second_id]
+    server_archived = await client.get(f"{server_base}?archived=archived", headers=alice)
+    assert [row["id"] for row in server_archived.json()] == [first_id]
+    assert server_archived.json()[0]["archived"] is True
+
+    export_active = await client.get(f"{base}/export", headers=alice)
+    assert "仍在观察" in export_active.text
+    assert "已处理，保留备查" not in export_active.text
+    export_archived = await client.get(f"{base}/export?archived=archived", headers=alice)
+    assert "已处理，保留备查" in export_archived.text
+    assert "仍在观察" not in export_archived.text
+    server_export_archived = await client.get(
+        f"{server_base}/export?archived=archived", headers=alice
+    )
+    assert "已处理，保留备查" in server_export_archived.text
+    assert "仍在观察" not in server_export_archived.text
+
+    restored = await client.post(restore_url, headers=alice)
+    assert restored.status_code == 200, restored.text
+    assert restored.json() == {"id": first_id, "archived": False}
+    again_restore = await client.post(restore_url, headers=alice)
+    assert again_restore.json() == {"id": first_id, "archived": False}
+    active = await client.get(base, headers=alice)
+    assert [row["id"] for row in active.json()] == [second_id, first_id]
+    only_archived = await client.get(f"{base}?archived=archived", headers=alice)
+    assert only_archived.json() == []

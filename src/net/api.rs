@@ -306,19 +306,18 @@ pub fn member_notes(
     user_id: &str,
     author_id: Option<&str>,
     days: Option<u32>,
+    archived: &str,
 ) -> ApiRequest {
     let mut path = format!("/api/v1/servers/{server_id}/members/{user_id}/notes");
-    let mut params: Vec<String> = Vec::new();
+    let mut params: Vec<String> = vec![format!("archived={archived}")];
     if let Some(author_id) = author_id {
         params.push(format!("author_id={}", encode_component(author_id)));
     }
     if let Some(days) = days {
         params.push(format!("days={days}"));
     }
-    if !params.is_empty() {
-        path.push('?');
-        path.push_str(&params.join("&"));
-    }
+    path.push('?');
+    path.push_str(&params.join("&"));
     ApiRequest::new(Method::Get, path)
 }
 
@@ -349,6 +348,20 @@ pub fn delete_member_note(server_id: &str, user_id: &str, note_id: &str) -> ApiR
     ApiRequest::new(
         Method::Delete,
         format!("/api/v1/servers/{server_id}/members/{user_id}/notes/{note_id}"),
+    )
+}
+
+pub fn archive_member_note(server_id: &str, user_id: &str, note_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/members/{user_id}/notes/{note_id}/archive"),
+    )
+}
+
+pub fn restore_member_note(server_id: &str, user_id: &str, note_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/servers/{server_id}/members/{user_id}/notes/{note_id}/restore"),
     )
 }
 

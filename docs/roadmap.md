@@ -146,6 +146,7 @@
 | M128 | 入群问题 | Join Question | `join-question` | ✅ 已完成 |
 | M129 | 模板目录排序与趋势标签 | Template Sort & Trend Label | `template-directory-sort` | ✅ 已完成 |
 | M130 | 多个入群问题 | Multi Join Questions | `multi-join-questions` | ✅ 已完成 |
+| M131 | 审核备注归档与恢复 | Member Notes Archive | `member-notes-archive` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -866,6 +867,13 @@
 - 申请记录整组 `questions` / `answers` 快照，重复申请覆盖；邀请申请写入等长空回答。
 - 概览支持添加/移除问题并失败回滚；发现页弹层按问题数量渲染 1–3 个输入框。
 - 加入申请行逐题展示序号、问题与回答（缺失回退旧字段）。
+
+### M131 审核备注归档与恢复（完成）
+
+- `member_notes.archived` 字段与迁移；归档/恢复接口幂等并写入审计日志。
+- 列表与导出接口支持 `archived=active/archived/all`，默认仅未归档；响应包含 `archived`。
+- 审核备注浮层新增「未归档 / 已归档 / 全部」筛选、归档标记与归档/恢复操作，离线模式本地切换。
+- 清理旧备注仍按时间删除全部（包含已归档）。
 
 
 

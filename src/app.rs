@@ -1202,6 +1202,7 @@ pub struct DiscordApp {
     pub(crate) member_notes_query: String,
     pub(crate) member_notes_author: Option<String>,
     pub(crate) member_notes_days: Option<u32>,
+    pub(crate) member_notes_scope: &'static str,
     pub(crate) member_notes_notice: Option<String>,
     pub(crate) member_notes_info: Option<String>,
     pub(crate) member_note_input: Entity<InputState>,
@@ -3885,6 +3886,7 @@ impl DiscordApp {
             member_notes_query: String::new(),
             member_notes_author: None,
             member_notes_days: None,
+            member_notes_scope: "active",
             member_notes_notice: None,
             member_notes_info: None,
             member_note_input,
@@ -19570,6 +19572,7 @@ impl DiscordApp {
         self.member_notes_query.clear();
         self.member_notes_author = None;
         self.member_notes_days = None;
+        self.member_notes_scope = "active";
         self.member_notes_search
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.show_member_notes = true;
@@ -19588,6 +19591,7 @@ impl DiscordApp {
         self.member_notes_query.clear();
         self.member_notes_author = None;
         self.member_notes_days = None;
+        self.member_notes_scope = "active";
         self.member_notes_loading = false;
         cx.notify();
     }
@@ -19614,11 +19618,18 @@ impl DiscordApp {
         let user_id = self.member_notes_target_id.clone();
         let author_id = self.member_notes_author.clone();
         let days = self.member_notes_days;
+        let scope = self.member_notes_scope;
         self.member_notes_loading = true;
         cx.spawn(async move |this, cx| {
             let result = net
                 .execute_as::<Vec<crate::net::dto::MemberNoteDto>>(
-                    api::member_notes(&server_id, &user_id, author_id.as_deref(), days),
+                    api::member_notes(
+                        &server_id,
+                        &user_id,
+                        author_id.as_deref(),
+                        days,
+                        scope,
+                    ),
                     true,
                 )
                 .await;
@@ -19636,6 +19647,7 @@ impl DiscordApp {
                                 author_name: row.author.name,
                                 author_color: row.author.color,
                                 can_delete: row.can_delete,
+                                archived: row.archived,
                             })
                             .collect();
                         app.member_notes_notice = None;
@@ -19712,6 +19724,7 @@ impl DiscordApp {
                 author_name: "你".into(),
                 author_color: self.me.color,
                 can_delete: true,
+                archived: false,
             },
         );
         cx.notify();
@@ -19730,6 +19743,16 @@ impl DiscordApp {
 
     pub(crate) fn set_member_notes_days(&mut self, days: Option<u32>, cx: &mut Context<Self>) {
         self.member_notes_days = days;
+        self.member_notes_info = None;
+        self.refresh_member_notes(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn set_member_notes_scope(&mut self, scope: &'static str, cx: &mut Context<Self>) {
+        if self.member_notes_scope == scope {
+            return;
+        }
+        self.member_notes_scope = scope;
         self.member_notes_info = None;
         self.refresh_member_notes(cx);
         cx.notify();
@@ -19886,13 +19909,20 @@ impl DiscordApp {
     /// 复制当前筛选结果为 CSV，便于交接或存档。
     pub(crate) fn copy_member_notes_csv(&mut self, cx: &mut Context<Self>) {
         let query = self.member_notes_query.trim().to_lowercase();
+        let scope = self.member_notes_scope;
         let rows: Vec<&MemberNote> = self
             .member_notes
             .iter()
             .filter(|note| {
-                query.is_empty()
-                    || note.content.to_lowercase().contains(&query)
-                    || note.author_name.to_lowercase().contains(&query)
+                let in_scope = match scope {
+                    "archived" => note.archived,
+                    "all" => true,
+                    _ => !note.archived,
+                };
+                in_scope
+                    && (query.is_empty()
+                        || note.content.to_lowercase().contains(&query)
+                        || note.author_name.to_lowercase().contains(&query))
             })
             .collect();
         if rows.is_empty() {
@@ -19923,6 +19953,61 @@ impl DiscordApp {
             format!("已复制 {} 条备注", rows.len())
         });
         self.member_notes_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn set_member_note_archived(
+        &mut self,
+        note_id: String,
+        archived: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.member_notes_notice = None;
+        if self.is_online()
+            && let (Some(server_id), Some(net)) = (
+                self.remote.servers.get(&self.active_server_name()).cloned(),
+                self.net.clone(),
+            )
+        {
+            let target_id = self.member_notes_target_id.clone();
+            cx.spawn(async move |this, cx| {
+                let request = if archived {
+                    api::archive_member_note(&server_id, &target_id, &note_id)
+                } else {
+                    api::restore_member_note(&server_id, &target_id, &note_id)
+                };
+                let result = net.execute(request, true).await;
+                let _ = this.update(cx, |app, cx| match result {
+                    Ok(_) => {
+                        app.member_notes_info = Some(if archived {
+                            "已归档备注".into()
+                        } else {
+                            "已恢复备注".into()
+                        });
+                        app.refresh_member_notes(cx);
+                    }
+                    Err(error) => {
+                        app.member_notes_notice = Some(if archived {
+                            format!("备注归档失败：{}", error.user_message())
+                        } else {
+                            format!("备注恢复失败：{}", error.user_message())
+                        });
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
+        if let Some(note) = self.member_notes.iter_mut().find(|note| note.id == note_id) {
+            note.archived = archived;
+        }
+        self.member_notes_info = Some(if archived {
+            "已归档备注".into()
+        } else {
+            "已恢复备注".into()
+        });
         cx.notify();
     }
 

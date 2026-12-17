@@ -1220,6 +1220,7 @@ pub struct MemberNote {
     pub author_name: String,
     pub author_color: u32,
     pub can_delete: bool,
+    pub archived: bool,
 }
 
 /// 用户自定义的服务器文件夹；`server_names` 是本地展示用的服务器名，

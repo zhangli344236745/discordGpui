@@ -1889,6 +1889,8 @@ pub struct MemberNoteBatchDto {
     #[serde(default)]
     pub created_at: String,
     #[serde(default)]
+    pub archived: bool,
+    #[serde(default)]
     pub target: MemberNotePartyDto,
     #[serde(default)]
     pub author: MemberNotePartyDto,
@@ -2076,6 +2078,8 @@ pub struct MemberNoteDto {
     pub author: AuthorDto,
     #[serde(default)]
     pub can_delete: bool,
+    #[serde(default)]
+    pub archived: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
