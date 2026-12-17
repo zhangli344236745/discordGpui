@@ -237,6 +237,7 @@ async def voice_permissions(
         or await has_permission(db, ctx.server_id, ctx.user.id, "DEAFEN_MEMBERS"),
         "move_members": manage_channels
         or await has_permission(db, ctx.server_id, ctx.user.id, "MOVE_MEMBERS"),
+        "use_soundboard": "USE_SOUNDBOARD" in ctx.perms,
     }
 
 

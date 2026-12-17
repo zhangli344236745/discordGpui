@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
-from app.deps import ServerContext, server_context
+from app.deps import ChannelContext, ServerContext, channel_context, server_context
 from app.errors import bad_request, conflict, not_found
 from app.ids import new_id
 from app.models import Attachment, SoundboardSound
@@ -99,6 +99,25 @@ async def create_sound(
         f"上传了音板音效 / {sound.name}",
     )
     await db.commit()
+    return _out(sound, attachment)
+
+
+@router.post("/channels/{channel_id}/soundboard/{sound_id}/play")
+async def play_sound(
+    sound_id: str,
+    ctx: ChannelContext = Depends(channel_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    if ctx.channel.kind not in {"voice", "stage"}:
+        raise not_found("语音频道")
+    ctx.require("CONNECT_VOICE")
+    ctx.require("USE_SOUNDBOARD")
+    sound = await db.get(SoundboardSound, sound_id)
+    if sound is None or sound.server_id != ctx.server.id:
+        raise not_found("音效")
+    attachment = await db.get(Attachment, sound.attachment_id)
+    if attachment is None:
+        raise not_found("音效")
     return _out(sound, attachment)
 
 

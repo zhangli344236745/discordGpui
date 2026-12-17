@@ -94,6 +94,7 @@ async def test_voice_permissions_for_owner(client: AsyncClient) -> None:
         "mute_members": True,
         "deafen_members": True,
         "move_members": True,
+        "use_soundboard": True,
     }
 
 
@@ -156,6 +157,7 @@ async def test_voice_moderation_permissions_and_server_deafen(
         "mute_members": True,
         "deafen_members": False,
         "move_members": False,
+        "use_soundboard": True,
     }
     muted = await client.patch(
         f"/api/v1/voice/{room}/participants/{target_id}",

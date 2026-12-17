@@ -640,6 +640,13 @@ pub fn join_discover_server(server_id: &str, answers: &[String]) -> ApiRequest {
     .with_body(json!({ "answers": answers }))
 }
 
+pub fn play_soundboard(channel_id: &str, sound_id: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Post,
+        format!("/api/v1/channels/{channel_id}/soundboard/{sound_id}/play"),
+    )
+}
+
 pub fn soundboard(server_id: &str) -> ApiRequest {
     ApiRequest::new(
         Method::Get,

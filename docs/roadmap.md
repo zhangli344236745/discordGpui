@@ -156,6 +156,7 @@
 | M138 | Stage 发言权限与主持管理 | Stage Speak & Host | `stage-speak-permission` | ✅ 已完成 |
 | M139 | 语音治理角色层级 | Voice Moderation Hierarchy | `voice-moderation-hierarchy` | ✅ 已完成 |
 | M140 | 语音播放音量与音板静音 | Audio Playback Volume | `voice-audio-volume` | ✅ 已完成 |
+| M141 | 音板播放权限与服务端校验 | Soundboard Permission | `soundboard-permission` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -940,6 +941,12 @@
 - 输出音量接入语音消息所有播放入口（开始、恢复、变速、seek 重播）。
 - 音板本端/远端播放按 `output_volume × soundboard_volume / 100` 生效，并支持本机静音。
 - 新增持久化偏好 `soundboard_muted` / `soundboard_volume`；设置页与语音房间音板面板提供快捷控件。
+
+### M141 音板播放权限与服务端校验（完成）
+
+- 新增 `USE_SOUNDBOARD` 权限（共 19 项，加入默认基线），角色/频道覆盖可拒绝。
+- 新增 `POST /channels/{id}/soundboard/{sound_id}/play` 校验语音/Stage、`CONNECT_VOICE`、`USE_SOUNDBOARD` 与音效归属；权限接口返回 `use_soundboard`。
+- 客户端无权限时隐藏音板入口；在线播放前调用服务端校验，成功后广播与本地播放，失败显示提示。
 
 
 

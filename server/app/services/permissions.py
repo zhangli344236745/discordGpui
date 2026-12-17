@@ -25,6 +25,7 @@ PERMISSIONS: tuple[str, ...] = (
     "CONNECT_VOICE",
     "SPEAK",
     "REQUEST_TO_SPEAK",
+    "USE_SOUNDBOARD",
     "MUTE_MEMBERS",
     "DEAFEN_MEMBERS",
     "MOVE_MEMBERS",
@@ -41,6 +42,7 @@ BASE_PERMISSIONS: frozenset[str] = frozenset(
         "CONNECT_VOICE",
         "SPEAK",
         "REQUEST_TO_SPEAK",
+        "USE_SOUNDBOARD",
     }
 )
 

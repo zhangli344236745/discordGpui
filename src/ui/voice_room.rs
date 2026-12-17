@@ -714,7 +714,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     }),
             )
         })
-        .when(app.soundboard_open, |el| {
+        .when(app.soundboard_open && app.voice_can_soundboard, |el| {
             let mut grid = h_flex().flex_wrap().gap_1();
             for (index, sound) in app.soundboard_sounds.iter().enumerate() {
                 grid = grid.child(
@@ -891,29 +891,31 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             h_flex()
                 .gap_2()
                 .items_center()
-                .child(
-                    div()
-                        .w(px(30.))
-                        .h(px(28.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(4.))
-                        .bg(if app.soundboard_open {
-                            rgb(palette::accent())
-                        } else {
-                            rgb(palette::bg_rail())
-                        })
-                        .text_color(if app.soundboard_open {
-                            rgb(palette::WHITE)
-                        } else {
-                            rgb(palette::text_secondary())
-                        })
-                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                        .child(ico(IconName::Music, Size::XSmall))
-                        .id("voice-room-soundboard")
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_soundboard(cx))),
-                )
+                .when(app.voice_can_soundboard, |el| {
+                    el.child(
+                        div()
+                            .w(px(30.))
+                            .h(px(28.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .bg(if app.soundboard_open {
+                                rgb(palette::accent())
+                            } else {
+                                rgb(palette::bg_rail())
+                            })
+                            .text_color(if app.soundboard_open {
+                                rgb(palette::WHITE)
+                            } else {
+                                rgb(palette::text_secondary())
+                            })
+                            .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                            .child(ico(IconName::Music, Size::XSmall))
+                            .id("voice-room-soundboard")
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_soundboard(cx))),
+                    )
+                })
                 .child(
                     h_flex()
                         .flex_1()

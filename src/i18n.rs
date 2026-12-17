@@ -392,6 +392,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "音板音量" => "Soundboard volume",
         "音板静音" => "Mute soundboard",
         "仅本机静音音板与远端音效，不影响其他声音。" => "Mute soundboard and remote sound effects on this device only.",
+        "播放音效失败" => "Failed to play soundboard",
+        "未连接语音频道" => "Not connected to a voice channel",
         "没有其他语音频道" => "No other voice channels",
         "移动语音成员失败" => "Failed to move voice member",
         "已移动语音成员" => "Voice member moved",

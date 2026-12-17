@@ -746,6 +746,8 @@ pub struct VoicePermissionsDto {
     pub deafen_members: bool,
     #[serde(default)]
     pub move_members: bool,
+    #[serde(default)]
+    pub use_soundboard: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

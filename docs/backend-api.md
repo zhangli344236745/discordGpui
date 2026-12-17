@@ -31,7 +31,7 @@
 | P0 实时 Gateway | ✅ 已实现 | `/ws/gateway` 订阅制广播，事件目录已补齐 |
 | P1/P2 地基 | ✅ 已实现 | `gateway_events` 事件日志 + outbox、FTS5 双索引、频道权限覆盖、DM 已读/置顶列、书签通用目标 |
 | P1 好友 / 好友分组 / 屏蔽 / 私信 / 消息请求 / 私信通话 | ✅ 已实现 | 双向好友、分组排序、屏蔽门禁、DM 复用、消息请求三态、呼叫状态机与 60s 超时 |
-| P1 成员 / 角色 / 权限覆盖 / 封禁 / 邀请 | ✅ 已实现 | 角色层级、18 项三态矩阵、频道覆盖、封禁拦截、邀请三态与原子占名额 |
+| P1 成员 / 角色 / 权限覆盖 / 封禁 / 邀请 | ✅ 已实现 | 角色层级、19 项三态矩阵、频道覆盖、封禁拦截、邀请三态与原子占名额 |
 | P1 通知 | ⏳ 501 占位 | 路由已注册进 OpenAPI，summary 标注本节小节号 |
 | P2 自动审核 / 审核日志 | ✅ 已实现 | 规则 CRUD、发送与编辑扫描、block 422 / warn warnings、日志过滤与 owner 清空 |
 | P2 论坛 / 投票 / 话题 / 书签 / 日程 / 加成 / 欢迎写入 | ✅ 已实现 | 计票与结束、话题回复、跨端书签、论坛排序与锁定、活动状态机、欢迎同意、加成等级 |
@@ -70,7 +70,7 @@
 
 - **SQLite 单写者**：开 `journal_mode=WAL`、`busy_timeout=5000`、`synchronous=NORMAL`。跑 `uvicorn --workers 1`（协程并发足够撑 Demo 到数百连接）。要多进程必须换 Postgres，否则会 `database is locked`。
 - **实时不走轮询**：客户端登录后连 `/ws/gateway`，服务端把「某个 server / channel / dm 的事件」广播给订阅者。语音的房间内信令全部交给 LiveKit，不自建音频转发。
-- **权限在服务端算**：当前界面的 18 项权限由 `services/permissions.py` 统一算 `effective_permissions(member)`，写接口一律先校验。
+- **权限在服务端算**：当前界面的 19 项权限由 `services/permissions.py` 统一算 `effective_permissions(member)`，写接口一律先校验。
 - **身份稳定**：引入 **snowflake ID（字符串形式）**，替掉现在「用正文反查消息」的书签做法——这是接入后端后能顺手修掉的已知限制。
 
 ---
@@ -117,9 +117,9 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 - 编辑 / 删除 / 投票等修改类带 `If-Match: <version>`（乐观锁），冲突返 409。
 - 所有写操作在响应里回 `X-Request-Id`，客户端可用于对账 Gateway 事件。
 
-### 2.5 权限位（与界面 18 项一致）
+### 2.5 权限位（与界面 19 项一致）
 
-`VIEW_CHANNEL` `SEND_MESSAGES` `MANAGE_MESSAGES` `MANAGE_CHANNELS` `MANAGE_ROLES` `MANAGE_SERVER` `KICK_MEMBERS` `BAN_MEMBERS` `CREATE_INVITE` `MENTION_EVERYONE` `CONNECT_VOICE` `SPEAK` `REQUEST_TO_SPEAK` `MUTE_MEMBERS` `DEAFEN_MEMBERS` `MOVE_MEMBERS` `SET_VOICE_CHANNEL_STATUS` `ADMINISTRATOR`
+`VIEW_CHANNEL` `SEND_MESSAGES` `MANAGE_MESSAGES` `MANAGE_CHANNELS` `MANAGE_ROLES` `MANAGE_SERVER` `KICK_MEMBERS` `BAN_MEMBERS` `CREATE_INVITE` `MENTION_EVERYONE` `CONNECT_VOICE` `SPEAK` `REQUEST_TO_SPEAK` `USE_SOUNDBOARD` `MUTE_MEMBERS` `DEAFEN_MEMBERS` `MOVE_MEMBERS` `SET_VOICE_CHANNEL_STATUS` `ADMINISTRATOR`
 
 计算顺序：`@everyone 基线 → 角色按 position 升序叠加 → 频道级覆盖(allow/deny) → 服务器所有者短路为全部允许`。
 
@@ -348,7 +348,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | PATCH | `/roles/{id}` | 改名 / 换色 / 改 position | 角色详情 |
 | DELETE | `/roles/{id}` | 删除（成员与权限记录一并清） | 删除角色 |
 | PUT | `/servers/{id}/members/{uid}/roles/{rid}` | 授予 / 移除（`assigned: bool`） | 点成员行 |
-| GET | `/servers/{id}/permissions` | 角色 × 18 项矩阵（只返非默认） | 设置 → 权限 |
+| GET | `/servers/{id}/permissions` | 角色 × 19 项矩阵（只返非默认） | 设置 → 权限 |
 | PUT | `/servers/{id}/permissions` | 批量写三态（inherit/allow/deny） | 三态循环 |
 | GET | `/channels/{id}/overrides` | 频道级权限覆盖 | ✅ 已实现 |
 | PUT | `/channels/{id}/overrides` | 写频道覆盖 | ✅ 已实现 |
@@ -447,7 +447,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/channels/{id}/voice/join` | 返回 `{token, url, room}`，校验 `CONNECT_VOICE`；`user_limit>0` 满员返回 409（已在房间的重连不占名额） | 点语音频道 |
 | POST | `/channels/{id}/voice/leave` | 离开（也由 LiveKit webhook 兜底） | 再点断开 |
 | GET | `/channels/{id}/voice/participants` | 当前参与者（进频道前先看有谁） | 语音频道行 |
-| GET | `/channels/{id}/voice/permissions` | 当前用户有效语音治理能力（`manage_channels`、`mute_members`、`deafen_members`、`move_members`） | 语音房间治理按钮 |
+| GET | `/channels/{id}/voice/permissions` | 当前用户有效语音能力（`manage_channels`、`mute_members`、`deafen_members`、`move_members`、`use_soundboard`） | 语音房间治理按钮 |
 | PATCH | `/voice/{room}/participants/{identity}` | 静音/摄像头/共享（`MUTE_MEMBERS` 或 `MANAGE_CHANNELS`）、服务器 Deafen（`DEAFEN_MEMBERS` 或 `MANAGE_CHANNELS`）、移出/移动成员（`MOVE_MEMBERS` 或 `MANAGE_CHANNELS`；`move` 需 `channel_id` 且目标为同服务器语音/Stage 频道）；除所有者/操作自己外，操作者最高角色必须高于目标成员 | `voice_room.rs` |
 | PUT | `/voice/{room}/me` | 本机麦克风 / 摄像头 / 屏幕分享 / Deafen 状态同步（`deaf` 布尔；`server_muted=true` 时忽略 `mic=true`） | 状态条 / 耳机按钮 |
 | POST | `/dms/{id}/call` | 发起私信语音/视频，返回 LiveKit token | `dm_call_panel.rs` |
@@ -459,6 +459,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 **房间命名**：服务器 `srv:{server_id}:{channel_id}`，私信 `dm:{call_id}`。
 **Token grants**：`roomJoin=true`、`canPublish`（麦克风/摄像头）、`canSubscribe=true`、`canPublishData=true`、`canUpdateOwnMetadata=true`；`identity = user_id`、`name = 显示名`、`metadata = {color, avatar}`。
 **静音某人**：服务端调 LiveKit `RoomService.MutePublishedTrack`（不是自己维护状态），成功后由 webhook 回推事件。
+**音板**：`GET /servers/{id}/soundboard` 列表；`POST /servers/{id}/soundboard` 上传（`MANAGE_CHANNELS`）；`DELETE /servers/{id}/soundboard/{sound_id}` 删除（`MANAGE_CHANNELS`）；`POST /channels/{id}/soundboard/{sound_id}/play` 播放前校验（语音/Stage、`CONNECT_VOICE`、`USE_SOUNDBOARD`，音效须属于该服务器，返回音效对象；客户端随后通过 LiveKit 数据通道 `soundboard` 广播并在本机播放）。
 **Stage**：`POST /channels/{id}/stage` 开播、`GET /channels/{id}/stage` 查询；`POST /stages/{id}/join` 加入听众并自动闭麦；`POST /stages/{id}/request` 申请上麦（`REQUEST_TO_SPEAK`，默认基线允许，角色/频道可拒绝）；`POST /stages/{id}/speakers/{uid}`（`{"role":"speaker|audience"}`）由发起人或 `MANAGE_CHANNELS` 调整席位并同步静音；`POST /stages/{id}/leave` 与 `/end` 离开/结束。
 
 ### 3.22 系统（5）

@@ -1532,6 +1532,7 @@ pub struct DiscordApp {
     pub(crate) voice_can_mute: bool,
     pub(crate) voice_can_deafen: bool,
     pub(crate) voice_can_move: bool,
+    pub(crate) voice_can_soundboard: bool,
     pub(crate) voice_server_deafened: bool,
     pub(crate) voice_server_muted: bool,
     pub(crate) voice_move_target: Option<String>,
@@ -4208,6 +4209,7 @@ impl DiscordApp {
             voice_can_mute: false,
             voice_can_deafen: false,
             voice_can_move: false,
+            voice_can_soundboard: true,
             voice_server_deafened: false,
             voice_server_muted: false,
             voice_move_target: None,
@@ -18122,6 +18124,7 @@ impl DiscordApp {
         self.voice_can_mute = false;
         self.voice_can_deafen = false;
         self.voice_can_move = false;
+        self.voice_can_soundboard = true;
         self.voice_server_deafened = false;
         self.voice_server_muted = false;
         self.voice_move_target = None;
@@ -18646,11 +18649,46 @@ impl DiscordApp {
         cx.notify();
     }
 
-    /// 播放音板：本地立即播放，同时通过 LiveKit 数据通道广播给房间。
+    /// 播放音板：在线先经服务端校验权限，再本地播放并通过 LiveKit 广播。
     pub(crate) fn play_soundboard(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(sound) = self.soundboard_sounds.get(index).cloned() else {
             return;
         };
+        self.soundboard_notice = None;
+        if !self.is_online() {
+            self.start_soundboard_playback(&sound, cx);
+            return;
+        }
+        let Some(channel_id) = self.voice_channel_id.clone() else {
+            self.soundboard_notice = Some("未连接语音频道".into());
+            cx.notify();
+            return;
+        };
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::play_soundboard(&channel_id, &sound.id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| match result {
+                Ok(_) => app.start_soundboard_playback(&sound, cx),
+                Err(error) => {
+                    app.soundboard_notice =
+                        Some(format!("播放音效失败：{}", error.user_message()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn start_soundboard_playback(
+        &mut self,
+        sound: &crate::net::dto::SoundboardSoundDto,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(handle) = &self.voice_handle {
             let _ = handle
                 .commands
@@ -19782,6 +19820,7 @@ impl DiscordApp {
                     app.voice_can_mute = permissions.mute_members;
                     app.voice_can_deafen = permissions.deafen_members;
                     app.voice_can_move = permissions.move_members;
+                    app.voice_can_soundboard = permissions.use_soundboard;
                     cx.notify();
                 }
             });
