@@ -636,6 +636,7 @@ fn channel_from(dto: &ChannelDto, unread: u32) -> Channel {
         unread: unread as usize,
         topic: dto.topic.clone(),
         notify: notify_level(&dto.notify_level),
+        user_limit: dto.user_limit.min(99) as u8,
     }
 }
 

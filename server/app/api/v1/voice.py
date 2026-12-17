@@ -18,7 +18,7 @@ from app.deps import (
     current_user,
     server_context,
 )
-from app.errors import bad_request, forbidden, not_found, unauthorized
+from app.errors import bad_request, conflict, forbidden, not_found, unauthorized
 from app.ids import new_id
 from app.livekit import rooms as livekit_rooms
 from app.livekit.token import build_token, server_room
@@ -167,6 +167,15 @@ async def join_voice(ctx: ChannelContext = Depends(channel_context), db: AsyncSe
     ctx.require("CONNECT_VOICE")
 
     room = server_room(ctx.server_id, ctx.channel.id)
+    row = await db.get(VoiceParticipant, (room, ctx.user.id))
+    if row is None and ctx.channel.user_limit > 0:
+        current = (
+            await db.scalars(
+                select(VoiceParticipant.user_id).where(VoiceParticipant.room == room)
+            )
+        ).all()
+        if len(current) >= ctx.channel.user_limit:
+            raise conflict("语音频道人数已达上限", "channel_id")
     token = build_token(
         identity=ctx.user.id,
         name=ctx.user.display_name,
@@ -174,7 +183,6 @@ async def join_voice(ctx: ChannelContext = Depends(channel_context), db: AsyncSe
         metadata={"color": ctx.user.avatar_color},
     )
 
-    row = await db.get(VoiceParticipant, (room, ctx.user.id))
     if row is None:
         db.add(VoiceParticipant(room=room, user_id=ctx.user.id))
         await db.commit()

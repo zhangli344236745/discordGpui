@@ -249,8 +249,8 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/servers/{id}/categories` | 新建分类 | 分类标题 `+` |
 | PATCH | `/categories/{id}` | 重命名 / 折叠（折叠是用户级，见 3.19） | `category_menu.rs` |
 | DELETE | `/categories/{id}` | 删除（频道转未分类） | 分类右键 |
-| POST | `/servers/{id}/channels` | 新建频道（`kind`: text/voice/forum） | 新建频道 |
-| PATCH | `/channels/{id}` | 改名 / 改主题 / 移分类 / 排序 | `channel_menu.rs` 编辑主题 |
+| POST | `/servers/{id}/channels` | 新建频道（`kind`: text/voice/forum/stage；语音/Stage 可带 `user_limit` 0–99） | 新建频道 |
+| PATCH | `/channels/{id}` | 改名 / 改主题 / 移分类 / 排序 / 慢速模式 / 语音频道 `user_limit`（0–99，仅语音/Stage） | `channel_menu.rs` 编辑主题/人数上限 |
 | DELETE | `/channels/{id}` | 删除（至少保留一个文字频道） | 删除频道 |
 | PATCH | `/channels/{id}/notify` | 通知级别（all/mentions/none/inherit） | 通知设置页 |
 | POST | `/channels/{id}/read` | 标记已读（到某 message_id） | 标记为已读 / 跳到最新 |
@@ -443,7 +443,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 
 | 方法 | 路径 | 说明 | 界面 |
 | --- | --- | --- | --- |
-| POST | `/channels/{id}/voice/join` | 返回 `{token, url, room}`，服务端校验 `CONNECT_VOICE` | 点语音频道 |
+| POST | `/channels/{id}/voice/join` | 返回 `{token, url, room}`，校验 `CONNECT_VOICE`；`user_limit>0` 满员返回 409（已在房间的重连不占名额） | 点语音频道 |
 | POST | `/channels/{id}/voice/leave` | 离开（也由 LiveKit webhook 兜底） | 再点断开 |
 | GET | `/channels/{id}/voice/participants` | 当前参与者（进频道前先看有谁） | 语音频道行 |
 | GET | `/channels/{id}/voice/permissions` | 当前用户有效语音治理能力（`manage_channels`、`mute_members`、`deafen_members`、`move_members`） | 语音房间治理按钮 |
@@ -579,7 +579,7 @@ channel_overrides(channel_id, role_id, permission, state)
 bans(server_id, user_id, reason, banned_by, created_at)
 
 categories(id, server_id, name, position)
-channels(id, server_id, category_id, name, kind, topic, position, created_at)
+channels(id, server_id, category_id, name, kind, topic, position, user_limit, created_at)
 channel_user_state(user_id, channel_id, collapsed, notify_level,
                    last_read_message_id, PRIMARY KEY(user_id,channel_id))
 

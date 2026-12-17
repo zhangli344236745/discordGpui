@@ -759,6 +759,8 @@ pub struct Channel {
     pub unread: usize,
     pub topic: String,
     pub notify: NotifyLevel,
+    /// 语音/Stage 频道人数上限；0 表示不限。
+    pub user_limit: u8,
 }
 
 impl Channel {
@@ -769,6 +771,7 @@ impl Channel {
             unread: 0,
             topic: topic.into(),
             notify: NotifyLevel::Inherit,
+            user_limit: 0,
         }
     }
 
@@ -779,6 +782,7 @@ impl Channel {
             unread: 0,
             topic: String::new(),
             notify: NotifyLevel::Inherit,
+            user_limit: 0,
         }
     }
 
@@ -789,6 +793,7 @@ impl Channel {
             unread: 0,
             topic: String::new(),
             notify: NotifyLevel::Inherit,
+            user_limit: 0,
         }
     }
 
@@ -799,6 +804,7 @@ impl Channel {
             unread: 0,
             topic: topic.into(),
             notify: NotifyLevel::Inherit,
+            user_limit: 0,
         }
     }
 

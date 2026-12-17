@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.deps import ChannelContext, ServerContext, channel_context, current_user, server_context
-from app.errors import conflict, forbidden, not_found
+from app.errors import ApiError, ErrorCode, conflict, forbidden, not_found
 from app.ids import new_id
 from app.models import (
     Category,
@@ -122,6 +122,7 @@ async def channel_tree(
                 topic=ch.topic,
                 position=ch.position,
                 slowmode_seconds=ch.slowmode_seconds,
+                user_limit=ch.user_limit,
                 notify_level=st.notify_level if st else "inherit",
                 last_read_message_id=st.last_read_message_id if st else None,
             )
@@ -205,6 +206,8 @@ async def create_channel(
         if cat is None or cat.server_id != ctx.server.id:
             raise not_found("分类")
 
+    if body.user_limit and body.kind not in {"voice", "stage"}:
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "只有语音频道可以设置人数上限", "user_limit")
     count = len((await db.scalars(select(Channel.id).where(Channel.server_id == ctx.server.id))).all())
     channel = Channel(
         id=new_id(),
@@ -213,6 +216,7 @@ async def create_channel(
         name=name,
         kind=body.kind,
         topic=body.topic,
+        user_limit=body.user_limit,
         position=count,
     )
     db.add(channel)
@@ -265,6 +269,16 @@ async def patch_channel(
             "关闭慢速模式"
             if body.slowmode_seconds == 0
             else f"设置慢速模式 {body.slowmode_seconds} 秒"
+        )
+        audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"{label} / #{channel.name}", target=channel.id)
+    if body.user_limit is not None:
+        if channel.kind not in {"voice", "stage"}:
+            raise ApiError(400, ErrorCode.VALIDATION_ERROR, "只有语音频道可以设置人数上限", "user_limit")
+        channel.user_limit = body.user_limit
+        label = (
+            "关闭语音频道人数上限"
+            if body.user_limit == 0
+            else f"设置语音频道人数上限 {body.user_limit}"
         )
         audit.log(db, ctx.server_id, ctx.user.id, audit.KIND_CHANNEL, f"{label} / #{channel.name}", target=channel.id)
     await db.commit()

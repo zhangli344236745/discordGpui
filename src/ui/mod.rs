@@ -44,6 +44,7 @@ pub mod topic_dialog;
 pub mod user_footer;
 pub mod video_fullscreen;
 pub mod voice_history_panel;
+pub mod voice_limit_dialog;
 pub mod voice_room;
 pub mod voice_status;
 pub mod welcome;

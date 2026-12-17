@@ -151,6 +151,7 @@
 | M133 | 语音治理权限与服务器 Deafen | Voice Governance | `voice-governance-permissions` | ✅ 已完成 |
 | M134 | 移动语音成员 | Move Members | `voice-move-members` | ✅ 已完成 |
 | M135 | 服务器静音强制状态 | Server Mute | `voice-server-mute` | ✅ 已完成 |
+| M136 | 语音频道人数上限 | Voice User Limit | `voice-user-limit` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -906,6 +907,12 @@
 - 被服务器静音的成员无法通过 `PUT /voice/{room}/me` 或客户端麦克风按钮自行开麦；仅管理员解除。
 - 管理员解除后恢复本人本地麦克风偏好并重新同步；本地静音与服务器静音保持正交。
 - 语音房间/底栏/头部/Stage 使用有效麦克风状态，参与者行显示「服务器静音」。
+
+### M136 语音频道人数上限（完成）
+
+- `channels.user_limit` 字段与迁移（0–99，0 表示不限）；非语音/Stage 频道设置返回 400。
+- 加入语音/Stage 时校验人数上限，满员返回 409；房间内成员重连不占新名额，离开后释放。
+- 频道菜单新增「设置人数上限」弹层，乐观保存并在失败时回滚；侧栏与收藏行显示人数上限标签。
 
 
 

@@ -24,6 +24,7 @@ class ChannelOut(BaseModel):
     topic: str
     position: int
     slowmode_seconds: int = 0
+    user_limit: int = 0
     notify_level: str = "inherit"
     last_read_message_id: str | None = None
 
@@ -33,6 +34,7 @@ class ChannelCreate(BaseModel):
     kind: str = Field(default="text", pattern="^(text|voice|forum|stage)$")
     category_id: str | None = None
     topic: str = Field(default="", max_length=2000)
+    user_limit: int = Field(default=0, ge=0, le=99)
 
 
 class ChannelPatch(BaseModel):
@@ -41,6 +43,7 @@ class ChannelPatch(BaseModel):
     category_id: str | None = None
     position: int | None = None
     slowmode_seconds: int | None = Field(default=None, ge=0, le=21600)
+    user_limit: int | None = Field(default=None, ge=0, le=99)
 
 
 class ChannelNotifyPatch(BaseModel):

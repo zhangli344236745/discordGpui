@@ -49,7 +49,7 @@ use crate::ui::{
     message_requests_panel, profile_card,
     server_folder_dialog, server_menu, server_rail,
     login, member_menu, screen_picker, search_center, server_settings, settings, status_menu,
-    stage, topic_dialog, voice_history_panel, voice_room, voice_status, welcome,
+    stage, topic_dialog, voice_history_panel, voice_limit_dialog, voice_room, voice_status, welcome,
 };
 
 /// 启动 / 登录阶段：检查后端 → 登录页 → 首屏同步 → 主界面。
@@ -1244,6 +1244,10 @@ pub struct DiscordApp {
     pub(crate) show_edit_topic: bool,
     pub(crate) edit_topic_target: String,
     pub(crate) topic_input: Entity<InputState>,
+    pub(crate) show_edit_voice_limit: bool,
+    pub(crate) edit_voice_limit_target: String,
+    pub(crate) voice_limit_input: Entity<InputState>,
+    pub(crate) voice_limit_notice: Option<String>,
 
     // 服务器下拉菜单（邀请 / 通知 / 静音 / 标记已读 / 创建频道 / 离开）与邀请弹层。
     pub(crate) show_server_menu: bool,
@@ -2909,6 +2913,8 @@ impl DiscordApp {
         let member_notes_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索审核备注"));
         let topic_input = cx.new(|cx| InputState::new(window, cx).placeholder("输入频道主题"));
+        let voice_limit_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder("0–99，0 表示不限"));
         let invite_input = cx.new(|cx| InputState::new(window, cx).placeholder("邀请链接"));
         let category_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入分类名称"));
@@ -3597,6 +3603,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&voice_limit_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.save_channel_user_limit(window, cx);
+            }
+        })
+        .detach();
 
         let (net, auth_status) = match NetConfig::from_env() {
             Ok(config) if !config.demo => (Some(Arc::new(NetClient::spawn(config))), AuthStatus::Checking),
@@ -3927,6 +3939,10 @@ impl DiscordApp {
             show_edit_topic: false,
             edit_topic_target: String::new(),
             topic_input,
+            show_edit_voice_limit: false,
+            edit_voice_limit_target: String::new(),
+            voice_limit_input,
+            voice_limit_notice: None,
             show_server_menu: false,
             self_roles: Vec::new(),
             server_notify_page: false,
@@ -6711,6 +6727,9 @@ impl DiscordApp {
         self.channel_menu = None;
         self.show_edit_topic = false;
         self.edit_topic_target.clear();
+        self.show_edit_voice_limit = false;
+        self.edit_voice_limit_target.clear();
+        self.voice_limit_notice = None;
         self.show_server_menu = false;
         self.show_invite = false;
         self.category_menu = None;
@@ -7116,7 +7135,7 @@ impl DiscordApp {
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute(
-                        api::patch_channel(&channel_id, None, None, None, Some(seconds)),
+                        api::patch_channel(&channel_id, None, None, None, Some(seconds), None),
                         true,
                     )
                     .await;
@@ -7142,6 +7161,15 @@ impl DiscordApp {
                     .clone()
             })
             .unwrap_or_default()
+    }
+
+    /// 语音频道人数上限；0 表示不限。
+    pub(crate) fn channel_user_limit_of(&self, name: &str) -> u8 {
+        self.channel_position(name)
+            .map(|(ci, chi)| {
+                self.servers[self.active_server].categories[ci].channels[chi].user_limit
+            })
+            .unwrap_or(0)
     }
 
     /// 频道未读数，决定菜单里「标记为已读」是否高亮可用。
@@ -8211,7 +8239,7 @@ impl DiscordApp {
             let topic_value = topic.clone();
             cx.spawn(async move |this, cx| {
                 let result = net
-                    .execute(api::patch_channel(&channel_id, None, Some(&topic_value), None, None), true)
+                    .execute(api::patch_channel(&channel_id, None, Some(&topic_value), None, None, None), true)
                     .await;
                 let _ = this.update(cx, |app, cx| {
                     if let Err(error) = result {
@@ -8236,6 +8264,109 @@ impl DiscordApp {
     pub(crate) fn close_topic_editor(&mut self) {
         self.show_edit_topic = false;
         self.edit_topic_target.clear();
+    }
+
+    /// 打开语音频道人数上限弹层，预填当前值。
+    pub(crate) fn open_voice_limit_editor(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(name) = self.channel_menu.take().map(|menu| menu.name) else {
+            return;
+        };
+        if !matches!(
+            self.channel_kind(&name),
+            Some(ChannelKind::Voice) | Some(ChannelKind::Stage)
+        ) {
+            cx.notify();
+            return;
+        }
+        let limit = self.channel_user_limit_of(&name);
+        self.voice_limit_input
+            .update(cx, |input, cx| input.set_value(limit.to_string(), window, cx));
+        self.edit_voice_limit_target = name;
+        self.voice_limit_notice = None;
+        self.show_edit_voice_limit = true;
+        cx.notify();
+    }
+
+    /// 保存语音频道人数上限：0–99；乐观更新本地频道，失败回滚。
+    pub(crate) fn save_channel_user_limit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let raw = self.voice_limit_input.read(cx).value().trim().to_string();
+        let Ok(limit) = raw.parse::<u8>() else {
+            self.voice_limit_notice = Some("请输入 0–99 的整数".into());
+            cx.notify();
+            return;
+        };
+        if limit > 99 {
+            self.voice_limit_notice = Some("请输入 0–99 的整数".into());
+            cx.notify();
+            return;
+        }
+        let name = self.edit_voice_limit_target.clone();
+        if name.is_empty() {
+            return;
+        }
+        let previous = self.channel_user_limit_of(&name);
+        if let Some((ci, chi)) = self.channel_position(&name) {
+            self.servers[self.active_server].categories[ci].channels[chi].user_limit = limit;
+        }
+        self.voice_limit_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.edit_voice_limit_target.clear();
+        self.voice_limit_notice = None;
+        self.show_edit_voice_limit = false;
+        if self.is_online()
+            && let (Some(channel_id), Some(net)) = (
+                self.remote
+                    .channels
+                    .get(&format!("{}/{}", self.active_server_name(), name))
+                    .cloned(),
+                self.net.clone(),
+            )
+        {
+            let server_index = self.active_server;
+            let channel_name = name.clone();
+            cx.spawn(async move |this, cx| {
+                let result = net
+                    .execute(
+                        api::patch_channel(&channel_id, None, None, None, None, Some(limit)),
+                        true,
+                    )
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(error) = result {
+                        if let Some(server) = app.servers.get_mut(server_index) {
+                            for category in &mut server.categories {
+                                if let Some(channel) = category
+                                    .channels
+                                    .iter_mut()
+                                    .find(|channel| channel.name == channel_name)
+                                {
+                                    channel.user_limit = previous;
+                                }
+                            }
+                        }
+                        app.automod_notice =
+                            Some(format!("保存人数上限失败：{}", error.user_message()));
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn close_voice_limit_editor(&mut self) {
+        self.show_edit_voice_limit = false;
+        self.edit_voice_limit_target.clear();
+        self.voice_limit_notice = None;
     }
 
     /// 删除菜单指向的频道：至少保留一个文字频道，删掉当前频道后回退到第一个文字频道。
@@ -11432,6 +11563,9 @@ impl DiscordApp {
         self.show_create_channel = false;
         self.show_invite = false;
         self.show_edit_topic = false;
+        self.show_edit_voice_limit = false;
+        self.edit_voice_limit_target.clear();
+        self.voice_limit_notice = None;
         self.show_rename_category = false;
         self.show_create_category = false;
         self.show_voice_room = false;
@@ -33038,6 +33172,9 @@ impl DiscordApp {
             })
             .when(self.show_edit_topic, |el| {
                 el.child(topic_dialog::render(self, cx))
+            })
+            .when(self.show_edit_voice_limit, |el| {
+                el.child(voice_limit_dialog::render(self, cx))
             })
             .when(self.show_appeal, |el| {
                 el.child(chat::appeal_dialog::render(self, cx))

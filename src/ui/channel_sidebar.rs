@@ -217,6 +217,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .text_size(px(14.))
                         .child(name),
                 );
+            if is_voice && channel.user_limit > 0 {
+                row = row.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(format!("{} 人", channel.user_limit)),
+                );
+            }
             if muted {
                 row = row.child(
                     ico(IconName::BellOff, Size::XSmall).text_color(rgb(palette::text_dim())),
@@ -381,6 +390,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .text_size(px(14.))
                             .child(name),
                     );
+                if is_voice && channel.user_limit > 0 {
+                    row = row.child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(format!("{} 人", channel.user_limit)),
+                    );
+                }
 
                 if muted {
                     row = row.child(

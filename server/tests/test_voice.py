@@ -302,3 +302,66 @@ async def test_voice_moderation_permissions_and_server_deafen(
     )
     assert joined_new.status_code == 200, joined_new.text
     assert any(p["user_id"] == target_id for p in joined_new.json()["participants"])
+
+
+async def test_voice_channel_user_limit(client: AsyncClient) -> None:
+    owner = await auth_headers(client, "vlim-owner@example.com")
+    server_id, _default_voice = await _voice_channel(client, owner)
+    created = await client.post(
+        f"/api/v1/servers/{server_id}/channels",
+        headers=owner,
+        json={"name": "限流语音", "kind": "voice", "user_limit": 2},
+    )
+    assert created.status_code == 201, created.text
+    channel = created.json()
+    assert channel["user_limit"] == 2
+    channel_id = channel["id"]
+
+    tree = (await client.get(f"/api/v1/servers/{server_id}/channels", headers=owner)).json()
+    assert next(c for c in tree["channels"] if c["id"] == channel_id)["user_limit"] == 2
+
+    text = await client.post(
+        f"/api/v1/servers/{server_id}/channels",
+        headers=owner,
+        json={"name": "普通文字", "kind": "text"},
+    )
+    assert text.status_code == 201, text.text
+    non_voice = await client.patch(
+        f"/api/v1/channels/{text.json()['id']}",
+        headers=owner,
+        json={"user_limit": 2},
+    )
+    assert non_voice.status_code == 400
+    invalid = await client.patch(
+        f"/api/v1/channels/{channel_id}", headers=owner, json={"user_limit": 100}
+    )
+    assert invalid.status_code == 422
+    created_non_voice = await client.post(
+        f"/api/v1/servers/{server_id}/channels",
+        headers=owner,
+        json={"name": "限流文字", "kind": "text", "user_limit": 2},
+    )
+    assert created_non_voice.status_code == 400
+
+    bob_tokens = await register(client, "vlim-bob@example.com")
+    bob = {"Authorization": f"Bearer {bob_tokens['access_token']}"}
+    bob_id = (await client.get("/api/v1/users/@me", headers=bob)).json()["id"]
+    await add_member(server_id, bob_id)
+    carol_tokens = await register(client, "vlim-carol@example.com")
+    carol = {"Authorization": f"Bearer {carol_tokens['access_token']}"}
+    carol_id = (await client.get("/api/v1/users/@me", headers=carol)).json()["id"]
+    await add_member(server_id, carol_id)
+
+    first = await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=owner)
+    assert first.status_code == 200, first.text
+    second = await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=bob)
+    assert second.status_code == 200, second.text
+    full = await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=carol)
+    assert full.status_code == 409, full.text
+    refresh = await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=owner)
+    assert refresh.status_code == 200, refresh.text
+
+    left = await client.post(f"/api/v1/channels/{channel_id}/voice/leave", headers=owner)
+    assert left.status_code == 204
+    joined = await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=carol)
+    assert joined.status_code == 200, joined.text
