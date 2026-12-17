@@ -104,6 +104,7 @@ fn stepper(
 
 /// 创建活动表单（面板内嵌展开区）。
 fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+    let editing = app.event_editing_id.is_some();
     let title_empty = app.event_title_edit.read(cx).value().trim().is_empty();
     let channel_choices = app.event_channel_choices();
     let selected_kind = channel_choices
@@ -156,6 +157,15 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
         .bg(rgb(palette::bg_rail()))
         .border_1()
         .border_color(rgb(palette::border_default()))
+        .when(editing, |el| {
+            el.child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(palette::text_primary()))
+                    .child(crate::i18n::t("编辑活动")),
+            )
+        })
         .child(
             div()
                 .rounded(px(6.))
@@ -239,7 +249,11 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                         .text_right()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(crate::i18n::t("Enter 创建")),
+                        .child(crate::i18n::t(if editing {
+                            "Enter 保存"
+                        } else {
+                            "Enter 创建"
+                        })),
                 ),
         )
         .child(
@@ -261,7 +275,11 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                 })
                 .text_size(px(12.))
                 .font_weight(FontWeight::MEDIUM)
-                .child(crate::i18n::t("创建活动"))
+                .child(crate::i18n::t(if editing {
+                    "保存活动"
+                } else {
+                    "创建活动"
+                }))
                 .id("event-create-submit")
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.create_event(window, cx);
@@ -274,12 +292,15 @@ fn event_card(
     event: &ServerEvent,
     selected: bool,
     joinable: bool,
+    hosted: bool,
+    can_edit: bool,
     cx: &mut Context<DiscordApp>,
 ) -> impl IntoElement {
     let id = event.id.clone();
     let id_for_join = id.clone();
     let id_for_checkin = id.clone();
     let id_for_channel = id.clone();
+    let id_for_edit = id.clone();
     let id_for_delete = id.clone();
     let id_for_reminder = id.clone();
     let id_for_export = id.clone();
@@ -380,7 +401,7 @@ fn event_card(
                             "{} 人报名{}{}",
                             event.attendee_count(),
                             if attending { " · 你已报名" } else { "" },
-                            if event.host == "你" { " · 你发起" } else { "" },
+                            if hosted { " · 你发起" } else { "" },
                         )),
                 )
                 .when(event.checked_in_count > 0, |el| {
@@ -491,6 +512,23 @@ fn event_card(
                             })),
                     )
                 })
+                .when(can_edit, |el| {
+                    el.child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_composer()))
+                            .text_color(rgb(palette::text_secondary()))
+                            .text_size(px(11.))
+                            .hover(|el| el.text_color(rgb(palette::text_primary())))
+                            .child(crate::i18n::t("编辑"))
+                            .id(format!("event-edit-{}", event.id))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.start_event_edit(id_for_edit.clone(), window, cx);
+                            })),
+                    )
+                })
                 .when(status != ServerEventStatus::Ended, |el| {
                     el.child(
                         div()
@@ -549,6 +587,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     let ended = all.len() - upcoming - live;
     let going = all.iter().filter(|event| event.is_attending("你")).count();
     let checked_in = all.iter().filter(|event| event.checked_in).count();
+    let hosted = all
+        .iter()
+        .filter(|event| app.event_is_hosted_by_me(event))
+        .count();
 
     let mut filters = h_flex().gap_1().flex_wrap();
     for filter in [
@@ -558,6 +600,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         EventFilter::Ended,
         EventFilter::Going,
         EventFilter::CheckedIn,
+        EventFilter::Hosted,
     ] {
         let count = match filter {
             EventFilter::All => all.len(),
@@ -566,6 +609,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             EventFilter::Ended => ended,
             EventFilter::Going => going,
             EventFilter::CheckedIn => checked_in,
+            EventFilter::Hosted => hosted,
         };
         let label = format!("{} {}", crate::i18n::t(filter.label()), count);
         filters = filters.child(filter_chip(
@@ -692,7 +736,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     for event in &visible {
         let selected = app.selected_event.as_deref() == Some(event.id.as_str());
         let joinable = app.event_channel_joinable(event);
-        body = body.child(event_card(event, selected, joinable, cx));
+        let hosted = app.event_is_hosted_by_me(event);
+        let can_edit = hosted && event.status() != ServerEventStatus::Ended;
+        body = body.child(event_card(
+            event,
+            selected,
+            joinable,
+            hosted,
+            can_edit,
+            cx,
+        ));
     }
 
     div()

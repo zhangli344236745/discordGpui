@@ -106,6 +106,50 @@ fn leak(value: String) -> &'static str {
     Box::leak(value.into_boxed_str())
 }
 
+/// 把 ISO UTC 时间转为 Unix 秒；支持 `Z`、无时区与 `±HH:MM` 偏移。
+fn iso_utc_seconds(value: &str) -> Option<i64> {
+    if value.len() < 19 {
+        return None;
+    }
+    let year: i64 = value.get(0..4)?.parse().ok()?;
+    let month: u32 = value.get(5..7)?.parse().ok()?;
+    let day: u32 = value.get(8..10)?.parse().ok()?;
+    let hour: i64 = value.get(11..13)?.parse().ok()?;
+    let minute: i64 = value.get(14..16)?.parse().ok()?;
+    let second: i64 = value.get(17..19)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let mut total = days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second;
+    if let Some(rest) = value.get(19..)
+        && let Some(index) = rest.find(['+', '-'])
+    {
+        let offset = &rest[index..];
+        let sign = if offset.starts_with('-') { -1 } else { 1 };
+        let mut parts = offset[1..].split(':');
+        let hours: i64 = parts.next()?.parse().ok()?;
+        let minutes: i64 = parts.next().unwrap_or("0").parse().ok()?;
+        total -= sign * (hours * 3600 + minutes * 60);
+    }
+    Some(total)
+}
+
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let year = year - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let yoe = year.rem_euclid(400);
+    let month = i64::from(month);
+    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// 距指定 Unix 秒的分钟偏移（四舍五入）。
+fn event_offset_minutes_at(starts_at: &str, now_secs: i64) -> Option<i32> {
+    let starts = iso_utc_seconds(starts_at)?;
+    Some(((starts - now_secs) as f64 / 60.0).round() as i32)
+}
+
 pub(crate) fn short_time(iso: &str) -> &'static str {
     if let Some((_, rest)) = iso.split_once('T')
         && rest.len() >= 5
@@ -1053,13 +1097,19 @@ pub fn hydrate(data: BootData) -> Hydrated {
             "community" => crate::data::EventCategory::Community,
             _ => crate::data::EventCategory::Other,
         };
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs() as i64)
+            .unwrap_or_default();
+        let starts_in_minutes = event_offset_minutes_at(&event.starts_at, now_secs)
+            .unwrap_or(if event.status == "live" { -1 } else { 60 });
         let mut converted = crate::data::ServerEvent::new(
             event.id.clone(),
             server_name,
             event.title.clone(),
             channel_name,
             leak(event.creator.name.clone()),
-            if event.status == "live" { -1 } else { 60 },
+            starts_in_minutes,
             event.duration_minutes,
             category,
         );
@@ -1694,6 +1744,23 @@ mod tests {
         let hydrated = super::message_from(&human);
         assert!(!hydrated.is_bot);
         assert!(hydrated.webhook_name.is_empty());
+    }
+
+    #[test]
+    fn iso_offsets_compute_relative_event_minutes() {
+        assert_eq!(super::iso_utc_seconds("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(super::iso_utc_seconds("1970-01-01T02:00:00+02:00"), Some(0));
+        assert_eq!(super::iso_utc_seconds("1969-12-31T19:00:00-05:00"), Some(0));
+        assert_eq!(super::iso_utc_seconds("bad"), None);
+        assert_eq!(
+            super::event_offset_minutes_at("1970-01-01T01:00:00Z", 0),
+            Some(60)
+        );
+        assert_eq!(
+            super::event_offset_minutes_at("1970-01-01T00:00:00Z", 1800),
+            Some(-30)
+        );
+        assert_eq!(super::event_offset_minutes_at("bad", 0), None);
     }
 
     #[test]

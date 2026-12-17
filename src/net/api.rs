@@ -164,6 +164,25 @@ pub fn create_event(
     }))
 }
 
+pub fn update_event(
+    event_id: &str,
+    title: &str,
+    description: &str,
+    category: &str,
+    channel_id: Option<&str>,
+    starts_at: &str,
+    duration_minutes: u32,
+) -> ApiRequest {
+    ApiRequest::new(Method::Patch, format!("/api/v1/events/{event_id}")).with_body(json!({
+        "title": title,
+        "description": description,
+        "category": category,
+        "channel_id": channel_id,
+        "starts_at": starts_at,
+        "duration_minutes": duration_minutes,
+    }))
+}
+
 pub fn delete_event(event_id: &str) -> ApiRequest {
     ApiRequest::new(Method::Delete, format!("/api/v1/events/{event_id}"))
 }

@@ -89,6 +89,7 @@ pub(crate) enum EventFilter {
     Ended,
     Going,
     CheckedIn,
+    Hosted,
 }
 
 impl EventFilter {
@@ -100,6 +101,7 @@ impl EventFilter {
             EventFilter::Ended => "已结束",
             EventFilter::Going => "我报名的",
             EventFilter::CheckedIn => "我签到的",
+            EventFilter::Hosted => "我发起的",
         }
     }
 }
@@ -936,6 +938,8 @@ pub struct DiscordApp {
     pub(crate) event_feed_created_at: Option<String>,
     // 创建活动草稿：标题/描述输入 + 落地频道/分类 + 开始偏移/时长/是否显示表单。
     pub(crate) show_event_create: bool,
+    /// 正在编辑的活动 ID；None 表示创建新活动。
+    pub(crate) event_editing_id: Option<String>,
     pub(crate) event_search_input: Entity<InputState>,
     pub(crate) event_title_edit: Entity<InputState>,
     pub(crate) event_desc_edit: Entity<InputState>,
@@ -2507,6 +2511,13 @@ pub(crate) fn next_event_channel_in(
     choices.get(index).map(|(name, _)| name.clone())
 }
 
+/// 活动发起人是否对应当前用户（演示值「你」/显示名/用户名）。
+pub(crate) fn event_host_is_me(host: &str, display_name: &str, username: &str) -> bool {
+    host == "你"
+        || (!display_name.is_empty() && host == display_name)
+        || (!username.is_empty() && host == username)
+}
+
 /// 通知搜索：空查询匹配全部；否则标题或正文包含关键词（不区分大小写）。
 pub(crate) fn notification_matches_query(title: &str, body: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -3791,6 +3802,7 @@ impl DiscordApp {
             event_feed_enabled: false,
             event_feed_created_at: None,
             show_event_create: false,
+            event_editing_id: None,
             event_search_input,
             event_title_edit,
             event_desc_edit,
@@ -6971,6 +6983,7 @@ impl DiscordApp {
         self.schedule_backup = None;
         self.show_events = false;
         self.show_event_create = false;
+        self.event_editing_id = None;
         self.event_notice = None;
         self.show_message_requests = false;
         self.message_request_notice = None;
@@ -13424,6 +13437,15 @@ impl DiscordApp {
         fallback
     }
 
+    /// 活动发起人是否对应当前登录用户。
+    pub(crate) fn event_is_hosted_by_me(&self, event: &ServerEvent) -> bool {
+        event_host_is_me(
+            &event.host,
+            &self.me.display_name,
+            &self.me.username,
+        )
+    }
+
     /// 活动是否处于进行中且绑定可加入的语音/Stage 频道。
     pub(crate) fn event_channel_joinable(&self, event: &ServerEvent) -> bool {
         event.status() == crate::data::ServerEventStatus::Live
@@ -13523,6 +13545,7 @@ impl DiscordApp {
                     EventFilter::Ended => ended,
                     EventFilter::Going => event.is_attending("你"),
                     EventFilter::CheckedIn => event.checked_in,
+                    EventFilter::Hosted => self.event_is_hosted_by_me(event),
                     EventFilter::All => true,
                 }
             })
@@ -13567,6 +13590,7 @@ impl DiscordApp {
     pub(crate) fn toggle_event_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let opening = !self.show_event_create;
         self.show_event_create = opening;
+        self.event_editing_id = None;
         if opening {
             self.event_notice = None;
             self.event_channel.clear();
@@ -13604,7 +13628,53 @@ impl DiscordApp {
         cx.notify();
     }
 
-    /// 用草稿创建活动：标题非空即可，归属当前服务器，发起人"你"。
+    /// 打开编辑表单并回填指定活动字段。
+    pub(crate) fn start_event_edit(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(event) = self.events.iter().find(|event| event.id == id).cloned() else {
+            return;
+        };
+        if event.status() == crate::data::ServerEventStatus::Ended {
+            self.event_notice = Some("已结束的活动不能编辑".into());
+            cx.notify();
+            return;
+        }
+        if !self.event_is_hosted_by_me(&event) {
+            self.event_notice = Some("只有活动发起人可以编辑".into());
+            cx.notify();
+            return;
+        }
+        self.event_editing_id = Some(event.id.clone());
+        self.show_event_create = true;
+        self.show_events = true;
+        self.event_notice = None;
+        self.selected_event = Some(event.id.clone());
+        self.event_category = event.category;
+        self.event_channel = event.channel.clone();
+        self.ensure_event_channel();
+        self.event_starts_in = event.starts_in_minutes.clamp(-240, 10080);
+        self.event_duration = event.duration_minutes.clamp(15, 480);
+        self.event_title_edit
+            .update(cx, |input, cx| input.set_value(event.title, window, cx));
+        self.event_desc_edit
+            .update(cx, |input, cx| input.set_value(event.description, window, cx));
+        cx.notify();
+    }
+
+    fn reset_event_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.event_editing_id = None;
+        self.show_event_create = false;
+        self.event_title_edit
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.event_desc_edit
+            .update(cx, |input, cx| input.set_value("", window, cx));
+    }
+
+    /// 用草稿创建或更新活动：标题非空、落地频道有效，归属当前服务器。
     pub(crate) fn create_event(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = self.event_title_edit.read(cx).value().trim().to_string();
         if title.is_empty() {
@@ -13623,6 +13693,7 @@ impl DiscordApp {
         }
         let description = self.event_desc_edit.read(cx).value().trim().to_string();
         let server = self.active_server_name();
+        let editing = self.event_editing_id.clone();
         if self.is_online()
             && let (Some(server_id), Some(net)) = (
                 self.remote.servers.get(&server).cloned(),
@@ -13644,6 +13715,41 @@ impl DiscordApp {
             let duration = self.event_duration;
             let description_for_event = description.clone();
             let title_for_event = title.clone();
+            if let Some(event_id) = editing {
+                cx.spawn(async move |this, cx| {
+                    let result = net
+                        .execute(
+                            api::update_event(
+                                &event_id,
+                                &title_for_event,
+                                &description_for_event,
+                                category,
+                                Some(&channel_id),
+                                &starts_at,
+                                duration,
+                            ),
+                            true,
+                        )
+                        .await;
+                    let _ = this.update(cx, |app, cx| match result {
+                        Ok(_) => {
+                            app.event_editing_id = None;
+                            app.show_event_create = false;
+                            app.event_notice =
+                                Some(format!("活动「{title_for_event}」已更新"));
+                            app.refresh_structure(cx);
+                        }
+                        Err(error) => {
+                            app.event_notice =
+                                Some(format!("更新活动失败：{}", error.user_message()));
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+                cx.notify();
+                return;
+            }
             cx.spawn(async move |this, cx| {
                 let result = net
                     .execute(
@@ -13671,11 +13777,29 @@ impl DiscordApp {
                 });
             })
             .detach();
-            self.show_event_create = false;
-            self.event_title_edit
-                .update(cx, |input, cx| input.set_value("", window, cx));
-            self.event_desc_edit
-                .update(cx, |input, cx| input.set_value("", window, cx));
+            self.reset_event_form(window, cx);
+            return;
+        }
+        if let Some(event_id) = editing {
+            let category = self.event_category;
+            let channel = self.event_channel.clone();
+            let starts_in = self.event_starts_in;
+            let duration = self.event_duration;
+            let Some(event) = self.events.iter_mut().find(|event| event.id == event_id) else {
+                self.event_notice = Some("活动不存在或已被删除".into());
+                cx.notify();
+                return;
+            };
+            event.title = title.clone();
+            event.description = description;
+            event.category = category;
+            event.channel = channel;
+            event.starts_in_minutes = starts_in;
+            event.duration_minutes = duration;
+            self.log_audit(AuditKind::Server, "编辑了活动", title.clone());
+            self.event_notice = Some(format!("活动「{title}」已更新"));
+            self.reset_event_form(window, cx);
+            cx.notify();
             return;
         }
         let stamp = std::time::SystemTime::now()
@@ -13699,11 +13823,7 @@ impl DiscordApp {
         self.log_audit(AuditKind::Server, "创建了活动", title.clone());
         self.selected_event = Some(id);
         self.event_filter = EventFilter::All;
-        self.show_event_create = false;
-        self.event_title_edit
-            .update(cx, |input, cx| input.set_value("", window, cx));
-        self.event_desc_edit
-            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.reset_event_form(window, cx);
         self.event_notice = Some(format!("活动「{title}」已创建，你已自动报名"));
         cx.notify();
     }
@@ -31880,6 +32000,7 @@ impl DiscordApp {
         self.selected_event = None;
         self.event_notice = None;
         self.show_event_create = false;
+        self.event_editing_id = None;
         self.message_requests = seed_message_requests();
         self.show_message_requests = false;
         self.message_request_filter = MessageRequestFilter::Pending;
@@ -34377,6 +34498,16 @@ mod tests {
         assert!(target_matches_server(&event, None));
         assert!(target_matches_server(&event, Some(2)));
         assert!(!target_matches_server(&event, Some(1)));
+    }
+
+    #[test]
+    fn event_host_matches_current_user_aliases() {
+        use super::event_host_is_me;
+        assert!(event_host_is_me("你", "Riven", "riven"));
+        assert!(event_host_is_me("Riven", "Riven", "riven"));
+        assert!(event_host_is_me("riven", "Riven", "riven"));
+        assert!(!event_host_is_me("Nova", "Riven", "riven"));
+        assert!(!event_host_is_me("", "", ""));
     }
 
     #[test]
