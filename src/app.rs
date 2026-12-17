@@ -1552,6 +1552,9 @@ pub struct DiscordApp {
     pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
+    pub(crate) voice_invite_open: bool,
+    pub(crate) voice_invite_sending: Option<String>,
+    pub(crate) voice_invite_notice: Option<String>,
     pub(crate) voice_recorder: Option<crate::voice::MicCaptureSession>,
     /// 设置页麦克风测试：独立录音、电平与回放。
     pub(crate) mic_test_session: Option<crate::voice::MicCaptureSession>,
@@ -2544,6 +2547,11 @@ pub(crate) fn ptt_key_label(key: &str) -> &'static str {
         "t" => "T",
         _ => "V",
     }
+}
+
+/// 语音频道邀请私信文案。
+pub(crate) fn voice_invite_message(channel: &str, code: &str) -> String {
+    format!("来语音频道「{channel}」一起聊：discord.gg/{code}")
 }
 
 /// 活动发起人是否对应当前用户（演示值「你」/显示名/用户名）。
@@ -4403,6 +4411,9 @@ impl DiscordApp {
             soundboard_sounds: Vec::new(),
             soundboard_open: false,
             soundboard_notice: None,
+            voice_invite_open: false,
+            voice_invite_sending: None,
+            voice_invite_notice: None,
             voice_recorder: None,
             mic_test_session: None,
             mic_test_started: None,
@@ -7034,6 +7045,9 @@ impl DiscordApp {
         self.voice_status_notice = None;
         self.show_server_menu = false;
         self.show_invite = false;
+        self.voice_invite_open = false;
+        self.voice_invite_sending = None;
+        self.voice_invite_notice = None;
         self.category_menu = None;
         self.show_rename_category = false;
         self.show_create_category = false;
@@ -18941,6 +18955,9 @@ impl DiscordApp {
         self.voice_server_deafened = false;
         self.voice_server_muted = false;
         self.voice_move_target = None;
+        self.voice_invite_open = false;
+        self.voice_invite_sending = None;
+        self.voice_invite_notice = None;
         self.screen_paused = false;
         self.screen_target_last = None;
         self.voice_participants.clear();
@@ -19473,6 +19490,101 @@ impl DiscordApp {
         if self.soundboard_open {
             self.refresh_soundboard(cx);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_voice_invite(&mut self, cx: &mut Context<Self>) {
+        self.voice_invite_open = !self.voice_invite_open;
+        self.voice_invite_notice = None;
+        cx.notify();
+    }
+
+    /// 向好友发送当前语音频道的邀请私信。
+    pub(crate) fn invite_friend_to_voice(
+        &mut self,
+        friend: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.voice_invite_sending.is_some() {
+            return;
+        }
+        let Some(channel_id) = self.voice_channel_id.clone() else {
+            self.voice_invite_notice = Some("未连接语音频道".into());
+            cx.notify();
+            return;
+        };
+        if !self.is_online() {
+            self.voice_invite_notice = Some("离线模式无法发送语音邀请".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.voice_invite_notice = Some("离线模式无法发送语音邀请".into());
+            cx.notify();
+            return;
+        };
+        let existing_dm = self.remote.dms.get(&friend).cloned();
+        let user_id = self
+            .remote
+            .friends
+            .get(&friend)
+            .cloned()
+            .or_else(|| self.remote.people.get(&friend).cloned());
+        if existing_dm.is_none() && user_id.is_none() {
+            self.voice_invite_notice = Some("找不到该好友的私信会话".into());
+            cx.notify();
+            return;
+        }
+        let channel_name = self
+            .voice_channel
+            .as_ref()
+            .map(|(_, name)| name.clone())
+            .unwrap_or_else(|| self.active_channel.clone());
+        let nonce = next_nonce("vi", self.current_messages().len());
+        self.voice_invite_sending = Some(friend.clone());
+        self.voice_invite_notice = Some("正在发送邀请…".into());
+        cx.spawn(async move |this, cx| {
+            let outcome: Result<(), String> = async {
+                let invite = net
+                    .execute(api::create_invite(&channel_id, "1h", Some(1)), true)
+                    .await
+                    .map_err(|error| error.user_message())?;
+                let code = invite
+                    .get("code")
+                    .and_then(|value| value.as_str())
+                    .map(|value| value.to_string())
+                    .ok_or_else(|| "服务端未返回邀请码".to_string())?;
+                let dm_id = if let Some(id) = existing_dm {
+                    id
+                } else {
+                    let user_id = user_id
+                        .ok_or_else(|| "找不到该好友的私信会话".to_string())?;
+                    let dm = net
+                        .execute_as::<crate::net::dto::DmDto>(
+                            api::open_dm(&user_id, None),
+                            true,
+                        )
+                        .await
+                        .map_err(|error| error.user_message())?;
+                    dm.id
+                };
+                let content = voice_invite_message(&channel_name, &code);
+                net.execute(api::send_dm_message(&dm_id, &content, Some(&nonce)), true)
+                    .await
+                    .map_err(|error| error.user_message())?;
+                Ok(())
+            }
+            .await;
+            let _ = this.update(cx, |app, cx| {
+                app.voice_invite_sending = None;
+                app.voice_invite_notice = Some(match outcome {
+                    Ok(_) => format!("已向 {friend} 发送语音频道邀请"),
+                    Err(error) => format!("发送邀请失败：{error}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -34836,6 +34948,14 @@ mod tests {
         assert!(target_matches_server(&event, None));
         assert!(target_matches_server(&event, Some(2)));
         assert!(!target_matches_server(&event, Some(1)));
+    }
+
+    #[test]
+    fn voice_invite_message_includes_channel_and_code() {
+        assert_eq!(
+            super::voice_invite_message("技术闲聊", "abc123"),
+            "来语音频道「技术闲聊」一起聊：discord.gg/abc123"
+        );
     }
 
     #[test]

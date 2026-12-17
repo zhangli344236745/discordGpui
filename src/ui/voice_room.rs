@@ -48,6 +48,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         None => return div().into_any_element(),
     };
     let move_choices = voice_move_choices(app);
+    let mut invite_friends: Vec<(String, bool)> = app
+        .friends
+        .iter()
+        .map(|friend| (friend.name.to_string(), friend.online))
+        .collect();
+    invite_friends.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    invite_friends.truncate(8);
     let voice_channel_status = app.channel_voice_status_of(&channel);
     let screen_count = app
         .voice_participants
@@ -819,6 +826,107 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     }),
             )
         })
+        .when(app.voice_invite_open, |el| {
+            let mut list = v_flex().w_full().gap_1();
+            if invite_friends.is_empty() {
+                list = list.child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("暂无好友可邀请")),
+                );
+            }
+            for (index, (name, online)) in invite_friends.iter().enumerate() {
+                let target = name.clone();
+                let sending = app.voice_invite_sending.as_deref() == Some(name.as_str());
+                list = list.child(
+                    h_flex()
+                        .w_full()
+                        .px_2()
+                        .py_1()
+                        .gap_2()
+                        .items_center()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_sidebar()))
+                        .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(
+                            div()
+                                .w(px(6.))
+                                .h(px(6.))
+                                .rounded_full()
+                                .bg(rgb(if *online {
+                                    palette::success()
+                                } else {
+                                    palette::text_dim()
+                                })),
+                        )
+                        .child(div().flex_1().child(name.clone()))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(if sending {
+                                    palette::text_dim()
+                                } else {
+                                    palette::accent()
+                                }))
+                                .child(if sending {
+                                    crate::i18n::t("正在发送邀请…")
+                                } else {
+                                    crate::i18n::t("发送邀请")
+                                }),
+                        )
+                        .id(format!("voice-invite-friend-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.invite_friend_to_voice(target.clone(), cx);
+                        })),
+                );
+            }
+            el.child(
+                v_flex()
+                    .w_full()
+                    .gap_1()
+                    .p_2()
+                    .rounded(px(6.))
+                    .bg(rgb(palette::bg_sidebar()))
+                    .border_1()
+                    .border_color(rgb(palette::border_default()))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(palette::text_primary()))
+                                    .child(crate::i18n::t("邀请好友到语音频道")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .hover(|el| el.text_color(rgb(palette::text_primary())))
+                                    .child(crate::i18n::t("关闭"))
+                                    .id("voice-invite-close")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_voice_invite(cx);
+                                    })),
+                            ),
+                    )
+                    .when(app.voice_invite_notice.is_some(), |el| {
+                        el.child(
+                            div()
+                                .text_size(px(9.5))
+                                .text_color(rgb(palette::text_dim()))
+                                .child(app.voice_invite_notice.clone().unwrap_or_default()),
+                        )
+                    })
+                    .child(list),
+            )
+        })
         .when(app.voice_move_target.is_some(), |el| {
             let mut list = v_flex().w_full().gap_1();
             if move_choices.is_empty() {
@@ -891,6 +999,29 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             h_flex()
                 .gap_2()
                 .items_center()
+                .child(
+                    div()
+                        .w(px(30.))
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .bg(if app.voice_invite_open {
+                            rgb(palette::accent())
+                        } else {
+                            rgb(palette::bg_rail())
+                        })
+                        .text_color(if app.voice_invite_open {
+                            rgb(palette::WHITE)
+                        } else {
+                            rgb(palette::text_secondary())
+                        })
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .child(ico(IconName::UserPlus, Size::XSmall))
+                        .id("voice-room-invite")
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_voice_invite(cx))),
+                )
                 .when(app.voice_can_soundboard, |el| {
                     el.child(
                         div()
