@@ -71,8 +71,19 @@ pub fn level_from_pcm(bytes: &[u8]) -> u8 {
     ((sum / count as f64).sqrt() / 32768.0 * 140.0).clamp(0.0, 100.0) as u8
 }
 
+/// 语音消息录制滤镜链；把输入音量（0–100）转换为输出增益。
+pub fn recording_filter(gain_percent: u8) -> String {
+    let gain = gain_percent.min(100) as f32 / 100.0;
+    format!("highpass=f=80,lowpass=f=8000,afftdn=nf=-25,dynaudnorm=f=150:g=15,volume={gain:.2}")
+}
+
 impl Recorder {
+    #[cfg(test)]
     pub fn start() -> Result<Self, String> {
+        Self::start_with_gain(100)
+    }
+
+    pub fn start_with_gain(gain_percent: u8) -> Result<Self, String> {
         let override_spec = std::env::var("DGPUI_VOICE_INPUT").ok();
         let input = input_args_for(std::env::consts::OS, override_spec.as_deref())?;
         let stamp = std::time::SystemTime::now()
@@ -83,15 +94,14 @@ impl Recorder {
         let mut command = Command::new("ffmpeg");
         command.args(["-y", "-loglevel", "error"]);
         command.args(&input);
-        const FILTER: &str =
-            "highpass=f=80,lowpass=f=8000,afftdn=nf=-25,dynaudnorm=f=150:g=15";
+        let filter = recording_filter(gain_percent);
         command.args([
             "-t",
             "600",
             "-map",
             "0:a",
             "-af",
-            FILTER,
+            filter.as_str(),
             "-c:a",
             "libopus",
             "-b:a",
@@ -106,7 +116,7 @@ impl Recorder {
             "-map",
             "0:a",
             "-af",
-            FILTER,
+            filter.as_str(),
             "-f",
             "s16le",
             "-ac",
@@ -207,12 +217,22 @@ impl Recorder {
 /// 把原生采集的 WAV 转成上传用 Ogg Opus。
 ///
 /// ffmpeg 只读文件，不访问麦克风，因此不受子进程 TCC 限制。
+#[cfg(test)]
 pub fn wav_to_ogg(wav: &std::path::Path) -> Result<PathBuf, String> {
+    wav_to_ogg_with_gain(wav, 100)
+}
+
+pub fn wav_to_ogg_with_gain(
+    wav: &std::path::Path,
+    gain_percent: u8,
+) -> Result<PathBuf, String> {
     let ogg = wav.with_extension("ogg");
     let _ = std::fs::remove_file(&ogg);
+    let gain = gain_percent.min(100) as f32 / 100.0;
     let status = Command::new("ffmpeg")
         .args(["-y", "-loglevel", "error", "-i"])
         .arg(wav)
+        .args(["-af", &format!("volume={gain:.2}")])
         .args(["-c:a", "libopus", "-b:a", "64k", "-vbr", "on"])
         .arg(&ogg)
         .stdin(Stdio::null())
@@ -296,6 +316,14 @@ mod tests {
         assert_eq!(input_args_for("macos", None).unwrap()[1], "avfoundation");
         assert_eq!(input_args_for("windows", None).unwrap()[1], "dshow");
         assert_eq!(input_args_for("linux", None).unwrap()[1], "pulse");
+    }
+
+    #[test]
+    fn recording_filter_scales_input_gain() {
+        assert!(super::recording_filter(80).ends_with("volume=0.80"));
+        assert!(super::recording_filter(100).ends_with("volume=1.00"));
+        assert!(super::recording_filter(200).ends_with("volume=1.00"));
+        assert!(super::recording_filter(0).ends_with("volume=0.00"));
     }
 
     #[test]

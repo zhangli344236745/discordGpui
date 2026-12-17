@@ -9284,9 +9284,11 @@ impl DiscordApp {
                         self.automod_notice = Some("正在转换音频…".into());
                         eprintln!("[voice] voice message captured duration={duration_ms}");
                         let wav = path.clone();
+                        let input_volume = self.input_volume;
                         let (tx, rx) = async_channel::bounded(1);
                         std::thread::spawn(move || {
-                            let result = crate::voice::record::wav_to_ogg(&wav);
+                            let result =
+                                crate::voice::record::wav_to_ogg_with_gain(&wav, input_volume);
                             let _ = tx.send_blocking(result);
                         });
                         cx.spawn(async move |this, cx| {
@@ -9327,7 +9329,7 @@ impl DiscordApp {
             cx.notify();
             return;
         }
-        match crate::voice::MicCaptureSession::start() {
+        match crate::voice::MicCaptureSession::start_with_gain(self.input_volume) {
             Ok((session, levels)) => {
                 self.voice_recorder = Some(session);
                 self.voice_record_started = Some(std::time::Instant::now());
@@ -9509,7 +9511,7 @@ impl DiscordApp {
 
     pub(crate) fn play_mic_test(&mut self) {
         if let Some((path, _)) = &self.mic_test_result {
-            crate::ui::sound::play_local(path.clone());
+            crate::ui::sound::play_local(path.clone(), self.output_volume);
         }
     }
 
@@ -10269,7 +10271,7 @@ impl DiscordApp {
 
     pub(crate) fn play_voice_preview(&mut self) {
         if let Some(preview) = &self.voice_preview {
-            crate::ui::sound::play_local(preview.path.clone());
+            crate::ui::sound::play_local(preview.path.clone(), self.output_volume);
         }
     }
 

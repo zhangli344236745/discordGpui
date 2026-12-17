@@ -158,6 +158,7 @@
 | M140 | 语音播放音量与音板静音 | Audio Playback Volume | `voice-audio-volume` | ✅ 已完成 |
 | M141 | 音板播放权限与服务端校验 | Soundboard Permission | `soundboard-permission` | ✅ 已完成 |
 | M142 | 语音设备偏好持久化 | Voice Device Persistence | `voice-device-persistence` | ✅ 已完成 |
+| M143 | 输入音量与本地预览音量 | Input Gain & Preview Volume | `voice-input-gain` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -953,6 +954,11 @@
 
 - 偏好文件保存已选的输入/输出音频设备 ID 与名称，旧配置缺省兼容。
 - 语音引擎启动自动下发已保存的录音/播放设备；设备列表到达时若保存设备不存在则回退首个可用设备并下发。
+
+### M143 输入音量与本地预览音量（完成）
+
+- 语音消息录制的 ffmpeg 滤镜与原生 WAV→Ogg 转码均应用 `input_volume` 增益（0–100%，默认 100%）。
+- 麦克风测试回放与语音消息预览回放应用当前 `output_volume`。
 
 
 

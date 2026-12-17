@@ -20,6 +20,11 @@ pub struct MicCaptureSession {
 impl MicCaptureSession {
     /// 开始麦克风测试；返回会话与实时电平通道。
     pub fn start() -> Result<(Self, Receiver<u8>), String> {
+        Self::start_with_gain(100)
+    }
+
+    /// 开始录音并指定 ffmpeg 回退路径的输入增益；原生采集在 WAV 转码时应用。
+    pub fn start_with_gain(_gain: u8) -> Result<(Self, Receiver<u8>), String> {
         #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
         {
             let stamp = std::time::SystemTime::now()
@@ -39,7 +44,7 @@ impl MicCaptureSession {
         }
         #[cfg(not(all(feature = "voice-livekit", target_os = "macos")))]
         {
-            let recorder = Recorder::start()?;
+            let recorder = Recorder::start_with_gain(_gain)?;
             let levels = recorder.levels();
             let path = recorder.path().to_path_buf();
             Ok((

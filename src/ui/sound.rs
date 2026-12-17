@@ -102,9 +102,6 @@ fn audio_command_with_volume(path: &std::path::Path, volume: u8) -> std::process
     command
 }
 
-fn audio_command(path: &std::path::Path) -> std::process::Command {
-    audio_command_with_volume(path, 100)
-}
 
 /// 可控远端播放：可停止当前播放子进程。
 pub struct PlaybackHandle {
@@ -295,11 +292,11 @@ pub fn play_remote_controlled(
 }
 
 /// 播放本地音频文件（录音预览）。
-pub fn play_local(path: std::path::PathBuf) {
+pub fn play_local(path: std::path::PathBuf, volume: u8) {
     std::thread::Builder::new()
         .name("dgpui-voice-preview".into())
         .spawn(move || {
-            let _ = audio_command(&path)
+            let _ = audio_command_with_volume(&path, volume)
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .status();
