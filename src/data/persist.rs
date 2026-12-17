@@ -193,6 +193,14 @@ pub struct Preferences {
     #[serde(default)]
     pub soundboard_volume: Option<u8>,
     #[serde(default)]
+    pub audio_input_device_id: Option<String>,
+    #[serde(default)]
+    pub audio_input_device_name: Option<String>,
+    #[serde(default)]
+    pub audio_output_device_id: Option<String>,
+    #[serde(default)]
+    pub audio_output_device_name: Option<String>,
+    #[serde(default)]
     pub camera_device_id: Option<String>,
     #[serde(default)]
     pub camera_quality: Option<String>,
@@ -964,5 +972,27 @@ mod tests {
         assert_eq!(prefs.output_volume, None);
         // 未知字段被忽略，缺省字段保持 None，导入时不会覆盖现有设置。
         assert_eq!(prefs.show_timestamps, None);
+    }
+
+    #[test]
+    fn preferences_roundtrip_audio_devices_and_soundboard() {
+        let prefs = Preferences {
+            version: 1,
+            soundboard_muted: Some(true),
+            soundboard_volume: Some(60),
+            audio_input_device_id: Some("in-1".into()),
+            audio_input_device_name: Some("内置麦克风".into()),
+            audio_output_device_id: Some("out-1".into()),
+            audio_output_device_name: Some("扬声器".into()),
+            ..Default::default()
+        };
+        let raw = serde_json::to_string(&prefs).unwrap();
+        let back: Preferences = serde_json::from_str(&raw).unwrap();
+        assert_eq!(back.soundboard_muted, Some(true));
+        assert_eq!(back.soundboard_volume, Some(60));
+        assert_eq!(back.audio_input_device_id.as_deref(), Some("in-1"));
+        assert_eq!(back.audio_input_device_name.as_deref(), Some("内置麦克风"));
+        assert_eq!(back.audio_output_device_id.as_deref(), Some("out-1"));
+        assert_eq!(back.audio_output_device_name.as_deref(), Some("扬声器"));
     }
 }

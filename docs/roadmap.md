@@ -157,6 +157,7 @@
 | M139 | 语音治理角色层级 | Voice Moderation Hierarchy | `voice-moderation-hierarchy` | ✅ 已完成 |
 | M140 | 语音播放音量与音板静音 | Audio Playback Volume | `voice-audio-volume` | ✅ 已完成 |
 | M141 | 音板播放权限与服务端校验 | Soundboard Permission | `soundboard-permission` | ✅ 已完成 |
+| M142 | 语音设备偏好持久化 | Voice Device Persistence | `voice-device-persistence` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -947,6 +948,11 @@
 - 新增 `USE_SOUNDBOARD` 权限（共 19 项，加入默认基线），角色/频道覆盖可拒绝。
 - 新增 `POST /channels/{id}/soundboard/{sound_id}/play` 校验语音/Stage、`CONNECT_VOICE`、`USE_SOUNDBOARD` 与音效归属；权限接口返回 `use_soundboard`。
 - 客户端无权限时隐藏音板入口；在线播放前调用服务端校验，成功后广播与本地播放，失败显示提示。
+
+### M142 语音设备偏好持久化（完成）
+
+- 偏好文件保存已选的输入/输出音频设备 ID 与名称，旧配置缺省兼容。
+- 语音引擎启动自动下发已保存的录音/播放设备；设备列表到达时若保存设备不存在则回退首个可用设备并下发。
 
 
 

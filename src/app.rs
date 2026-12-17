@@ -7448,6 +7448,28 @@ impl DiscordApp {
             self.soundboard_volume = Self::clamp_volume(value as i16);
             applied += 1;
         }
+        if let Some(value) = prefs.audio_input_device_id.as_deref()
+            && !value.is_empty()
+        {
+            let name = prefs
+                .audio_input_device_name
+                .clone()
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| "已保存输入设备".to_string());
+            self.voice_input_device = Some((value.to_string(), name));
+            applied += 1;
+        }
+        if let Some(value) = prefs.audio_output_device_id.as_deref()
+            && !value.is_empty()
+        {
+            let name = prefs
+                .audio_output_device_name
+                .clone()
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| "已保存输出设备".to_string());
+            self.voice_output_device = Some((value.to_string(), name));
+            applied += 1;
+        }
         if let Some(value) = prefs.camera_device_id.as_deref() {
             if !value.is_empty() {
                 self.voice_camera_device = Some(value.to_string());
@@ -18329,6 +18351,20 @@ impl DiscordApp {
             let _ = handle
                 .commands
                 .send_blocking(crate::voice::VoiceCommand::SetDeafen(self.voice_deafened()));
+            if let Some((device, _)) = &self.voice_input_device {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetRecordingDevice(
+                        device.clone(),
+                    ));
+            }
+            if let Some((device, _)) = &self.voice_output_device {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetPlayoutDevice(
+                        device.clone(),
+                    ));
+            }
             for identity in &self.voice_local_muted {
                 let _ = handle
                     .commands
@@ -31573,6 +31609,16 @@ impl DiscordApp {
             output_volume: Some(self.output_volume),
             soundboard_muted: Some(self.soundboard_muted),
             soundboard_volume: Some(self.soundboard_volume),
+            audio_input_device_id: self.voice_input_device.as_ref().map(|(id, _)| id.clone()),
+            audio_input_device_name: self
+                .voice_input_device
+                .as_ref()
+                .map(|(_, name)| name.clone()),
+            audio_output_device_id: self.voice_output_device.as_ref().map(|(id, _)| id.clone()),
+            audio_output_device_name: self
+                .voice_output_device
+                .as_ref()
+                .map(|(_, name)| name.clone()),
             camera_device_id: self.voice_camera_device.clone(),
             camera_quality: Some(self.voice_camera_quality.key().to_string()),
             screen_fps: Some(self.screen_fps.key().to_string()),
@@ -32474,11 +32520,35 @@ impl DiscordApp {
         cx.spawn(async move |this, cx| {
             if let Ok(list) = rx.recv().await {
                 let _ = this.update(cx, |app, cx| {
-                    if app.voice_input_device.is_none() {
+                    let input_valid = app.voice_input_device.as_ref().is_some_and(
+                        |(id, _)| list.recording.iter().any(|(candidate, _)| candidate == id),
+                    );
+                    if !input_valid {
                         app.voice_input_device = list.recording.first().cloned();
+                        if let Some((device, _)) = &app.voice_input_device {
+                            if let Some(handle) = &app.voice_handle {
+                                let _ = handle.commands.send_blocking(
+                                    crate::voice::VoiceCommand::SetRecordingDevice(
+                                        device.clone(),
+                                    ),
+                                );
+                            }
+                        }
                     }
-                    if app.voice_output_device.is_none() {
+                    let output_valid = app.voice_output_device.as_ref().is_some_and(
+                        |(id, _)| list.playout.iter().any(|(candidate, _)| candidate == id),
+                    );
+                    if !output_valid {
                         app.voice_output_device = list.playout.first().cloned();
+                        if let Some((device, _)) = &app.voice_output_device {
+                            if let Some(handle) = &app.voice_handle {
+                                let _ = handle.commands.send_blocking(
+                                    crate::voice::VoiceCommand::SetPlayoutDevice(
+                                        device.clone(),
+                                    ),
+                                );
+                            }
+                        }
                     }
                     if list.recording.is_empty() {
                         app.voice_device_note =
