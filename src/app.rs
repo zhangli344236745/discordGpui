@@ -902,7 +902,10 @@ pub struct DiscordApp {
     pub(crate) push_to_talk: bool,
     /// 按键说话使用的键（小写单字母）。
     pub(crate) push_to_talk_key: String,
+    pub(crate) push_to_talk_release_ms: u32,
     pub(crate) ptt_active: bool,
+    pub(crate) ptt_release_generation: u64,
+    pub(crate) ptt_release_pending: bool,
     pub(crate) noise_suppression: bool,
     /// 回声消除与自动增益；与噪音抑制一起下发给语音引擎。
     pub(crate) echo_cancellation: bool,
@@ -2554,6 +2557,37 @@ pub(crate) fn voice_invite_message(channel: &str, code: &str) -> String {
     format!("来语音频道「{channel}」一起聊：discord.gg/{code}")
 }
 
+/// 按键说话松手延迟可选档位（毫秒）。
+pub(crate) const PTT_RELEASE_OPTIONS: [u32; 4] = [0, 200, 500, 1000];
+
+pub(crate) fn normalize_ptt_release_ms(value: u32) -> u32 {
+    if PTT_RELEASE_OPTIONS.contains(&value) {
+        return value;
+    }
+    if value < 100 {
+        0
+    } else if value < 350 {
+        200
+    } else if value < 750 {
+        500
+    } else {
+        1000
+    }
+}
+
+pub(crate) fn next_ptt_release_ms(current: u32) -> u32 {
+    let current = normalize_ptt_release_ms(current);
+    let index = PTT_RELEASE_OPTIONS
+        .iter()
+        .position(|item| *item == current)
+        .unwrap_or(0);
+    PTT_RELEASE_OPTIONS[(index + 1) % PTT_RELEASE_OPTIONS.len()]
+}
+
+pub(crate) fn ptt_release_label(ms: u32) -> String {
+    format!("{} ms", normalize_ptt_release_ms(ms))
+}
+
 /// 活动发起人是否对应当前用户（演示值「你」/显示名/用户名）。
 pub(crate) fn event_host_is_me(host: &str, display_name: &str, username: &str) -> bool {
     host == "你"
@@ -3862,7 +3896,10 @@ impl DiscordApp {
             mic_on: true,
             push_to_talk: false,
             push_to_talk_key: "v".into(),
+            push_to_talk_release_ms: 0,
             ptt_active: false,
+            ptt_release_generation: 0,
+            ptt_release_pending: false,
             noise_suppression: true,
             echo_cancellation: true,
             auto_gain_control: true,
@@ -7048,6 +7085,16 @@ impl DiscordApp {
         self.voice_invite_open = false;
         self.voice_invite_sending = None;
         self.voice_invite_notice = None;
+        if self.ptt_active || self.ptt_release_pending {
+            self.ptt_active = false;
+            self.ptt_release_pending = false;
+            self.ptt_release_generation = self.ptt_release_generation.wrapping_add(1);
+            if let Some(handle) = &self.voice_handle {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+            }
+        }
         self.category_menu = None;
         self.show_rename_category = false;
         self.show_create_category = false;
@@ -7709,6 +7756,10 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.push_to_talk_key.as_deref() {
             self.push_to_talk_key = normalize_ptt_key(value).to_string();
+            applied += 1;
+        }
+        if let Some(value) = prefs.push_to_talk_release_ms {
+            self.push_to_talk_release_ms = normalize_ptt_release_ms(value);
             applied += 1;
         }
         if let Some(value) = prefs.noise_suppression {
@@ -11891,10 +11942,35 @@ impl DiscordApp {
     pub(crate) fn handle_key_up(&mut self, event: &KeyUpEvent, cx: &mut Context<Self>) {
         if event.keystroke.key.as_str() == self.push_to_talk_key && self.ptt_active {
             self.ptt_active = false;
-            if let Some(handle) = &self.voice_handle {
-                let _ = handle
-                    .commands
-                    .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+            self.ptt_release_generation = self.ptt_release_generation.wrapping_add(1);
+            let generation = self.ptt_release_generation;
+            let delay = self.push_to_talk_release_ms;
+            if delay == 0 {
+                self.ptt_release_pending = false;
+                if let Some(handle) = &self.voice_handle {
+                    let _ = handle
+                        .commands
+                        .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+                }
+            } else {
+                self.ptt_release_pending = true;
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(u64::from(delay)))
+                        .await;
+                    let _ = this.update(cx, |app, cx| {
+                        if app.ptt_release_generation == generation && !app.ptt_active {
+                            app.ptt_release_pending = false;
+                            if let Some(handle) = &app.voice_handle {
+                                let _ = handle
+                                    .commands
+                                    .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+                            }
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
             }
             cx.notify();
         }
@@ -11920,6 +11996,8 @@ impl DiscordApp {
             && !self.ptt_active
         {
             self.ptt_active = true;
+            self.ptt_release_pending = false;
+            self.ptt_release_generation = self.ptt_release_generation.wrapping_add(1);
             if let Some(handle) = &self.voice_handle {
                 let _ = handle
                     .commands
@@ -18958,6 +19036,9 @@ impl DiscordApp {
         self.voice_invite_open = false;
         self.voice_invite_sending = None;
         self.voice_invite_notice = None;
+        self.ptt_active = false;
+        self.ptt_release_pending = false;
+        self.ptt_release_generation = self.ptt_release_generation.wrapping_add(1);
         self.screen_paused = false;
         self.screen_target_last = None;
         self.voice_participants.clear();
@@ -32509,6 +32590,7 @@ impl DiscordApp {
             mic_on: Some(self.mic_on),
             push_to_talk: Some(self.push_to_talk),
             push_to_talk_key: Some(self.push_to_talk_key.clone()),
+            push_to_talk_release_ms: Some(self.push_to_talk_release_ms),
             noise_suppression: Some(self.noise_suppression),
             echo_cancellation: Some(self.echo_cancellation),
             auto_gain_control: Some(self.auto_gain_control),
@@ -33209,6 +33291,7 @@ impl DiscordApp {
         self.soundboard_muted = false;
         self.soundboard_volume = 100;
         self.push_to_talk_key = "v".into();
+        self.push_to_talk_release_ms = 0;
         self.notifications_on = true;
     }
 
@@ -33278,9 +33361,24 @@ impl DiscordApp {
         }
     }
 
+    fn cancel_ptt_release(&mut self, ensure_muted: bool) {
+        let had_active = self.ptt_active || self.ptt_release_pending;
+        self.ptt_active = false;
+        self.ptt_release_pending = false;
+        self.ptt_release_generation = self.ptt_release_generation.wrapping_add(1);
+        if ensure_muted
+            && had_active
+            && let Some(handle) = &self.voice_handle
+        {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+        }
+    }
+
     pub(crate) fn set_push_to_talk(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.push_to_talk = enabled;
-        self.ptt_active = false;
+        self.cancel_ptt_release(true);
         if enabled {
             self.mic_on = false;
             if let Some(handle) = &self.voice_handle {
@@ -33296,16 +33394,18 @@ impl DiscordApp {
         ptt_key_label(&self.push_to_talk_key)
     }
 
+    pub(crate) fn ptt_release_label(&self) -> String {
+        ptt_release_label(self.push_to_talk_release_ms)
+    }
+
     pub(crate) fn cycle_push_to_talk_key(&mut self, cx: &mut Context<Self>) {
         self.push_to_talk_key = next_ptt_key(&self.push_to_talk_key).to_string();
-        if self.ptt_active {
-            self.ptt_active = false;
-            if let Some(handle) = &self.voice_handle {
-                let _ = handle
-                    .commands
-                    .send_blocking(crate::voice::VoiceCommand::SetMic(false));
-            }
-        }
+        self.cancel_ptt_release(true);
+        cx.notify();
+    }
+
+    pub(crate) fn cycle_ptt_release(&mut self, cx: &mut Context<Self>) {
+        self.push_to_talk_release_ms = next_ptt_release_ms(self.push_to_talk_release_ms);
         cx.notify();
     }
 
@@ -34948,6 +35048,22 @@ mod tests {
         assert!(target_matches_server(&event, None));
         assert!(target_matches_server(&event, Some(2)));
         assert!(!target_matches_server(&event, Some(1)));
+    }
+
+    #[test]
+    fn ptt_release_options_normalize_and_cycle() {
+        use super::{next_ptt_release_ms, normalize_ptt_release_ms, ptt_release_label};
+        assert_eq!(normalize_ptt_release_ms(0), 0);
+        assert_eq!(normalize_ptt_release_ms(200), 200);
+        assert_eq!(normalize_ptt_release_ms(499), 500);
+        assert_eq!(normalize_ptt_release_ms(80), 0);
+        assert_eq!(normalize_ptt_release_ms(300), 200);
+        assert_eq!(normalize_ptt_release_ms(900), 1000);
+        assert_eq!(next_ptt_release_ms(0), 200);
+        assert_eq!(next_ptt_release_ms(200), 500);
+        assert_eq!(next_ptt_release_ms(500), 1000);
+        assert_eq!(next_ptt_release_ms(1000), 0);
+        assert_eq!(ptt_release_label(500), "500 ms");
     }
 
     #[test]

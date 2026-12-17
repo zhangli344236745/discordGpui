@@ -1138,6 +1138,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "开启后默认静音，按住所选按键临时开麦；输入框聚焦时不触发。" => "Start muted; hold the chosen key to talk temporarily. Ignored while typing.",
         "按键说话按键" => "Push-to-talk key",
         "可选按键：V / B / N / T" => "Available keys: V / B / N / T",
+        "松手延迟" => "Release delay",
+        "可选按键：V / B / N / T；松手后保持开麦的时长，避免尾音被截断。" => "Available keys: V / B / N / T; how long the mic stays open after release to avoid clipping word endings.",
         "邀请好友到语音频道" => "Invite friends to voice channel",
         "发送邀请" => "Send invite",
         "暂无好友可邀请" => "No friends to invite",

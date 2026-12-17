@@ -1150,13 +1150,22 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 Box::new(|this, _, cx| this.cycle_push_to_talk_key(cx)),
                 cx,
             ))
+            .child(device_row(
+                "松手延迟",
+                Some(app.ptt_release_label()),
+                "settings-voice-ptt-release".into(),
+                Box::new(|this, _, cx| this.cycle_ptt_release(cx)),
+                cx,
+            ))
             .child(
                 div()
                     .px(px(16.))
                     .pb(px(8.))
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_dim()))
-                    .child(crate::i18n::t("可选按键：V / B / N / T")),
+                    .child(crate::i18n::t(
+                        "可选按键：V / B / N / T；松手后保持开麦的时长，避免尾音被截断。",
+                    )),
             ),
     );
     let processing_note = match app.voice_audio_processing {
