@@ -1133,8 +1133,8 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     )),
             )
             .child(toggle_row(
-                "按键说话（V）",
-                "开启后默认静音，按住 V 时临时开麦；输入框聚焦时不触发。",
+                "按键说话",
+                "开启后默认静音，按住所选按键临时开麦；输入框聚焦时不触发。",
                 app.push_to_talk,
                 "settings-voice-ptt",
                 Box::new(|this, _, cx| {
@@ -1142,7 +1142,22 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     this.set_push_to_talk(next, cx);
                 }),
                 cx,
-            )),
+            ))
+            .child(device_row(
+                "按键说话按键",
+                Some(app.ptt_key_label().to_string()),
+                "settings-voice-ptt-key".into(),
+                Box::new(|this, _, cx| this.cycle_push_to_talk_key(cx)),
+                cx,
+            ))
+            .child(
+                div()
+                    .px(px(16.))
+                    .pb(px(8.))
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(crate::i18n::t("可选按键：V / B / N / T")),
+            ),
     );
     let processing_note = match app.voice_audio_processing {
         Some(info) => {

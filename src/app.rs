@@ -900,6 +900,8 @@ pub struct DiscordApp {
     pub(crate) cleared_notifications: Vec<String>,
     pub(crate) mic_on: bool,
     pub(crate) push_to_talk: bool,
+    /// 按键说话使用的键（小写单字母）。
+    pub(crate) push_to_talk_key: String,
     pub(crate) ptt_active: bool,
     pub(crate) noise_suppression: bool,
     /// 回声消除与自动增益；与噪音抑制一起下发给语音引擎。
@@ -2517,6 +2519,33 @@ pub(crate) fn next_event_channel_in(
     choices.get(index).map(|(name, _)| name.clone())
 }
 
+/// 按键说话可选按键与归一化/循环。
+pub(crate) const PTT_KEYS: [&str; 4] = ["v", "b", "n", "t"];
+
+pub(crate) fn normalize_ptt_key(value: &str) -> &'static str {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "b" => "b",
+        "n" => "n",
+        "t" => "t",
+        _ => "v",
+    }
+}
+
+pub(crate) fn next_ptt_key(current: &str) -> &'static str {
+    let key = normalize_ptt_key(current);
+    let index = PTT_KEYS.iter().position(|item| *item == key).unwrap_or(0);
+    PTT_KEYS[(index + 1) % PTT_KEYS.len()]
+}
+
+pub(crate) fn ptt_key_label(key: &str) -> &'static str {
+    match normalize_ptt_key(key) {
+        "b" => "B",
+        "n" => "N",
+        "t" => "T",
+        _ => "V",
+    }
+}
+
 /// 活动发起人是否对应当前用户（演示值「你」/显示名/用户名）。
 pub(crate) fn event_host_is_me(host: &str, display_name: &str, username: &str) -> bool {
     host == "你"
@@ -3824,6 +3853,7 @@ impl DiscordApp {
             cleared_notifications: Vec::new(),
             mic_on: true,
             push_to_talk: false,
+            push_to_talk_key: "v".into(),
             ptt_active: false,
             noise_suppression: true,
             echo_cancellation: true,
@@ -7661,6 +7691,10 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.push_to_talk {
             self.push_to_talk = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.push_to_talk_key.as_deref() {
+            self.push_to_talk_key = normalize_ptt_key(value).to_string();
             applied += 1;
         }
         if let Some(value) = prefs.noise_suppression {
@@ -11841,7 +11875,7 @@ impl DiscordApp {
     // -----------------------------------------------------------------------
 
     pub(crate) fn handle_key_up(&mut self, event: &KeyUpEvent, cx: &mut Context<Self>) {
-        if event.keystroke.key.as_str() == "v" && self.ptt_active {
+        if event.keystroke.key.as_str() == self.push_to_talk_key && self.ptt_active {
             self.ptt_active = false;
             if let Some(handle) = &self.voice_handle {
                 let _ = handle
@@ -11863,7 +11897,7 @@ impl DiscordApp {
         let modifiers = event.keystroke.modifiers;
 
         if self.push_to_talk
-            && key == "v"
+            && key == self.push_to_talk_key
             && !modifiers.control
             && !modifiers.platform
             && !modifiers.alt
@@ -32362,6 +32396,7 @@ impl DiscordApp {
             dnd_days: Some(self.dnd_days),
             mic_on: Some(self.mic_on),
             push_to_talk: Some(self.push_to_talk),
+            push_to_talk_key: Some(self.push_to_talk_key.clone()),
             noise_suppression: Some(self.noise_suppression),
             echo_cancellation: Some(self.echo_cancellation),
             auto_gain_control: Some(self.auto_gain_control),
@@ -33061,6 +33096,7 @@ impl DiscordApp {
         self.output_volume = 100;
         self.soundboard_muted = false;
         self.soundboard_volume = 100;
+        self.push_to_talk_key = "v".into();
         self.notifications_on = true;
     }
 
@@ -33135,6 +33171,23 @@ impl DiscordApp {
         self.ptt_active = false;
         if enabled {
             self.mic_on = false;
+            if let Some(handle) = &self.voice_handle {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetMic(false));
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn ptt_key_label(&self) -> &'static str {
+        ptt_key_label(&self.push_to_talk_key)
+    }
+
+    pub(crate) fn cycle_push_to_talk_key(&mut self, cx: &mut Context<Self>) {
+        self.push_to_talk_key = next_ptt_key(&self.push_to_talk_key).to_string();
+        if self.ptt_active {
+            self.ptt_active = false;
             if let Some(handle) = &self.voice_handle {
                 let _ = handle
                     .commands
@@ -34783,6 +34836,22 @@ mod tests {
         assert!(target_matches_server(&event, None));
         assert!(target_matches_server(&event, Some(2)));
         assert!(!target_matches_server(&event, Some(1)));
+    }
+
+    #[test]
+    fn ptt_keys_normalize_and_cycle() {
+        use super::{next_ptt_key, normalize_ptt_key, ptt_key_label};
+        assert_eq!(normalize_ptt_key("V"), "v");
+        assert_eq!(normalize_ptt_key(" B "), "b");
+        assert_eq!(normalize_ptt_key("n"), "n");
+        assert_eq!(normalize_ptt_key("?"), "v");
+        assert_eq!(next_ptt_key("v"), "b");
+        assert_eq!(next_ptt_key("b"), "n");
+        assert_eq!(next_ptt_key("n"), "t");
+        assert_eq!(next_ptt_key("t"), "v");
+        assert_eq!(next_ptt_key("bad"), "b");
+        assert_eq!(ptt_key_label("b"), "B");
+        assert_eq!(ptt_key_label("?"), "V");
     }
 
     #[test]

@@ -175,6 +175,8 @@ pub struct Preferences {
     #[serde(default)]
     pub push_to_talk: Option<bool>,
     #[serde(default)]
+    pub push_to_talk_key: Option<String>,
+    #[serde(default)]
     pub noise_suppression: Option<bool>,
     #[serde(default)]
     pub echo_cancellation: Option<bool>,
@@ -982,6 +984,7 @@ mod tests {
         let prefs = Preferences {
             version: 1,
             input_sensitivity: Some(70),
+            push_to_talk_key: Some("b".into()),
             soundboard_muted: Some(true),
             soundboard_volume: Some(60),
             audio_input_device_id: Some("in-1".into()),
@@ -993,6 +996,7 @@ mod tests {
         let raw = serde_json::to_string(&prefs).unwrap();
         let back: Preferences = serde_json::from_str(&raw).unwrap();
         assert_eq!(back.input_sensitivity, Some(70));
+        assert_eq!(back.push_to_talk_key.as_deref(), Some("b"));
         assert_eq!(back.soundboard_muted, Some(true));
         assert_eq!(back.soundboard_volume, Some(60));
         assert_eq!(back.audio_input_device_id.as_deref(), Some("in-1"));
