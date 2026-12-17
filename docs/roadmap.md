@@ -169,6 +169,7 @@
 | M151 | 按键说话按键可配置 | Push-to-Talk Keybinding | `voice-ptt-keybinding` | ✅ 已完成 |
 | M152 | 语音频道快捷邀请好友 | Voice Invite Friend | `voice-invite-friend` | ✅ 已完成 |
 | M153 | 按键说话松手延迟 | PTT Release Delay | `voice-ptt-release-delay` | ✅ 已完成 |
+| M154 | 语音邀请面板好友搜索 | Voice Invite Search | `voice-invite-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1029,6 +1030,11 @@
 
 - 偏好新增 `push_to_talk_release_ms`（0/200/500/1000 ms，默认 0，非法值吸附最近档位），设置页新增「松手延迟」循环行。
 - 松开按键后按延迟闭麦；延迟期间重新按住会取消旧计时器保持开麦；切换按键、关闭按键说话、离开语音或重置会话取消待执行闭麦并确保静音。
+
+### M154 语音邀请面板好友搜索（完成）
+
+- 语音房间邀请面板新增「搜索好友」输入框，按名称不区分大小写过滤，在线优先排序后最多展示 8 位。
+- 搜索无结果显示「没有匹配的好友」，打开/关闭面板清空搜索词；输入变化即时刷新。
 
 
 

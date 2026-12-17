@@ -1558,6 +1558,7 @@ pub struct DiscordApp {
     pub(crate) voice_invite_open: bool,
     pub(crate) voice_invite_sending: Option<String>,
     pub(crate) voice_invite_notice: Option<String>,
+    pub(crate) voice_invite_search: Entity<InputState>,
     pub(crate) voice_recorder: Option<crate::voice::MicCaptureSession>,
     /// 设置页麦克风测试：独立录音、电平与回放。
     pub(crate) mic_test_session: Option<crate::voice::MicCaptureSession>,
@@ -2552,6 +2553,12 @@ pub(crate) fn ptt_key_label(key: &str) -> &'static str {
     }
 }
 
+/// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn invite_friend_matches(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
 /// 语音频道邀请私信文案。
 pub(crate) fn voice_invite_message(channel: &str, code: &str) -> String {
     format!("来语音频道「{channel}」一起聊：discord.gg/{code}")
@@ -3265,6 +3272,8 @@ impl DiscordApp {
         let poll_question_edit = cx.new(|cx| InputState::new(window, cx).placeholder("投票问题…"));
         let poll_option_edit = cx.new(|cx| InputState::new(window, cx).placeholder("添加一个选项"));
         let event_search_input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索活动…"));
+        let voice_invite_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
         let event_title_edit = cx.new(|cx| InputState::new(window, cx).placeholder("活动标题"));
         let event_desc_edit = cx.new(|cx| InputState::new(window, cx).placeholder("简单介绍一下这个活动…"));
         // 论坛：搜索 / 发帖标题正文标签 / 回帖输入。
@@ -3811,6 +3820,12 @@ impl DiscordApp {
 
         // 日程：搜索框变更即时刷新。
         cx.subscribe_in(&event_search_input, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&voice_invite_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -4451,6 +4466,7 @@ impl DiscordApp {
             voice_invite_open: false,
             voice_invite_sending: None,
             voice_invite_notice: None,
+            voice_invite_search,
             voice_recorder: None,
             mic_test_session: None,
             mic_test_started: None,
@@ -19574,9 +19590,15 @@ impl DiscordApp {
         cx.notify();
     }
 
-    pub(crate) fn toggle_voice_invite(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_voice_invite(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.voice_invite_open = !self.voice_invite_open;
         self.voice_invite_notice = None;
+        self.voice_invite_search
+            .update(cx, |input, cx| input.set_value("", window, cx));
         cx.notify();
     }
 
@@ -35064,6 +35086,15 @@ mod tests {
         assert_eq!(next_ptt_release_ms(500), 1000);
         assert_eq!(next_ptt_release_ms(1000), 0);
         assert_eq!(ptt_release_label(500), "500 ms");
+    }
+
+    #[test]
+    fn invite_friend_search_matches_case_insensitively() {
+        use super::invite_friend_matches;
+        assert!(invite_friend_matches("Nova", ""));
+        assert!(invite_friend_matches("Nova", "  no "));
+        assert!(invite_friend_matches("小满", "小"));
+        assert!(!invite_friend_matches("Nova", "lin"));
     }
 
     #[test]

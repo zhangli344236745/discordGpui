@@ -1143,6 +1143,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "邀请好友到语音频道" => "Invite friends to voice channel",
         "发送邀请" => "Send invite",
         "暂无好友可邀请" => "No friends to invite",
+        "搜索好友" => "Search friends",
+        "没有匹配的好友" => "No matching friends",
         "离线模式无法发送语音邀请" => "Voice invites are unavailable offline",
         "找不到该好友的私信会话" => "Could not find a DM conversation with this friend",
         "正在发送邀请…" => "Sending invite…",

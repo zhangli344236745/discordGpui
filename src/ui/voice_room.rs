@@ -7,7 +7,8 @@ use crate::ui::theme::palette;
 use crate::ui::{avatar, filter_chip, ico};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 fn voice_move_choices(app: &DiscordApp) -> Vec<(String, String)> {
@@ -48,9 +49,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         None => return div().into_any_element(),
     };
     let move_choices = voice_move_choices(app);
+    let invite_query = app.voice_invite_search.read(cx).value().trim().to_string();
     let mut invite_friends: Vec<(String, bool)> = app
         .friends
         .iter()
+        .filter(|friend| crate::app::invite_friend_matches(friend.name, &invite_query))
         .map(|friend| (friend.name.to_string(), friend.online))
         .collect();
     invite_friends.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -833,7 +836,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(crate::i18n::t("暂无好友可邀请")),
+                        .child(crate::i18n::t(if invite_query.is_empty() {
+                            "暂无好友可邀请"
+                        } else {
+                            "没有匹配的好友"
+                        })),
                 );
             }
             for (index, (name, online)) in invite_friends.iter().enumerate() {
@@ -911,9 +918,24 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                     .hover(|el| el.text_color(rgb(palette::text_primary())))
                                     .child(crate::i18n::t("关闭"))
                                     .id("voice-invite-close")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_voice_invite(cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.toggle_voice_invite(window, cx);
                                     })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_composer()))
+                            .border_1()
+                            .border_color(rgb(palette::border_default()))
+                            .child(
+                                <Input as Sizable>::with_size(
+                                    Input::new(&app.voice_invite_search),
+                                    Size::Small,
+                                )
+                                .w_full(),
                             ),
                     )
                     .when(app.voice_invite_notice.is_some(), |el| {
@@ -1020,7 +1042,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
                         .child(ico(IconName::UserPlus, Size::XSmall))
                         .id("voice-room-invite")
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_voice_invite(cx))),
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.toggle_voice_invite(window, cx);
+                        })),
                 )
                 .when(app.voice_can_soundboard, |el| {
                     el.child(
