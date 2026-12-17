@@ -311,6 +311,113 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
         )
 }
 
+fn batch_toolbar(
+    selected_count: usize,
+    confirm: bool,
+    cx: &mut Context<DiscordApp>,
+) -> impl IntoElement {
+    let mut row = h_flex()
+        .mx_2()
+        .mb_2()
+        .px_2()
+        .py_1()
+        .gap_2()
+        .items_center()
+        .rounded(px(6.))
+        .bg(rgb(palette::bg_rail()))
+        .text_size(px(11.))
+        .text_color(rgb(palette::text_secondary()))
+        .child(format!(
+            "{} {selected_count}",
+            crate::i18n::t("已选")
+        ))
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_composer()))
+                .id("events-batch-all")
+                .on_click(cx.listener(|this, _, _, cx| this.select_all_visible_events(cx)))
+                .child(crate::i18n::t("全选")),
+        )
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_composer()))
+                .id("events-batch-clear")
+                .on_click(cx.listener(|this, _, _, cx| this.clear_event_batch_selection(cx)))
+                .child(crate::i18n::t("清空")),
+        )
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_composer()))
+                .id("events-batch-export")
+                .on_click(cx.listener(|this, _, _, cx| this.export_events_csv(cx)))
+                .child(crate::i18n::t("导出 CSV")),
+        );
+    if confirm {
+        row = row
+            .child(
+                div()
+                    .flex_1()
+                    .text_right()
+                    .text_color(rgb(palette::text_primary()))
+                    .child(format!(
+                        "{} {selected_count}",
+                        crate::i18n::t("确认删除")
+                    )),
+            )
+            .child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::danger()))
+                    .text_color(rgb(palette::WHITE))
+                    .id("events-batch-delete-confirm")
+                    .on_click(cx.listener(|this, _, _, cx| this.delete_selected_events(cx)))
+                    .child(crate::i18n::t("删除")),
+            )
+            .child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_composer()))
+                    .id("events-batch-delete-cancel")
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_event_batch_delete(cx)))
+                    .child(crate::i18n::t("取消")),
+            );
+    } else {
+        row = row.child(div().flex_1()).child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(if selected_count == 0 {
+                    rgb(palette::bg_composer())
+                } else {
+                    rgb(palette::danger())
+                })
+                .text_color(if selected_count == 0 {
+                    rgb(palette::text_dim())
+                } else {
+                    rgb(palette::WHITE)
+                })
+                .id("events-batch-delete")
+                .on_click(cx.listener(|this, _, _, cx| this.request_event_batch_delete(cx)))
+                .child(crate::i18n::t("删除所选")),
+        );
+    }
+    row
+}
+
 /// 单张活动卡片。
 fn event_card(
     event: &ServerEvent,
@@ -319,9 +426,12 @@ fn event_card(
     hosted: bool,
     can_edit: bool,
     confirm_delete: bool,
+    batch_mode: bool,
+    batch_selected: bool,
     cx: &mut Context<DiscordApp>,
 ) -> impl IntoElement {
     let id = event.id.clone();
+    let id_for_select = id.clone();
     let id_for_join = id.clone();
     let id_for_checkin = id.clone();
     let id_for_channel = id.clone();
@@ -357,6 +467,35 @@ fn event_card(
             h_flex()
                 .gap_2()
                 .items_center()
+                .when(batch_mode, |el| {
+                    el.child(
+                        div()
+                            .w(px(16.))
+                            .h(px(16.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(3.))
+                            .border_1()
+                            .border_color(rgb(if batch_selected {
+                                palette::accent()
+                            } else {
+                                palette::border_default()
+                            }))
+                            .bg(rgb(if batch_selected {
+                                palette::accent()
+                            } else {
+                                palette::bg_composer()
+                            }))
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::WHITE))
+                            .child(if batch_selected { "✓" } else { "" })
+                            .id(format!("event-select-{}", event.id))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_event_batch_select(id_for_select.clone(), cx);
+                            })),
+                    )
+                })
                 // 分类色点。
                 .child(
                     div()
@@ -708,6 +847,17 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         Box::new(|this, _, cx| this.revoke_event_feed(cx)),
         cx,
     ));
+    filters = filters.child(filter_chip(
+        crate::i18n::t(if app.event_batch_mode {
+            "退出批量"
+        } else {
+            "批量管理"
+        }),
+        app.event_batch_mode,
+        "events-batch-toggle",
+        Box::new(|this, _, cx| this.toggle_event_batch_mode(cx)),
+        cx,
+    ));
     filters = filters.child(
         <Input as Sizable>::with_size(Input::new(&app.event_search_input), Size::Small)
             .w(px(150.)),
@@ -751,6 +901,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .contains(&query)
         })
         .collect();
+    let selected_count = app
+        .event_batch_selected
+        .iter()
+        .filter(|id| all.iter().any(|event| &event.id == *id))
+        .count();
     let mut body = v_flex().flex_1().min_h_0().id("events-scroll").overflow_y_scroll();
 
     if let Some(notice) = &app.event_notice {
@@ -811,6 +966,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         let hosted = app.event_is_hosted_by_me(event);
         let can_edit = hosted && event.status() != ServerEventStatus::Ended;
         let confirm_delete = app.event_delete_confirm.as_deref() == Some(event.id.as_str());
+        let batch_mode = app.event_batch_mode;
+        let batch_selected = app.event_batch_selected.contains(&event.id);
         body = body.child(event_card(
             event,
             selected,
@@ -818,6 +975,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             hosted,
             can_edit,
             confirm_delete,
+            batch_mode,
+            batch_selected,
             cx,
         ));
     }
@@ -908,6 +1067,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 )
                 .child(filters),
         )
+        .when(app.event_batch_mode, |el| {
+            el.child(batch_toolbar(
+                selected_count,
+                app.event_batch_confirm,
+                cx,
+            ))
+        })
         .when(app.show_event_create, |el| el.child(create_form(app, cx)))
         .child(body)
 }

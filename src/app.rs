@@ -942,6 +942,10 @@ pub struct DiscordApp {
     pub(crate) event_editing_id: Option<String>,
     /// 等待用户确认删除的活动 ID。
     pub(crate) event_delete_confirm: Option<String>,
+    /// 批量管理模式与选择集。
+    pub(crate) event_batch_mode: bool,
+    pub(crate) event_batch_selected: HashSet<String>,
+    pub(crate) event_batch_confirm: bool,
     pub(crate) event_search_input: Entity<InputState>,
     pub(crate) event_title_edit: Entity<InputState>,
     pub(crate) event_desc_edit: Entity<InputState>,
@@ -2520,6 +2524,48 @@ pub(crate) fn event_host_is_me(host: &str, display_name: &str, username: &str) -
         || (!username.is_empty() && host == username)
 }
 
+fn csv_escape(value: &str) -> String {
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+/// 活动列表导出 CSV（UTF-8 BOM + 表头）。
+pub(crate) fn events_to_csv(events: &[ServerEvent]) -> String {
+    let mut out = String::from(
+        "\u{feff}标题,描述,分类,频道,发起人,状态,时间,时长分钟,报名人数,签到人数\n",
+    );
+    for event in events {
+        let time = event.time_label();
+        let fields = [
+            csv_escape(&event.title),
+            csv_escape(&event.description),
+            csv_escape(event.category.label()),
+            csv_escape(&event.channel),
+            csv_escape(&event.host),
+            csv_escape(event.status().label()),
+            csv_escape(&time),
+            event.duration_minutes.to_string(),
+            event.attendee_count().to_string(),
+            event.checked_in_count.to_string(),
+        ];
+        out.push_str(&fields.join(","));
+        out.push('\n');
+    }
+    out
+}
+
+/// 活动删除错误文案：403 统一提示发起人/管理员权限。
+fn event_delete_error_message(error: &NetError) -> String {
+    if error.kind == NetErrorKind::Forbidden {
+        crate::i18n::t("只有活动发起人或管理员可以删除活动").into()
+    } else {
+        format!("删除活动失败：{}", error.user_message())
+    }
+}
+
 /// 通知搜索：空查询匹配全部；否则标题或正文包含关键词（不区分大小写）。
 pub(crate) fn notification_matches_query(title: &str, body: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -3806,6 +3852,9 @@ impl DiscordApp {
             show_event_create: false,
             event_editing_id: None,
             event_delete_confirm: None,
+            event_batch_mode: false,
+            event_batch_selected: HashSet::new(),
+            event_batch_confirm: false,
             event_search_input,
             event_title_edit,
             event_desc_edit,
@@ -5823,6 +5872,8 @@ impl DiscordApp {
         self.event_feed_created_at = None;
         self.member_analytics_source = None;
         self.active_channel = self.first_text_channel().unwrap_or_default();
+        self.event_batch_selected.clear();
+        self.event_batch_confirm = false;
         self.sync_invite_channel();
         self.reset_session(window, cx);
         self.ensure_channel_loaded(cx);
@@ -6988,6 +7039,9 @@ impl DiscordApp {
         self.show_event_create = false;
         self.event_editing_id = None;
         self.event_delete_confirm = None;
+        self.event_batch_mode = false;
+        self.event_batch_selected.clear();
+        self.event_batch_confirm = false;
         self.event_notice = None;
         self.show_message_requests = false;
         self.message_request_notice = None;
@@ -13566,11 +13620,15 @@ impl DiscordApp {
             self.show_bookmarks = false;
             self.event_notice = None;
             self.event_delete_confirm = None;
+            self.event_batch_confirm = false;
             self.refresh_event_feed_status(cx);
         } else {
             self.show_event_create = false;
             self.event_editing_id = None;
             self.event_delete_confirm = None;
+            self.event_batch_mode = false;
+            self.event_batch_selected.clear();
+            self.event_batch_confirm = false;
         }
         cx.notify();
     }
@@ -13580,6 +13638,9 @@ impl DiscordApp {
         self.show_event_create = false;
         self.event_editing_id = None;
         self.event_delete_confirm = None;
+        self.event_batch_mode = false;
+        self.event_batch_selected.clear();
+        self.event_batch_confirm = false;
         self.event_notice = None;
         cx.notify();
     }
@@ -13602,6 +13663,7 @@ impl DiscordApp {
         self.show_event_create = opening;
         self.event_editing_id = None;
         self.event_delete_confirm = None;
+        self.event_batch_confirm = false;
         if opening {
             self.event_notice = None;
             self.event_channel.clear();
@@ -13661,6 +13723,7 @@ impl DiscordApp {
         }
         self.event_editing_id = Some(event.id.clone());
         self.event_delete_confirm = None;
+        self.event_batch_confirm = false;
         self.show_event_create = true;
         self.show_events = true;
         self.event_notice = None;
@@ -13705,6 +13768,182 @@ impl DiscordApp {
 
     pub(crate) fn cancel_event_delete(&mut self, cx: &mut Context<Self>) {
         self.event_delete_confirm = None;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_event_batch_mode(&mut self, cx: &mut Context<Self>) {
+        self.event_batch_mode = !self.event_batch_mode;
+        self.event_batch_selected.clear();
+        self.event_batch_confirm = false;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_event_batch_select(&mut self, id: String, cx: &mut Context<Self>) {
+        if !self.event_batch_selected.remove(&id) {
+            self.event_batch_selected.insert(id);
+        }
+        self.event_batch_confirm = false;
+        cx.notify();
+    }
+
+    pub(crate) fn select_all_visible_events(&mut self, cx: &mut Context<Self>) {
+        for event in self.visible_events() {
+            self.event_batch_selected.insert(event.id);
+        }
+        self.event_batch_confirm = false;
+        cx.notify();
+    }
+
+    pub(crate) fn clear_event_batch_selection(&mut self, cx: &mut Context<Self>) {
+        self.event_batch_selected.clear();
+        self.event_batch_confirm = false;
+        cx.notify();
+    }
+
+    /// 批量导出活动：有勾选导出所选，否则导出当前筛选可见活动。
+    pub(crate) fn export_events_csv(&mut self, cx: &mut Context<Self>) {
+        let events: Vec<ServerEvent> = if self.event_batch_selected.is_empty() {
+            self.visible_events()
+        } else {
+            self.events
+                .iter()
+                .filter(|event| self.event_batch_selected.contains(&event.id))
+                .cloned()
+                .collect()
+        };
+        if events.is_empty() {
+            self.event_notice = Some("没有可导出的活动".into());
+            cx.notify();
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("CSV", &["csv"])
+            .set_file_name("events.csv")
+            .save_file()
+        else {
+            return;
+        };
+        let csv = events_to_csv(&events);
+        let notice = match std::fs::write(&path, csv) {
+            Ok(_) => format!("已导出 {} 个活动：{}", events.len(), path.display()),
+            Err(error) => format!("导出活动失败：{error}"),
+        };
+        self.event_notice = Some(notice);
+        cx.notify();
+    }
+
+    pub(crate) fn request_event_batch_delete(&mut self, cx: &mut Context<Self>) {
+        if self.event_batch_selected.is_empty() {
+            self.event_notice = Some("请先选择要删除的活动".into());
+            cx.notify();
+            return;
+        }
+        self.event_batch_confirm = true;
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_event_batch_delete(&mut self, cx: &mut Context<Self>) {
+        self.event_batch_confirm = false;
+        cx.notify();
+    }
+
+    /// 删除所选活动：本地活动即时移除，在线活动逐个调用 DELETE。
+    pub(crate) fn delete_selected_events(&mut self, cx: &mut Context<Self>) {
+        self.event_batch_confirm = false;
+        let selected: Vec<ServerEvent> = self
+            .events
+            .iter()
+            .filter(|event| self.event_batch_selected.contains(&event.id))
+            .cloned()
+            .collect();
+        if selected.is_empty() {
+            self.event_batch_selected.clear();
+            self.event_notice = Some("请先选择要删除的活动".into());
+            cx.notify();
+            return;
+        }
+        let online_available = self.is_online() && self.net.is_some();
+        let mut local_ids = Vec::new();
+        let mut online_ids = Vec::new();
+        for event in &selected {
+            if online_available && !event.id.starts_with("evt-") {
+                online_ids.push(event.id.clone());
+            } else {
+                local_ids.push(event.id.clone());
+            }
+        }
+        let mut deleted = 0usize;
+        if !local_ids.is_empty() {
+            let before = self.events.len();
+            self.events.retain(|event| !local_ids.contains(&event.id));
+            for id in &local_ids {
+                self.event_batch_selected.remove(id);
+                if self.selected_event.as_deref() == Some(id.as_str()) {
+                    self.selected_event = None;
+                }
+            }
+            let removed = before.saturating_sub(self.events.len());
+            deleted += removed;
+            if removed > 0 {
+                self.log_audit(
+                    AuditKind::Server,
+                    "批量删除了活动",
+                    format!("{removed} 个活动"),
+                );
+            }
+        }
+        if online_ids.is_empty() {
+            self.event_batch_selected.clear();
+            self.event_notice = Some(format!("已删除 {deleted} 个活动"));
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.event_notice = Some(format!("已删除 {deleted} 个活动"));
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let mut online_deleted = 0usize;
+            let mut removed_ids = Vec::new();
+            let mut first_error: Option<String> = None;
+            for id in &online_ids {
+                match net.execute(api::delete_event(id), true).await {
+                    Ok(_) => {
+                        online_deleted += 1;
+                        removed_ids.push(id.clone());
+                    }
+                    Err(error) => {
+                        if first_error.is_none() {
+                            first_error = Some(event_delete_error_message(&error));
+                        }
+                    }
+                }
+            }
+            let total_deleted = deleted + online_deleted;
+            let _ = this.update(cx, |app, cx| {
+                for id in &removed_ids {
+                    app.event_batch_selected.remove(id);
+                    if app.selected_event.as_deref() == Some(id.as_str()) {
+                        app.selected_event = None;
+                    }
+                }
+                app.event_batch_confirm = false;
+                app.event_notice = Some(match first_error {
+                    Some(error) if total_deleted > 0 => {
+                        format!("已删除 {total_deleted} 个活动，部分失败：{error}")
+                    }
+                    Some(error) => error,
+                    None => format!("已删除 {total_deleted} 个活动"),
+                });
+                if online_deleted > 0 {
+                    app.refresh_structure(cx);
+                } else {
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -13867,6 +14106,8 @@ impl DiscordApp {
         if self.event_delete_confirm.as_deref() == Some(id.as_str()) {
             self.event_delete_confirm = None;
         }
+        self.event_batch_selected.remove(&id);
+        self.event_batch_confirm = false;
         if self.is_online()
             && !id.starts_with("evt-")
             && let Some(net) = self.net.clone()
@@ -13882,14 +14123,7 @@ impl DiscordApp {
                             app.refresh_structure(cx);
                         }
                         Err(error) => {
-                            app.event_notice = Some(if error.kind == NetErrorKind::Forbidden {
-                                crate::i18n::t(
-                                    "只有活动发起人或管理员可以删除活动",
-                                )
-                                .into()
-                            } else {
-                                format!("删除活动失败：{}", error.user_message())
-                            });
+                            app.event_notice = Some(event_delete_error_message(&error));
                             cx.notify();
                         }
                     }
@@ -32049,6 +32283,9 @@ impl DiscordApp {
         self.show_event_create = false;
         self.event_editing_id = None;
         self.event_delete_confirm = None;
+        self.event_batch_mode = false;
+        self.event_batch_selected.clear();
+        self.event_batch_confirm = false;
         self.message_requests = seed_message_requests();
         self.show_message_requests = false;
         self.message_request_filter = MessageRequestFilter::Pending;
@@ -34556,6 +34793,30 @@ mod tests {
         assert!(event_host_is_me("riven", "Riven", "riven"));
         assert!(!event_host_is_me("Nova", "Riven", "riven"));
         assert!(!event_host_is_me("", "", ""));
+    }
+
+    #[test]
+    fn events_csv_escapes_fields_and_includes_counts() {
+        use crate::data::{EventCategory, ServerEvent};
+        let mut event = ServerEvent::new(
+            "evt-1",
+            "S",
+            "标题,含逗号",
+            "语音",
+            "你",
+            30,
+            90,
+            EventCategory::Game,
+        );
+        event.description = "他说\"你好\"\n第二行".into();
+        event.attendees.push("你".into());
+        event.checked_in_count = 1;
+        let csv = super::events_to_csv(&[event]);
+        assert!(csv.starts_with('\u{feff}'));
+        assert!(csv.contains("\"标题,含逗号\""));
+        assert!(csv.contains("\"他说\"\"你好\"\"\n第二行\""));
+        assert!(csv.contains("游戏"));
+        assert!(csv.contains(",90,1,1"));
     }
 
     #[test]
