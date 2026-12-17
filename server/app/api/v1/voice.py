@@ -22,10 +22,10 @@ from app.errors import bad_request, conflict, forbidden, not_found, unauthorized
 from app.ids import new_id
 from app.livekit import rooms as livekit_rooms
 from app.livekit.token import build_token, server_room
-from app.models import Channel, User, VoiceParticipant, VoiceSession
+from app.models import Channel, Server, User, VoiceParticipant, VoiceSession
 from app.realtime.bus import bus
 from app.realtime.events import Event
-from app.services import audit
+from app.services import audit, guild_admin
 
 router = APIRouter(tags=["voice"])
 log = logging.getLogger("server.voice")
@@ -261,7 +261,7 @@ async def moderate_participant(
     if len(parts) != 3 or parts[0] != "srv":
         raise not_found("房间")
     server_id = parts[1]
-    from app.services.permissions import has_permission
+    from app.services.permissions import assert_can_act, has_permission
 
     action = body.get("action", "mute")
     manage_channels = await has_permission(db, server_id, user.id, "MANAGE_CHANNELS")
@@ -289,6 +289,15 @@ async def moderate_participant(
     row = await db.get(VoiceParticipant, (room, identity))
     if row is None:
         raise not_found("参与者")
+
+    if identity != user.id:
+        server = await db.get(Server, server_id)
+        owner_id = server.owner_id if server is not None else ""
+        actor_top = await guild_admin.member_top_position(db, server_id, user.id, owner_id)
+        target_top = await guild_admin.member_top_position(
+            db, server_id, identity, owner_id
+        )
+        assert_can_act(actor_top, target_top, "操作")
 
     target_channel: Channel | None = None
     if action == "move":

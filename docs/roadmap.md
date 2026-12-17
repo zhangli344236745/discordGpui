@@ -154,6 +154,7 @@
 | M136 | 语音频道人数上限 | Voice User Limit | `voice-user-limit` | ✅ 已完成 |
 | M137 | 语音频道状态 | Voice Channel Status | `voice-channel-status` | ✅ 已完成 |
 | M138 | Stage 发言权限与主持管理 | Stage Speak & Host | `stage-speak-permission` | ✅ 已完成 |
+| M139 | 语音治理角色层级 | Voice Moderation Hierarchy | `voice-moderation-hierarchy` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -927,6 +928,11 @@
 - 新增 `REQUEST_TO_SPEAK` 权限（共 18 项，加入默认基线），角色/频道覆盖可拒绝申请上麦。
 - Stage 席位调整允许发起人（主持人）或 `MANAGE_CHANNELS` 执行，支持邀请发言与降为听众。
 - 客户端 Stage 页面：主持人可邀请听众发言、降级其他发言人、允许或拒绝上麦申请；请求失败显示错误提示。
+
+### M139 语音治理角色层级（完成）
+
+- 语音治理动作在权限校验后增加角色层级校验：非所有者且非本人操作时，操作者最高角色必须严格高于目标成员，否则返回 403。
+- 适用于静音/取消静音、服务器 Deafen、摄像头/共享关闭、移出与移动成员；所有者与操作自己不受层级拦截。
 
 
 

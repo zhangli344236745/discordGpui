@@ -453,3 +453,101 @@ async def test_voice_channel_status_permissions_and_validation(
     )
     assert allowed.status_code == 200, allowed.text
     assert allowed.json()["voice_status"] == "版主设置"
+
+
+async def test_voice_moderation_respects_role_hierarchy(
+    client: AsyncClient, world: dict
+) -> None:
+    alice = world["alice"]
+    bob = world["bob"]
+    server_id = world["server"]["id"]
+    bob_id = world["bob_user"]["id"]
+    await add_member(server_id, bob_id)
+    voice = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/channels",
+            headers=alice,
+            json={"name": "层级语音", "kind": "voice"},
+        )
+    ).json()
+    owner_join = await client.post(
+        f"/api/v1/channels/{voice['id']}/voice/join", headers=alice
+    )
+    room = owner_join.json()["room"]
+    target_tokens = await register(client, "hier-target@example.com")
+    target = {"Authorization": f"Bearer {target_tokens['access_token']}"}
+    target_id = (await client.get("/api/v1/users/@me", headers=target)).json()["id"]
+    await add_member(server_id, target_id)
+    await client.post(f"/api/v1/channels/{voice['id']}/voice/join", headers=target)
+
+    moderator_role = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/roles",
+            headers=alice,
+            json={"name": "低角色版主"},
+        )
+    ).json()
+    high_role = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/roles",
+            headers=alice,
+            json={"name": "高角色", "position": 50},
+        )
+    ).json()
+    await client.put(
+        f"/api/v1/servers/{server_id}/members/{bob_id}/roles/{moderator_role['id']}",
+        headers=alice,
+        json={"assigned": True},
+    )
+    await client.put(
+        f"/api/v1/servers/{server_id}/members/{target_id}/roles/{high_role['id']}",
+        headers=alice,
+        json={"assigned": True},
+    )
+    grant = await client.put(
+        f"/api/v1/servers/{server_id}/permissions",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": moderator_role["id"], "permission": "MUTE_MEMBERS", "state": "allow"},
+                {"role_id": moderator_role["id"], "permission": "DEAFEN_MEMBERS", "state": "allow"},
+                {"role_id": moderator_role["id"], "permission": "MOVE_MEMBERS", "state": "allow"},
+            ]
+        },
+    )
+    assert grant.status_code == 200, grant.text
+
+    for action in ("mute", "deafen", "camera_off", "remove"):
+        denied = await client.patch(
+            f"/api/v1/voice/{room}/participants/{target_id}",
+            headers=bob,
+            json={"action": action},
+        )
+        assert denied.status_code == 403, (action, denied.text)
+    denied_move = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "move", "channel_id": voice["id"]},
+    )
+    assert denied_move.status_code == 403, denied_move.text
+
+    # 所有者不受层级限制；操作自己也不被层级拒绝
+    owner_mute = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=alice,
+        json={"action": "mute"},
+    )
+    assert owner_mute.status_code == 200, owner_mute.text
+    owner_unmute = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=alice,
+        json={"action": "unmute"},
+    )
+    assert owner_unmute.status_code == 200, owner_unmute.text
+    owner_id = world["alice_user"]["id"]
+    self_mute = await client.patch(
+        f"/api/v1/voice/{room}/participants/{owner_id}",
+        headers=alice,
+        json={"action": "mute"},
+    )
+    assert self_mute.status_code == 200, self_mute.text
