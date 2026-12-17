@@ -17763,6 +17763,7 @@ impl DiscordApp {
                                     muted: !participant.mic,
                                     camera: participant.camera,
                                     screen: participant.screen,
+                                    deaf: participant.deaf,
                                 });
                             }
                             app.fetch_voice_permissions(cx);
@@ -17992,6 +17993,9 @@ impl DiscordApp {
                     fps: self.screen_fps,
                     share_audio: self.screen_share_audio,
                 });
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetDeafen(!self.headphones_on));
             for identity in &self.voice_local_muted {
                 let _ = handle
                     .commands
@@ -18201,6 +18205,7 @@ impl DiscordApp {
                                 muted: !participant.mic,
                                 camera: participant.camera,
                                 screen: participant.screen,
+                                deaf: participant.deaf,
                             });
                         }
                         app.fetch_voice_permissions(cx);
@@ -18227,6 +18232,7 @@ impl DiscordApp {
                                 muted: !participant.mic,
                                 camera: participant.camera,
                                 screen: participant.screen,
+                                deaf: participant.deaf,
                             });
                         }
                         app.fetch_voice_permissions(cx);
@@ -18251,6 +18257,7 @@ impl DiscordApp {
                 muted: false,
                 camera: false,
                 screen: false,
+                deaf: false,
             })
             .collect()
     }
@@ -19072,10 +19079,14 @@ impl DiscordApp {
         let mic = call.mic_on;
         let camera = call.camera_on;
         let screen = call.screen_sharing;
+        let deaf = !self.headphones_on;
         let room = format!("dm:{call_id}");
         cx.spawn(async move |_, _| {
             let _ = net
-                .execute(api::voice_set_state(&room, mic, camera, screen), true)
+                .execute(
+                    api::voice_set_state(&room, mic, camera, screen, deaf),
+                    true,
+                )
                 .await;
         })
         .detach();
@@ -19448,6 +19459,7 @@ impl DiscordApp {
                             muted: !participant.mic,
                             camera: participant.camera,
                             screen: participant.screen,
+                            deaf: participant.deaf,
                         })
                         .collect();
                     cx.notify();
@@ -29293,6 +29305,10 @@ impl DiscordApp {
                                 .get("screen")
                                 .and_then(|value| value.as_bool())
                                 .unwrap_or(false);
+                            let deaf = participant
+                                .get("deaf")
+                                .and_then(|value| value.as_bool())
+                                .unwrap_or(false);
                             if !self.remote.me_id.is_empty()
                                 && user_id == self.remote.me_id
                             {
@@ -29305,6 +29321,7 @@ impl DiscordApp {
                                 muted: !mic,
                                 camera,
                                 screen,
+                                deaf,
                             });
                         }
                         if self_mic == Some(false) && self.mic_on {
@@ -32538,9 +32555,13 @@ impl DiscordApp {
         let mic = self.mic_on;
         let camera = self.voice_camera_on;
         let screen = self.voice_screen_on && !self.screen_paused;
+        let deaf = !self.headphones_on;
         cx.spawn(async move |_, _| {
             let _ = net
-                .execute(api::set_group_call_state(&group_id, mic, camera, screen), true)
+                .execute(
+                    api::set_group_call_state(&group_id, mic, camera, screen, deaf),
+                    true,
+                )
                 .await;
         })
         .detach();
@@ -32563,16 +32584,30 @@ impl DiscordApp {
         let mic = self.mic_on;
         let camera = self.voice_camera_on;
         let screen = self.voice_screen_on && !self.screen_paused;
+        let deaf = !self.headphones_on;
         cx.spawn(async move |_, _| {
             let _ = net
-                .execute(api::voice_set_state(&room, mic, camera, screen), true)
+                .execute(
+                    api::voice_set_state(&room, mic, camera, screen, deaf),
+                    true,
+                )
                 .await;
         })
         .detach();
     }
 
-    pub(crate) fn toggle_headphones(&mut self) {
+    pub(crate) fn toggle_headphones(&mut self, cx: &mut Context<Self>) {
         self.headphones_on = !self.headphones_on;
+        let deaf = !self.headphones_on;
+        if let Some(handle) = &self.voice_handle {
+            let _ = handle
+                .commands
+                .send_blocking(crate::voice::VoiceCommand::SetDeafen(deaf));
+        }
+        self.sync_voice_state(cx);
+        self.sync_dm_call_state(cx);
+        self.sync_group_call_state(cx);
+        cx.notify();
     }
 
     pub(crate) fn toggle_notifications(&mut self) {

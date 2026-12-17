@@ -272,7 +272,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         },
                         Size::XSmall,
                     )),
-            ),
+            )
+            .when(!app.headphones_on, |el| {
+                el.child(
+                    div()
+                        .text_color(rgb(palette::danger()))
+                        .child(ico(IconName::HeadphoneOff, Size::XSmall)),
+                )
+            }),
     );
 
     for (index, participant) in app.voice_participants.iter().enumerate() {
@@ -313,6 +320,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         }))
                         .child(participant.name),
                 )
+                .when(participant.deaf, |el| {
+                    el.child(
+                        div()
+                            .w(px(20.))
+                            .h(px(20.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(rgb(palette::danger()))
+                            .child(ico(IconName::EarOff, Size::XSmall)),
+                    )
+                })
                 .child(
                     div()
                         .w(px(20.))
@@ -697,6 +716,38 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toggle_mic(cx);
                             cx.notify();
+                        })),
+                )
+                .child(
+                    div()
+                        .w(px(30.))
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .bg(if app.headphones_on {
+                            rgb(palette::bg_rail())
+                        } else {
+                            rgb(palette::danger())
+                        })
+                        .text_color(if app.headphones_on {
+                            rgb(palette::text_secondary())
+                        } else {
+                            rgb(palette::WHITE)
+                        })
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .child(ico(
+                            if app.headphones_on {
+                                IconName::Headphones
+                            } else {
+                                IconName::HeadphoneOff
+                            },
+                            Size::XSmall,
+                        ))
+                        .id("voice-room-deafen")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_headphones(cx);
                         })),
                 )
                 .child(

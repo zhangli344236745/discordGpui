@@ -118,6 +118,7 @@ class GroupCallStateIn(BaseModel):
     mic: bool = True
     camera: bool = False
     screen: bool = False
+    deaf: bool = False
 
 
 class GroupReadIn(BaseModel):
@@ -445,6 +446,7 @@ async def _call_payload(db: AsyncSession, call: GroupCall) -> dict:
                 "mic_on": bool(row.mic_on),
                 "camera_on": bool(row.camera_on),
                 "screen_on": bool(row.screen_on),
+                "deaf": bool(row.deaf),
             }
             for row in rows
         ],
@@ -915,6 +917,7 @@ async def update_call_state(
     participant.mic_on = body.mic
     participant.camera_on = body.camera
     participant.screen_on = body.screen
+    participant.deaf = body.deaf
     await db.commit()
     await _broadcast_call(db, group, call, Event.GROUP_CALL_UPDATE)
 

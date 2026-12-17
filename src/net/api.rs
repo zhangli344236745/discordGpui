@@ -747,12 +747,18 @@ pub fn voice_participants(channel_id: &str) -> ApiRequest {
     )
 }
 
-pub fn voice_set_state(room: &str, mic: bool, camera: bool, screen: bool) -> ApiRequest {
+pub fn voice_set_state(
+    room: &str,
+    mic: bool,
+    camera: bool,
+    screen: bool,
+    deaf: bool,
+) -> ApiRequest {
     ApiRequest::new(
         Method::Put,
         format!("/api/v1/voice/{}/me", encode_component(room)),
     )
-    .with_body(json!({ "mic": mic, "camera": camera, "screen": screen }))
+    .with_body(json!({ "mic": mic, "camera": camera, "screen": screen, "deaf": deaf }))
 }
 
 pub fn sessions() -> ApiRequest {
@@ -2547,12 +2553,13 @@ pub fn set_group_call_state(
     mic: bool,
     camera: bool,
     screen: bool,
+    deaf: bool,
 ) -> ApiRequest {
     ApiRequest::new(
         Method::Patch,
         format!("/api/v1/group-dms/{group_id}/call/state"),
     )
-    .with_body(json!({ "mic": mic, "camera": camera, "screen": screen }))
+    .with_body(json!({ "mic": mic, "camera": camera, "screen": screen, "deaf": deaf }))
 }
 
 pub fn decline_group_call(group_id: &str, reason: &str) -> ApiRequest {
@@ -2753,13 +2760,21 @@ mod tests {
         let leave = voice_leave("ch1");
         assert_eq!(leave.path, "/api/v1/channels/ch1/voice/leave");
 
-        let state = voice_set_state("srv:s1:ch1", false, true, false);
+        let state = voice_set_state("srv:s1:ch1", false, true, false, true);
         assert_eq!(state.method, Method::Put);
         assert_eq!(state.path, "/api/v1/voice/srv%3As1%3Ach1/me");
         let body = state.body.unwrap();
         assert_eq!(body["mic"], false);
         assert_eq!(body["camera"], true);
         assert_eq!(body["screen"], false);
+        assert_eq!(body["deaf"], true);
+
+        let call = set_group_call_state("g1", false, false, true, true);
+        assert_eq!(call.method, Method::Patch);
+        assert_eq!(call.path, "/api/v1/group-dms/g1/call/state");
+        let body = call.body.unwrap();
+        assert_eq!(body["screen"], true);
+        assert_eq!(body["deaf"], true);
     }
 
     #[test]

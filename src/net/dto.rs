@@ -719,6 +719,8 @@ pub struct VoiceParticipantDto {
     #[serde(default)]
     pub screen: bool,
     #[serde(default)]
+    pub deaf: bool,
+    #[serde(default)]
     pub joined_at: String,
 }
 
@@ -1622,6 +1624,8 @@ pub struct GroupCallParticipantDto {
     pub camera_on: bool,
     #[serde(default)]
     pub screen_on: bool,
+    #[serde(default)]
+    pub deaf: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

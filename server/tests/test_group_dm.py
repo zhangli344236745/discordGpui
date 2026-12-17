@@ -528,7 +528,7 @@ async def test_group_call_media_state(client: AsyncClient) -> None:
     updated = await client.patch(
         f"/api/v1/group-dms/{group_id}/call/state",
         headers=bob,
-        json={"mic": False, "camera": True, "screen": True},
+        json={"mic": False, "camera": True, "screen": True, "deaf": True},
     )
     assert updated.status_code == 204, updated.text
 
@@ -539,10 +539,25 @@ async def test_group_call_media_state(client: AsyncClient) -> None:
     assert bob_state["mic_on"] is False
     assert bob_state["camera_on"] is True
     assert bob_state["screen_on"] is True
+    assert bob_state["deaf"] is True
     alice_state = next(p for p in call["participants"] if p["id"] == alice_me["id"])
     assert alice_state["mic_on"] is True
     assert alice_state["camera_on"] is False
     assert alice_state["screen_on"] is False
+    assert alice_state["deaf"] is False
+
+    undeafened = await client.patch(
+        f"/api/v1/group-dms/{group_id}/call/state",
+        headers=bob,
+        json={"mic": True, "camera": False, "screen": False, "deaf": False},
+    )
+    assert undeafened.status_code == 204, undeafened.text
+    call = (await client.get(f"/api/v1/group-dms/{group_id}/call", headers=alice)).json()[
+        "call"
+    ]
+    bob_state = next(p for p in call["participants"] if p["id"] == bob_me["id"])
+    assert bob_state["deaf"] is False
+    assert bob_state["mic_on"] is True
 
 
 async def test_group_history_batches_message_queries(client: AsyncClient) -> None:

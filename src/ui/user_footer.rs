@@ -95,8 +95,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(ico(IconName::Headphones, Size::Small))
                 .id("sidebar-toggle-headphones")
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.toggle_headphones();
-                    cx.notify();
+                    this.toggle_headphones(cx);
                 })),
         )
         .child(

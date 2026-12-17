@@ -86,6 +86,7 @@ class VoiceParticipant(Base):
     mic: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     camera: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     screen: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    deaf: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 

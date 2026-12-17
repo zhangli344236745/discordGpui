@@ -30,6 +30,7 @@ async def test_join_voice_returns_livekit_token(client: AsyncClient) -> None:
 
     assert len(body["participants"]) == 1
     assert body["participants"][0]["mic"] is True
+    assert body["participants"][0]["deaf"] is False
 
 
 async def test_voice_state_and_leave(client: AsyncClient) -> None:
@@ -37,11 +38,26 @@ async def test_voice_state_and_leave(client: AsyncClient) -> None:
     _, channel_id = await _voice_channel(client, headers)
     room = (await client.post(f"/api/v1/channels/{channel_id}/voice/join", headers=headers)).json()["room"]
 
-    muted = await client.put(f"/api/v1/voice/{room}/me", headers=headers, json={"mic": False})
+    muted = await client.put(
+        f"/api/v1/voice/{room}/me",
+        headers=headers,
+        json={"mic": False, "deaf": True},
+    )
     assert muted.status_code == 204
 
     participants = (await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=headers)).json()
     assert participants[0]["mic"] is False
+    assert participants[0]["deaf"] is True
+
+    restored = await client.put(
+        f"/api/v1/voice/{room}/me",
+        headers=headers,
+        json={"mic": True, "deaf": False},
+    )
+    assert restored.status_code == 204
+    participants = (await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=headers)).json()
+    assert participants[0]["mic"] is True
+    assert participants[0]["deaf"] is False
 
     left = await client.post(f"/api/v1/channels/{channel_id}/voice/leave", headers=headers)
     assert left.status_code == 204

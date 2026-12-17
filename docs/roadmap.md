@@ -147,6 +147,7 @@
 | M129 | 模板目录排序与趋势标签 | Template Sort & Trend Label | `template-directory-sort` | ✅ 已完成 |
 | M130 | 多个入群问题 | Multi Join Questions | `multi-join-questions` | ✅ 已完成 |
 | M131 | 审核备注归档与恢复 | Member Notes Archive | `member-notes-archive` | ✅ 已完成 |
+| M132 | 语音 Deafen 真实静音与同步 | Voice Deafen Sync | `voice-deafen-sync` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -874,6 +875,13 @@
 - 列表与导出接口支持 `archived=active/archived/all`，默认仅未归档；响应包含 `archived`。
 - 审核备注浮层新增「未归档 / 已归档 / 全部」筛选、归档标记与归档/恢复操作，离线模式本地切换。
 - 清理旧备注仍按时间删除全部（包含已归档）。
+
+### M132 语音 Deafen 真实静音与同步（完成）
+
+- 语音引擎新增 `SetDeafen`，真正禁用全部远端音频轨道；Deafen 期间新订阅保持静音，本地静音集合仍正交保留。
+- 引擎启动/重连按已保存耳机偏好下发 Deafen；底栏与语音房间/群组通话新增耳机开关。
+- `voice_participants.deaf` 与 `group_call_participants.deaf` 字段及迁移，语音与群组通话状态接口同步并返回 `deaf`。
+- 语音房间与群组通话参与者行展示本人 Deafen 或他人 `deaf` 图标。
 
 
 

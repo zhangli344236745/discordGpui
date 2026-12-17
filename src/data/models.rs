@@ -2059,6 +2059,8 @@ pub struct VoiceParticipant {
     pub muted: bool,
     pub camera: bool,
     pub screen: bool,
+    /// 服务端已 Deafen（关闭全部远端声音）；本地开关只读展示。
+    pub deaf: bool,
 }
 
 /// 成员栏角色分组：由 app 层按角色聚合成员后供视图渲染。

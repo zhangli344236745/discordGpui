@@ -447,7 +447,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | POST | `/channels/{id}/voice/leave` | 离开（也由 LiveKit webhook 兜底） | 再点断开 |
 | GET | `/channels/{id}/voice/participants` | 当前参与者（进频道前先看有谁） | 语音频道行 |
 | PATCH | `/voice/{room}/participants/{identity}` | 服务器静音 / 断开某人（`MANAGE_CHANNELS`） | `voice_room.rs` 移出 |
-| PUT | `/voice/{room}/me` | 本机麦克风 / 摄像头 / 屏幕分享状态同步 | 状态条 |
+| PUT | `/voice/{room}/me` | 本机麦克风 / 摄像头 / 屏幕分享 / Deafen 状态同步（`deaf` 布尔） | 状态条 / 耳机按钮 |
 | POST | `/dms/{id}/call` | 发起私信语音/视频，返回 LiveKit token | `dm_call_panel.rs` |
 | POST | `/dms/{id}/call/accept` | 接听（ringing → active，签发订阅 token） | 模拟接通 → 真实 |
 | POST | `/dms/{id}/call/decline` | 拒接 | 预留 |
@@ -620,12 +620,14 @@ welcome_rules(server_id, position, title, body)
 welcome_recommended(server_id, channel_id)
 welcome_accepts(server_id, user_id, accepted_at, PRIMARY KEY(server_id,user_id))
 boosts(server_id, user_id, created_at, PRIMARY KEY(server_id,user_id))
-voice_participants(room, user_id, mic, camera, screen, joined_at,
+voice_participants(room, user_id, mic, camera, screen, deaf, joined_at,
                    PRIMARY KEY(room,user_id))                  -- LiveKit webhook 回写
 
 notifications(id, user_id, kind, target_kind, target_id, read, created_at)
 message_requests(id, from_user, to_user, state, first_message, created_at)
 call_sessions(id, dm_id, kind, state, outcome, caller_id, callee_id, created_at, ended_at)
+group_call_participants(call_id, user_id, joined_at, left_at, muted, mic_on,
+                        camera_on, screen_on, deaf, PRIMARY KEY(call_id,user_id))
 drafts(user_id, scope, content, attachments_json, updated_at)
 
 gateway_events(id, scope_kind, scope_id, event, payload_json, created_at)

@@ -151,6 +151,7 @@ async def _participants(db: AsyncSession, room: str) -> list[dict]:
             "mic": r.mic,
             "camera": r.camera,
             "screen": r.screen,
+            "deaf": r.deaf,
             "joined_at": r.joined_at.isoformat(),
         }
         for r in rows
@@ -322,6 +323,8 @@ async def update_my_voice_state(
         row.camera = bool(body["camera"])
     if "screen" in body:
         row.screen = bool(body["screen"])
+    if "deaf" in body:
+        row.deaf = bool(body["deaf"])
     await db.commit()
     parts = room.split(":")
     if len(parts) == 3 and parts[0] == "srv":

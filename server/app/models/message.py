@@ -267,3 +267,4 @@ class GroupCallParticipant(Base):
     mic_on: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     camera_on: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     screen_on: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    deaf: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

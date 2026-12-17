@@ -352,6 +352,8 @@ pub enum VoiceCommand {
     SetScreenSettings { fps: ScreenFps, share_audio: bool },
     /// 本地静音某个远端参与者的音频（不影响其他人）。
     SetRemoteMuted { identity: String, muted: bool },
+    /// Deafen：禁用/恢复全部远端音频播放。
+    SetDeafen(bool),
     /// true = 整屏共享（旧入口/回退），false = 停止。
     SetScreen(bool),
     /// 共享指定显示器或窗口，可附带裁剪区域。
@@ -362,6 +364,12 @@ pub enum VoiceCommand {
         reply: Sender<Result<Vec<ScreenTarget>, String>>,
     },
     Disconnect,
+}
+
+/// Deafen 与逐用户本地静音共同决定远端音频轨道是否禁用。
+#[cfg(any(feature = "voice-livekit", test))]
+fn remote_audio_muted(deafen: bool, local_muted: bool) -> bool {
+    deafen || local_muted
 }
 
 pub struct VoiceHandle {
@@ -1177,6 +1185,7 @@ async fn run(
     let mut remote_audio: std::collections::HashMap<String, RemoteAudioTrack> =
         std::collections::HashMap::new();
     let mut remote_mutes: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut deafen = false;
 
     let mic = match room
         .local_participant()
@@ -1355,6 +1364,19 @@ async fn run(
                             remote_mutes.remove(&identity);
                         }
                         if let Some(track) = remote_audio.get(&identity) {
+                            if remote_audio_muted(deafen, muted) {
+                                track.disable();
+                            } else {
+                                track.enable();
+                            }
+                        }
+                    }
+                    Ok(VoiceCommand::SetDeafen(on)) => {
+                        deafen = on;
+                        eprintln!("[voice] deafen={deafen}");
+                        for (identity, track) in &remote_audio {
+                            let muted =
+                                remote_audio_muted(deafen, remote_mutes.contains(identity));
                             if muted {
                                 track.disable();
                             } else {
@@ -1508,7 +1530,10 @@ async fn run(
                             }
                             RemoteTrack::Audio(audio) => {
                                 let identity = display_name(&participant);
-                                let muted = remote_mutes.contains(&identity);
+                                let muted = remote_audio_muted(
+                                    deafen,
+                                    remote_mutes.contains(&identity),
+                                );
                                 if muted {
                                     audio.disable();
                                 } else {
@@ -1815,5 +1840,13 @@ mod tests {
             quality_transition(VideoQuality::High, 5, 0, Duration::from_secs(3)),
             None
         );
+    }
+
+    #[test]
+    fn deafen_mutes_remote_audio_and_preserves_local_mute() {
+        assert!(super::remote_audio_muted(true, false));
+        assert!(super::remote_audio_muted(true, true));
+        assert!(super::remote_audio_muted(false, true));
+        assert!(!super::remote_audio_muted(false, false));
     }
 }

@@ -374,6 +374,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "状态" => "Status",
         "归档" => "Archive",
         "恢复备注" => "Restore note",
+        "关闭耳机" => "Deafen",
+        "开启耳机" => "Undeafen",
         "已归档备注" => "Note archived",
         "已恢复备注" => "Note restored",
         "拒绝理由" => "Reason",
