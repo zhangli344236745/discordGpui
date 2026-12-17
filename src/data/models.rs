@@ -1462,6 +1462,12 @@ pub const PERMISSIONS: &[PermissionDef] = &[
         group: PermissionGroup::Voice,
     },
     PermissionDef {
+        key: "MOVE_MEMBERS",
+        label: "移动成员",
+        hint: "把成员移到其他语音频道或移出语音",
+        group: PermissionGroup::Voice,
+    },
+    PermissionDef {
         key: "MANAGE_MESSAGES",
         label: "管理消息",
         hint: "删除他人消息与置顶消息",
@@ -1523,6 +1529,7 @@ mod permission_tests {
                 "SPEAK",
                 "MUTE_MEMBERS",
                 "DEAFEN_MEMBERS",
+                "MOVE_MEMBERS",
                 "MANAGE_MESSAGES",
                 "MANAGE_CHANNELS",
                 "MANAGE_ROLES",
@@ -3561,10 +3568,10 @@ impl RolePermissionPreset {
     }
 }
 
-/// 角色模板的 15 项权限状态，顺序与 `PERMISSIONS` 一致。
+/// 角色模板的 16 项权限状态，顺序与 `PERMISSIONS` 一致。
 pub fn role_permission_preset(
     preset: RolePermissionPreset,
-) -> [(&'static str, PermissionState); 15] {
+) -> [(&'static str, PermissionState); 16] {
     use PermissionState::{Allow, Deny, Unset};
     use RolePermissionPreset::{Admin, Member, Moderator, ReadOnly};
     let member = [
@@ -3576,6 +3583,7 @@ pub fn role_permission_preset(
         ("SPEAK", Allow),
         ("MUTE_MEMBERS", Unset),
         ("DEAFEN_MEMBERS", Unset),
+        ("MOVE_MEMBERS", Unset),
         ("MANAGE_MESSAGES", Unset),
         ("MANAGE_CHANNELS", Unset),
         ("MANAGE_ROLES", Unset),
@@ -3594,6 +3602,7 @@ pub fn role_permission_preset(
             ("SPEAK", Unset),
             ("MUTE_MEMBERS", Deny),
             ("DEAFEN_MEMBERS", Deny),
+            ("MOVE_MEMBERS", Deny),
             ("MANAGE_MESSAGES", Deny),
             ("MANAGE_CHANNELS", Deny),
             ("MANAGE_ROLES", Deny),
@@ -3612,6 +3621,7 @@ pub fn role_permission_preset(
             ("SPEAK", Allow),
             ("MUTE_MEMBERS", Allow),
             ("DEAFEN_MEMBERS", Allow),
+            ("MOVE_MEMBERS", Allow),
             ("MANAGE_MESSAGES", Allow),
             ("MANAGE_CHANNELS", Unset),
             ("MANAGE_ROLES", Unset),
@@ -3629,6 +3639,7 @@ pub fn role_permission_preset(
             ("SPEAK", Allow),
             ("MUTE_MEMBERS", Allow),
             ("DEAFEN_MEMBERS", Allow),
+            ("MOVE_MEMBERS", Allow),
             ("MANAGE_MESSAGES", Allow),
             ("MANAGE_CHANNELS", Allow),
             ("MANAGE_ROLES", Allow),

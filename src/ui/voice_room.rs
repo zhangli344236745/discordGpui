@@ -10,12 +10,44 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex, Size};
 use gpui_kit::prelude::FluentBuilder as _;
 
+fn voice_move_choices(app: &DiscordApp) -> Vec<(String, String)> {
+    let server_index = app
+        .voice_channel
+        .as_ref()
+        .map(|(index, _)| *index)
+        .unwrap_or(app.active_server);
+    let current_channel_id = app.voice_channel_id.as_deref().unwrap_or("");
+    let Some(server) = app.servers.get(server_index) else {
+        return Vec::new();
+    };
+    let mut choices = Vec::new();
+    for category in &server.categories {
+        for channel in &category.channels {
+            if !matches!(
+                channel.kind,
+                crate::data::ChannelKind::Voice | crate::data::ChannelKind::Stage
+            ) {
+                continue;
+            }
+            let key = format!("{}/{}", server.name, channel.name);
+            let Some(id) = app.remote.channels.get(&key) else {
+                continue;
+            };
+            if id != current_channel_id {
+                choices.push((id.clone(), channel.name.clone()));
+            }
+        }
+    }
+    choices
+}
+
 /// 面板标题栏 + 参与者列表 + 本地设备控制。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     let (server, channel) = match app.voice_label() {
         Some(label) => label,
         None => return div().into_any_element(),
     };
+    let move_choices = voice_move_choices(app);
     let screen_count = app
         .voice_participants
         .iter()
@@ -294,6 +326,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         let can_mute = !participant.user_id.is_empty() && app.voice_can_mute;
         let can_deafen = !participant.user_id.is_empty() && app.voice_can_deafen;
         let can_remove = !participant.user_id.is_empty() && app.voice_can_moderate;
+        let can_move = !participant.user_id.is_empty() && app.voice_can_move;
         let local_muted = app.voice_local_muted.contains(participant.name);
         let mute_name = participant.name.to_string();
         rows = rows.child(
@@ -488,6 +521,24 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .id(format!("voice-kick-{index}"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.remove_voice_participant(index, cx);
+                            })),
+                    )
+                })
+                .when(can_move, |el| {
+                    el.child(
+                        div()
+                            .w(px(20.))
+                            .h(px(20.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(3.))
+                            .text_color(rgb(palette::text_dim()))
+                            .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                            .child(ico(IconName::ArrowRightLeft, Size::XSmall))
+                            .id(format!("voice-move-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_voice_move(index, cx);
                             })),
                     )
                 })
@@ -701,6 +752,71 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .child(app.soundboard_notice.clone().unwrap_or_default()),
                         )
                     }),
+            )
+        })
+        .when(app.voice_move_target.is_some(), |el| {
+            let mut list = v_flex().w_full().gap_1();
+            if move_choices.is_empty() {
+                list = list.child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("没有其他语音频道")),
+                );
+            }
+            for (choice_index, (channel_id, channel_name)) in move_choices.iter().enumerate() {
+                let target_id = channel_id.clone();
+                list = list.child(
+                    div()
+                        .w_full()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_sidebar()))
+                        .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_primary()))
+                        .child(channel_name.clone())
+                        .id(format!("voice-move-channel-{choice_index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.move_voice_participant(target_id.clone(), cx);
+                        })),
+                );
+            }
+            el.child(
+                v_flex()
+                    .w_full()
+                    .gap_1()
+                    .p_2()
+                    .rounded(px(6.))
+                    .bg(rgb(palette::bg_sidebar()))
+                    .border_1()
+                    .border_color(rgb(palette::border_default()))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(palette::text_primary()))
+                                    .child(crate::i18n::t("移动到语音频道")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .hover(|el| el.text_color(rgb(palette::text_primary())))
+                                    .child(crate::i18n::t("取消"))
+                                    .id("voice-move-cancel")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.cancel_voice_move(cx);
+                                    })),
+                            ),
+                    )
+                    .child(list),
             )
         })
         .child(panel)

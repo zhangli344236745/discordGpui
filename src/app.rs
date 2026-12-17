@@ -1520,7 +1520,9 @@ pub struct DiscordApp {
     pub(crate) voice_can_moderate: bool,
     pub(crate) voice_can_mute: bool,
     pub(crate) voice_can_deafen: bool,
+    pub(crate) voice_can_move: bool,
     pub(crate) voice_server_deafened: bool,
+    pub(crate) voice_move_target: Option<String>,
     pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
@@ -4167,7 +4169,9 @@ impl DiscordApp {
             voice_can_moderate: false,
             voice_can_mute: false,
             voice_can_deafen: false,
+            voice_can_move: false,
             voice_server_deafened: false,
+            voice_move_target: None,
             soundboard_sounds: Vec::new(),
             soundboard_open: false,
             soundboard_notice: None,
@@ -17813,7 +17817,9 @@ impl DiscordApp {
         self.voice_can_moderate = false;
         self.voice_can_mute = false;
         self.voice_can_deafen = false;
+        self.voice_can_move = false;
         self.voice_server_deafened = false;
+        self.voice_move_target = None;
         self.screen_paused = false;
         self.screen_target_last = None;
         self.voice_participants.clear();
@@ -19455,6 +19461,7 @@ impl DiscordApp {
                     app.voice_can_moderate = permissions.manage_channels;
                     app.voice_can_mute = permissions.mute_members;
                     app.voice_can_deafen = permissions.deafen_members;
+                    app.voice_can_move = permissions.move_members;
                     cx.notify();
                 }
             });
@@ -29312,6 +29319,11 @@ impl DiscordApp {
                         .and_then(|value| value.as_str())
                         .unwrap_or("")
                         .to_string();
+                    let moderated_target_channel = data
+                        .pointer("/moderated/target_channel_id")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or("")
+                        .to_string();
                     if let Some(participants) = data.get("participants").and_then(|value| value.as_array()) {
                         self.voice_participants.clear();
                         let mut self_mic = None;
@@ -29402,6 +29414,12 @@ impl DiscordApp {
                                     }
                                 }
                                 "remove" => self.leave_voice(cx),
+                                "move" => {
+                                    self.move_self_to_voice_channel(
+                                        &moderated_target_channel,
+                                        cx,
+                                    );
+                                }
                                 _ => {}
                             }
                         }
@@ -32678,6 +32696,82 @@ impl DiscordApp {
         self.sync_dm_call_state(cx);
         self.sync_group_call_state(cx);
         cx.notify();
+    }
+
+    pub(crate) fn open_voice_move(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(participant) = self.voice_participants.get(index) else {
+            return;
+        };
+        if participant.user_id.is_empty() {
+            return;
+        }
+        self.voice_move_target = Some(participant.user_id.clone());
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_voice_move(&mut self, cx: &mut Context<Self>) {
+        self.voice_move_target = None;
+        cx.notify();
+    }
+
+    pub(crate) fn move_voice_participant(&mut self, channel_id: String, cx: &mut Context<Self>) {
+        let Some(user_id) = self.voice_move_target.take() else {
+            return;
+        };
+        let (Some(room), Some(net)) = (self.voice_room.clone(), self.net.clone()) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::move_voice_participant(&room, &user_id, &channel_id), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => app.voice_notice = Some("已移动语音成员".into()),
+                    Err(error) => {
+                        app.automod_notice =
+                            Some(format!("移动语音成员失败：{}", error.user_message()));
+                        app.refresh_voice_participants(cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn move_self_to_voice_channel(&mut self, channel_id: &str, cx: &mut Context<Self>) {
+        let mut target: Option<(usize, String)> = None;
+        for (server_index, server) in self.servers.iter().enumerate() {
+            for category in &server.categories {
+                for channel in &category.channels {
+                    let key = format!("{}/{}", server.name, channel.name);
+                    if self
+                        .remote
+                        .channels
+                        .get(&key)
+                        .is_some_and(|id| id == channel_id)
+                    {
+                        target = Some((server_index, channel.name.clone()));
+                        break;
+                    }
+                }
+                if target.is_some() {
+                    break;
+                }
+            }
+            if target.is_some() {
+                break;
+            }
+        }
+        let Some((server_index, channel_name)) = target else {
+            self.voice_notice = Some("无法定位目标语音频道".into());
+            cx.notify();
+            return;
+        };
+        self.voice_move_target = None;
+        self.toggle_voice(server_index, channel_name, cx);
     }
 
     pub(crate) fn toggle_voice_participant_deafen(

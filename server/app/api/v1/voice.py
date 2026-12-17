@@ -18,7 +18,7 @@ from app.deps import (
     current_user,
     server_context,
 )
-from app.errors import forbidden, not_found, unauthorized
+from app.errors import bad_request, forbidden, not_found, unauthorized
 from app.ids import new_id
 from app.livekit import rooms as livekit_rooms
 from app.livekit.token import build_token, server_room
@@ -226,6 +226,8 @@ async def voice_permissions(
         or await has_permission(db, ctx.server_id, ctx.user.id, "MUTE_MEMBERS"),
         "deafen_members": manage_channels
         or await has_permission(db, ctx.server_id, ctx.user.id, "DEAFEN_MEMBERS"),
+        "move_members": manage_channels
+        or await has_permission(db, ctx.server_id, ctx.user.id, "MOVE_MEMBERS"),
     }
 
 
@@ -254,7 +256,12 @@ async def moderate_participant(
 
     action = body.get("action", "mute")
     manage_channels = await has_permission(db, server_id, user.id, "MANAGE_CHANNELS")
-    if action in {"deafen", "undeafen"}:
+    if action in {"move", "remove"}:
+        allowed = manage_channels or await has_permission(
+            db, server_id, user.id, "MOVE_MEMBERS"
+        )
+        required = "MOVE_MEMBERS"
+    elif action in {"deafen", "undeafen"}:
         allowed = manage_channels or await has_permission(
             db, server_id, user.id, "DEAFEN_MEMBERS"
         )
@@ -274,16 +281,34 @@ async def moderate_participant(
     if row is None:
         raise not_found("参与者")
 
+    target_channel: Channel | None = None
+    if action == "move":
+        target_channel_id = str(body.get("channel_id") or "").strip()
+        if not target_channel_id:
+            raise bad_request("请选择目标语音频道", "channel_id")
+        if target_channel_id == parts[2]:
+            raise bad_request("目标频道与当前频道相同", "channel_id")
+        target_channel = await db.get(Channel, target_channel_id)
+        if (
+            target_channel is None
+            or target_channel.server_id != server_id
+            or target_channel.kind not in {"voice", "stage"}
+        ):
+            raise not_found("目标语音频道")
+
     roomservice_ok = False
     if livekit_rooms.enabled() and action not in {"deafen", "undeafen"}:
         # 真实部署：先调 RoomService，成功后状态由 webhook 回写
-        if action == "remove":
+        if action in {"remove", "move"}:
             roomservice_ok = await livekit_rooms.remove_participant(room, identity)
         elif action in {"mute", "unmute"}:
             roomservice_ok = await livekit_rooms.mute_published_track(room, identity, action == "mute")
 
     if action in {"deafen", "undeafen"}:
         row.server_deaf = action == "deafen"
+    elif action == "move":
+        # 移动后旧房间立即移除投影；目标客户端收到广播后重新 join 新频道。
+        await db.delete(row)
     elif not roomservice_ok:
         # 未启用或 RoomService 不可达：回退 Demo 投影
         if action == "remove":
@@ -300,6 +325,7 @@ async def moderate_participant(
         "mute": "静音",
         "unmute": "取消静音",
         "remove": "移出",
+        "move": "移动",
         "camera_off": "关闭摄像头",
         "camera_on": "开启摄像头",
         "screen_off": "停止共享",
@@ -309,12 +335,15 @@ async def moderate_participant(
     }
     target_user = await db.get(User, identity)
     target_name = target_user.display_name if target_user else identity
+    audit_message = f"{labels.get(action, action)}了语音参与者 {target_name}"
+    if target_channel is not None:
+        audit_message = f"{audit_message} → {target_channel.name}"
     audit.log(
         db,
         server_id,
         user.id,
         audit.KIND_VOICE,
-        f"{labels.get(action, action)}了语音参与者 {target_name}",
+        audit_message,
         identity,
     )
     await db.commit()
@@ -322,13 +351,16 @@ async def moderate_participant(
     # 真实部署在此调用 LiveKit RoomService.MutePublishedTrack / RemoveParticipant，
     # 成功后再由 webhook 回写；Demo 直接改本地投影表。
     participants = await _participants(db, room)
+    moderated = {"user_id": identity, "action": action}
+    if target_channel is not None:
+        moderated["target_channel_id"] = target_channel.id
     await bus.to_server(
         server_id,
         Event.VOICE_STATE_UPDATE,
         {
             "room": room,
             "participants": participants,
-            "moderated": {"user_id": identity, "action": action},
+            "moderated": moderated,
         },
     )
     return {"ok": True, "action": action}

@@ -149,6 +149,7 @@
 | M131 | 审核备注归档与恢复 | Member Notes Archive | `member-notes-archive` | ✅ 已完成 |
 | M132 | 语音 Deafen 真实静音与同步 | Voice Deafen Sync | `voice-deafen-sync` | ✅ 已完成 |
 | M133 | 语音治理权限与服务器 Deafen | Voice Governance | `voice-governance-permissions` | ✅ 已完成 |
+| M134 | 移动语音成员 | Move Members | `voice-move-members` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -890,6 +891,13 @@
 - 语音治理按动作校验权限，新增 `deafen`/`undeafen` 动作与 `voice_participants.server_deaf`。
 - 被服务器 Deafen 的成员强制静音全部远端音频且无法自行解除，管理员解除后恢复本地偏好。
 - 语音房间按有效权限显示静音、关闭画面/共享、服务器 Deafen 与移出按钮。
+
+### M134 移动语音成员（完成）
+
+- 新增 `MOVE_MEMBERS` 权限（共 16 项），角色模板与种子同步；旧 `MANAGE_CHANNELS` 继续兼容。
+- `PATCH /voice/{room}/participants/{identity}` 支持 `action=move` 与 `channel_id`，校验同服务器语音/Stage 频道且不能与当前频道相同。
+- 移动成功后删除旧房间投影并通过 `moderated.action=move` / `target_channel_id` 广播；被移动客户端自动切换并加入目标频道。
+- 语音房间参与者行新增移动按钮与同服务器语音/Stage 频道选择列表。
 
 
 

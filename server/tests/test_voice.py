@@ -92,6 +92,7 @@ async def test_voice_permissions_for_owner(client: AsyncClient) -> None:
         "manage_channels": True,
         "mute_members": True,
         "deafen_members": True,
+        "move_members": True,
     }
 
 
@@ -153,6 +154,7 @@ async def test_voice_moderation_permissions_and_server_deafen(
         "manage_channels": False,
         "mute_members": True,
         "deafen_members": False,
+        "move_members": False,
     }
     muted = await client.patch(
         f"/api/v1/voice/{room}/participants/{target_id}",
@@ -224,3 +226,59 @@ async def test_voice_moderation_permissions_and_server_deafen(
         await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
     ).json()
     assert next(p for p in participants if p["user_id"] == target_id)["server_deaf"] is False
+
+    # MOVE_MEMBERS：可移动/移出成员；未授予前 403
+    grant3 = await client.put(
+        f"/api/v1/servers/{server_id}/permissions",
+        headers=alice,
+        json={
+            "items": [
+                {"role_id": role_id, "permission": "MUTE_MEMBERS", "state": "allow"},
+                {"role_id": role_id, "permission": "DEAFEN_MEMBERS", "state": "allow"},
+                {"role_id": role_id, "permission": "MOVE_MEMBERS", "state": "allow"},
+            ]
+        },
+    )
+    assert grant3.status_code == 200, grant3.text
+    perms = await client.get(f"/api/v1/channels/{channel_id}/voice/permissions", headers=bob)
+    assert perms.json()["move_members"] is True
+
+    text_channel = (
+        await client.get(f"/api/v1/servers/{server_id}/channels", headers=alice)
+    ).json()["channels"]
+    text_id = next(c["id"] for c in text_channel if c["kind"] == "text")
+    target_voice = (
+        await client.post(
+            f"/api/v1/servers/{server_id}/channels",
+            headers=alice,
+            json={"name": "目标语音", "kind": "voice"},
+        )
+    ).json()
+    same = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "move", "channel_id": channel_id},
+    )
+    assert same.status_code == 400
+    invalid = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "move", "channel_id": text_id},
+    )
+    assert invalid.status_code == 404
+    moved = await client.patch(
+        f"/api/v1/voice/{room}/participants/{target_id}",
+        headers=bob,
+        json={"action": "move", "channel_id": target_voice["id"]},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["action"] == "move"
+    old_rows = (
+        await client.get(f"/api/v1/channels/{channel_id}/voice/participants", headers=bob)
+    ).json()
+    assert all(p["user_id"] != target_id for p in old_rows)
+    joined_new = await client.post(
+        f"/api/v1/channels/{target_voice['id']}/voice/join", headers=target
+    )
+    assert joined_new.status_code == 200, joined_new.text
+    assert any(p["user_id"] == target_id for p in joined_new.json()["participants"])
