@@ -1063,6 +1063,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             event.duration_minutes,
             category,
         );
+        converted.channel_id = event.channel_id.clone();
         converted.reminder_minutes = event.reminder_minutes;
         converted.checked_in = event.checked_in;
         converted.checked_in_count = event.checked_in_count;
@@ -1555,7 +1556,14 @@ mod tests {
             message_requests: vec![],
             invites: vec![],
             forum_posts: vec![],
-            events: vec![],
+            events: vec![dto(json!({
+                "id":"e1","server_id":"s1","title":"语音活动","description":"",
+                "category":"voice","channel_id":"ch2",
+                "starts_at":"2026-11-24T12:00:00Z","duration_minutes":60,
+                "status":"upcoming","going_count":0,"going":false,
+                "reminder_minutes":15,"checked_in":false,"checked_in_count":0,
+                "creator":{"id":"u1","name":"Alice","color":5865}
+            }))],
             boosts: vec![],
             welcomes: vec![],
             notifications: vec![],
@@ -1587,6 +1595,9 @@ mod tests {
         assert_eq!(hydrated.messages[0].time, "10:30");
         assert_eq!(hydrated.index.channels.get("开发/一般").map(String::as_str), Some("ch1"));
         assert_eq!(hydrated.index.members.get("开发/alice").map(String::as_str), Some("u1"));
+        assert_eq!(hydrated.events.len(), 1);
+        assert_eq!(hydrated.events[0].channel, "大厅");
+        assert_eq!(hydrated.events[0].channel_id.as_deref(), Some("ch2"));
     }
 
     /// P6 性能预算（可自动化部分）：会话重建 1000 条消息 ≤ 300ms。

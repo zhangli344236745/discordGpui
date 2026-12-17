@@ -1889,8 +1889,11 @@ pub struct ServerEvent {
     pub server: String,
     pub title: String,
     pub description: String,
-    /// 活动落地语音/文字频道，仅作展示。
+    /// 活动落地语音/文字频道名，用于展示与兜底匹配。
     pub channel: String,
+    /// 活动绑定的服务端频道 ID；本地演示活动或旧快照为空。
+    #[serde(default)]
+    pub channel_id: Option<String>,
     /// 发起人身份键。
     pub host: String,
     /// 报名者身份键名单（"你"表示本机用户）。
@@ -1926,6 +1929,7 @@ impl ServerEvent {
             title: title.into(),
             description: String::new(),
             channel: channel.into(),
+            channel_id: None,
             host: host.into(),
             attendees: Vec::new(),
             starts_in_minutes,
@@ -3214,6 +3218,17 @@ mod tests {
         upcoming.starts_in_minutes = 0;
         assert_eq!(upcoming.status(), ServerEventStatus::Live);
         assert_eq!(upcoming.time_label(), "已开始 0 分钟");
+    }
+
+    #[test]
+    fn server_event_channel_id_defaults_for_old_snapshots() {
+        let event = ServerEvent::new("b", "S", "t", "c", "h", 30, 60, EventCategory::Game);
+        assert!(event.channel_id.is_none());
+        let mut raw = serde_json::to_value(&event).unwrap();
+        raw.as_object_mut().unwrap().remove("channel_id");
+        let parsed: ServerEvent = serde_json::from_value(raw).unwrap();
+        assert!(parsed.channel_id.is_none());
+        assert_eq!(parsed.channel, "c");
     }
 
     #[test]

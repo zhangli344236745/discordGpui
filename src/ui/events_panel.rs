@@ -256,10 +256,13 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
 fn event_card(
     event: &ServerEvent,
     selected: bool,
+    joinable: bool,
     cx: &mut Context<DiscordApp>,
 ) -> impl IntoElement {
     let id = event.id.clone();
     let id_for_join = id.clone();
+    let id_for_checkin = id.clone();
+    let id_for_channel = id.clone();
     let id_for_delete = id.clone();
     let id_for_reminder = id.clone();
     let id_for_export = id.clone();
@@ -378,6 +381,22 @@ fn event_card(
                     )
                 })
                 .child(div().flex_1())
+                .when(joinable, |el| {
+                    el.child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::accent()))
+                            .text_color(rgb(palette::WHITE))
+                            .text_size(px(11.))
+                            .child(crate::i18n::t("加入活动频道"))
+                            .id(format!("event-join-channel-{}", event.id))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.join_event_channel(id_for_channel.clone(), window, cx);
+                            })),
+                    )
+                })
                 .when(attending && status == ServerEventStatus::Live, |el| {
                     el.child(
                         div()
@@ -401,11 +420,8 @@ fn event_card(
                                 "签到"
                             }))
                             .id(format!("event-checkin-{}", event.id))
-                            .on_click(cx.listener({
-                                let checkin_id = id_for_join.clone();
-                                move |this, _, _, cx| {
-                                    this.toggle_event_checkin(checkin_id.clone(), cx);
-                                }
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_event_checkin(id_for_checkin.clone(), cx);
                             })),
                     )
                 })
@@ -658,7 +674,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     }
     for event in &visible {
         let selected = app.selected_event.as_deref() == Some(event.id.as_str());
-        body = body.child(event_card(event, selected, cx));
+        let joinable = app.event_channel_joinable(event);
+        body = body.child(event_card(event, selected, joinable, cx));
     }
 
     div()

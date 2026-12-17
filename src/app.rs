@@ -13193,6 +13193,118 @@ impl DiscordApp {
         list
     }
 
+    /// 解析活动绑定的频道：返回（服务器索引、频道名、频道类型）。
+    pub(crate) fn event_channel_target(
+        &self,
+        event: &ServerEvent,
+    ) -> Option<(usize, String, ChannelKind)> {
+        let server_index = self
+            .servers
+            .iter()
+            .position(|server| server.name == event.server)?;
+        let server = &self.servers[server_index];
+        let mut fallback = None;
+        for channel in server
+            .categories
+            .iter()
+            .flat_map(|category| category.channels.iter())
+        {
+            if let Some(channel_id) = event.channel_id.as_deref() {
+                let key = format!("{}/{}", server.name, channel.name);
+                if self.remote.channels.get(&key).map(String::as_str) == Some(channel_id) {
+                    return Some((server_index, channel.name.clone(), channel.kind));
+                }
+            }
+            if channel.name == event.channel && fallback.is_none() {
+                fallback = Some((server_index, channel.name.clone(), channel.kind));
+            }
+        }
+        fallback
+    }
+
+    /// 活动是否处于进行中且绑定可加入的语音/Stage 频道。
+    pub(crate) fn event_channel_joinable(&self, event: &ServerEvent) -> bool {
+        event.status() == crate::data::ServerEventStatus::Live
+            && self
+                .event_channel_target(event)
+                .is_some_and(|(_, _, kind)| {
+                    matches!(kind, ChannelKind::Voice | ChannelKind::Stage)
+                })
+    }
+
+    /// 从活动卡片一键进入绑定的语音/Stage 频道。
+    pub(crate) fn join_event_channel(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(event) = self.events.iter().find(|event| event.id == id).cloned() else {
+            return;
+        };
+        if event.status() != crate::data::ServerEventStatus::Live {
+            self.event_notice = Some("活动尚未开始或已结束，暂时无法加入频道".into());
+            cx.notify();
+            return;
+        }
+        let Some((server_index, channel_name, kind)) = self.event_channel_target(&event) else {
+            self.event_notice = Some("活动绑定的频道不存在".into());
+            cx.notify();
+            return;
+        };
+        if !matches!(kind, ChannelKind::Voice | ChannelKind::Stage) {
+            self.event_notice = Some("活动绑定的频道不是语音或 Stage 频道".into());
+            cx.notify();
+            return;
+        }
+        if self.active_server != server_index {
+            self.select_server(server_index, window, cx);
+        }
+        if self.view_mode != ViewMode::Server || self.active_channel != channel_name {
+            self.select_channel(channel_name.clone(), window, cx);
+        }
+        let already_connected = self
+            .voice_channel
+            .as_ref()
+            .is_some_and(|(index, channel)| *index == server_index && channel == &channel_name);
+        if !already_connected {
+            self.toggle_voice(server_index, channel_name.clone(), cx);
+        }
+        if kind == ChannelKind::Stage && self.is_online() {
+            let key = format!("{}/{}", self.active_server_name(), channel_name);
+            if let (Some(channel_id), Some(net)) =
+                (self.remote.channels.get(&key).cloned(), self.net.clone())
+            {
+                cx.spawn(async move |this, cx| {
+                    let stage_id = match net
+                        .execute_as::<crate::net::dto::StageResponseDto>(
+                            api::stage(&channel_id),
+                            true,
+                        )
+                        .await
+                    {
+                        Ok(data) => data.stage.map(|stage| stage.id),
+                        Err(_) => None,
+                    };
+                    if let Some(stage_id) = stage_id {
+                        let _ = net.execute(api::join_stage(&stage_id), true).await;
+                    }
+                    let _ = this.update(cx, |app, cx| {
+                        app.refresh_stage(cx);
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+        }
+        self.event_notice = Some(if already_connected {
+            format!("已在活动「{}」频道：{}", event.title, event.channel)
+        } else {
+            format!("正在加入活动「{}」频道：{}", event.title, event.channel)
+        });
+        cx.notify();
+    }
+
     /// 按状态筛选后的活动。
     pub(crate) fn visible_events(&self) -> Vec<ServerEvent> {
         let all = self.server_events();
