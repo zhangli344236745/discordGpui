@@ -1110,17 +1110,40 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         Box::new(|this, _, cx| this.toggle_soundboard_muted(cx)),
         cx,
     ));
-    page = page.child(group("语音输入")).child(toggle_row(
-        "按键说话（V）",
-        "开启后默认静音，按住 V 时临时开麦；输入框聚焦时不触发。",
-        app.push_to_talk,
-        "settings-voice-ptt",
-        Box::new(|this, _, cx| {
-            let next = !this.push_to_talk;
-            this.set_push_to_talk(next, cx);
-        }),
-        cx,
-    ));
+    page = page.child(group("语音输入")).child(
+        v_flex()
+            .gap(px(2.))
+            .child(volume_row(
+                "输入灵敏度",
+                app.input_sensitivity,
+                "settings-input-sensitivity-dec".into(),
+                "settings-input-sensitivity-inc".into(),
+                Box::new(|this, _, _| this.adjust_input_sensitivity(-5)),
+                Box::new(|this, _, _| this.adjust_input_sensitivity(5)),
+                cx,
+            ))
+            .child(
+                div()
+                    .px(px(16.))
+                    .pb(px(8.))
+                    .text_size(px(12.))
+                    .text_color(rgb(palette::text_dim()))
+                    .child(crate::i18n::t(
+                        "灵敏度越高，越轻的声音也会被判定为语音。",
+                    )),
+            )
+            .child(toggle_row(
+                "按键说话（V）",
+                "开启后默认静音，按住 V 时临时开麦；输入框聚焦时不触发。",
+                app.push_to_talk,
+                "settings-voice-ptt",
+                Box::new(|this, _, cx| {
+                    let next = !this.push_to_talk;
+                    this.set_push_to_talk(next, cx);
+                }),
+                cx,
+            )),
+    );
     let processing_note = match app.voice_audio_processing {
         Some(info) => {
             if crate::i18n::is_en() {
@@ -1217,21 +1240,36 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         crate::i18n::t("使用系统默认麦克风；测试会自动结束并保存回放。").to_string()
     };
     let level = app.mic_test_levels.last().copied().unwrap_or(0);
+    let threshold = app.input_sensitivity_threshold();
+    let speaking = app.mic_test_is_speaking();
     let mut meter = h_flex().gap(px(2.));
     for index in 0..20 {
         let active = (index + 1) * 5 <= usize::from(level);
+        let over_threshold = index * 5 + 3 >= usize::from(threshold);
         meter = meter.child(
             div()
                 .w(px(8.))
                 .h(px(6.))
                 .rounded(px(1.))
-                .bg(rgb(if active {
+                .bg(rgb(if !active {
+                    palette::bg_rail()
+                } else if over_threshold {
                     palette::accent()
                 } else {
-                    palette::bg_rail()
+                    palette::text_dim()
                 })),
         );
     }
+    let vad_status = format!(
+        "{} {}% · {}",
+        crate::i18n::t("灵敏度门限"),
+        threshold,
+        crate::i18n::t(if speaking {
+            "检测到语音"
+        } else {
+            "环境安静"
+        })
+    );
     let mic_row = h_flex()
         .px(px(16.))
         .py(px(12.))
@@ -1283,6 +1321,16 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .gap_2()
                     .items_center()
                     .child(meter)
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(if speaking {
+                                palette::success()
+                            } else {
+                                palette::text_dim()
+                            }))
+                            .child(vad_status),
+                    )
                     .when(app.mic_test_result.is_some() && !recording, |el| {
                         el.child(
                             div()

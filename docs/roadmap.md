@@ -159,6 +159,7 @@
 | M141 | 音板播放权限与服务端校验 | Soundboard Permission | `soundboard-permission` | ✅ 已完成 |
 | M142 | 语音设备偏好持久化 | Voice Device Persistence | `voice-device-persistence` | ✅ 已完成 |
 | M143 | 输入音量与本地预览音量 | Input Gain & Preview Volume | `voice-input-gain` | ✅ 已完成 |
+| M144 | 输入灵敏度与语音活动检测 | Input Sensitivity & VAD | `voice-input-sensitivity` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -959,6 +960,12 @@
 
 - 语音消息录制的 ffmpeg 滤镜与原生 WAV→Ogg 转码均应用 `input_volume` 增益（0–100%，默认 100%）。
 - 麦克风测试回放与语音消息预览回放应用当前 `output_volume`。
+
+### M144 输入灵敏度与语音活动检测（完成）
+
+- 偏好新增 `input_sensitivity`（0–100，默认 50），设置页「语音输入」提供调节与重置。
+- 新增灵敏度门限映射（0/50/100 → 35/19/3）与语音活动判定；麦克风测试电平条按门限着色并显示门限与实时状态。
+- 语音消息录制期间标记是否检测到语音，预览区显示「未检测到语音」，录音完成提示引导调整灵敏度。
 
 
 

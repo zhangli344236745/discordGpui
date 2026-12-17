@@ -14,6 +14,8 @@ pub mod record;
 
 pub use mic_test::MicCaptureSession;
 
+pub mod vad;
+
 #[cfg(all(feature = "voice-livekit", target_os = "macos"))]
 pub mod mic;
 

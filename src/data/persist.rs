@@ -187,6 +187,8 @@ pub struct Preferences {
     #[serde(default)]
     pub input_volume: Option<u8>,
     #[serde(default)]
+    pub input_sensitivity: Option<u8>,
+    #[serde(default)]
     pub output_volume: Option<u8>,
     #[serde(default)]
     pub soundboard_muted: Option<bool>,
@@ -970,6 +972,7 @@ mod tests {
         assert_eq!(prefs.input_volume, Some(120));
         assert_eq!(prefs.compact_messages, None);
         assert_eq!(prefs.output_volume, None);
+        assert_eq!(prefs.input_sensitivity, None);
         // 未知字段被忽略，缺省字段保持 None，导入时不会覆盖现有设置。
         assert_eq!(prefs.show_timestamps, None);
     }
@@ -978,6 +981,7 @@ mod tests {
     fn preferences_roundtrip_audio_devices_and_soundboard() {
         let prefs = Preferences {
             version: 1,
+            input_sensitivity: Some(70),
             soundboard_muted: Some(true),
             soundboard_volume: Some(60),
             audio_input_device_id: Some("in-1".into()),
@@ -988,6 +992,7 @@ mod tests {
         };
         let raw = serde_json::to_string(&prefs).unwrap();
         let back: Preferences = serde_json::from_str(&raw).unwrap();
+        assert_eq!(back.input_sensitivity, Some(70));
         assert_eq!(back.soundboard_muted, Some(true));
         assert_eq!(back.soundboard_volume, Some(60));
         assert_eq!(back.audio_input_device_id.as_deref(), Some("in-1"));

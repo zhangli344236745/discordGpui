@@ -1,4 +1,5 @@
 use gpui_kit::*;
+use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::app::DiscordApp;
 use super::command_picker;
@@ -242,6 +243,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 )
                 .child(
                     div()
+                        .text_size(px(10.))
+                        .text_color(rgb(if app.voice_record_is_speaking() {
+                            palette::success()
+                        } else {
+                            palette::text_dim()
+                        }))
+                        .child(crate::i18n::t(if app.voice_record_is_speaking() {
+                            "检测到语音"
+                        } else {
+                            "环境安静"
+                        })),
+                )
+                .child(
+                    div()
                         .px_2()
                         .h(px(26.))
                         .flex()
@@ -326,6 +341,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             (preview.duration_ms / 1000) % 60
                         )),
                 )
+                .when(!preview.voice_detected, |el| {
+                    el.child(
+                        div()
+                            .px(px(6.))
+                            .py(px(2.))
+                            .rounded(px(4.))
+                            .bg(rgb(palette::danger()))
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::WHITE))
+                            .child(crate::i18n::t("未检测到语音")),
+                    )
+                })
                 .child(
                     div()
                         .px_1()

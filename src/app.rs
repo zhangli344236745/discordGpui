@@ -1165,6 +1165,7 @@ pub struct DiscordApp {
     pub(crate) dnd_days: u8,
     pub(crate) show_emoji: bool,
     pub(crate) input_volume: u8,
+    pub(crate) input_sensitivity: u8,
     pub(crate) output_volume: u8,
     pub(crate) soundboard_muted: bool,
     pub(crate) soundboard_volume: u8,
@@ -1568,6 +1569,8 @@ pub struct DiscordApp {
     pub(crate) voice_record_started: Option<std::time::Instant>,
     pub(crate) voice_record_seconds: u32,
     pub(crate) voice_record_levels: Vec<u8>,
+    /// 本次录音是否出现过达到输入灵敏度门限的电平。
+    pub(crate) voice_record_detected: bool,
     pub(crate) voice_transcript_target: Option<String>,
     pub(crate) voice_tag_target: Option<String>,
     pub(crate) voice_transcript_input: Entity<InputState>,
@@ -2338,6 +2341,8 @@ pub(crate) struct VoiceDraft {
     path: std::path::PathBuf,
     pub(crate) duration_ms: u32,
     pub(crate) waveform: Vec<u8>,
+    /// 录音期间是否检测到达到灵敏度门限的语音。
+    pub(crate) voice_detected: bool,
 }
 
 /// 单个会话的未发送消息草稿（文本 + 可选附件）。
@@ -3892,6 +3897,7 @@ impl DiscordApp {
             dnd_days: 0b111_1111,
             show_emoji: true,
             input_volume: 80,
+            input_sensitivity: 50,
             output_volume: 100,
             soundboard_muted: false,
             soundboard_volume: 100,
@@ -4243,6 +4249,7 @@ impl DiscordApp {
             voice_record_started: None,
             voice_record_seconds: 0,
             voice_record_levels: Vec::new(),
+            voice_record_detected: false,
             voice_transcript_target: None,
             voice_tag_target: None,
             voice_transcript_input,
@@ -7436,6 +7443,10 @@ impl DiscordApp {
             self.input_volume = Self::clamp_volume(value as i16);
             applied += 1;
         }
+        if let Some(value) = prefs.input_sensitivity {
+            self.input_sensitivity = Self::clamp_volume(value as i16);
+            applied += 1;
+        }
         if let Some(value) = prefs.output_volume {
             self.output_volume = Self::clamp_volume(value as i16);
             applied += 1;
@@ -9313,6 +9324,7 @@ impl DiscordApp {
                     self.voice_record_started = None;
                     self.voice_record_seconds = 0;
                     self.voice_record_levels.clear();
+                    self.voice_record_detected = false;
                     self.automod_notice = Some(reason);
                 }
             }
@@ -9335,6 +9347,7 @@ impl DiscordApp {
                 self.voice_record_started = Some(std::time::Instant::now());
                 self.voice_record_seconds = 0;
                 self.voice_record_levels.clear();
+                self.voice_record_detected = false;
                 self.automod_notice = Some("录音中…点击方块停止".into());
                 cx.spawn(async move |this, cx| {
                     while let Ok(level) = levels.recv().await {
@@ -9342,6 +9355,12 @@ impl DiscordApp {
                             .update(cx, |app, cx| {
                                 if app.voice_recorder.is_none() {
                                     return false;
+                                }
+                                if crate::voice::vad::is_voice_active(
+                                    level,
+                                    app.input_sensitivity,
+                                ) {
+                                    app.voice_record_detected = true;
                                 }
                                 app.voice_record_levels.push(level);
                                 if app.voice_record_levels.len() > 48 {
@@ -9528,14 +9547,21 @@ impl DiscordApp {
             .unwrap_or("")
             .to_string();
         let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+        let voice_detected = self.voice_record_detected;
+        self.voice_record_detected = false;
         self.voice_preview = Some(VoiceDraft {
             path,
             duration_ms,
             waveform,
+            voice_detected,
         });
         self.voice_record_started = None;
         self.voice_record_seconds = 0;
-        self.automod_notice = Some("录音完成，可试听、删除或发送".into());
+        self.automod_notice = Some(if voice_detected {
+            "录音完成，可试听、删除或发送".into()
+        } else {
+            "录音完成，但未检测到语音；可调高输入灵敏度".into()
+        });
         eprintln!(
             "[voice] voice message ready duration={duration_ms} ext={extension} size={size}"
         );
@@ -9551,6 +9577,7 @@ impl DiscordApp {
         self.voice_record_started = None;
         self.voice_record_seconds = 0;
         self.voice_record_levels.clear();
+        self.voice_record_detected = false;
         self.automod_notice = Some("已取消录音".into());
         cx.notify();
     }
@@ -10301,6 +10328,7 @@ impl DiscordApp {
             path,
             duration_ms,
             waveform,
+            voice_detected,
         } = preview;
         let Some(net) = self.net.clone() else {
             self.automod_notice = Some("离线模式无法发送语音消息".into());
@@ -10392,6 +10420,7 @@ impl DiscordApp {
                                 path: path.clone(),
                                 duration_ms,
                                 waveform: waveform.clone(),
+                                voice_detected,
                             });
                         }
                         app.automod_notice = Some(if cancelled {
@@ -10479,6 +10508,7 @@ impl DiscordApp {
                                         path: path.clone(),
                                         duration_ms,
                                         waveform: waveform.clone(),
+                                        voice_detected,
                                     });
                                 }
                                 app.automod_notice = Some(format!(
@@ -31608,6 +31638,7 @@ impl DiscordApp {
             headphones_on: Some(self.headphones_on),
             show_members: Some(self.show_members),
             input_volume: Some(self.input_volume),
+            input_sensitivity: Some(self.input_sensitivity),
             output_volume: Some(self.output_volume),
             soundboard_muted: Some(self.soundboard_muted),
             soundboard_volume: Some(self.soundboard_volume),
@@ -32238,6 +32269,30 @@ impl DiscordApp {
         self.input_volume = Self::clamp_volume(self.input_volume as i16 + delta as i16);
     }
 
+    pub(crate) fn adjust_input_sensitivity(&mut self, delta: i8) {
+        self.input_sensitivity =
+            Self::clamp_volume(self.input_sensitivity as i16 + delta as i16);
+    }
+
+    /// 当前输入灵敏度对应的 0–100 语音活动门限。
+    pub(crate) fn input_sensitivity_threshold(&self) -> u8 {
+        crate::voice::vad::threshold(self.input_sensitivity)
+    }
+
+    /// 最近一帧录音电平是否达到语音门限。
+    pub(crate) fn voice_record_is_speaking(&self) -> bool {
+        self.voice_record_levels.last().is_some_and(|level| {
+            crate::voice::vad::is_voice_active(*level, self.input_sensitivity)
+        })
+    }
+
+    /// 麦克风测试最近一帧电平是否达到语音门限。
+    pub(crate) fn mic_test_is_speaking(&self) -> bool {
+        self.mic_test_levels.last().is_some_and(|level| {
+            crate::voice::vad::is_voice_active(*level, self.input_sensitivity)
+        })
+    }
+
     pub(crate) fn adjust_output_volume(&mut self, delta: i8) {
         self.output_volume = Self::clamp_volume(self.output_volume as i16 + delta as i16);
     }
@@ -32272,6 +32327,7 @@ impl DiscordApp {
         self.desktop_notifications = true;
         self.show_emoji = true;
         self.input_volume = 80;
+        self.input_sensitivity = 50;
         self.output_volume = 100;
         self.soundboard_muted = false;
         self.soundboard_volume = 100;
