@@ -94,6 +94,8 @@ pub struct DiscoverServerDto {
     pub join_approval: bool,
     #[serde(default)]
     pub join_question: String,
+    #[serde(default)]
+    pub join_questions: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -121,6 +123,8 @@ pub struct ServerDto {
     pub join_approval: bool,
     #[serde(default)]
     pub join_question: String,
+    #[serde(default)]
+    pub join_questions: Vec<String>,
     #[serde(default)]
     pub member_count: u32,
     #[serde(default)]
@@ -1911,6 +1915,10 @@ pub struct JoinRequestDto {
     pub question: String,
     #[serde(default)]
     pub answer: String,
+    #[serde(default)]
+    pub questions: Vec<String>,
+    #[serde(default)]
+    pub answers: Vec<String>,
     #[serde(default)]
     pub created_at: String,
     #[serde(default)]

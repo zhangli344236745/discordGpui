@@ -858,6 +858,9 @@ pub struct Server {
     /// 入群问题（可选，最多 200 字）。
     #[serde(default)]
     pub join_question: String,
+    /// 多个入群问题（最多 3 个）；旧数据可能只有 `join_question`。
+    #[serde(default)]
+    pub join_questions: Vec<String>,
     /// 新成员加入时是否通知所有者。
     #[serde(default = "default_true")]
     pub join_notify: bool,
@@ -892,6 +895,7 @@ impl Server {
             verification_level: 0,
             join_approval: false,
             join_question: String::new(),
+            join_questions: Vec::new(),
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),
@@ -1252,6 +1256,7 @@ pub struct DiscoverServer {
     pub reason: String,
     pub join_approval: bool,
     pub join_question: String,
+    pub join_questions: Vec<String>,
 }
 
 impl DiscoverServer {
@@ -1275,6 +1280,7 @@ impl DiscoverServer {
             joined: false,
             join_approval: false,
             join_question: String::new(),
+            join_questions: Vec::new(),
             reason: String::new(),
         }
     }
@@ -2762,6 +2768,7 @@ impl ServerTemplate {
             verification_level: 0,
             join_approval: false,
             join_question: String::new(),
+            join_questions: Vec::new(),
             join_notify: true,
             join_role_ids: Vec::new(),
             self_role_ids: Vec::new(),

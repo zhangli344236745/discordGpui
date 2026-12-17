@@ -1362,6 +1362,8 @@ pub struct DiscordApp {
     pub(crate) join_question_notice: Option<&'static str>,
     pub(crate) discover_join_prompt: Option<usize>,
     pub(crate) discover_join_answer_input: Entity<InputState>,
+    pub(crate) discover_join_answer_input_2: Entity<InputState>,
+    pub(crate) discover_join_answer_input_3: Entity<InputState>,
     pub(crate) member_notes_batch_notice: Option<String>,
     pub(crate) show_member_notes_prune: bool,
     pub(crate) member_notes_prune_input: Entity<InputState>,
@@ -2887,6 +2889,10 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("入群问题（可选，最多 200 字）"));
         let discover_join_answer_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("填写你的回答"));
+        let discover_join_answer_input_2 =
+            cx.new(|cx| InputState::new(window, cx).placeholder("填写你的回答"));
+        let discover_join_answer_input_3 =
+            cx.new(|cx| InputState::new(window, cx).placeholder("填写你的回答"));
         let template_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("模板名称（留空使用服务器名称）"));
         let template_desc_input =
@@ -3182,14 +3188,26 @@ impl DiscordApp {
         })
         .detach();
 
-        cx.subscribe_in(&join_question_input, window, |this, _, event: &InputEvent, _, cx| {
+        cx.subscribe_in(&join_question_input, window, |this, _, event: &InputEvent, window, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
-                this.save_server_join_question(cx);
+                this.add_server_join_question(window, cx);
             }
         })
         .detach();
 
         cx.subscribe_in(&discover_join_answer_input, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.submit_discover_join_answer(window, cx);
+            }
+        })
+        .detach();
+        cx.subscribe_in(&discover_join_answer_input_2, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
+                this.submit_discover_join_answer(window, cx);
+            }
+        })
+        .detach();
+        cx.subscribe_in(&discover_join_answer_input_3, window, |this, _, event: &InputEvent, window, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.submit_discover_join_answer(window, cx);
             }
@@ -3999,6 +4017,8 @@ impl DiscordApp {
             join_question_notice: None,
             discover_join_prompt: None,
             discover_join_answer_input,
+            discover_join_answer_input_2,
+            discover_join_answer_input_3,
             member_notes_batch_notice: None,
             show_member_notes_prune: false,
             member_notes_prune_input,
@@ -20698,8 +20718,9 @@ impl DiscordApp {
         };
         self.pending_server_id = Some(server_id.clone());
         cx.spawn(async move |this, cx| {
+            let empty_answers: &[String] = &[];
             let result = net
-                .execute(api::join_discover_server(&server_id, ""), true)
+                .execute(api::join_discover_server(&server_id, empty_answers), true)
                 .await;
             let _ = this.update(cx, |app, cx| match result {
                 Ok(_) => {
@@ -20730,8 +20751,10 @@ impl DiscordApp {
         let Some(entry) = self.discover_servers.get(index).cloned() else {
             return;
         };
+        let has_questions = !entry.join_questions.is_empty()
+            || !entry.join_question.trim().is_empty();
         if entry.join_approval
-            && !entry.join_question.is_empty()
+            && has_questions
             && !entry.id.is_empty()
             && !self
                 .servers
@@ -20739,12 +20762,17 @@ impl DiscordApp {
                 .any(|server| server.name == entry.name)
         {
             self.discover_join_prompt = Some(index);
-            self.discover_join_answer_input
-                .update(cx, |input, cx| input.set_value("", window, cx));
+            for input in [
+                &self.discover_join_answer_input,
+                &self.discover_join_answer_input_2,
+                &self.discover_join_answer_input_3,
+            ] {
+                input.update(cx, |input, cx| input.set_value("", window, cx));
+            }
             cx.notify();
             return;
         }
-        self.join_discover_server_with_answer(index, String::new(), window, cx);
+        self.join_discover_server_with_answer(index, Vec::new(), window, cx);
     }
 
     pub(crate) fn close_discover_join_prompt(&mut self, cx: &mut Context<Self>) {
@@ -20760,22 +20788,53 @@ impl DiscordApp {
         let Some(index) = self.discover_join_prompt.take() else {
             return;
         };
-        let answer = self
-            .discover_join_answer_input
-            .read(cx)
-            .value()
-            .trim()
-            .to_string();
-        self.discover_join_answer_input
-            .update(cx, |input, cx| input.set_value("", window, cx));
-        self.join_discover_server_with_answer(index, answer, window, cx);
+        let count = self
+            .discover_servers
+            .get(index)
+            .map(|entry| {
+                let list = if entry.join_questions.is_empty() {
+                    if entry.join_question.trim().is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![entry.join_question.clone()]
+                    }
+                } else {
+                    entry.join_questions.clone()
+                };
+                list.len().clamp(1, 3)
+            })
+            .unwrap_or(1);
+        let values = [
+            self.discover_join_answer_input.read(cx).value().to_string(),
+            self.discover_join_answer_input_2
+                .read(cx)
+                .value()
+                .to_string(),
+            self.discover_join_answer_input_3
+                .read(cx)
+                .value()
+                .to_string(),
+        ];
+        let answers: Vec<String> = values
+            .into_iter()
+            .take(count)
+            .map(|value| value.trim().to_string())
+            .collect();
+        for input in [
+            &self.discover_join_answer_input,
+            &self.discover_join_answer_input_2,
+            &self.discover_join_answer_input_3,
+        ] {
+            input.update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        self.join_discover_server_with_answer(index, answers, window, cx);
     }
 
     /// 加入探索服务器：在线走服务端加入，离线回退本地演示。
     pub(crate) fn join_discover_server_with_answer(
         &mut self,
         index: usize,
-        answer: String,
+        answers: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -20806,7 +20865,7 @@ impl DiscordApp {
         self.pending_server_id = Some(server_id.clone());
         cx.spawn(async move |this, cx| {
             let result = net
-                .execute(api::join_discover_server(&server_id, &answer), true)
+                .execute(api::join_discover_server(&server_id, &answers), true)
                 .await;
             let _ = this.update(cx, |app, cx| match result {
                 Ok(value) => {
@@ -20952,9 +21011,8 @@ impl DiscordApp {
             .update(cx, |input, cx| input.set_value(name, window, cx));
         self.server_desc_edit
             .update(cx, |input, cx| input.set_value(description, window, cx));
-        let join_question = self.servers[self.active_server].join_question.clone();
         self.join_question_input
-            .update(cx, |input, cx| input.set_value(join_question, window, cx));
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.join_question_notice = None;
         let template = self.servers[self.active_server]
             .welcome_message_template
@@ -22921,21 +22979,65 @@ impl DiscordApp {
         cx.notify();
     }
 
-    pub(crate) fn save_server_join_question(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn add_server_join_question(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let question = self
             .join_question_input
             .read(cx)
             .value()
             .trim()
             .to_string();
+        if question.is_empty() {
+            self.join_question_notice = Some("请输入入群问题");
+            cx.notify();
+            return;
+        }
         if question.chars().count() > 200 {
             self.join_question_notice = Some("入群问题最多 200 个字符");
             cx.notify();
             return;
         }
         let index = self.active_server;
-        let old = self.servers[index].join_question.clone();
-        self.servers[index].join_question = question.clone();
+        if self.servers[index].join_questions.len() >= 3 {
+            self.join_question_notice = Some("最多添加 3 个入群问题");
+            cx.notify();
+            return;
+        }
+        let previous = self.servers[index].join_questions.clone();
+        self.servers[index].join_questions.push(question);
+        self.join_question_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.persist_server_join_questions(index, previous, cx);
+    }
+
+    pub(crate) fn remove_server_join_question(
+        &mut self,
+        question_index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let index = self.active_server;
+        if question_index >= self.servers[index].join_questions.len() {
+            return;
+        }
+        let previous = self.servers[index].join_questions.clone();
+        self.servers[index]
+            .join_questions
+            .remove(question_index);
+        self.persist_server_join_questions(index, previous, cx);
+    }
+
+    fn persist_server_join_questions(
+        &mut self,
+        index: usize,
+        previous: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let questions = self.servers[index].join_questions.clone();
+        let first = questions.first().cloned().unwrap_or_default();
+        self.servers[index].join_question = first;
         let current = self.servers[index].name.clone();
         self.join_question_notice = None;
         if let (Some(server_id), Some(net)) = (
@@ -22944,12 +23046,17 @@ impl DiscordApp {
         ) {
             cx.spawn(async move |this, cx| {
                 let result = net
-                    .execute(api::set_server_join_question(&server_id, &question), true)
+                    .execute(api::set_server_join_questions(&server_id, &questions), true)
                     .await;
                 let _ = this.update(cx, |app, cx| {
                     if result.is_err() {
-                        app.servers[index].join_question = old;
+                        if let Some(server) = app.servers.get_mut(index) {
+                            server.join_question =
+                                previous.first().cloned().unwrap_or_default();
+                            server.join_questions = previous;
+                        }
                         app.join_question_notice = Some("入群问题保存失败，请稍后重试");
+                        app.refresh_structure(cx);
                     } else {
                         app.join_question_notice = Some("问题已保存");
                     }

@@ -444,3 +444,108 @@ async def test_join_question_and_answer(client: AsyncClient, world: dict) -> Non
     invite_item = next(row for row in page.json()["items"] if row["id"] == inv.json()["request_id"])
     assert invite_item["question"] == "想加入的原因？"
     assert invite_item["answer"] == ""
+
+
+async def test_multiple_join_questions(client: AsyncClient, world: dict) -> None:
+    from tests.conftest import register
+
+    alice = world["alice"]
+    server_id = world["server"]["id"]
+    patched = await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={
+            "join_approval": True,
+            "join_questions": ["问题一", " 问题二 ", "问题三"],
+        },
+    )
+    assert patched.status_code == 200, patched.text
+    body = patched.json()
+    assert body["join_questions"] == ["问题一", "问题二", "问题三"]
+    assert body["join_question"] == "问题一"
+
+    too_many = await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_questions": ["a", "b", "c", "d"]},
+    )
+    assert too_many.status_code == 422
+    blank = await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_questions": ["ok", "  "]},
+    )
+    assert blank.status_code == 400
+
+    tokens = await register(client, "multi-question@example.com")
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+    joined = await client.post(
+        f"/api/v1/discover/servers/{server_id}/join",
+        headers=headers,
+        json={"answers": ["答一", " 答二 ", ""]},
+    )
+    assert joined.status_code == 200, joined.text
+    page = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page", headers=alice
+    )
+    item = page.json()["items"][0]
+    assert item["questions"] == ["问题一", "问题二", "问题三"]
+    assert item["answers"] == ["答一", "答二", ""]
+    assert item["question"] == "问题一"
+    assert item["answer"] == "答一"
+
+    too_many_answers = await client.post(
+        f"/api/v1/discover/servers/{server_id}/join",
+        headers=headers,
+        json={"answers": ["1", "2", "3", "4"]},
+    )
+    assert too_many_answers.status_code == 422
+
+    again = await client.post(
+        f"/api/v1/discover/servers/{server_id}/join",
+        headers=headers,
+        json={"answers": ["新答一", "新答二", "新答三"]},
+    )
+    assert again.json() == {"pending": True, "request_id": joined.json()["request_id"]}
+    page = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page", headers=alice
+    )
+    refreshed = next(
+        row for row in page.json()["items"] if row["id"] == joined.json()["request_id"]
+    )
+    assert refreshed["answers"] == ["新答一", "新答二", "新答三"]
+
+    invite = await client.post(
+        f"/api/v1/channels/{world['channel']['id']}/invites",
+        headers=alice,
+        json={"expiry": "1h", "max_uses": 5},
+    )
+    assert invite.status_code in (200, 201), invite.text
+    invitee = await register(client, "multi-invitee@example.com")
+    invitee_headers = {"Authorization": f"Bearer {invitee['access_token']}"}
+    accepted = await client.post(
+        f"/api/v1/invites/{invite.json()['code']}/accept", headers=invitee_headers
+    )
+    assert accepted.status_code == 200, accepted.text
+    invitee_id = (await client.get("/api/v1/users/@me", headers=invitee_headers)).json()["id"]
+    page = await client.get(
+        f"/api/v1/servers/{server_id}/join-requests/page", headers=alice
+    )
+    invited = next(row for row in page.json()["items"] if row["user"]["id"] == invitee_id)
+    assert invited["questions"] == ["问题一", "问题二", "问题三"]
+    assert invited["answers"] == ["", "", ""]
+
+    cleared = await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_questions": []},
+    )
+    assert cleared.json()["join_questions"] == []
+    assert cleared.json()["join_question"] == ""
+
+    legacy = await client.patch(
+        f"/api/v1/servers/{server_id}",
+        headers=alice,
+        json={"join_question": "旧版问题"},
+    )
+    assert legacy.json()["join_questions"] == ["旧版问题"]

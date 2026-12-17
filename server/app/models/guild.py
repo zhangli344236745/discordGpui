@@ -33,6 +33,7 @@ class Server(Base, IdMixin, CreatedAtMixin):
     verification_level: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     join_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     join_question: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    join_questions: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     template_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
     member_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     notify_level: Mapped[str] = mapped_column(String(16), default="all", nullable=False)
@@ -162,6 +163,8 @@ class JoinRequest(Base, IdMixin, CreatedAtMixin):
     reject_reason: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     question: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     answer: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    questions: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    answers: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     decided_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

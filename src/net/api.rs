@@ -619,12 +619,12 @@ pub fn discover_servers(
     )
 }
 
-pub fn join_discover_server(server_id: &str, answer: &str) -> ApiRequest {
+pub fn join_discover_server(server_id: &str, answers: &[String]) -> ApiRequest {
     ApiRequest::new(
         Method::Post,
         format!("/api/v1/discover/servers/{server_id}/join"),
     )
-    .with_body(json!({ "answer": answer }))
+    .with_body(json!({ "answers": answers }))
 }
 
 pub fn soundboard(server_id: &str) -> ApiRequest {
@@ -1539,9 +1539,9 @@ pub fn set_server_join_notify(server_id: &str, enabled: bool) -> ApiRequest {
         .with_body(json!({ "join_notify": enabled }))
 }
 
-pub fn set_server_join_question(server_id: &str, question: &str) -> ApiRequest {
+pub fn set_server_join_questions(server_id: &str, questions: &[String]) -> ApiRequest {
     ApiRequest::new(Method::Patch, format!("/api/v1/servers/{server_id}"))
-        .with_body(json!({ "join_question": question }))
+        .with_body(json!({ "join_questions": questions }))
 }
 
 pub fn set_server_join_approval(server_id: &str, enabled: bool) -> ApiRequest {

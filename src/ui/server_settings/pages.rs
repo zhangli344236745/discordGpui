@@ -388,32 +388,81 @@ fn overview(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .child(chips)
             .child(hint("开启后，通过发现页加入需管理员在「加入申请」中审批。"))
             .child(field_label("入群问题"))
-            .child(
-                h_flex()
-                    .w_full()
-                    .items_center()
-                    .gap_2()
-                    .child(
+            .child({
+                let join_questions = app.active_server_ref().join_questions.clone();
+                let mut questions_col = v_flex().w_full().gap_2();
+                if join_questions.is_empty() {
+                    questions_col = questions_col.child(
                         div()
-                            .flex_1()
-                            .min_w_0()
+                            .text_size(px(12.))
+                            .text_color(rgb(palette::text_muted()))
+                            .child(crate::i18n::t("尚未设置入群问题")),
+                    );
+                }
+                for (qi, question) in join_questions.iter().enumerate() {
+                    let text = question.clone();
+                    questions_col = questions_col.child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .py_1()
                             .rounded(px(6.))
-                            .bg(rgb(palette::bg_composer()))
-                            .child(<Input as Sizable>::with_size(
-                                Input::new(&app.join_question_input),
-                                Size::Small,
+                            .bg(rgb(palette::bg_sidebar()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(palette::text_primary()))
+                                    .child(format!("{}. {}", qi + 1, text)),
                             )
-                            .w_full()),
-                    )
-                    .child(filter_chip(
-                        crate::i18n::t("保存问题"),
-                        true,
-                        "save-join-question",
-                        Box::new(|this, _, cx| this.save_server_join_question(cx)),
-                        cx,
-                    )),
-            )
-            .child(hint("入群问题会显示在加入申请弹层中，申请人填写回答后管理员可见。"))
+                            .child(filter_chip(
+                                crate::i18n::t("移除"),
+                                false,
+                                format!("remove-join-question-{qi}"),
+                                Box::new(move |this: &mut DiscordApp, _, cx| {
+                                    this.remove_server_join_question(qi, cx);
+                                }),
+                                cx,
+                            )),
+                    );
+                }
+                if join_questions.len() < 3 {
+                    questions_col = questions_col.child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .rounded(px(6.))
+                                    .bg(rgb(palette::bg_composer()))
+                                    .child(
+                                        <Input as Sizable>::with_size(
+                                            Input::new(&app.join_question_input),
+                                            Size::Small,
+                                        )
+                                        .w_full(),
+                                    ),
+                            )
+                            .child(filter_chip(
+                                crate::i18n::t("添加问题"),
+                                true,
+                                "add-join-question",
+                                Box::new(|this: &mut DiscordApp, window, cx| {
+                                    this.add_server_join_question(window, cx);
+                                }),
+                                cx,
+                            )),
+                    );
+                }
+                questions_col
+            })
+            .child(hint("最多设置 3 个入群问题，申请人需逐一回答；回答会显示在加入申请中。"))
             .when(app.join_question_notice.is_some(), |el| {
                 el.child(
                     div()
@@ -4808,6 +4857,27 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     for (index, request) in app.server_join_requests.iter().enumerate() {
         let approve_id = request.id.clone();
         let reject_id = request.id.clone();
+        let source_questions: Vec<String> = if !request.questions.is_empty() {
+            request.questions.clone()
+        } else if !request.question.is_empty() {
+            vec![request.question.clone()]
+        } else {
+            Vec::new()
+        };
+        let question_rows: Vec<(String, String)> = source_questions
+            .into_iter()
+            .enumerate()
+            .map(|(qi, question)| {
+                let answer = if !request.answers.is_empty() {
+                    request.answers.get(qi).cloned().unwrap_or_default()
+                } else if qi == 0 {
+                    request.answer.clone()
+                } else {
+                    String::new()
+                };
+                (question, answer)
+            })
+            .collect();
         rows = rows.child(
             h_flex()
                 .w_full()
@@ -4849,21 +4919,35 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                         .to_string(),
                                 ),
                         )
-                        .when(!request.question.is_empty(), |col| {
-                            col.child(
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(rgb(palette::text_secondary()))
-                                    .child(format!(
-                                        "{}：{}",
-                                        request.question,
-                                        if request.answer.is_empty() {
-                                            crate::i18n::t("未回答").to_string()
-                                        } else {
-                                            request.answer.clone()
-                                        }
-                                    )),
-                            )
+                        .when(!question_rows.is_empty(), |col| {
+                            let multiple = question_rows.len() > 1;
+                            let separator = if crate::i18n::is_en() { ": " } else { "：" };
+                            let mut answers_col = v_flex().gap(px(2.));
+                            for (qi, (question, answer)) in question_rows.into_iter().enumerate() {
+                                let answer_text = if answer.is_empty() {
+                                    crate::i18n::t("未回答").to_string()
+                                } else {
+                                    answer
+                                };
+                                let line = if multiple {
+                                    format!(
+                                        "{}. {}{}{}",
+                                        qi + 1,
+                                        question,
+                                        separator,
+                                        answer_text
+                                    )
+                                } else {
+                                    format!("{}{}{}", question, separator, answer_text)
+                                };
+                                answers_col = answers_col.child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(rgb(palette::text_secondary()))
+                                        .child(line),
+                                );
+                            }
+                            col.child(answers_col)
                         }),
                 )
                 .when(request.status == "pending", |row| {

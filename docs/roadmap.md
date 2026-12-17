@@ -145,6 +145,7 @@
 | M127 | 加入申请状态筛选 | Join Requests Filter | `join-requests-status-filter` | ✅ 已完成 |
 | M128 | 入群问题 | Join Question | `join-question` | ✅ 已完成 |
 | M129 | 模板目录排序与趋势标签 | Template Sort & Trend Label | `template-directory-sort` | ✅ 已完成 |
+| M130 | 多个入群问题 | Multi Join Questions | `multi-join-questions` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -858,6 +859,13 @@
 - 公开模板目录新增热门/最新排序参数与非法值校验。
 - 探索页模板目录新增排序芯片并重新拉取。
 - 模板趋势图补充近 14 天起止日期标签。
+
+### M130 多个入群问题（完成）
+
+- 服务器 `join_questions` 支持最多 3 个问题（每个 1–200 字），`join_question` 保留首题兼容。
+- 申请记录整组 `questions` / `answers` 快照，重复申请覆盖；邀请申请写入等长空回答。
+- 概览支持添加/移除问题并失败回滚；发现页弹层按问题数量渲染 1–3 个输入框。
+- 加入申请行逐题展示序号、问题与回答（缺失回退旧字段）。
 
 
 

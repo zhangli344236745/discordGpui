@@ -130,6 +130,13 @@ pub(crate) fn discover_server_from(dto: &DiscoverServerDto) -> DiscoverServer {
         reason: dto.reason.clone(),
         join_approval: dto.join_approval,
         join_question: dto.join_question.clone(),
+        join_questions: if dto.join_questions.is_empty()
+            && !dto.join_question.trim().is_empty()
+        {
+            vec![dto.join_question.clone()]
+        } else {
+            dto.join_questions.clone()
+        },
     }
 }
 
@@ -876,6 +883,13 @@ pub fn hydrate(data: BootData) -> Hydrated {
             verification_level: server_dto.verification_level,
             join_approval: server_dto.join_approval,
             join_question: server_dto.join_question.clone(),
+            join_questions: if server_dto.join_questions.is_empty()
+                && !server_dto.join_question.trim().is_empty()
+            {
+                vec![server_dto.join_question.clone()]
+            } else {
+                server_dto.join_questions.clone()
+            },
             categories,
         });
         members_by_server.insert(server_dto.name.clone(), members);
@@ -1449,6 +1463,7 @@ pub fn fallback_server(display_name: &str) -> (Server, Vec<Member>) {
             verification_level: 0,
             join_approval: false,
             join_question: String::new(),
+            join_questions: Vec::new(),
             icon_url: String::new(),
             banner_url: String::new(),
             join_notify: true,

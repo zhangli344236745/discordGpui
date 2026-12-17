@@ -311,12 +311,17 @@ async def accept_invite(
             )
         )
         if existing is None:
+            questions = list(server.join_questions or [])
+            if not questions and server.join_question:
+                questions = [server.join_question]
             existing = JoinRequest(
                 server_id=server.id,
                 user_id=user.id,
                 invite_code=code,
                 question=server.join_question if server.join_question else "",
                 answer="",
+                questions=questions,
+                answers=["" for _ in questions],
             )
             db.add(existing)
             await db.flush()
@@ -342,8 +347,13 @@ async def accept_invite(
             notify = existing.status != "pending"
             existing.status = "pending"
             existing.invite_code = code
+            questions = list(server.join_questions or [])
+            if not questions and server.join_question:
+                questions = [server.join_question]
             existing.question = server.join_question if server.join_question else ""
             existing.answer = ""
+            existing.questions = questions
+            existing.answers = ["" for _ in questions]
             if notify:
                 existing.created_at = now
                 notifications.create(

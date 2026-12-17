@@ -17,6 +17,7 @@ class ServerOut(BaseModel):
     verification_level: int = 0
     join_approval: bool = False
     join_question: str = ""
+    join_questions: list[str] = Field(default_factory=list)
     member_count: int
     notify_level: str
     discovery_status: str = "draft"
@@ -48,6 +49,7 @@ class JoinRequestReject(BaseModel):
 
 class JoinApplyIn(BaseModel):
     answer: str = Field(default="", max_length=500)
+    answers: list[str] | None = Field(default=None, max_length=3)
 
 
 class JoinRequestBatchIn(BaseModel):
@@ -101,6 +103,7 @@ class ServerPatch(BaseModel):
     verification_level: int | None = Field(default=None, ge=0, le=3)
     join_approval: bool | None = None
     join_question: str | None = Field(default=None, max_length=200)
+    join_questions: list[str] | None = Field(default=None, max_length=3)
     notify_level: str | None = Field(default=None, pattern="^(all|mentions|none)$")
     join_notify: bool | None = None
     join_role_ids: list[str] | None = Field(default=None, max_length=10)

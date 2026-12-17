@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_db, utcnow
 from app.deps import ServerContext, current_user, platform_admin, server_context
-from app.errors import ApiError, ErrorCode, conflict, not_found
+from app.errors import ApiError, ErrorCode, bad_request, conflict, not_found
 from app.ids import new_code, new_id
 from app.models import (
     Attachment,
@@ -745,8 +745,19 @@ async def patch_server(
         ctx.server.verification_level = body.verification_level
     if body.join_approval is not None:
         ctx.server.join_approval = body.join_approval
-    if body.join_question is not None:
-        ctx.server.join_question = body.join_question.strip()[:200]
+    if body.join_questions is not None:
+        cleaned: list[str] = []
+        for item in body.join_questions:
+            text = item.strip()
+            if not text or len(text) > 200:
+                raise bad_request("每个入群问题需 1–200 个字符", "join_questions")
+            cleaned.append(text)
+        ctx.server.join_questions = cleaned
+        ctx.server.join_question = cleaned[0] if cleaned else ""
+    elif body.join_question is not None:
+        question = body.join_question.strip()[:200]
+        ctx.server.join_question = question
+        ctx.server.join_questions = [question] if question else []
     if body.tags is not None:
         seen: list[str] = []
         for tag in body.tags:
@@ -1401,6 +1412,8 @@ def _join_request_out(row: JoinRequest, user: User) -> dict:
         "reject_reason": row.reject_reason,
         "question": row.question,
         "answer": row.answer,
+        "questions": list(row.questions or ([row.question] if row.question else [])),
+        "answers": list(row.answers or ([row.answer] if row.question else [])),
         "user": {
             "id": user.id,
             "name": user.display_name,
@@ -1431,8 +1444,21 @@ async def join_server(
         select(ServerMember).where(ServerMember.server_id == server_id, ServerMember.user_id == user.id)
     )
     if member is None and server.join_approval:
-        question = server.join_question if server.join_question else ""
-        answer = (body.answer.strip()[:500] if body else "")
+        questions = list(server.join_questions or [])
+        if not questions and server.join_question:
+            questions = [server.join_question]
+        if body is not None and body.answers is not None:
+            raw_answers = list(body.answers)
+        elif body is not None and body.answer.strip():
+            raw_answers = [body.answer.strip()]
+        else:
+            raw_answers = []
+        answers = [
+            (raw_answers[index].strip()[:500] if index < len(raw_answers) else "")
+            for index in range(len(questions))
+        ]
+        question = questions[0] if questions else ""
+        answer = answers[0] if answers else (body.answer.strip()[:500] if body else "")
         existing = await db.scalar(
             select(JoinRequest).where(
                 JoinRequest.server_id == server_id, JoinRequest.user_id == user.id
@@ -1454,6 +1480,8 @@ async def join_server(
                 existing.created_at = utcnow()
             existing.question = question
             existing.answer = answer
+            existing.questions = questions
+            existing.answers = answers
             await db.commit()
             return {"pending": True, "request_id": existing.id}
         row = JoinRequest(
@@ -1461,6 +1489,8 @@ async def join_server(
             user_id=user.id,
             question=question,
             answer=answer,
+            questions=questions,
+            answers=answers,
         )
         db.add(row)
         await db.flush()
