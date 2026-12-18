@@ -181,6 +181,7 @@
 | M163 | 语音邀请一键邀请全部在线好友 | Voice Invite Batch | `voice-invite-batch` | ✅ 已完成 |
 | M164 | 音板面板音效搜索 | Soundboard Search | `voice-soundboard-search` | ✅ 已完成 |
 | M165 | 音板收藏与最近播放 | Soundboard Favorites & Recent | `voice-soundboard-favorites` | ✅ 已完成 |
+| M166 | 音板仅看收藏筛选 | Soundboard Favorites Filter | `voice-soundboard-favorites-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1102,6 +1103,11 @@
 
 - 音效 chip 新增 ☆/★ 收藏切换并持久化 `soundboard_favorites`；播放成功启动时记录最近播放（去重、最多 5 个）并持久化 `soundboard_recent`。
 - 音板面板新增「收藏」「最近播放」快捷区，受搜索词过滤，点击播放对应原音效；无字段旧偏好默认空列表。
+
+### M166 音板仅看收藏筛选（完成）
+
+- 音板面板搜索框旁新增「仅看收藏」筛选开关；开启后主网格与最近播放只显示已收藏音效，「收藏」快捷区隐藏。
+- 无收藏时显示「暂无收藏音效，点击 ☆ 收藏」，与搜索组合无匹配显示「没有匹配的音效」。
 
 
 

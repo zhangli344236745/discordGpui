@@ -1562,6 +1562,7 @@ pub struct DiscordApp {
     pub(crate) soundboard_search: Entity<InputState>,
     pub(crate) soundboard_favorites: Vec<String>,
     pub(crate) soundboard_recent: Vec<String>,
+    pub(crate) soundboard_favorites_only: bool,
     pub(crate) voice_invite_open: bool,
     pub(crate) voice_invite_sending: Option<String>,
     pub(crate) voice_invite_notice: Option<String>,
@@ -4672,6 +4673,7 @@ impl DiscordApp {
             soundboard_search,
             soundboard_favorites: Vec::new(),
             soundboard_recent: Vec::new(),
+            soundboard_favorites_only: false,
             voice_invite_open: false,
             voice_invite_sending: None,
             voice_invite_notice: None,
@@ -19918,6 +19920,11 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn toggle_soundboard_favorites_only(&mut self, cx: &mut Context<Self>) {
+        self.soundboard_favorites_only = !self.soundboard_favorites_only;
+        cx.notify();
+    }
+
     /// 好友是否已经连接在当前语音频道。
     pub(crate) fn voice_friend_in_channel(&self, name: &str) -> bool {
         if self.voice_channel.is_none() {
@@ -33055,6 +33062,7 @@ impl DiscordApp {
         self.local_event_notified.clear();
         self.voice_invite_recent.clear();
         self.voice_invite_sent.clear();
+        self.soundboard_favorites_only = false;
         self.show_events = false;
         self.event_filter = EventFilter::All;
         self.selected_event = None;

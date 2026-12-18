@@ -735,8 +735,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         })
         .when(app.soundboard_open && app.voice_can_soundboard, |el| {
             let soundboard_query = app.soundboard_search.read(cx).value().trim().to_string();
+            let favorites_only = app.soundboard_favorites_only;
+            let has_any_favorite = app
+                .soundboard_sounds
+                .iter()
+                .any(|sound| app.soundboard_favorites.contains(&sound.id));
             let soundboard_has_match = app.soundboard_sounds.iter().any(|sound| {
                 crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
+                    && (!favorites_only || app.soundboard_favorites.contains(&sound.id))
             });
             let favorite_items: Vec<(usize, String)> = app
                 .soundboard_sounds
@@ -761,8 +767,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 })
                 .filter_map(|index| {
                     let sound = &app.soundboard_sounds[index];
-                    crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
-                        .then(|| (index, sound.name.clone()))
+                    (crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
+                        && (!favorites_only
+                            || app.soundboard_favorites.contains(&sound.id)))
+                    .then(|| (index, sound.name.clone()))
                 })
                 .collect();
             let mut grid = h_flex().flex_wrap().gap_1();
@@ -772,6 +780,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .enumerate()
                 .filter(|(_, sound)| {
                     crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
+                        && (!favorites_only || app.soundboard_favorites.contains(&sound.id))
                 })
             {
                 let sound_id = sound.id.clone();
@@ -827,6 +836,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
                         .child(crate::i18n::t("暂无音效，可在服务器设置 → 音板上传")),
+                );
+            } else if favorites_only && !has_any_favorite {
+                grid = grid.child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("暂无收藏音效，点击 ☆ 收藏")),
                 );
             } else if !soundboard_has_match {
                 grid = grid.child(
@@ -901,21 +917,36 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             ),
                     )
                     .child(
-                        div()
+                        h_flex()
                             .w_full()
-                            .rounded(px(4.))
-                            .bg(rgb(palette::bg_composer()))
-                            .border_1()
-                            .border_color(rgb(palette::border_default()))
+                            .gap_1()
+                            .items_center()
                             .child(
-                                <Input as Sizable>::with_size(
-                                    Input::new(&app.soundboard_search),
-                                    Size::Small,
-                                )
-                                .w_full(),
-                            ),
+                                div()
+                                    .flex_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_composer()))
+                                    .border_1()
+                                    .border_color(rgb(palette::border_default()))
+                                    .child(
+                                        <Input as Sizable>::with_size(
+                                            Input::new(&app.soundboard_search),
+                                            Size::Small,
+                                        )
+                                        .w_full(),
+                                    ),
+                            )
+                            .child(filter_chip(
+                                crate::i18n::t("仅看收藏"),
+                                app.soundboard_favorites_only,
+                                "voice-soundboard-favorites-only",
+                                Box::new(|this, _, cx| {
+                                    this.toggle_soundboard_favorites_only(cx);
+                                }),
+                                cx,
+                            )),
                     )
-                    .when(!favorite_items.is_empty(), |el| {
+                    .when(!favorites_only && !favorite_items.is_empty(), |el| {
                         let mut row = h_flex().flex_wrap().gap_1();
                         for (index, name) in favorite_items {
                             row = row.child(
