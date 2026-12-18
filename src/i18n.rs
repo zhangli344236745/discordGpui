@@ -1147,6 +1147,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索好友" => "Search friends",
         "没有匹配的好友" => "No matching friends",
         "最近邀请" => "Recent invites",
+        "提前 5 分钟" => "5 minutes before",
+        "提前 2 小时" => "2 hours before",
         "已在频道" => "Already in channel",
         "该好友已在当前语音频道" => "This friend is already in the current voice channel",
         "离线模式无法发送语音邀请" => "Voice invites are unavailable offline",

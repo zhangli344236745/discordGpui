@@ -765,8 +765,10 @@ fn event_card(
         .when(attending && status == ServerEventStatus::Upcoming, |el| {
             let mut chips = h_flex().gap_1().flex_wrap();
             for (minutes, label) in [
-                (15u32, "提前 15 分钟"),
+                (5u32, "提前 5 分钟"),
+                (15, "提前 15 分钟"),
                 (60, "提前 1 小时"),
+                (120, "提前 2 小时"),
                 (0, "不提醒"),
             ] {
                 let event_id = id_for_reminder.clone();

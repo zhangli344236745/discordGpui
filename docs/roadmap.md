@@ -175,6 +175,7 @@
 | M157 | 按键说话按键录制监听 | PTT Key Capture | `voice-ptt-key-capture` | ✅ 已完成 |
 | M158 | 语音邀请排除已在频道好友 | Voice Invite In-Channel | `voice-invite-in-channel` | ✅ 已完成 |
 | M159 | 按键说话修饰键组合 | PTT Modifier Binding | `voice-ptt-modifier-binding` | ✅ 已完成 |
+| M160 | 活动个人提醒预设扩展 | Event Reminder Presets | `event-reminder-presets` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1066,6 +1067,11 @@
 
 - 按键说话绑定改为组合格式（规范顺序 ctrl+alt+shift+cmd+key），兼容旧单键偏好，设置页显示如 `Ctrl + Shift + V`。
 - 录制监听记录 Control/Alt/Shift/Platform 生成组合；按下按完整组合精确匹配，松开只比较主键（允许先松修饰键）。
+
+### M160 活动个人提醒预设扩展（完成）
+
+- 活动卡片提醒快捷项扩展为提前 5 分钟 / 15 分钟 / 1 小时 / 2 小时 / 不提醒，并补充英文文案。
+- 服务端补充 2 小时提醒窗口测试：窗口前不投递，进入窗口投递一次且幂等。
 
 
 
