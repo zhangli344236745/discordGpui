@@ -58,6 +58,15 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .collect();
     invite_friends.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     invite_friends.truncate(8);
+    let invite_all_count = app
+        .friends
+        .iter()
+        .filter(|friend| {
+            friend.online
+                && !app.voice_friend_in_channel(friend.name)
+                && !app.voice_invite_sent.contains(friend.name)
+        })
+        .count();
     let voice_channel_status = app.channel_voice_status_of(&channel);
     let screen_count = app
         .voice_participants
@@ -945,6 +954,46 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .w_full(),
                             ),
                     )
+                    .child({
+                        let batch_sending = app.voice_invite_sending.as_deref()
+                            == Some(crate::app::VOICE_INVITE_BATCH_TARGET);
+                        div()
+                            .w_full()
+                            .px_2()
+                            .py_1()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(4.))
+                            .bg(rgb(
+                                if batch_sending || invite_all_count == 0 {
+                                    palette::bg_composer()
+                                } else {
+                                    palette::accent()
+                                },
+                            ))
+                            .text_size(px(10.5))
+                            .text_color(rgb(
+                                if batch_sending || invite_all_count == 0 {
+                                    palette::text_secondary()
+                                } else {
+                                    palette::WHITE
+                                },
+                            ))
+                            .child(if batch_sending {
+                                crate::i18n::t("正在发送邀请…").to_string()
+                            } else {
+                                format!(
+                                    "{} ({})",
+                                    crate::i18n::t("邀请全部在线"),
+                                    invite_all_count
+                                )
+                            })
+                            .id("voice-invite-all-online")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.invite_all_online_friends(cx);
+                            }))
+                    })
                     .when(!app.voice_invite_recent.is_empty(), |el| {
                         let mut chips = h_flex().flex_wrap().gap_1();
                         for (index, name) in app.voice_invite_recent.iter().take(5).enumerate() {

@@ -2678,6 +2678,28 @@ pub(crate) fn voice_invite_action_label(
     }
 }
 
+/// 批量邀请发送中占位标记。
+pub(crate) const VOICE_INVITE_BATCH_TARGET: &str = "__all_online__";
+
+/// 批量邀请结果提示文案（中英文）。
+pub(crate) fn voice_invite_batch_message(sent: usize, failed: usize, english: bool) -> String {
+    if english {
+        if failed == 0 {
+            format!("Sent voice channel invites to {sent} online friends")
+        } else if sent == 0 {
+            format!("Failed to send invites to {failed} friends")
+        } else {
+            format!("Sent invites to {sent} friends, {failed} failed")
+        }
+    } else if failed == 0 {
+        format!("已向 {sent} 位在线好友发送语音频道邀请")
+    } else if sent == 0 {
+        format!("发送邀请失败：{failed} 位好友未送达")
+    } else {
+        format!("已向 {sent} 位好友发送邀请，{failed} 位失败")
+    }
+}
+
 /// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn invite_friend_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -19852,6 +19874,134 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 一键向所有在线、未在频道且尚未邀请的好友发送当前语音频道邀请。
+    pub(crate) fn invite_all_online_friends(&mut self, cx: &mut Context<Self>) {
+        if self.voice_invite_sending.is_some() {
+            return;
+        }
+        let targets: Vec<(String, Option<String>, Option<String>)> = self
+            .friends
+            .iter()
+            .filter(|friend| {
+                friend.online
+                    && !self.voice_friend_in_channel(friend.name)
+                    && !self.voice_invite_sent.contains(friend.name)
+            })
+            .map(|friend| {
+                (
+                    friend.name.to_string(),
+                    self.remote.dms.get(friend.name).cloned(),
+                    self.remote
+                        .friends
+                        .get(friend.name)
+                        .cloned()
+                        .or_else(|| self.remote.people.get(friend.name).cloned()),
+                )
+            })
+            .collect();
+        if targets.is_empty() {
+            self.voice_invite_notice = Some("没有可邀请的在线好友".into());
+            cx.notify();
+            return;
+        }
+        let Some(channel_id) = self.voice_channel_id.clone() else {
+            self.voice_invite_notice = Some("未连接语音频道".into());
+            cx.notify();
+            return;
+        };
+        if !self.is_online() {
+            self.voice_invite_notice = Some("离线模式无法发送语音邀请".into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.voice_invite_notice = Some("离线模式无法发送语音邀请".into());
+            cx.notify();
+            return;
+        };
+        let channel_name = self
+            .voice_channel
+            .as_ref()
+            .map(|(_, name)| name.clone())
+            .unwrap_or_else(|| self.active_channel.clone());
+        let max_uses = targets.len().min(1000) as u32;
+        let nonce_base = next_nonce("vib", targets.len());
+        self.voice_invite_sending = Some(VOICE_INVITE_BATCH_TARGET.to_string());
+        self.voice_invite_notice = Some("正在发送邀请…".into());
+        cx.spawn(async move |this, cx| {
+            let outcome: Result<(Vec<String>, usize), String> = async {
+                let invite = net
+                    .execute(
+                        api::create_invite(&channel_id, "1h", Some(max_uses)),
+                        true,
+                    )
+                    .await
+                    .map_err(|error| error.user_message())?;
+                let code = invite
+                    .get("code")
+                    .and_then(|value| value.as_str())
+                    .map(|value| value.to_string())
+                    .ok_or_else(|| crate::i18n::t("服务端未返回邀请码").to_string())?;
+                let content = voice_invite_message(&channel_name, &code);
+                let mut sent = Vec::new();
+                let mut failed = 0usize;
+                for (index, (friend, existing_dm, user_id)) in
+                    targets.into_iter().enumerate()
+                {
+                    let dm_id = if let Some(id) = existing_dm {
+                        Some(id)
+                    } else if let Some(user_id) = user_id {
+                        net.execute_as::<crate::net::dto::DmDto>(
+                            api::open_dm(&user_id, None),
+                            true,
+                        )
+                        .await
+                        .ok()
+                        .map(|dm| dm.id)
+                    } else {
+                        None
+                    };
+                    let Some(dm_id) = dm_id else {
+                        failed += 1;
+                        continue;
+                    };
+                    let nonce = format!("{nonce_base}-{index}");
+                    match net
+                        .execute(api::send_dm_message(&dm_id, &content, Some(&nonce)), true)
+                        .await
+                    {
+                        Ok(_) => sent.push(friend),
+                        Err(_) => failed += 1,
+                    }
+                }
+                Ok((sent, failed))
+            }
+            .await;
+            let english = crate::i18n::is_en();
+            let _ = this.update(cx, |app, cx| {
+                app.voice_invite_sending = None;
+                match outcome {
+                    Ok((sent, failed)) => {
+                        for friend in sent.iter().rev() {
+                            remember_recent_invite(&mut app.voice_invite_recent, friend);
+                        }
+                        for friend in &sent {
+                            app.voice_invite_sent.insert(friend.clone());
+                        }
+                        app.voice_invite_notice =
+                            Some(voice_invite_batch_message(sent.len(), failed, english));
+                    }
+                    Err(error) => {
+                        app.voice_invite_notice = Some(format!("发送邀请失败：{error}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// 向好友发送当前语音频道的邀请私信。
     pub(crate) fn invite_friend_to_voice(
         &mut self,
@@ -35413,6 +35563,27 @@ mod tests {
         assert_eq!(recent.iter().filter(|name| *name == "f5").count(), 1);
         remember_recent_invite(&mut recent, "  ");
         assert_eq!(recent.len(), 8);
+    }
+
+    #[test]
+    fn voice_invite_batch_message_summarizes_results() {
+        use super::voice_invite_batch_message;
+        assert_eq!(
+            voice_invite_batch_message(3, 0, false),
+            "已向 3 位在线好友发送语音频道邀请"
+        );
+        assert_eq!(
+            voice_invite_batch_message(2, 1, false),
+            "已向 2 位好友发送邀请，1 位失败"
+        );
+        assert_eq!(
+            voice_invite_batch_message(0, 2, true),
+            "Failed to send invites to 2 friends"
+        );
+        assert_eq!(
+            voice_invite_batch_message(3, 0, true),
+            "Sent voice channel invites to 3 online friends"
+        );
     }
 
     #[test]

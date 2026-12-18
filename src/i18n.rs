@@ -1151,6 +1151,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "提前 2 小时" => "2 hours before",
         "已在频道" => "Already in channel",
         "已邀请" => "Invited",
+        "邀请全部在线" => "Invite all online",
+        "没有可邀请的在线好友" => "No online friends to invite",
         "该好友已在当前语音频道" => "This friend is already in the current voice channel",
         "离线模式无法发送语音邀请" => "Voice invites are unavailable offline",
         "找不到该好友的私信会话" => "Could not find a DM conversation with this friend",
