@@ -190,14 +190,14 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
         )
         .child(categories)
         .child(stepper(
-            "开始时间",
+            crate::i18n::t("开始时间"),
             start_label,
             "event-start-minus",
             "event-start-plus",
             cx,
         ))
         .child(stepper(
-            "持续时间",
+            crate::i18n::t("持续时间"),
             if crate::i18n::is_en() {
                 format!("{} min", app.event_duration)
             } else {
@@ -562,11 +562,11 @@ fn event_card(
                         .text_size(px(10.5))
                         .text_color(rgb(palette::text_muted()))
                         .child(ico(IconName::Users, Size::XSmall))
-                        .child(format!(
-                            "{} 人报名{}{}",
+                        .child(crate::app::event_attendance_summary(
                             event.attendee_count(),
-                            if attending { " · 你已报名" } else { "" },
-                            if hosted { " · 你发起" } else { "" },
+                            attending,
+                            hosted,
+                            crate::i18n::is_en(),
                         )),
                 )
                 .when(event.checked_in_count > 0, |el| {
@@ -644,7 +644,11 @@ fn event_card(
                             rgb(palette::WHITE)
                         })
                         .text_size(px(11.))
-                        .child(if attending { "取消报名" } else { "报名" })
+                        .child(crate::i18n::t(if attending {
+                            "取消报名"
+                        } else {
+                            "报名"
+                        }))
                         .id(format!("event-join-{}", event.id))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_attendance(id_for_join.clone(), cx);

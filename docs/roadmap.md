@@ -188,6 +188,7 @@
 | M170 | 语音邀请汇总与最近记录清空 | Voice Invite Summary | `voice-invite-summary` | ✅ 已完成 |
 | M171 | 图片附件自动预览开关 | Attachment Auto Preview | `attachment-auto-preview-toggle` | ✅ 已完成 |
 | M172 | 消息提醒通知直达原消息 | Reminder Message Jump | `reminder-message-jump` | ✅ 已完成 |
+| M173 | 日程面板英文动态文案 | Event Panel i18n | `event-i18n-polish` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1144,6 +1145,11 @@
 
 - 到期提醒通知改为 `target_kind=reminder`、`target_id=kind:scope_id:message_id`，服务端测试验证编码。
 - 客户端水合与实时通知解析提醒目标并保留原消息 ID；点击后打开频道/私信/群组，已加载直接滚动高亮，未加载设置待定位并继续向上分页，旧通知保持兼容。
+
+### M173 日程面板英文动态文案（完成）
+
+- 活动表单开始时间/持续时间标签与报名/取消报名按钮接入英文文案。
+- 报名人数摘要接入双语纯函数：英文 `N attending · You're going · Hosted by you`，中文保持原格式。
 
 
 

@@ -2818,6 +2818,27 @@ pub(crate) fn event_reminder_custom_label(minutes: u32, english: bool) -> String
     }
 }
 
+/// 活动报名摘要（中英文）。
+pub(crate) fn event_attendance_summary(
+    count: usize,
+    attending: bool,
+    hosted: bool,
+    english: bool,
+) -> String {
+    let mut text = if english {
+        format!("{count} attending")
+    } else {
+        format!("{count} 人报名")
+    };
+    if attending {
+        text.push_str(if english { " · You're going" } else { " · 你已报名" });
+    }
+    if hosted {
+        text.push_str(if english { " · Hosted by you" } else { " · 你发起" });
+    }
+    text
+}
+
 /// 解析消息提醒自定义分钟数：仅接受 1–10080 的整数。
 pub(crate) fn parse_reminder_minutes(raw: &str) -> Option<u32> {
     let value: u32 = raw.trim().parse().ok()?;
@@ -35975,6 +35996,21 @@ mod tests {
         assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
         assert!(ptt_binding_matches("x", "X", false, false, false, false));
         assert!(!ptt_binding_matches("x", "x", true, false, false, false));
+    }
+
+    #[test]
+    fn event_attendance_summary_is_localized() {
+        use super::event_attendance_summary;
+        assert_eq!(
+            event_attendance_summary(3, true, true, false),
+            "3 人报名 · 你已报名 · 你发起"
+        );
+        assert_eq!(
+            event_attendance_summary(3, true, true, true),
+            "3 attending · You're going · Hosted by you"
+        );
+        assert_eq!(event_attendance_summary(2, false, false, true), "2 attending");
+        assert_eq!(event_attendance_summary(0, false, false, false), "0 人报名");
     }
 
     #[test]
