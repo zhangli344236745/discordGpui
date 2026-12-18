@@ -903,6 +903,8 @@ pub struct DiscordApp {
     /// 按键说话使用的键（小写单字母）。
     pub(crate) push_to_talk_key: String,
     pub(crate) push_to_talk_release_ms: u32,
+    /// 正在监听按键说话的下一个新按键。
+    pub(crate) ptt_key_capture: bool,
     pub(crate) ptt_active: bool,
     pub(crate) ptt_release_generation: u64,
     pub(crate) ptt_release_pending: bool,
@@ -2531,30 +2533,29 @@ pub(crate) fn next_event_channel_in(
 }
 
 /// 按键说话可选按键与归一化/循环。
+#[cfg(test)]
 pub(crate) const PTT_KEYS: [&str; 4] = ["v", "b", "n", "t"];
 
-pub(crate) fn normalize_ptt_key(value: &str) -> &'static str {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "b" => "b",
-        "n" => "n",
-        "t" => "t",
-        _ => "v",
+pub(crate) fn normalize_ptt_key(value: &str) -> String {
+    let key = value.trim().to_ascii_lowercase();
+    if key.chars().count() == 1 && key.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+        key
+    } else {
+        "v".to_string()
     }
 }
 
-pub(crate) fn next_ptt_key(current: &str) -> &'static str {
+#[cfg(test)]
+pub(crate) fn next_ptt_key(current: &str) -> String {
     let key = normalize_ptt_key(current);
-    let index = PTT_KEYS.iter().position(|item| *item == key).unwrap_or(0);
-    PTT_KEYS[(index + 1) % PTT_KEYS.len()]
+    match PTT_KEYS.iter().position(|item| *item == key) {
+        Some(index) => PTT_KEYS[(index + 1) % PTT_KEYS.len()].to_string(),
+        None => PTT_KEYS[0].to_string(),
+    }
 }
 
-pub(crate) fn ptt_key_label(key: &str) -> &'static str {
-    match normalize_ptt_key(key) {
-        "b" => "B",
-        "n" => "N",
-        "t" => "T",
-        _ => "V",
-    }
+pub(crate) fn ptt_key_label(key: &str) -> String {
+    normalize_ptt_key(key).to_ascii_uppercase()
 }
 
 /// 记录最近邀请好友：去重后插入首位，最多保留 8 位。
@@ -3927,6 +3928,7 @@ impl DiscordApp {
             push_to_talk: false,
             push_to_talk_key: "v".into(),
             push_to_talk_release_ms: 0,
+            ptt_key_capture: false,
             ptt_active: false,
             ptt_release_generation: 0,
             ptt_release_pending: false,
@@ -7813,7 +7815,7 @@ impl DiscordApp {
             applied += 1;
         }
         if let Some(value) = prefs.push_to_talk_key.as_deref() {
-            self.push_to_talk_key = normalize_ptt_key(value).to_string();
+            self.push_to_talk_key = normalize_ptt_key(value);
             applied += 1;
         }
         if let Some(value) = prefs.push_to_talk_release_ms {
@@ -12051,6 +12053,26 @@ impl DiscordApp {
     ) {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
+
+        if self.ptt_key_capture {
+            if !self.show_settings {
+                self.ptt_key_capture = false;
+            } else if key == "escape" {
+                self.ptt_key_capture = false;
+                cx.notify();
+                return;
+            } else if key.chars().count() == 1
+                && key.chars().all(|ch| ch.is_ascii_alphanumeric())
+            {
+                self.push_to_talk_key = key.to_ascii_lowercase();
+                self.ptt_key_capture = false;
+                self.cancel_ptt_release(true);
+                cx.notify();
+                return;
+            } else {
+                return;
+            }
+        }
 
         if self.push_to_talk
             && key == self.push_to_talk_key
@@ -28942,6 +28964,7 @@ impl DiscordApp {
         self.mic_test_started = None;
         self.mic_test_seconds = 0;
         self.mic_test_levels.clear();
+        self.ptt_key_capture = false;
         self.show_settings = false;
     }
 
@@ -33414,6 +33437,7 @@ impl DiscordApp {
         self.soundboard_volume = 100;
         self.push_to_talk_key = "v".into();
         self.push_to_talk_release_ms = 0;
+        self.ptt_key_capture = false;
         self.notifications_on = true;
     }
 
@@ -33512,7 +33536,7 @@ impl DiscordApp {
         cx.notify();
     }
 
-    pub(crate) fn ptt_key_label(&self) -> &'static str {
+    pub(crate) fn ptt_key_label(&self) -> String {
         ptt_key_label(&self.push_to_talk_key)
     }
 
@@ -33520,8 +33544,8 @@ impl DiscordApp {
         ptt_release_label(self.push_to_talk_release_ms)
     }
 
-    pub(crate) fn cycle_push_to_talk_key(&mut self, cx: &mut Context<Self>) {
-        self.push_to_talk_key = next_ptt_key(&self.push_to_talk_key).to_string();
+    pub(crate) fn toggle_ptt_key_capture(&mut self, cx: &mut Context<Self>) {
+        self.ptt_key_capture = !self.ptt_key_capture;
         self.cancel_ptt_release(true);
         cx.notify();
     }
@@ -35228,14 +35252,19 @@ mod tests {
         use super::{next_ptt_key, normalize_ptt_key, ptt_key_label};
         assert_eq!(normalize_ptt_key("V"), "v");
         assert_eq!(normalize_ptt_key(" B "), "b");
-        assert_eq!(normalize_ptt_key("n"), "n");
+        assert_eq!(normalize_ptt_key("X"), "x");
+        assert_eq!(normalize_ptt_key("7"), "7");
         assert_eq!(normalize_ptt_key("?"), "v");
+        assert_eq!(normalize_ptt_key("ab"), "v");
         assert_eq!(next_ptt_key("v"), "b");
         assert_eq!(next_ptt_key("b"), "n");
         assert_eq!(next_ptt_key("n"), "t");
         assert_eq!(next_ptt_key("t"), "v");
+        assert_eq!(next_ptt_key("x"), "v");
         assert_eq!(next_ptt_key("bad"), "b");
         assert_eq!(ptt_key_label("b"), "B");
+        assert_eq!(ptt_key_label("x"), "X");
+        assert_eq!(ptt_key_label("7"), "7");
         assert_eq!(ptt_key_label("?"), "V");
     }
 

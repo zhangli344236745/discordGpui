@@ -1145,9 +1145,13 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             ))
             .child(device_row(
                 "按键说话按键",
-                Some(app.ptt_key_label().to_string()),
+                Some(if app.ptt_key_capture {
+                    crate::i18n::t("请按下新按键…（Esc 取消）").to_string()
+                } else {
+                    app.ptt_key_label()
+                }),
                 "settings-voice-ptt-key".into(),
-                Box::new(|this, _, cx| this.cycle_push_to_talk_key(cx)),
+                Box::new(|this, _, cx| this.toggle_ptt_key_capture(cx)),
                 cx,
             ))
             .child(device_row(
@@ -1164,7 +1168,7 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_dim()))
                     .child(crate::i18n::t(
-                        "可选按键：V / B / N / T；松手后保持开麦的时长，避免尾音被截断。",
+                        "点击切换后按下需要的字母或数字键录制（Esc 取消）；松手延迟为松开后保持开麦的时长。",
                     )),
             ),
     );
