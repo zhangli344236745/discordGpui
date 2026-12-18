@@ -133,7 +133,7 @@ fn create_form(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoEleme
                     rgb(palette::text_secondary())
                 })
                 .text_size(px(11.))
-                .child(category.label())
+                .child(crate::i18n::t(category.label()))
                 .id(format!("event-category-{}", category.label()))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.set_event_category(category, cx);
@@ -820,7 +820,13 @@ fn event_card(
 
 /// 日程面板主体；由 render_main 决定是否挂载。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
-    let all = app.server_events();
+    let all: Vec<ServerEvent> = app
+        .server_events()
+        .into_iter()
+        .filter(|event| {
+            crate::app::event_matches_category(event, app.event_category_filter)
+        })
+        .collect();
     let upcoming = all
         .iter()
         .filter(|event| event.status() == ServerEventStatus::Upcoming)
@@ -867,6 +873,26 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             cx,
         ));
     }
+    let mut category_filters = h_flex().gap_1().flex_wrap();
+    category_filters = category_filters.child(filter_chip(
+        crate::i18n::t("全部分类"),
+        app.event_category_filter.is_none(),
+        "event-category-filter-all",
+        Box::new(|this, _, cx| this.set_event_category_filter(None, cx)),
+        cx,
+    ));
+    for category in EventCategory::ALL {
+        category_filters = category_filters.child(filter_chip(
+            crate::i18n::t(category.label()),
+            app.event_category_filter == Some(category),
+            format!("event-category-filter-{}", category.label()),
+            Box::new(move |this, _, cx| {
+                this.set_event_category_filter(Some(category), cx);
+            }),
+            cx,
+        ));
+    }
+    filters = filters.child(category_filters);
     filters = filters.child(filter_chip(
         crate::i18n::t("订阅日历"),
         false,

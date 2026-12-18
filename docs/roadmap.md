@@ -189,6 +189,7 @@
 | M171 | 图片附件自动预览开关 | Attachment Auto Preview | `attachment-auto-preview-toggle` | ✅ 已完成 |
 | M172 | 消息提醒通知直达原消息 | Reminder Message Jump | `reminder-message-jump` | ✅ 已完成 |
 | M173 | 日程面板英文动态文案 | Event Panel i18n | `event-i18n-polish` | ✅ 已完成 |
+| M174 | 日程活动分类筛选 | Event Category Filter | `event-category-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1150,6 +1151,11 @@
 
 - 活动表单开始时间/持续时间标签与报名/取消报名按钮接入英文文案。
 - 报名人数摘要接入双语纯函数：英文 `N attending · You're going · Hosted by you`，中文保持原格式。
+
+### M174 日程活动分类筛选（完成）
+
+- 日程面板新增全部分类/社区/语音/游戏/其他分类 chip，与状态筛选和搜索组合生效；状态计数按分类范围重算。
+- 切换服务器、演示重置清除分类筛选；分类名称接入英文文案（创建表单同步）。
 
 
 

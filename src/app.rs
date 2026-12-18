@@ -943,6 +943,7 @@ pub struct DiscordApp {
     pub(crate) local_event_notified: HashSet<String>,
     pub(crate) show_events: bool,
     pub(crate) event_filter: EventFilter,
+    pub(crate) event_category_filter: Option<EventCategory>,
     pub(crate) selected_event: Option<String>,
     pub(crate) event_notice: Option<String>,
     pub(crate) event_feed_enabled: bool,
@@ -2818,6 +2819,14 @@ pub(crate) fn event_reminder_custom_label(minutes: u32, english: bool) -> String
     }
 }
 
+/// 活动是否匹配当前分类筛选（None 表示全部）。
+pub(crate) fn event_matches_category(
+    event: &ServerEvent,
+    category: Option<EventCategory>,
+) -> bool {
+    category.is_none_or(|wanted| event.category == wanted)
+}
+
 /// 活动报名摘要（中英文）。
 pub(crate) fn event_attendance_summary(
     count: usize,
@@ -4216,6 +4225,7 @@ impl DiscordApp {
             local_event_notified: HashSet::new(),
             show_events: false,
             event_filter: EventFilter::All,
+            event_category_filter: None,
             selected_event: None,
             event_notice: None,
             event_feed_enabled: false,
@@ -6312,6 +6322,7 @@ impl DiscordApp {
         self.active_channel = self.first_text_channel().unwrap_or_default();
         self.event_batch_selected.clear();
         self.event_batch_confirm = false;
+        self.event_category_filter = None;
         self.sync_invite_channel();
         self.reset_session(window, cx);
         self.ensure_channel_loaded(cx);
@@ -14184,7 +14195,11 @@ impl DiscordApp {
 
     /// 按状态筛选后的活动。
     pub(crate) fn visible_events(&self) -> Vec<ServerEvent> {
-        let all = self.server_events();
+        let all: Vec<ServerEvent> = self
+            .server_events()
+            .into_iter()
+            .filter(|event| event_matches_category(event, self.event_category_filter))
+            .collect();
         if self.event_filter == EventFilter::All {
             return all;
         }
@@ -14242,6 +14257,15 @@ impl DiscordApp {
 
     pub(crate) fn set_event_filter(&mut self, filter: EventFilter, cx: &mut Context<Self>) {
         self.event_filter = filter;
+        cx.notify();
+    }
+
+    pub(crate) fn set_event_category_filter(
+        &mut self,
+        category: Option<EventCategory>,
+        cx: &mut Context<Self>,
+    ) {
+        self.event_category_filter = category;
         cx.notify();
     }
 
@@ -33283,6 +33307,7 @@ impl DiscordApp {
         self.soundboard_favorites_only = false;
         self.show_events = false;
         self.event_filter = EventFilter::All;
+        self.event_category_filter = None;
         self.selected_event = None;
         self.event_notice = None;
         self.show_event_create = false;
@@ -35996,6 +36021,20 @@ mod tests {
         assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
         assert!(ptt_binding_matches("x", "X", false, false, false, false));
         assert!(!ptt_binding_matches("x", "x", true, false, false, false));
+    }
+
+    #[test]
+    fn event_category_filter_matches_selected_category() {
+        use super::event_matches_category;
+        use crate::data::{EventCategory, ServerEvent};
+        let mut event = ServerEvent::new(
+            "e1", "S", "t", "c", "h", 10, 60, EventCategory::Voice,
+        );
+        assert!(event_matches_category(&event, None));
+        assert!(event_matches_category(&event, Some(EventCategory::Voice)));
+        assert!(!event_matches_category(&event, Some(EventCategory::Game)));
+        event.category = EventCategory::Game;
+        assert!(event_matches_category(&event, Some(EventCategory::Game)));
     }
 
     #[test]
