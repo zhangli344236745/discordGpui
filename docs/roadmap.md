@@ -177,6 +177,7 @@
 | M159 | 按键说话修饰键组合 | PTT Modifier Binding | `voice-ptt-modifier-binding` | ✅ 已完成 |
 | M160 | 活动个人提醒预设扩展 | Event Reminder Presets | `event-reminder-presets` | ✅ 已完成 |
 | M161 | 语音邀请发送状态展示 | Voice Invite Status | `voice-invite-status` | ✅ 已完成 |
+| M162 | 活动提醒自定义分钟数 | Event Reminder Custom | `event-reminder-custom` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1078,6 +1079,11 @@
 
 - 当前语音会话记录成功邀请的好友，邀请面板好友行显示「已邀请」（成功色）而非「发送邀请」；状态优先级：已在频道 > 正在发送 > 已邀请 > 发送邀请。
 - 离开语音、切换语音频道或重置会话清空已邀请标记，最近邀请记录保留；补充动作文案纯函数测试。
+
+### M162 活动提醒自定义分钟数（完成）
+
+- 活动卡片为已报名未开始活动新增「−5 / +5」微调按钮，在 0–1440 分钟范围内按 5 分钟调整并复用在线 RSVP / 离线本地保存。
+- 预设之外的提醒分钟数显示选中的自定义项（中文「提前 N 分钟」/英文 `N min before`）；边界值无变化时不发请求。
 
 
 

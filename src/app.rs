@@ -2720,6 +2720,22 @@ pub(crate) fn ptt_release_label(ms: u32) -> String {
     format!("{} ms", normalize_ptt_release_ms(ms))
 }
 
+/// 活动提醒预设分钟数（与卡片快捷 chip 一致）。
+pub(crate) const EVENT_REMINDER_PRESETS: [u32; 5] = [0, 5, 15, 60, 120];
+
+pub(crate) fn clamp_event_reminder(current: u32, delta: i32) -> u32 {
+    let current = current.min(1440) as i32;
+    (current + delta).clamp(0, 1440) as u32
+}
+
+pub(crate) fn event_reminder_custom_label(minutes: u32, english: bool) -> String {
+    if english {
+        format!("{} min before", minutes.min(1440))
+    } else {
+        format!("提前 {} 分钟", minutes.min(1440))
+    }
+}
+
 /// 活动发起人是否对应当前用户（演示值「你」/显示名/用户名）。
 pub(crate) fn event_host_is_me(host: &str, display_name: &str, username: &str) -> bool {
     host == "你"
@@ -14573,6 +14589,27 @@ impl DiscordApp {
                 format!("已设置「{title}」的提醒")
             });
             cx.notify();
+        }
+    }
+
+    /// 微调活动提醒分钟数（步进 5 分钟，0–1440）。
+    pub(crate) fn adjust_event_reminder(
+        &mut self,
+        id: String,
+        delta: i32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(current) = self
+            .events
+            .iter()
+            .find(|event| event.id == id)
+            .map(|event| event.reminder_minutes)
+        else {
+            return;
+        };
+        let next = clamp_event_reminder(current, delta);
+        if next != current {
+            self.set_event_reminder(id, next, cx);
         }
     }
 
@@ -35434,6 +35471,18 @@ mod tests {
         assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
         assert!(ptt_binding_matches("x", "X", false, false, false, false));
         assert!(!ptt_binding_matches("x", "x", true, false, false, false));
+    }
+
+    #[test]
+    fn event_reminder_adjust_clamps_and_labels_custom_values() {
+        use super::{clamp_event_reminder, event_reminder_custom_label};
+        assert_eq!(clamp_event_reminder(0, -5), 0);
+        assert_eq!(clamp_event_reminder(0, 5), 5);
+        assert_eq!(clamp_event_reminder(30, -5), 25);
+        assert_eq!(clamp_event_reminder(1440, 5), 1440);
+        assert_eq!(clamp_event_reminder(2000, 0), 1440);
+        assert_eq!(event_reminder_custom_label(30, false), "提前 30 分钟");
+        assert_eq!(event_reminder_custom_label(30, true), "30 min before");
     }
 
     #[test]

@@ -782,6 +782,34 @@ fn event_card(
                     cx,
                 ));
             }
+            if !crate::app::EVENT_REMINDER_PRESETS.contains(&event.reminder_minutes) {
+                chips = chips.child(filter_chip(
+                    crate::app::event_reminder_custom_label(
+                        event.reminder_minutes,
+                        crate::i18n::is_en(),
+                    ),
+                    true,
+                    format!("event-reminder-custom-{}", event.id),
+                    Box::new(|_, _, _| {}),
+                    cx,
+                ));
+            }
+            for (delta, label) in [(-5i32, "−5"), (5, "+5")] {
+                let event_id = id_for_reminder.clone();
+                chips = chips.child(filter_chip(
+                    label,
+                    false,
+                    format!(
+                        "event-reminder-{}-{}",
+                        if delta < 0 { "dec" } else { "inc" },
+                        event.id
+                    ),
+                    Box::new(move |this, _, cx| {
+                        this.adjust_event_reminder(event_id.clone(), delta, cx);
+                    }),
+                    cx,
+                ));
+            }
             el.child(chips)
         })
 }
