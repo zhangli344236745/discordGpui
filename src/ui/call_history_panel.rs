@@ -221,18 +221,53 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     this.export_call_history_csv(cx);
                                 })),
                         )
-                        .child(
-                            div()
-                                .px_2()
-                                .py_1()
-                                .rounded(px(4.))
-                                .text_size(px(11.))
-                                .text_color(rgb(palette::text_dim()))
-                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
-                                .child(crate::i18n::t("清空"))
-                                .id("call-history-clear")
-                                .on_click(cx.listener(|this, _, _, cx| this.clear_call_history(cx))),
-                        )
+                        .when(app.confirm_clear_call_history, |el| {
+                            el.child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                    .child(crate::i18n::t("取消"))
+                                    .id("call-history-clear-cancel")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.cancel_clear_call_history(cx);
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::WHITE))
+                                    .bg(rgb(palette::danger()))
+                                    .hover(|el| el.opacity(0.9))
+                                    .child(crate::i18n::t("确认清空"))
+                                    .id("call-history-clear-confirm")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.clear_call_history(cx);
+                                    })),
+                            )
+                        })
+                        .when(!app.confirm_clear_call_history, |el| {
+                            el.child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                    .child(crate::i18n::t("清空"))
+                                    .id("call-history-clear")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.request_clear_call_history(cx);
+                                    })),
+                            )
+                        })
                         .child(
                             div()
                                 .px_2()

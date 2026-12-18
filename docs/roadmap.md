@@ -192,6 +192,7 @@
 | M174 | 日程活动分类筛选 | Event Category Filter | `event-category-filter` | ✅ 已完成 |
 | M175 | 活动信息复制分享与双语时间 | Event Copy Summary | `event-copy-summary` | ✅ 已完成 |
 | M176 | 通话记录结果筛选 | Call History Outcome Filter | `call-history-outcome-filter` | ✅ 已完成 |
+| M177 | 历史记录清空二次确认 | History Clear Confirm | `history-clear-confirm` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1168,6 +1169,11 @@
 
 - 通话记录面板新增全部/已接通/未接来电/已拒绝/已取消结果筛选，与时间范围、搜索、CSV 导出共同生效。
 - 补充结果筛选匹配纯函数测试与英文文案。
+
+### M177 历史记录清空二次确认（完成）
+
+- 通话记录与语音记录面板清空按钮改为两步确认（确认清空/取消）；关闭/重开面板或重置会话复位确认态。
+- 确认后执行原清空逻辑并退出确认态。
 
 
 

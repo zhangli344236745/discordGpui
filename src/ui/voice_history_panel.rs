@@ -13,6 +13,7 @@ use crate::ui::ico;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
+use gpui_kit::prelude::FluentBuilder as _;
 
 fn relative_time(at: u64) -> String {
     let now = std::time::SystemTime::now()
@@ -290,23 +291,58 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                                     this.export_voice_history_csv(cx)
                                                 })),
                                         )
-                                        .child(
-                                            div()
-                                                .id("voice-history-clear")
-                                                .px_2()
-                                                .py_1()
-                                                .rounded(px(4.))
-                                                .text_size(px(11.))
-                                                .text_color(rgb(palette::text_secondary()))
-                                                .hover(|el| {
-                                                    el.bg(rgb(palette::danger()))
-                                                        .text_color(rgb(palette::WHITE))
-                                                })
-                                                .child(crate::i18n::t("清空"))
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.clear_voice_history(cx)
-                                                })),
-                                        )
+                                        .when(app.confirm_clear_voice_history, |el| {
+                                            el.child(
+                                                div()
+                                                    .id("voice-history-clear-cancel")
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded(px(4.))
+                                                    .text_size(px(11.))
+                                                    .text_color(rgb(palette::text_secondary()))
+                                                    .hover(|el| {
+                                                        el.bg(rgb(palette::bg_toolbar_hover()))
+                                                    })
+                                                    .child(crate::i18n::t("取消"))
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.cancel_clear_voice_history(cx)
+                                                    })),
+                                            )
+                                            .child(
+                                                div()
+                                                    .id("voice-history-clear-confirm")
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded(px(4.))
+                                                    .bg(rgb(palette::danger()))
+                                                    .text_size(px(11.))
+                                                    .text_color(rgb(palette::WHITE))
+                                                    .hover(|el| el.opacity(0.9))
+                                                    .child(crate::i18n::t("确认清空"))
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.clear_voice_history(cx)
+                                                    })),
+                                            )
+                                        })
+                                        .when(!app.confirm_clear_voice_history, |el| {
+                                            el.child(
+                                                div()
+                                                    .id("voice-history-clear")
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded(px(4.))
+                                                    .text_size(px(11.))
+                                                    .text_color(rgb(palette::text_secondary()))
+                                                    .hover(|el| {
+                                                        el.bg(rgb(palette::danger()))
+                                                            .text_color(rgb(palette::WHITE))
+                                                    })
+                                                    .child(crate::i18n::t("清空"))
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.request_clear_voice_history(cx)
+                                                    })),
+                                            )
+                                        })
                                         .child(
                                             div()
                                                 .id("voice-history-close")

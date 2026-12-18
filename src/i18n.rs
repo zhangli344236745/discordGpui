@@ -688,6 +688,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "3 天" => "3 days",
         "请输入 1–10080 分钟" => "Enter 1–10080 minutes",
         "清空最近" => "Clear recent",
+        "确认清空" => "Confirm clear",
         "全部分类" => "All categories",
         "社区" => "Community",
         "已复制活动信息" => "Event info copied",

@@ -1682,6 +1682,7 @@ pub struct DiscordApp {
     /// 本地语音频道会话记录与当前加入时刻。
     pub(crate) voice_history: Vec<crate::data::VoiceHistoryRecord>,
     pub(crate) voice_history_notice: Option<String>,
+    pub(crate) confirm_clear_voice_history: bool,
     pub(crate) voice_history_range: VoiceHistoryRange,
     pub(crate) voice_history_scope: VoiceHistoryScope,
     pub(crate) voice_history_search: Entity<InputState>,
@@ -1748,6 +1749,7 @@ pub struct DiscordApp {
     /// 本地通话记录（最新在前，最多 30 条）与面板显隐。
     pub(crate) call_history: Vec<crate::data::CallRecord>,
     pub(crate) call_history_notice: Option<String>,
+    pub(crate) confirm_clear_call_history: bool,
     pub(crate) call_history_range: CallRange,
     pub(crate) call_history_outcome: CallOutcomeFilter,
     pub(crate) call_history_search: Entity<InputState>,
@@ -4949,6 +4951,7 @@ impl DiscordApp {
             voice_device_note: None,
             voice_history: Vec::new(),
             voice_history_notice: None,
+            confirm_clear_voice_history: false,
             voice_history_range: VoiceHistoryRange::All,
             voice_history_scope: VoiceHistoryScope::Current,
             voice_history_query: String::new(),
@@ -4974,6 +4977,7 @@ impl DiscordApp {
             pending_jump: None,
             call_history: Vec::new(),
             call_history_notice: None,
+            confirm_clear_call_history: false,
             call_history_range: CallRange::All,
             call_history_outcome: CallOutcomeFilter::All,
             call_history_query: String::new(),
@@ -7585,6 +7589,8 @@ impl DiscordApp {
         self.show_pins = false;
         self.show_bookmarks = false;
         self.show_voice_history = false;
+        self.confirm_clear_voice_history = false;
+        self.confirm_clear_call_history = false;
         self.clear_bookmark_search(window, cx);
         self.bookmark_notice = None;
         self.show_inbox = false;
@@ -21150,6 +21156,7 @@ impl DiscordApp {
 
     pub(crate) fn toggle_voice_history(&mut self, cx: &mut Context<Self>) {
         self.show_voice_history = !self.show_voice_history;
+        self.confirm_clear_voice_history = false;
         if self.show_voice_history {
             self.show_inbox = false;
             self.show_pins = false;
@@ -21160,11 +21167,22 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn request_clear_voice_history(&mut self, cx: &mut Context<Self>) {
+        self.confirm_clear_voice_history = true;
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_clear_voice_history(&mut self, cx: &mut Context<Self>) {
+        self.confirm_clear_voice_history = false;
+        cx.notify();
+    }
+
     pub(crate) fn clear_voice_history(&mut self, cx: &mut Context<Self>) {
         let server = self.active_server_name();
         let channel = self.active_channel.clone();
         self.voice_history
             .retain(|record| record.server != server || record.channel != channel);
+        self.confirm_clear_voice_history = false;
         cx.notify();
     }
 
@@ -21279,6 +21297,7 @@ impl DiscordApp {
 
     pub(crate) fn toggle_call_history(&mut self, cx: &mut Context<Self>) {
         self.show_call_history = !self.show_call_history;
+        self.confirm_clear_call_history = false;
         if self.show_call_history {
             self.show_inbox = false;
             self.show_pins = false;
@@ -21290,8 +21309,19 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn request_clear_call_history(&mut self, cx: &mut Context<Self>) {
+        self.confirm_clear_call_history = true;
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_clear_call_history(&mut self, cx: &mut Context<Self>) {
+        self.confirm_clear_call_history = false;
+        cx.notify();
+    }
+
     pub(crate) fn clear_call_history(&mut self, cx: &mut Context<Self>) {
         self.call_history.clear();
+        self.confirm_clear_call_history = false;
         cx.notify();
     }
 
