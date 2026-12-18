@@ -2569,6 +2569,11 @@ pub(crate) fn remember_recent_invite(recent: &mut Vec<String>, name: &str) {
     recent.truncate(8);
 }
 
+/// 好友是否在当前语音成员名称列表中。
+pub(crate) fn friend_in_voice_members(members: &[String], name: &str) -> bool {
+    members.iter().any(|member| member == name)
+}
+
 /// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn invite_friend_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -19662,6 +19667,22 @@ impl DiscordApp {
         cx.notify();
     }
 
+    /// 好友是否已经连接在当前语音频道。
+    pub(crate) fn voice_friend_in_channel(&self, name: &str) -> bool {
+        if self.voice_channel.is_none() {
+            return false;
+        }
+        if name == "你" {
+            return true;
+        }
+        let members: Vec<String> = self
+            .voice_participants
+            .iter()
+            .map(|participant| participant.name.to_string())
+            .collect();
+        friend_in_voice_members(&members, name)
+    }
+
     pub(crate) fn toggle_voice_invite(
         &mut self,
         window: &mut Window,
@@ -19681,6 +19702,11 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         if self.voice_invite_sending.is_some() {
+            return;
+        }
+        if self.voice_friend_in_channel(&friend) {
+            self.voice_invite_notice = Some("该好友已在当前语音频道".into());
+            cx.notify();
             return;
         }
         let Some(channel_id) = self.voice_channel_id.clone() else {
@@ -35228,6 +35254,16 @@ mod tests {
         assert_eq!(recent.iter().filter(|name| *name == "f5").count(), 1);
         remember_recent_invite(&mut recent, "  ");
         assert_eq!(recent.len(), 8);
+    }
+
+    #[test]
+    fn voice_member_matching_finds_friend_in_channel() {
+        use super::friend_in_voice_members;
+        let members = vec!["Nova".to_string(), "小满".to_string()];
+        assert!(friend_in_voice_members(&members, "Nova"));
+        assert!(friend_in_voice_members(&members, "小满"));
+        assert!(!friend_in_voice_members(&members, "Lin"));
+        assert!(!friend_in_voice_members(&[], "Nova"));
     }
 
     #[test]

@@ -846,6 +846,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             for (index, (name, online)) in invite_friends.iter().enumerate() {
                 let target = name.clone();
                 let sending = app.voice_invite_sending.as_deref() == Some(name.as_str());
+                let in_channel = app.voice_friend_in_channel(name);
                 list = list.child(
                     h_flex()
                         .w_full()
@@ -855,7 +856,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .items_center()
                         .rounded(px(4.))
                         .bg(rgb(palette::bg_sidebar()))
-                        .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                        .when(!in_channel, |el| {
+                            el.hover(|el| el.bg(rgb(palette::bg_channel_hover())))
+                        })
+                        .when(in_channel, |el| el.opacity(0.6))
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_primary()))
                         .child(
@@ -873,12 +877,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .child(
                             div()
                                 .text_size(px(10.))
-                                .text_color(rgb(if sending {
+                                .text_color(rgb(if sending || in_channel {
                                     palette::text_dim()
                                 } else {
                                     palette::accent()
                                 }))
-                                .child(if sending {
+                                .child(if in_channel {
+                                    crate::i18n::t("已在频道")
+                                } else if sending {
                                     crate::i18n::t("正在发送邀请…")
                                 } else {
                                     crate::i18n::t("发送邀请")
