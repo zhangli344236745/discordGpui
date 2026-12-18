@@ -68,3 +68,40 @@ async def test_reminder_create_cancel_and_deliver(client: AsyncClient) -> None:
         f"/api/v1/reminders?message_id={message_id}", headers=headers
     )
     assert listed.json() == []
+
+
+async def test_reminder_minutes_bounds(client: AsyncClient) -> None:
+    headers = await auth_headers(client, "reminder-bounds@example.com")
+    server = await create_server(client, headers, "提醒边界服")
+    channel = await first_channel(client, headers, server["id"])
+    sent = await client.post(
+        f"/api/v1/channels/{channel['id']}/messages",
+        headers=headers,
+        json={"content": "边界提醒"},
+    )
+    assert sent.status_code == 201, sent.text
+    message_id = sent.json()["id"]
+
+    maxed = await client.post(
+        "/api/v1/reminders",
+        headers=headers,
+        json={"kind": "channel", "message_id": message_id, "minutes": 10080},
+    )
+    assert maxed.status_code == 201, maxed.text
+    canceled = await client.delete(
+        f"/api/v1/reminders/{maxed.json()['id']}", headers=headers
+    )
+    assert canceled.status_code == 204
+
+    over = await client.post(
+        "/api/v1/reminders",
+        headers=headers,
+        json={"kind": "channel", "message_id": message_id, "minutes": 10081},
+    )
+    assert over.status_code == 422
+    zero = await client.post(
+        "/api/v1/reminders",
+        headers=headers,
+        json={"kind": "channel", "message_id": message_id, "minutes": 0},
+    )
+    assert zero.status_code == 422

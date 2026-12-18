@@ -182,6 +182,7 @@
 | M164 | 音板面板音效搜索 | Soundboard Search | `voice-soundboard-search` | ✅ 已完成 |
 | M165 | 音板收藏与最近播放 | Soundboard Favorites & Recent | `voice-soundboard-favorites` | ✅ 已完成 |
 | M166 | 音板仅看收藏筛选 | Soundboard Favorites Filter | `voice-soundboard-favorites-filter` | ✅ 已完成 |
+| M167 | 消息提醒预设扩展与自定义分钟 | Message Reminder Presets | `message-reminder-presets` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1108,6 +1109,11 @@
 
 - 音板面板搜索框旁新增「仅看收藏」筛选开关；开启后主网格与最近播放只显示已收藏音效，「收藏」快捷区隐藏。
 - 无收藏时显示「暂无收藏音效，点击 ☆ 收藏」，与搜索组合无匹配显示「没有匹配的音效」。
+
+### M167 消息提醒预设扩展与自定义分钟（完成）
+
+- 消息提醒浮层预设扩展为 5 分钟 / 10 分钟 / 1 小时 / 2 小时 / 明天 / 3 天（三列换行）。
+- 新增自定义分钟输入（1–10080）与「创建」按钮；非法输入提示且不发请求，成功清空输入；服务端补充 10080 接受、10081/0 拒绝测试。
 
 
 

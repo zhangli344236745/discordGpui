@@ -999,6 +999,8 @@ pub struct DiscordApp {
     /// 消息提醒浮层：(kind, message_id, 摘要, x, y)。
     pub(crate) reminder_target: Option<(String, String, String, f32, f32)>,
     pub(crate) reminder_items: Vec<crate::net::dto::ReminderDto>,
+    pub(crate) reminder_custom_input: Entity<InputState>,
+    pub(crate) reminder_notice: Option<String>,
     pub(crate) group_invite_seconds: u32,
     pub(crate) group_call_invite: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_invite_ring: Option<crate::ui::sound::CallRing>,
@@ -2792,6 +2794,12 @@ pub(crate) fn event_reminder_custom_label(minutes: u32, english: bool) -> String
     }
 }
 
+/// 解析消息提醒自定义分钟数：仅接受 1–10080 的整数。
+pub(crate) fn parse_reminder_minutes(raw: &str) -> Option<u32> {
+    let value: u32 = raw.trim().parse().ok()?;
+    (1..=10080).contains(&value).then_some(value)
+}
+
 /// 活动发起人是否对应当前用户（演示值「你」/显示名/用户名）。
 pub(crate) fn event_host_is_me(host: &str, display_name: &str, username: &str) -> bool {
     host == "你"
@@ -3311,6 +3319,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("说明情况（至少 10 个字）"));
         let schedule_custom_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟数，例如 120"));
+        let reminder_custom_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟（1–10080）"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
         let server_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入服务器名称"));
@@ -4189,6 +4199,8 @@ impl DiscordApp {
             slowmode_until: HashMap::new(),
             reminder_target: None,
             reminder_items: Vec::new(),
+            reminder_custom_input,
+            reminder_notice: None,
             group_invite_seconds: 0,
             group_call_invite: None,
             group_invite_ring: None,
@@ -16631,6 +16643,7 @@ impl DiscordApp {
         self.close_edit_history();
         self.reminder_target = Some((kind.into(), message.id.clone(), title, x, y));
         self.reminder_items.clear();
+        self.reminder_notice = None;
         self.refresh_reminders(cx);
         cx.notify();
     }
@@ -16638,6 +16651,7 @@ impl DiscordApp {
     pub(crate) fn close_reminder(&mut self, cx: &mut Context<Self>) {
         self.reminder_target = None;
         self.reminder_items.clear();
+        self.reminder_notice = None;
         cx.notify();
     }
 
@@ -16699,6 +16713,23 @@ impl DiscordApp {
         })
         .detach();
         cx.notify();
+    }
+
+    pub(crate) fn create_custom_reminder(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let raw = self.reminder_custom_input.read(cx).value().trim().to_string();
+        let Some(minutes) = parse_reminder_minutes(&raw) else {
+            self.reminder_notice = Some("请输入 1–10080 分钟".into());
+            cx.notify();
+            return;
+        };
+        self.reminder_notice = None;
+        self.reminder_custom_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.create_reminder(minutes, cx);
     }
 
     pub(crate) fn cancel_reminder(&mut self, reminder_id: String, cx: &mut Context<Self>) {
@@ -35759,6 +35790,19 @@ mod tests {
         assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
         assert!(ptt_binding_matches("x", "X", false, false, false, false));
         assert!(!ptt_binding_matches("x", "x", true, false, false, false));
+    }
+
+    #[test]
+    fn reminder_custom_minutes_parse_bounds() {
+        use super::parse_reminder_minutes;
+        assert_eq!(parse_reminder_minutes("1"), Some(1));
+        assert_eq!(parse_reminder_minutes(" 120 "), Some(120));
+        assert_eq!(parse_reminder_minutes("10080"), Some(10080));
+        assert_eq!(parse_reminder_minutes("0"), None);
+        assert_eq!(parse_reminder_minutes("10081"), None);
+        assert_eq!(parse_reminder_minutes("abc"), None);
+        assert_eq!(parse_reminder_minutes("12.5"), None);
+        assert_eq!(parse_reminder_minutes(""), None);
     }
 
     #[test]

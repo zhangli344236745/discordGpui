@@ -7,7 +7,9 @@ use crate::ui::theme::palette;
 use crate::ui::{close_button, ico};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
+use gpui_kit::prelude::FluentBuilder as _;
 
 fn remind_label(iso: &str) -> String {
     if iso.len() >= 16 {
@@ -25,15 +27,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let top = y.min(480.);
 
     let presets = [
-        ("10 分钟", 10u32),
+        ("5 分钟", 5u32),
+        ("10 分钟", 10),
         ("1 小时", 60),
+        ("2 小时", 120),
         ("明天", 24 * 60),
+        ("3 天", 3 * 24 * 60),
     ];
-    let mut preset_row = h_flex().gap_2();
+    let mut preset_row = h_flex().gap_2().flex_wrap();
     for (label, minutes) in presets {
         preset_row = preset_row.child(
             div()
-                .flex_1()
+                .w(px(96.))
                 .h(px(28.))
                 .flex()
                 .items_center()
@@ -50,7 +55,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.create_reminder(minutes, cx);
                 }))
-                .child(label),
+                .child(crate::i18n::t(label)),
         );
     }
 
@@ -150,6 +155,51 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         .child(title),
                 )
                 .child(preset_row)
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .flex_1()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_composer()))
+                                .border_1()
+                                .border_color(rgb(palette::border_default()))
+                                .child(
+                                    <Input as Sizable>::with_size(
+                                        Input::new(&app.reminder_custom_input),
+                                        Size::Small,
+                                    )
+                                    .w_full(),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .h(px(28.))
+                                .px_3()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::accent()))
+                                .text_size(px(11.))
+                                .text_color(rgb(palette::WHITE))
+                                .child(crate::i18n::t("创建"))
+                                .id("reminder-custom-create")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.create_custom_reminder(window, cx);
+                                })),
+                        ),
+                )
+                .when(app.reminder_notice.is_some(), |el| {
+                    el.child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(palette::danger()))
+                            .child(app.reminder_notice.clone().unwrap_or_default()),
+                    )
+                })
                 .child(
                     div()
                         .pt_1()
