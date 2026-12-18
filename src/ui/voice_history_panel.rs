@@ -4,7 +4,9 @@
 
 use gpui_kit::*;
 
-use crate::app::{DiscordApp, VoiceHistoryRange, VoiceHistoryScope};
+use crate::app::{
+    DiscordApp, VoiceHistoryRange, VoiceHistoryScope, VoiceHistorySort,
+};
 use crate::ui::filter_chip;
 use crate::data::VoiceHistoryRecord;
 use crate::ui::theme::palette;
@@ -405,7 +407,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         )
                                     }),
                                     cx,
-                                )),
+                                ))
+                                .children(VoiceHistorySort::ALL.into_iter().map(|sort| {
+                                    filter_chip(
+                                        crate::i18n::t(sort.label()),
+                                        app.voice_history_sort == sort,
+                                        format!("voice-sort-{}", sort.label()),
+                                        Box::new(move |this, _, cx| {
+                                            this.set_voice_history_sort(sort, cx)
+                                        }),
+                                        cx,
+                                    )
+                                })),
                         )
                         .child(list),
                 ),

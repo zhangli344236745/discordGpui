@@ -756,6 +756,46 @@ impl VoiceHistoryRange {
     }
 }
 
+/// 语音记录排序：最新在前 / 停留最长。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VoiceHistorySort {
+    Recent,
+    Longest,
+}
+
+impl VoiceHistorySort {
+    pub(crate) const ALL: [VoiceHistorySort; 2] = [
+        VoiceHistorySort::Recent,
+        VoiceHistorySort::Longest,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            VoiceHistorySort::Recent => "最新在前",
+            VoiceHistorySort::Longest => "停留最长",
+        }
+    }
+}
+
+/// 按选定顺序排序语音记录（停留最长时相同秒数按加入时间倒序）。
+pub(crate) fn sort_voice_history(
+    records: &mut [crate::data::VoiceHistoryRecord],
+    sort: VoiceHistorySort,
+) {
+    match sort {
+        VoiceHistorySort::Recent => {
+            records.sort_by(|a, b| b.joined_at.cmp(&a.joined_at));
+        }
+        VoiceHistorySort::Longest => {
+            records.sort_by(|a, b| {
+                b.duration_secs
+                    .cmp(&a.duration_secs)
+                    .then_with(|| b.joined_at.cmp(&a.joined_at))
+            });
+        }
+    }
+}
+
 /// 通话记录时间范围。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CallRange {
@@ -1685,6 +1725,7 @@ pub struct DiscordApp {
     pub(crate) confirm_clear_voice_history: bool,
     pub(crate) voice_history_range: VoiceHistoryRange,
     pub(crate) voice_history_scope: VoiceHistoryScope,
+    pub(crate) voice_history_sort: VoiceHistorySort,
     pub(crate) voice_history_search: Entity<InputState>,
     pub(crate) voice_history_query: String,
     pub(crate) show_voice_history: bool,
@@ -4954,6 +4995,7 @@ impl DiscordApp {
             confirm_clear_voice_history: false,
             voice_history_range: VoiceHistoryRange::All,
             voice_history_scope: VoiceHistoryScope::Current,
+            voice_history_sort: VoiceHistorySort::Recent,
             voice_history_query: String::new(),
             show_voice_history: false,
             voice_joined_at: None,
@@ -21132,7 +21174,7 @@ impl DiscordApp {
             })
             .cloned()
             .collect();
-        records.sort_by(|a, b| b.joined_at.cmp(&a.joined_at));
+        sort_voice_history(&mut records, self.voice_history_sort);
         records
     }
 
@@ -21142,6 +21184,15 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.voice_history_scope = scope;
+        cx.notify();
+    }
+
+    pub(crate) fn set_voice_history_sort(
+        &mut self,
+        sort: VoiceHistorySort,
+        cx: &mut Context<Self>,
+    ) {
+        self.voice_history_sort = sort;
         cx.notify();
     }
 
@@ -36195,6 +36246,31 @@ mod tests {
         assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
         assert!(ptt_binding_matches("x", "X", false, false, false, false));
         assert!(!ptt_binding_matches("x", "x", true, false, false, false));
+    }
+
+    #[test]
+    fn voice_history_sort_orders_recent_or_longest() {
+        use super::{VoiceHistorySort, sort_voice_history};
+        let make = |channel: &str, joined_at: u64, duration_secs: u64| {
+            crate::data::VoiceHistoryRecord {
+                server: "S".into(),
+                channel: channel.into(),
+                joined_at,
+                duration_secs,
+            }
+        };
+        let mut records = vec![
+            make("old-long", 10, 300),
+            make("new-short", 30, 60),
+            make("mid", 20, 300),
+        ];
+        sort_voice_history(&mut records, VoiceHistorySort::Recent);
+        assert_eq!(records[0].channel, "new-short");
+        assert_eq!(records[2].channel, "old-long");
+        sort_voice_history(&mut records, VoiceHistorySort::Longest);
+        assert_eq!(records[0].channel, "mid");
+        assert_eq!(records[1].channel, "old-long");
+        assert_eq!(records[2].channel, "new-short");
     }
 
     #[test]
