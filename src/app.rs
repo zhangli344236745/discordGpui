@@ -2532,10 +2532,7 @@ pub(crate) fn next_event_channel_in(
     choices.get(index).map(|(name, _)| name.clone())
 }
 
-/// 按键说话可选按键与归一化/循环。
-#[cfg(test)]
-pub(crate) const PTT_KEYS: [&str; 4] = ["v", "b", "n", "t"];
-
+/// 按键说话主键归一化：单个 ASCII 字母或数字，小写；非法回退 `v`。
 pub(crate) fn normalize_ptt_key(value: &str) -> String {
     let key = value.trim().to_ascii_lowercase();
     if key.chars().count() == 1 && key.chars().all(|ch| ch.is_ascii_alphanumeric()) {
@@ -2545,17 +2542,105 @@ pub(crate) fn normalize_ptt_key(value: &str) -> String {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn next_ptt_key(current: &str) -> String {
-    let key = normalize_ptt_key(current);
-    match PTT_KEYS.iter().position(|item| *item == key) {
-        Some(index) => PTT_KEYS[(index + 1) % PTT_KEYS.len()].to_string(),
-        None => PTT_KEYS[0].to_string(),
+/// 按键说话组合绑定：规范顺序 ctrl + alt + shift + cmd + key。
+pub(crate) fn ptt_binding_from_parts(
+    key: &str,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    cmd: bool,
+) -> String {
+    let key = normalize_ptt_key(key);
+    let mut binding = String::new();
+    for (enabled, token) in [
+        (ctrl, "ctrl"),
+        (alt, "alt"),
+        (shift, "shift"),
+        (cmd, "cmd"),
+    ] {
+        if enabled {
+            binding.push_str(token);
+            binding.push('+');
+        }
     }
+    binding.push_str(&key);
+    binding
 }
 
-pub(crate) fn ptt_key_label(key: &str) -> String {
-    normalize_ptt_key(key).to_ascii_uppercase()
+/// 解析组合绑定，返回（主键, ctrl, alt, shift, cmd）；缺少合法主键时整个回退 `v`。
+pub(crate) fn parse_ptt_binding(binding: &str) -> (String, bool, bool, bool, bool) {
+    let mut ctrl = false;
+    let mut alt = false;
+    let mut shift = false;
+    let mut cmd = false;
+    let mut key = None;
+    for raw in binding.split('+') {
+        let token = raw.trim().to_ascii_lowercase();
+        match token.as_str() {
+            "ctrl" | "control" => ctrl = true,
+            "alt" | "option" => alt = true,
+            "shift" => shift = true,
+            "cmd" | "command" | "platform" | "meta" | "super" => cmd = true,
+            "" => {}
+            _ => {
+                if key.is_none()
+                    && token.chars().count() == 1
+                    && token.chars().all(|ch| ch.is_ascii_alphanumeric())
+                {
+                    key = Some(token);
+                }
+            }
+        }
+    }
+    let Some(key) = key else {
+        return ("v".to_string(), false, false, false, false);
+    };
+    (key, ctrl, alt, shift, cmd)
+}
+
+pub(crate) fn normalize_ptt_binding(binding: &str) -> String {
+    let (key, ctrl, alt, shift, cmd) = parse_ptt_binding(binding);
+    ptt_binding_from_parts(&key, ctrl, alt, shift, cmd)
+}
+
+pub(crate) fn ptt_binding_key(binding: &str) -> String {
+    parse_ptt_binding(binding).0
+}
+
+pub(crate) fn ptt_binding_label(binding: &str) -> String {
+    let (key, ctrl, alt, shift, cmd) = parse_ptt_binding(binding);
+    let mut parts = Vec::new();
+    if ctrl {
+        parts.push("Ctrl".to_string());
+    }
+    if alt {
+        parts.push("Alt".to_string());
+    }
+    if shift {
+        parts.push("Shift".to_string());
+    }
+    if cmd {
+        parts.push("Cmd".to_string());
+    }
+    parts.push(key.to_ascii_uppercase());
+    parts.join(" + ")
+}
+
+pub(crate) fn ptt_binding_matches(
+    binding: &str,
+    key: &str,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    cmd: bool,
+) -> bool {
+    let (bound_key, bound_ctrl, bound_alt, bound_shift, bound_cmd) =
+        parse_ptt_binding(binding);
+    key.trim().to_ascii_lowercase() == bound_key
+        && ctrl == bound_ctrl
+        && alt == bound_alt
+        && shift == bound_shift
+        && cmd == bound_cmd
 }
 
 /// 记录最近邀请好友：去重后插入首位，最多保留 8 位。
@@ -7820,7 +7905,7 @@ impl DiscordApp {
             applied += 1;
         }
         if let Some(value) = prefs.push_to_talk_key.as_deref() {
-            self.push_to_talk_key = normalize_ptt_key(value);
+            self.push_to_talk_key = normalize_ptt_binding(value);
             applied += 1;
         }
         if let Some(value) = prefs.push_to_talk_release_ms {
@@ -12013,7 +12098,9 @@ impl DiscordApp {
     // -----------------------------------------------------------------------
 
     pub(crate) fn handle_key_up(&mut self, event: &KeyUpEvent, cx: &mut Context<Self>) {
-        if event.keystroke.key.as_str() == self.push_to_talk_key && self.ptt_active {
+        if event.keystroke.key.as_str() == ptt_binding_key(&self.push_to_talk_key)
+            && self.ptt_active
+        {
             self.ptt_active = false;
             self.ptt_release_generation = self.ptt_release_generation.wrapping_add(1);
             let generation = self.ptt_release_generation;
@@ -12069,7 +12156,13 @@ impl DiscordApp {
             } else if key.chars().count() == 1
                 && key.chars().all(|ch| ch.is_ascii_alphanumeric())
             {
-                self.push_to_talk_key = key.to_ascii_lowercase();
+                self.push_to_talk_key = ptt_binding_from_parts(
+                    key,
+                    modifiers.control,
+                    modifiers.alt,
+                    modifiers.shift,
+                    modifiers.platform,
+                );
                 self.ptt_key_capture = false;
                 self.cancel_ptt_release(true);
                 cx.notify();
@@ -12080,10 +12173,14 @@ impl DiscordApp {
         }
 
         if self.push_to_talk
-            && key == self.push_to_talk_key
-            && !modifiers.control
-            && !modifiers.platform
-            && !modifiers.alt
+            && ptt_binding_matches(
+                &self.push_to_talk_key,
+                key,
+                modifiers.control,
+                modifiers.alt,
+                modifiers.shift,
+                modifiers.platform,
+            )
             && self.root_focus.is_focused(window)
             && self.voice_channel.is_some()
             && !self.ptt_active
@@ -33563,7 +33660,7 @@ impl DiscordApp {
     }
 
     pub(crate) fn ptt_key_label(&self) -> String {
-        ptt_key_label(&self.push_to_talk_key)
+        ptt_binding_label(&self.push_to_talk_key)
     }
 
     pub(crate) fn ptt_release_label(&self) -> String {
@@ -35284,24 +35381,25 @@ mod tests {
     }
 
     #[test]
-    fn ptt_keys_normalize_and_cycle() {
-        use super::{next_ptt_key, normalize_ptt_key, ptt_key_label};
-        assert_eq!(normalize_ptt_key("V"), "v");
-        assert_eq!(normalize_ptt_key(" B "), "b");
-        assert_eq!(normalize_ptt_key("X"), "x");
-        assert_eq!(normalize_ptt_key("7"), "7");
-        assert_eq!(normalize_ptt_key("?"), "v");
-        assert_eq!(normalize_ptt_key("ab"), "v");
-        assert_eq!(next_ptt_key("v"), "b");
-        assert_eq!(next_ptt_key("b"), "n");
-        assert_eq!(next_ptt_key("n"), "t");
-        assert_eq!(next_ptt_key("t"), "v");
-        assert_eq!(next_ptt_key("x"), "v");
-        assert_eq!(next_ptt_key("bad"), "b");
-        assert_eq!(ptt_key_label("b"), "B");
-        assert_eq!(ptt_key_label("x"), "X");
-        assert_eq!(ptt_key_label("7"), "7");
-        assert_eq!(ptt_key_label("?"), "V");
+    fn ptt_bindings_parse_match_and_label() {
+        use super::{
+            normalize_ptt_binding, parse_ptt_binding, ptt_binding_from_parts,
+            ptt_binding_key, ptt_binding_label, ptt_binding_matches,
+        };
+        assert_eq!(normalize_ptt_binding("V"), "v");
+        assert_eq!(normalize_ptt_binding("bad"), "v");
+        assert_eq!(normalize_ptt_binding("Ctrl+Shift+V"), "ctrl+shift+v");
+        assert_eq!(normalize_ptt_binding("cmd+alt+7"), "alt+cmd+7");
+        assert_eq!(parse_ptt_binding("ctrl+shift+v"), ("v".into(), true, false, true, false));
+        assert_eq!(ptt_binding_from_parts("B", true, false, false, true), "ctrl+cmd+b");
+        assert_eq!(ptt_binding_key("alt+cmd+7"), "7");
+        assert_eq!(ptt_binding_label("ctrl+shift+v"), "Ctrl + Shift + V");
+        assert_eq!(ptt_binding_label("alt+cmd+7"), "Alt + Cmd + 7");
+        assert!(ptt_binding_matches("ctrl+shift+v", "v", true, false, true, false));
+        assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, false, false, false));
+        assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
+        assert!(ptt_binding_matches("x", "X", false, false, false, false));
+        assert!(!ptt_binding_matches("x", "x", true, false, false, false));
     }
 
     #[test]

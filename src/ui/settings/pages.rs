@@ -1168,7 +1168,7 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .text_size(px(12.))
                     .text_color(rgb(palette::text_dim()))
                     .child(crate::i18n::t(
-                        "点击切换后按下需要的字母或数字键录制（Esc 取消）；松手延迟为松开后保持开麦的时长。",
+                        "点击切换后按下需要的键录制，可带 Ctrl/Alt/Shift/Cmd 修饰键（Esc 取消）；松手延迟为松开后保持开麦的时长。",
                     )),
             ),
     );

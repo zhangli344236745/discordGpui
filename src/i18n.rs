@@ -1140,7 +1140,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "可选按键：V / B / N / T" => "Available keys: V / B / N / T",
         "松手延迟" => "Release delay",
         "请按下新按键…（Esc 取消）" => "Press a new key… (Esc to cancel)",
-        "点击切换后按下需要的字母或数字键录制（Esc 取消）；松手延迟为松开后保持开麦的时长。" => "Click Switch then press a letter or digit to record (Esc cancels); release delay keeps the mic open briefly after release.",
+        "点击切换后按下需要的键录制，可带 Ctrl/Alt/Shift/Cmd 修饰键（Esc 取消）；松手延迟为松开后保持开麦的时长。" => "Click Switch then press a key to record, optionally with Ctrl/Alt/Shift/Cmd (Esc cancels); release delay keeps the mic open briefly after release.",
         "邀请好友到语音频道" => "Invite friends to voice channel",
         "发送邀请" => "Send invite",
         "暂无好友可邀请" => "No friends to invite",

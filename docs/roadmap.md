@@ -174,6 +174,7 @@
 | M156 | 语音邀请面板最近邀请记录 | Voice Recent Invites | `voice-invite-recent` | ✅ 已完成 |
 | M157 | 按键说话按键录制监听 | PTT Key Capture | `voice-ptt-key-capture` | ✅ 已完成 |
 | M158 | 语音邀请排除已在频道好友 | Voice Invite In-Channel | `voice-invite-in-channel` | ✅ 已完成 |
+| M159 | 按键说话修饰键组合 | PTT Modifier Binding | `voice-ptt-modifier-binding` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1060,6 +1061,11 @@
 
 - 邀请面板根据当前语音参与者识别已在频道的好友，行内显示「已在频道」并弱化样式，不再显示「发送邀请」。
 - 邀请方法拦截已在频道好友（含最近邀请快捷项），提示「该好友已在当前语音频道」，不创建邀请或发送私信。
+
+### M159 按键说话修饰键组合（完成）
+
+- 按键说话绑定改为组合格式（规范顺序 ctrl+alt+shift+cmd+key），兼容旧单键偏好，设置页显示如 `Ctrl + Shift + V`。
+- 录制监听记录 Control/Alt/Shift/Platform 生成组合；按下按完整组合精确匹配，松开只比较主键（允许先松修饰键）。
 
 
 
