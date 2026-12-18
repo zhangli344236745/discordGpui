@@ -439,6 +439,7 @@ fn event_card(
     let id_for_delete = id.clone();
     let id_for_confirm = id.clone();
     let id_for_reminder = id.clone();
+    let id_for_copy = id.clone();
     let id_for_export = id.clone();
     let status = event.status();
     let attending = event.is_attending("你");
@@ -534,7 +535,10 @@ fn event_card(
                     h_flex()
                         .gap_1()
                         .child(ico(IconName::Clock, Size::XSmall))
-                        .child(event.time_label()),
+                        .child(crate::app::event_time_label(
+                            event,
+                            crate::i18n::is_en(),
+                        )),
                 )
                 .child(
                     h_flex()
@@ -584,6 +588,25 @@ fn event_card(
                     )
                 })
                 .child(div().flex_1())
+                .child(
+                    div()
+                        .w(px(24.))
+                        .h(px(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| {
+                            el.bg(rgb(palette::bg_toolbar_hover()))
+                                .text_color(rgb(palette::text_link()))
+                        })
+                        .child(ico(IconName::Copy, Size::XSmall))
+                        .id(format!("event-copy-{}", event.id))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.copy_event_summary(id_for_copy.clone(), cx);
+                        })),
+                )
                 .when(joinable, |el| {
                     el.child(
                         div()

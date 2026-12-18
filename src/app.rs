@@ -2827,6 +2827,88 @@ pub(crate) fn event_matches_category(
     category.is_none_or(|wanted| event.category == wanted)
 }
 
+/// 活动相对时间标签（中英文）。
+pub(crate) fn event_time_label(event: &ServerEvent, english: bool) -> String {
+    let minutes = event.starts_in_minutes;
+    match event.status() {
+        crate::data::ServerEventStatus::Upcoming => {
+            if minutes < 60 {
+                if english {
+                    format!("Starts in {minutes} min")
+                } else {
+                    format!("{minutes} 分钟后开始")
+                }
+            } else if english {
+                format!("Starts in {} h", minutes / 60)
+            } else {
+                format!("{} 小时后开始", minutes / 60)
+            }
+        }
+        crate::data::ServerEventStatus::Live => {
+            if english {
+                format!("Live · started {} min ago", -minutes)
+            } else {
+                format!("已开始 {} 分钟", -minutes)
+            }
+        }
+        crate::data::ServerEventStatus::Ended => {
+            let ended = (-minutes) - event.duration_minutes as i32;
+            if ended < 60 {
+                if english {
+                    format!("Ended {ended} min ago")
+                } else {
+                    format!("{ended} 分钟前结束")
+                }
+            } else if english {
+                format!("Ended {} h ago", ended / 60)
+            } else {
+                format!("{} 小时前结束", ended / 60)
+            }
+        }
+    }
+}
+
+/// 活动分享摘要文本（中英文）。
+pub(crate) fn event_share_text(event: &ServerEvent, english: bool) -> String {
+    let time = event_time_label(event, english);
+    let mut text = if english {
+        let category = match event.category {
+            crate::data::EventCategory::Game => "Gaming",
+            crate::data::EventCategory::Voice => "Voice",
+            crate::data::EventCategory::Community => "Community",
+            crate::data::EventCategory::Other => "Other",
+        };
+        let status = match event.status() {
+            crate::data::ServerEventStatus::Upcoming => "Upcoming",
+            crate::data::ServerEventStatus::Live => "Live",
+            crate::data::ServerEventStatus::Ended => "Ended",
+        };
+        format!(
+            "[Event] {}\nStatus: {status}\nTime: {time}\nLocation: #{}\nHost: {}\nDuration: {} min\nCategory: {category}",
+            event.title,
+            event.channel,
+            event.host,
+            event.duration_minutes,
+        )
+    } else {
+        format!(
+            "【活动】{}\n状态：{}\n时间：{time}\n地点：#{}\n发起人：{}\n时长：{} 分钟\n分类：{}",
+            event.title,
+            event.status().label(),
+            event.channel,
+            event.host,
+            event.duration_minutes,
+            event.category.label(),
+        )
+    };
+    let description = event.description.trim();
+    if !description.is_empty() {
+        text.push('\n');
+        text.push_str(description);
+    }
+    text
+}
+
 /// 活动报名摘要（中英文）。
 pub(crate) fn event_attendance_summary(
     count: usize,
@@ -14266,6 +14348,16 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.event_category_filter = category;
+        cx.notify();
+    }
+
+    pub(crate) fn copy_event_summary(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(event) = self.events.iter().find(|event| event.id == id).cloned() else {
+            return;
+        };
+        let text = event_share_text(&event, crate::i18n::is_en());
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.event_notice = Some(crate::i18n::t("已复制活动信息").into());
         cx.notify();
     }
 
@@ -36021,6 +36113,35 @@ mod tests {
         assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
         assert!(ptt_binding_matches("x", "X", false, false, false, false));
         assert!(!ptt_binding_matches("x", "x", true, false, false, false));
+    }
+
+    #[test]
+    fn event_share_and_time_labels_are_localized() {
+        use super::{event_share_text, event_time_label};
+        use crate::data::{EventCategory, ServerEvent};
+        let mut event = ServerEvent::new(
+            "e1", "S", "分享会", "语音", "Nova", 45, 90, EventCategory::Community,
+        );
+        event.description = "带问题来".into();
+        assert_eq!(event_time_label(&event, false), "45 分钟后开始");
+        assert_eq!(event_time_label(&event, true), "Starts in 45 min");
+        let zh = event_share_text(&event, false);
+        assert!(zh.contains("【活动】分享会"));
+        assert!(zh.contains("地点：#语音"));
+        assert!(zh.contains("时长：90 分钟"));
+        assert!(zh.ends_with("带问题来"));
+        let en = event_share_text(&event, true);
+        assert!(en.contains("[Event] 分享会"));
+        assert!(en.contains("Location: #语音"));
+        assert!(en.contains("Duration: 90 min"));
+        assert!(en.contains("Category: Community"));
+        assert!(en.contains("Status: Upcoming"));
+        event.starts_in_minutes = -5;
+        assert_eq!(event_time_label(&event, true), "Live · started 5 min ago");
+        assert_eq!(event_time_label(&event, false), "已开始 5 分钟");
+        event.starts_in_minutes = -120;
+        assert_eq!(event_time_label(&event, true), "Ended 30 min ago");
+        assert_eq!(event_time_label(&event, false), "30 分钟前结束");
     }
 
     #[test]

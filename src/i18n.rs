@@ -690,6 +690,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "清空最近" => "Clear recent",
         "全部分类" => "All categories",
         "社区" => "Community",
+        "已复制活动信息" => "Event info copied",
         "报名" => "Going",
         "取消报名" => "Not going",
         "开始时间" => "Start time",
