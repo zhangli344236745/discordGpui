@@ -153,6 +153,8 @@ pub struct Preferences {
     #[serde(default)]
     pub show_emoji: Option<bool>,
     #[serde(default)]
+    pub auto_preview_attachments: Option<bool>,
+    #[serde(default)]
     pub notifications_on: Option<bool>,
     #[serde(default)]
     pub notification_sound: Option<bool>,
@@ -992,6 +994,7 @@ mod tests {
         let prefs = Preferences {
             version: 1,
             input_sensitivity: Some(70),
+            auto_preview_attachments: Some(false),
             push_to_talk_key: Some("b".into()),
             push_to_talk_release_ms: Some(500),
             voice_recent_invites: Some(vec!["Nova".into(), "小满".into()]),
@@ -1008,6 +1011,7 @@ mod tests {
         let raw = serde_json::to_string(&prefs).unwrap();
         let back: Preferences = serde_json::from_str(&raw).unwrap();
         assert_eq!(back.input_sensitivity, Some(70));
+        assert_eq!(back.auto_preview_attachments, Some(false));
         assert_eq!(back.push_to_talk_key.as_deref(), Some("b"));
         assert_eq!(back.push_to_talk_release_ms, Some(500));
         assert_eq!(

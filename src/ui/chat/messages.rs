@@ -1175,10 +1175,13 @@ fn attachment_card(
         .text_color(rgb(palette::text_muted()))
         .child(ico(IconName::Download, Size::XSmall))
         .child(size);
-    let inline_preview: AnyElement = match attachment
-        .preview_url()
-        .and_then(|url| app.ensure_image(url, cx))
-    {
+    let inline_preview: AnyElement = match if app.auto_preview_attachments {
+        attachment
+            .preview_url()
+            .and_then(|url| app.ensure_image(url, cx))
+    } else {
+        None
+    } {
         Some(render) => img(ImageSource::Render(render))
             .w_full()
             .h_full()

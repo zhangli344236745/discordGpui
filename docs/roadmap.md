@@ -186,6 +186,7 @@
 | M168 | 语音邀请仅看在线筛选 | Voice Invite Online Filter | `voice-invite-online-filter` | ✅ 已完成 |
 | M169 | 消息提醒回车提交与全部取消 | Message Reminder UX | `message-reminder-ux` | ✅ 已完成 |
 | M170 | 语音邀请汇总与最近记录清空 | Voice Invite Summary | `voice-invite-summary` | ✅ 已完成 |
+| M171 | 图片附件自动预览开关 | Attachment Auto Preview | `attachment-auto-preview-toggle` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1132,6 +1133,11 @@
 
 - 邀请面板标题旁显示本次会话成功邀请人数「已邀请 N 位」（英文 `Invited N`）。
 - 「最近邀请」快捷区新增「清空最近」，清空并持久化最近邀请记录；本次会话已邀请状态保持不变。
+
+### M171 图片附件自动预览开关（完成）
+
+- 偏好新增 `auto_preview_attachments`（默认开启），设置页「文字与图片」新增「自动预览图片附件」开关并替换过时说明。
+- 关闭后消息图片附件不自动请求缩略图、仅显示占位图标；点击附件卡片仍按需打开预览；开启保持自动加载与缓存。
 
 
 

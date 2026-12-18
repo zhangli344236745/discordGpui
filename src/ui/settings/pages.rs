@@ -1594,8 +1594,18 @@ fn text_image(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         cx,
     ));
     page = page
-        .child(group("说明"))
-        .child(note_row("图片与附件的自动预览将在后续版本支持。"));
+        .child(group("图片与附件"))
+        .child(toggle_row(
+            "自动预览图片附件",
+            "在消息中自动加载图片附件的缩略图；关闭后仅显示占位，点击卡片仍可查看。",
+            app.auto_preview_attachments,
+            "settings-auto-preview-attachments",
+            Box::new(|this, _, _| this.toggle_auto_preview_attachments()),
+            cx,
+        ))
+        .child(note_row(
+            "关闭后不会自动请求图片缩略图，可减少流量与误加载；点击附件卡片仍会按需加载预览。",
+        ));
     page
 }
 

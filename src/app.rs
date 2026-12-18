@@ -1187,6 +1187,7 @@ pub struct DiscordApp {
     /// 生效星期（bit0=周一 … bit6=周日），默认每天。
     pub(crate) dnd_days: u8,
     pub(crate) show_emoji: bool,
+    pub(crate) auto_preview_attachments: bool,
     pub(crate) input_volume: u8,
     pub(crate) input_sensitivity: u8,
     pub(crate) output_volume: u8,
@@ -4397,6 +4398,7 @@ impl DiscordApp {
             dnd_end_hour: 8,
             dnd_days: 0b111_1111,
             show_emoji: true,
+            auto_preview_attachments: true,
             input_volume: 80,
             input_sensitivity: 50,
             output_volume: 100,
@@ -8004,6 +8006,10 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.show_emoji {
             self.show_emoji = value;
+            applied += 1;
+        }
+        if let Some(value) = prefs.auto_preview_attachments {
+            self.auto_preview_attachments = value;
             applied += 1;
         }
         if let Some(value) = prefs.notifications_on {
@@ -33275,6 +33281,7 @@ impl DiscordApp {
             compact_messages: Some(self.compact_messages),
             show_timestamps: Some(self.show_timestamps),
             show_emoji: Some(self.show_emoji),
+            auto_preview_attachments: Some(self.auto_preview_attachments),
             notifications_on: Some(self.notifications_on),
             notification_sound: Some(self.notification_sound),
             mention_pings: Some(self.mention_pings),
@@ -33832,6 +33839,10 @@ impl DiscordApp {
         self.show_timestamps = !self.show_timestamps;
     }
 
+    pub(crate) fn toggle_auto_preview_attachments(&mut self) {
+        self.auto_preview_attachments = !self.auto_preview_attachments;
+    }
+
     pub(crate) fn toggle_notification_sound(&mut self) {
         self.notification_sound = !self.notification_sound;
     }
@@ -33985,6 +33996,7 @@ impl DiscordApp {
         self.mention_pings = true;
         self.desktop_notifications = true;
         self.show_emoji = true;
+        self.auto_preview_attachments = true;
         self.input_volume = 80;
         self.input_sensitivity = 50;
         self.output_volume = 100;
