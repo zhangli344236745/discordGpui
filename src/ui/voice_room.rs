@@ -50,14 +50,34 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     };
     let move_choices = voice_move_choices(app);
     let invite_query = app.voice_invite_search.read(cx).value().trim().to_string();
+    let invite_online_only = app.voice_invite_online_only;
     let mut invite_friends: Vec<(String, bool)> = app
         .friends
         .iter()
-        .filter(|friend| crate::app::invite_friend_matches(friend.name, &invite_query))
+        .filter(|friend| {
+            crate::app::invite_friend_visible(
+                friend.online,
+                friend.name,
+                &invite_query,
+                invite_online_only,
+            )
+        })
         .map(|friend| (friend.name.to_string(), friend.online))
         .collect();
     invite_friends.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     invite_friends.truncate(8);
+    let recent_invites: Vec<String> = app
+        .voice_invite_recent
+        .iter()
+        .filter(|name| {
+            !invite_online_only
+                || app
+                    .friends
+                    .iter()
+                    .any(|friend| friend.name == name.as_str() && friend.online)
+        })
+        .cloned()
+        .collect();
     let invite_all_count = app
         .friends
         .iter()
@@ -1036,10 +1056,12 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     div()
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
-                        .child(crate::i18n::t(if invite_query.is_empty() {
-                            "暂无好友可邀请"
-                        } else {
+                        .child(crate::i18n::t(if !invite_query.is_empty() {
                             "没有匹配的好友"
+                        } else if invite_online_only {
+                            "暂无在线好友"
+                        } else {
+                            "暂无好友可邀请"
                         })),
                 );
             }
@@ -1131,19 +1153,34 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             ),
                     )
                     .child(
-                        div()
+                        h_flex()
                             .w_full()
-                            .rounded(px(4.))
-                            .bg(rgb(palette::bg_composer()))
-                            .border_1()
-                            .border_color(rgb(palette::border_default()))
+                            .gap_1()
+                            .items_center()
                             .child(
-                                <Input as Sizable>::with_size(
-                                    Input::new(&app.voice_invite_search),
-                                    Size::Small,
-                                )
-                                .w_full(),
-                            ),
+                                div()
+                                    .flex_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_composer()))
+                                    .border_1()
+                                    .border_color(rgb(palette::border_default()))
+                                    .child(
+                                        <Input as Sizable>::with_size(
+                                            Input::new(&app.voice_invite_search),
+                                            Size::Small,
+                                        )
+                                        .w_full(),
+                                    ),
+                            )
+                            .child(filter_chip(
+                                crate::i18n::t("仅看在线"),
+                                app.voice_invite_online_only,
+                                "voice-invite-online-only",
+                                Box::new(|this, _, cx| {
+                                    this.toggle_voice_invite_online_only(cx);
+                                }),
+                                cx,
+                            )),
                     )
                     .child({
                         let batch_sending = app.voice_invite_sending.as_deref()
@@ -1185,9 +1222,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 this.invite_all_online_friends(cx);
                             }))
                     })
-                    .when(!app.voice_invite_recent.is_empty(), |el| {
+                    .when(!recent_invites.is_empty(), |el| {
                         let mut chips = h_flex().flex_wrap().gap_1();
-                        for (index, name) in app.voice_invite_recent.iter().take(5).enumerate() {
+                        for (index, name) in recent_invites.iter().take(5).enumerate() {
                             let target = name.clone();
                             chips = chips.child(
                                 div()

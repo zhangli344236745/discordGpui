@@ -1573,6 +1573,7 @@ pub struct DiscordApp {
     pub(crate) voice_invite_recent: Vec<String>,
     /// 当前语音会话中已成功邀请的好友。
     pub(crate) voice_invite_sent: HashSet<String>,
+    pub(crate) voice_invite_online_only: bool,
     pub(crate) voice_recorder: Option<crate::voice::MicCaptureSession>,
     /// 设置页麦克风测试：独立录音、电平与回放。
     pub(crate) mic_test_session: Option<crate::voice::MicCaptureSession>,
@@ -2728,6 +2729,16 @@ pub(crate) fn remember_recent_sound(recent: &mut Vec<String>, id: &str) {
     recent.retain(|item| item != id);
     recent.insert(0, id.to_string());
     recent.truncate(5);
+}
+
+/// 邀请面板好友是否可见：在线过滤 + 搜索匹配。
+pub(crate) fn invite_friend_visible(
+    online: bool,
+    name: &str,
+    query: &str,
+    online_only: bool,
+) -> bool {
+    (!online_only || online) && invite_friend_matches(name, query)
 }
 
 /// 音板搜索匹配（不区分大小写，空查询匹配全部）。
@@ -4692,6 +4703,7 @@ impl DiscordApp {
             voice_invite_search,
             voice_invite_recent: Vec::new(),
             voice_invite_sent: HashSet::new(),
+            voice_invite_online_only: false,
             voice_recorder: None,
             mic_test_session: None,
             mic_test_started: None,
@@ -19972,6 +19984,11 @@ impl DiscordApp {
         friend_in_voice_members(&members, name)
     }
 
+    pub(crate) fn toggle_voice_invite_online_only(&mut self, cx: &mut Context<Self>) {
+        self.voice_invite_online_only = !self.voice_invite_online_only;
+        cx.notify();
+    }
+
     pub(crate) fn toggle_voice_invite(
         &mut self,
         window: &mut Window,
@@ -33093,6 +33110,7 @@ impl DiscordApp {
         self.local_event_notified.clear();
         self.voice_invite_recent.clear();
         self.voice_invite_sent.clear();
+        self.voice_invite_online_only = false;
         self.soundboard_favorites_only = false;
         self.show_events = false;
         self.event_filter = EventFilter::All;
@@ -35755,11 +35773,16 @@ mod tests {
 
     #[test]
     fn invite_friend_search_matches_case_insensitively() {
-        use super::invite_friend_matches;
+        use super::{invite_friend_matches, invite_friend_visible};
         assert!(invite_friend_matches("Nova", ""));
         assert!(invite_friend_matches("Nova", "  no "));
         assert!(invite_friend_matches("小满", "小"));
         assert!(!invite_friend_matches("Nova", "lin"));
+        assert!(invite_friend_visible(true, "Nova", "", true));
+        assert!(!invite_friend_visible(false, "Nova", "", true));
+        assert!(invite_friend_visible(false, "Nova", "", false));
+        assert!(invite_friend_visible(true, "Nova", "nov", true));
+        assert!(!invite_friend_visible(true, "Nova", "lin", true));
     }
 
     #[test]

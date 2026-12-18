@@ -183,6 +183,7 @@
 | M165 | 音板收藏与最近播放 | Soundboard Favorites & Recent | `voice-soundboard-favorites` | ✅ 已完成 |
 | M166 | 音板仅看收藏筛选 | Soundboard Favorites Filter | `voice-soundboard-favorites-filter` | ✅ 已完成 |
 | M167 | 消息提醒预设扩展与自定义分钟 | Message Reminder Presets | `message-reminder-presets` | ✅ 已完成 |
+| M168 | 语音邀请仅看在线筛选 | Voice Invite Online Filter | `voice-invite-online-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1114,6 +1115,11 @@
 
 - 消息提醒浮层预设扩展为 5 分钟 / 10 分钟 / 1 小时 / 2 小时 / 明天 / 3 天（三列换行）。
 - 新增自定义分钟输入（1–10080）与「创建」按钮；非法输入提示且不发请求，成功清空输入；服务端补充 10080 接受、10081/0 拒绝测试。
+
+### M168 语音邀请仅看在线筛选（完成）
+
+- 语音邀请面板搜索框旁新增「仅看在线」筛选 chip；开启后好友列表与最近邀请快捷项只保留在线好友。
+- 空态区分有搜索词无匹配「没有匹配的好友」与无在线好友「暂无在线好友」；补充可见性纯函数测试。
 
 
 
