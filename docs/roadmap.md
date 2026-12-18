@@ -184,6 +184,7 @@
 | M166 | 音板仅看收藏筛选 | Soundboard Favorites Filter | `voice-soundboard-favorites-filter` | ✅ 已完成 |
 | M167 | 消息提醒预设扩展与自定义分钟 | Message Reminder Presets | `message-reminder-presets` | ✅ 已完成 |
 | M168 | 语音邀请仅看在线筛选 | Voice Invite Online Filter | `voice-invite-online-filter` | ✅ 已完成 |
+| M169 | 消息提醒回车提交与全部取消 | Message Reminder UX | `message-reminder-ux` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1120,6 +1121,11 @@
 
 - 语音邀请面板搜索框旁新增「仅看在线」筛选 chip；开启后好友列表与最近邀请快捷项只保留在线好友。
 - 空态区分有搜索词无匹配「没有匹配的好友」与无在线好友「暂无在线好友」；补充可见性纯函数测试。
+
+### M169 消息提醒回车提交与全部取消（完成）
+
+- 自定义提醒分钟输入支持回车创建，输入变化时清除旧错误提示。
+- 提醒浮层「待处理提醒」标题旁新增「全部取消」，逐个调用取消接口后刷新列表；离线时提示无法取消。
 
 
 

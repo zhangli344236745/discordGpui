@@ -201,12 +201,31 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     )
                 })
                 .child(
-                    div()
+                    h_flex()
                         .pt_1()
-                        .text_size(px(10.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(palette::text_muted()))
-                        .child(crate::i18n::t("待处理提醒")),
+                        .w_full()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(palette::text_muted()))
+                                .child(crate::i18n::t("待处理提醒")),
+                        )
+                        .when(!app.reminder_items.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::danger()))
+                                    .hover(|el| el.underline())
+                                    .child(crate::i18n::t("全部取消"))
+                                    .id("reminder-cancel-all")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.cancel_all_reminders(cx);
+                                    })),
+                            )
+                        }),
                 )
                 .child(items)
                 .child(

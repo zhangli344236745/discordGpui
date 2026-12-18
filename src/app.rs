@@ -3538,6 +3538,24 @@ impl DiscordApp {
         })
         .detach();
 
+        cx.subscribe_in(
+            &reminder_custom_input,
+            window,
+            |this, _, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => {
+                    if this.reminder_notice.is_some() {
+                        this.reminder_notice = None;
+                        cx.notify();
+                    }
+                }
+                InputEvent::PressEnter { secondary: false, .. } => {
+                    this.create_custom_reminder(window, cx);
+                }
+                _ => {}
+            },
+        )
+        .detach();
+
         cx.subscribe_in(&inbox_search, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.inbox_query = this.inbox_search.read(cx).value().to_string();
@@ -16774,6 +16792,35 @@ impl DiscordApp {
         cx.spawn(async move |this, cx| {
             let _ = net.execute(api::cancel_reminder(&reminder_id), true).await;
             let _ = this.update(cx, |app, cx| {
+                app.refresh_reminders(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_all_reminders(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<String> = self
+            .reminder_items
+            .iter()
+            .map(|item| item.id.clone())
+            .filter(|id| !id.is_empty())
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.reminder_notice = Some("离线状态无法取消提醒".into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            for id in &ids {
+                let _ = net.execute(api::cancel_reminder(id), true).await;
+            }
+            let _ = this.update(cx, |app, cx| {
+                app.automod_notice = Some("已取消全部提醒".into());
                 app.refresh_reminders(cx);
                 cx.notify();
             });
