@@ -935,6 +935,8 @@ pub struct DiscordApp {
 
     // 服务器日程：活动表（含归属服务器）+ 面板显隐 + 状态筛选 + 选中项 + 操作提示。
     pub(crate) events: Vec<ServerEvent>,
+    /// 已派发过系统通知/提示音的本地活动通知键。
+    pub(crate) local_event_notified: HashSet<String>,
     pub(crate) show_events: bool,
     pub(crate) event_filter: EventFilter,
     pub(crate) selected_event: Option<String>,
@@ -3933,6 +3935,7 @@ impl DiscordApp {
             menu_message_point: None,
             show_pins: false,
             events: seed_events(),
+            local_event_notified: HashSet::new(),
             show_events: false,
             event_filter: EventFilter::All,
             selected_event: None,
@@ -7041,6 +7044,31 @@ impl DiscordApp {
                 self.ensure_channel_loaded(cx);
                 self.position_after_open(cx);
                 self.refresh_channel_read_states(cx);
+                true
+            }
+            "event" => {
+                let Some(event) = self
+                    .events
+                    .iter()
+                    .find(|event| event.id == id)
+                    .cloned()
+                else {
+                    return true;
+                };
+                let Some(server_index) = self
+                    .servers
+                    .iter()
+                    .position(|server| server.name == event.server)
+                else {
+                    return true;
+                };
+                self.open_event_notification(
+                    server_index,
+                    event.channel.clone(),
+                    Some(event.id.clone()),
+                    window,
+                    cx,
+                );
                 true
             }
             "dm" => {
@@ -31116,6 +31144,49 @@ impl DiscordApp {
         }
     }
 
+    /// 离线/演示本地活动通知：去重后触发提示音与桌面通知。
+    fn check_local_event_notifications(&mut self, cx: &mut Context<Self>) {
+        if self.is_online() || self.dnd_active() || self.servers.is_empty() {
+            return;
+        }
+        let mut fresh = Vec::new();
+        for (index, server) in self.servers.iter().enumerate() {
+            let items =
+                local_event_notifications(index, &server.name, server.color, &self.events);
+            for item in items {
+                let key = Self::notification_key(&item);
+                if self.local_event_notified.insert(key) {
+                    fresh.push(item);
+                }
+            }
+        }
+        if fresh.is_empty() {
+            return;
+        }
+        for item in fresh {
+            if self.notification_sound && self.notifications_on {
+                crate::ui::sound::play_message(
+                    self.output_volume as f32 / 100.0 * 0.7,
+                );
+            }
+            if self.desktop_notifications && self.notifications_on {
+                let target = match &item.target {
+                    NotificationTarget::Event { event_id, .. } => {
+                        Some(format!("event:{event_id}"))
+                    }
+                    _ => None,
+                };
+                self.maybe_desktop_notify(
+                    &item.title,
+                    "event",
+                    &item.body,
+                    target.as_deref(),
+                );
+            }
+        }
+        cx.notify();
+    }
+
     /// 系统通知：受「系统通知」「桌面通知」开关与免打扰控制。
     /// 有 terminal-notifier 时携带点击深链，点击后跳转到对应频道/私信。
     fn maybe_desktop_notify(
@@ -32078,6 +32149,7 @@ impl DiscordApp {
             self.dm_messages.clear();
             self.threads.clear();
             self.events.clear();
+            self.local_event_notified.clear();
             self.audit.clear();
             self.bans.clear();
             self.automod_rules.clear();
@@ -32525,6 +32597,7 @@ impl DiscordApp {
         self.selected_automod = None;
         self.automod_notice = None;
         self.events = seed_events();
+        self.local_event_notified.clear();
         self.show_events = false;
         self.event_filter = EventFilter::All;
         self.selected_event = None;
@@ -34633,6 +34706,7 @@ impl Render for DiscordApp {
         {
             self.set_theme(theme, window, cx);
         }
+        self.check_local_event_notifications(cx);
         // 内容有变化就顺手落盘；没有变化时这里只是序列化一次做比较。
         self.autosave();
         self.autosave_preferences();
