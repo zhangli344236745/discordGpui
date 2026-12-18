@@ -1565,6 +1565,8 @@ pub struct DiscordApp {
     pub(crate) voice_invite_search: Entity<InputState>,
     /// 最近成功邀请的好友（最新在前，最多 8 位）。
     pub(crate) voice_invite_recent: Vec<String>,
+    /// 当前语音会话中已成功邀请的好友。
+    pub(crate) voice_invite_sent: HashSet<String>,
     pub(crate) voice_recorder: Option<crate::voice::MicCaptureSession>,
     /// 设置页麦克风测试：独立录音、电平与回放。
     pub(crate) mic_test_session: Option<crate::voice::MicCaptureSession>,
@@ -2657,6 +2659,23 @@ pub(crate) fn remember_recent_invite(recent: &mut Vec<String>, name: &str) {
 /// 好友是否在当前语音成员名称列表中。
 pub(crate) fn friend_in_voice_members(members: &[String], name: &str) -> bool {
     members.iter().any(|member| member == name)
+}
+
+/// 邀请面板好友行动作文案键（按状态优先级）。
+pub(crate) fn voice_invite_action_label(
+    in_channel: bool,
+    sending: bool,
+    invited: bool,
+) -> &'static str {
+    if in_channel {
+        "已在频道"
+    } else if sending {
+        "正在发送邀请…"
+    } else if invited {
+        "已邀请"
+    } else {
+        "发送邀请"
+    }
 }
 
 /// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
@@ -4576,6 +4595,7 @@ impl DiscordApp {
             voice_invite_notice: None,
             voice_invite_search,
             voice_invite_recent: Vec::new(),
+            voice_invite_sent: HashSet::new(),
             voice_recorder: None,
             mic_test_session: None,
             mic_test_started: None,
@@ -7235,6 +7255,7 @@ impl DiscordApp {
         self.voice_invite_open = false;
         self.voice_invite_sending = None;
         self.voice_invite_notice = None;
+        self.voice_invite_sent.clear();
         if self.ptt_active || self.ptt_release_pending {
             self.ptt_active = false;
             self.ptt_release_pending = false;
@@ -19141,6 +19162,7 @@ impl DiscordApp {
             .map(|server| format!("{}/{}", server.name, channel))
             .and_then(|key| self.remote.channels.get(&key).cloned());
         self.voice_channel = Some((server_index, channel));
+        self.voice_invite_sent.clear();
         self.voice_channel_id = channel_id.clone();
         self.voice_room = None;
         self.voice_joined_at = Some(std::time::Instant::now());
@@ -19226,6 +19248,7 @@ impl DiscordApp {
         self.voice_invite_open = false;
         self.voice_invite_sending = None;
         self.voice_invite_notice = None;
+        self.voice_invite_sent.clear();
         self.ptt_active = false;
         self.ptt_release_pending = false;
         self.ptt_release_generation = self.ptt_release_generation.wrapping_add(1);
@@ -19878,6 +19901,7 @@ impl DiscordApp {
                 app.voice_invite_notice = Some(match outcome {
                     Ok(_) => {
                         remember_recent_invite(&mut app.voice_invite_recent, &friend);
+                        app.voice_invite_sent.insert(friend.clone());
                         format!("已向 {friend} 发送语音频道邀请")
                     }
                     Err(error) => format!("发送邀请失败：{error}"),
@@ -32770,6 +32794,7 @@ impl DiscordApp {
         self.events = seed_events();
         self.local_event_notified.clear();
         self.voice_invite_recent.clear();
+        self.voice_invite_sent.clear();
         self.show_events = false;
         self.event_filter = EventFilter::All;
         self.selected_event = None;
@@ -35351,6 +35376,15 @@ mod tests {
         assert_eq!(recent.iter().filter(|name| *name == "f5").count(), 1);
         remember_recent_invite(&mut recent, "  ");
         assert_eq!(recent.len(), 8);
+    }
+
+    #[test]
+    fn voice_invite_action_label_prioritizes_states() {
+        use super::voice_invite_action_label;
+        assert_eq!(voice_invite_action_label(true, true, true), "已在频道");
+        assert_eq!(voice_invite_action_label(false, true, true), "正在发送邀请…");
+        assert_eq!(voice_invite_action_label(false, false, true), "已邀请");
+        assert_eq!(voice_invite_action_label(false, false, false), "发送邀请");
     }
 
     #[test]
