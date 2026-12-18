@@ -2,7 +2,7 @@
 
 use gpui_kit::*;
 
-use crate::app::{CallMode, CallRange, DiscordApp};
+use crate::app::{CallMode, CallOutcomeFilter, CallRange, DiscordApp};
 use crate::ui::filter_chip;
 use crate::data::CallRecord;
 use crate::ui::theme::palette;
@@ -264,6 +264,23 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         app.call_history_range == range,
                         format!("call-range-{}", range.label()),
                         Box::new(move |this, _, cx| this.set_call_history_range(range, cx)),
+                        cx,
+                    )
+                })),
+        )
+        .child(
+            h_flex()
+                .gap_1()
+                .px_1()
+                .flex_wrap()
+                .children(CallOutcomeFilter::ALL.into_iter().map(|outcome| {
+                    filter_chip(
+                        crate::i18n::t(outcome.label()),
+                        app.call_history_outcome == outcome,
+                        format!("call-outcome-{}", outcome.label()),
+                        Box::new(move |this, _, cx| {
+                            this.set_call_history_outcome(outcome, cx);
+                        }),
                         cx,
                     )
                 })),

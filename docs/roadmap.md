@@ -191,6 +191,7 @@
 | M173 | 日程面板英文动态文案 | Event Panel i18n | `event-i18n-polish` | ✅ 已完成 |
 | M174 | 日程活动分类筛选 | Event Category Filter | `event-category-filter` | ✅ 已完成 |
 | M175 | 活动信息复制分享与双语时间 | Event Copy Summary | `event-copy-summary` | ✅ 已完成 |
+| M176 | 通话记录结果筛选 | Call History Outcome Filter | `call-history-outcome-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1162,6 +1163,11 @@
 
 - 活动卡片新增复制图标按钮，写入含标题、状态、时间、地点、发起人、时长与描述的剪贴板摘要并提示已复制。
 - 活动相对时间标签与分享摘要接入中英文；英文摘要使用 `[Event]`、英文状态/分类与英文相对时间。
+
+### M176 通话记录结果筛选（完成）
+
+- 通话记录面板新增全部/已接通/未接来电/已拒绝/已取消结果筛选，与时间范围、搜索、CSV 导出共同生效。
+- 补充结果筛选匹配纯函数测试与英文文案。
 
 
 

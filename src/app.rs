@@ -792,6 +792,46 @@ impl CallRange {
     }
 }
 
+/// 通话记录结果筛选：全部 / 已接通 / 未接来电 / 已拒绝 / 已取消。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallOutcomeFilter {
+    All,
+    Connected,
+    Missed,
+    Declined,
+    Cancelled,
+}
+
+impl CallOutcomeFilter {
+    pub(crate) const ALL: [CallOutcomeFilter; 5] = [
+        CallOutcomeFilter::All,
+        CallOutcomeFilter::Connected,
+        CallOutcomeFilter::Missed,
+        CallOutcomeFilter::Declined,
+        CallOutcomeFilter::Cancelled,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            CallOutcomeFilter::All => "全部",
+            CallOutcomeFilter::Connected => "已接通",
+            CallOutcomeFilter::Missed => "未接来电",
+            CallOutcomeFilter::Declined => "已拒绝",
+            CallOutcomeFilter::Cancelled => "已取消",
+        }
+    }
+
+    pub(crate) fn matches(self, outcome: &str) -> bool {
+        match self {
+            CallOutcomeFilter::All => true,
+            CallOutcomeFilter::Connected => outcome == "connected",
+            CallOutcomeFilter::Missed => outcome == "missed",
+            CallOutcomeFilter::Declined => outcome == "declined",
+            CallOutcomeFilter::Cancelled => outcome == "cancelled",
+        }
+    }
+}
+
 /// 审计时间范围：全部 / 近 24 小时 / 近 7 天 / 近 30 天。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AuditRange {
@@ -1709,6 +1749,7 @@ pub struct DiscordApp {
     pub(crate) call_history: Vec<crate::data::CallRecord>,
     pub(crate) call_history_notice: Option<String>,
     pub(crate) call_history_range: CallRange,
+    pub(crate) call_history_outcome: CallOutcomeFilter,
     pub(crate) call_history_search: Entity<InputState>,
     pub(crate) call_history_query: String,
     pub(crate) show_call_history: bool,
@@ -4934,6 +4975,7 @@ impl DiscordApp {
             call_history: Vec::new(),
             call_history_notice: None,
             call_history_range: CallRange::All,
+            call_history_outcome: CallOutcomeFilter::All,
             call_history_query: String::new(),
             show_call_history: false,
             commands_by_server: HashMap::new(),
@@ -21157,10 +21199,20 @@ impl DiscordApp {
                 self.call_history_range
                     .seconds()
                     .is_none_or(|limit| now.saturating_sub(record.at) <= limit)
+                    && self.call_history_outcome.matches(&record.outcome)
                     && (self.call_history_query.is_empty()
                         || record.friend.to_lowercase().contains(&self.call_history_query))
             })
             .collect()
+    }
+
+    pub(crate) fn set_call_history_outcome(
+        &mut self,
+        outcome: CallOutcomeFilter,
+        cx: &mut Context<Self>,
+    ) {
+        self.call_history_outcome = outcome;
+        cx.notify();
     }
 
     pub(crate) fn set_call_history_range(
@@ -36113,6 +36165,20 @@ mod tests {
         assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
         assert!(ptt_binding_matches("x", "X", false, false, false, false));
         assert!(!ptt_binding_matches("x", "x", true, false, false, false));
+    }
+
+    #[test]
+    fn call_outcome_filter_matches_outcomes() {
+        use super::CallOutcomeFilter;
+        assert!(CallOutcomeFilter::All.matches("connected"));
+        assert!(CallOutcomeFilter::All.matches("unknown"));
+        assert!(CallOutcomeFilter::Connected.matches("connected"));
+        assert!(!CallOutcomeFilter::Connected.matches("missed"));
+        assert!(CallOutcomeFilter::Missed.matches("missed"));
+        assert!(!CallOutcomeFilter::Missed.matches("declined"));
+        assert!(CallOutcomeFilter::Declined.matches("declined"));
+        assert!(CallOutcomeFilter::Cancelled.matches("cancelled"));
+        assert_eq!(CallOutcomeFilter::Missed.label(), "未接来电");
     }
 
     #[test]
