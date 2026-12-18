@@ -95,8 +95,11 @@ fn render_text(
                         })
                         .child(format!("@{name}"))
                         .id(mention_id)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_profile(name, cx);
+                        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                            let position = event.position();
+                            let x: f32 = position.x.into();
+                            let y: f32 = position.y.into();
+                            this.toggle_profile_at(name, x, y, cx);
                             cx.notify();
                         })),
                 );
@@ -564,8 +567,11 @@ fn call_card(
                     })
                     .id(format!("call-summary-person-{index}-{offset}"))
                     .child(label)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.toggle_profile(target, cx);
+                    .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                        let position = event.position();
+                        let x: f32 = position.x.into();
+                        let y: f32 = position.y.into();
+                        this.toggle_profile_at(target, x, y, cx);
                         cx.notify();
                     })),
             );
@@ -1814,8 +1820,11 @@ fn message_row(
                             .hover(|el| el.underline())
                             .child(message.author)
                             .id(format!("msg-author-{index}"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.toggle_profile(author_name, cx);
+                            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                                let position = event.position();
+                                let x: f32 = position.x.into();
+                                let y: f32 = position.y.into();
+                                this.toggle_profile_at(author_name, x, y, cx);
                                 cx.notify();
                             })),
                     )

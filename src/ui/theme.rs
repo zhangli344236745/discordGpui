@@ -39,7 +39,7 @@ pub mod palette {
     tokens! {
         // 品牌色与语义色
         accent = 0x5865f2 => 0x5865f2,
-        accent_hover = 0x3ba55c => 0x4752c4,
+        accent_hover = 0x4752c4 => 0x4752c4,
         success = 0x57f287 => 0x248046,
         danger = 0xf23f43 => 0xd83c3f,
         online = 0x23a55a => 0x23a55a,

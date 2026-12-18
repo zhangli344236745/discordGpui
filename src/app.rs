@@ -930,6 +930,8 @@ pub struct DiscordApp {
     pub(crate) mention_candidates: Vec<&'static str>,
 
     pub(crate) profile_target: Option<&'static str>,
+    /// 资料卡锚点（窗口坐标，点击头像/名字时的光标位置），用于把卡片弹在点击处旁边。
+    pub(crate) profile_anchor: Option<(f32, f32)>,
     pub(crate) menu_message: Option<usize>,
     /// 消息菜单的光标锚点：Some 表示根级浮层（右键），None 表示挂在消息行内（省略号入口）。
     pub(crate) menu_message_point: Option<(f32, f32)>,
@@ -4156,6 +4158,7 @@ impl DiscordApp {
             emoji_candidates: Vec::new(),
             mention_candidates: Vec::new(),
             profile_target: None,
+            profile_anchor: None,
             menu_message: None,
             menu_message_point: None,
             show_pins: false,
@@ -13168,15 +13171,34 @@ impl DiscordApp {
     // -----------------------------------------------------------------------
 
     /// 打开某个用户的资料卡；重复点击同一人则关闭。
+    /// 无光标锚点（如资料卡内切换共同好友）时沿用当前锚点。
     pub(crate) fn toggle_profile(&mut self, name: &'static str, cx: &mut Context<Self>) {
+        let anchor = self.profile_anchor.unwrap_or((120., 120.));
+        self.set_profile_toggle(name, anchor, cx);
+    }
+
+    /// 在点击位置（窗口坐标）旁打开资料卡；重复点击同一人则关闭。
+    pub(crate) fn toggle_profile_at(
+        &mut self,
+        name: &'static str,
+        x: f32,
+        y: f32,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_profile_toggle(name, (x, y), cx);
+    }
+
+    fn set_profile_toggle(
+        &mut self,
+        name: &'static str,
+        anchor: (f32, f32),
+        cx: &mut Context<Self>,
+    ) {
         if self.profile_target == Some(name) {
-            self.profile_target = None;
-            self.profile_mutual_servers.clear();
-            self.profile_mutual_friends.clear();
-            self.profile_mutual_dms = 0;
-            self.profile_mutual_loaded = false;
+            self.close_profile();
         } else {
             self.profile_target = Some(name);
+            self.profile_anchor = Some(anchor);
             self.close_message_menu();
             self.show_pins = false;
             self.refresh_profile_mutual(cx);
@@ -13185,6 +13207,7 @@ impl DiscordApp {
 
     pub(crate) fn close_profile(&mut self) {
         self.profile_target = None;
+        self.profile_anchor = None;
         self.profile_mutual_servers.clear();
         self.profile_mutual_friends.clear();
         self.profile_mutual_dms = 0;
@@ -21529,7 +21552,11 @@ impl DiscordApp {
             return;
         };
         self.member_menu = None;
-        self.toggle_profile(menu.name, cx);
+        let anchor = match menu.anchor {
+            MenuAnchor::Point(x, y) => (x, y),
+            MenuAnchor::Header => (120., 120.),
+        };
+        self.toggle_profile_at(menu.name, anchor.0, anchor.1, cx);
         cx.notify();
     }
 
@@ -34983,7 +35010,7 @@ impl DiscordApp {
 
 impl DiscordApp {
     /// 主界面骨架（设置页打开时不渲染）。
-    fn render_main(&mut self, cx: &mut Context<Self>) -> Div {
+    fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let view_mode = self.view_mode;
 
         // 话题面板只在服务器 / 私信聊天区有意义，探索页不渲染。
@@ -35058,7 +35085,7 @@ impl DiscordApp {
             .child(main)
             .when(show_members, |el| el.child(member_list::render(self, cx)))
             .when(self.profile_target.is_some(), |el| {
-                el.child(profile_card::render(self, cx))
+                el.child(profile_card::render(self, window, cx))
             })
             .when(self.show_pins && view_mode != ViewMode::Friends, |el| {
                 el.child(chat::pinned_panel::render(self, cx))
@@ -35238,7 +35265,7 @@ impl Render for DiscordApp {
         } else if self.show_settings {
             settings::render(self, cx).into_any_element()
         } else {
-            self.render_main(cx).into_any_element()
+            self.render_main(window, cx).into_any_element()
         };
 
         let root_focus = self.root_focus.clone();

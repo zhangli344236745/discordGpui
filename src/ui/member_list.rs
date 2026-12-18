@@ -32,8 +32,11 @@ fn member_row(
         .rounded(px(4.))
         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
         .id(member_id)
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.toggle_profile(member_name, cx);
+        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+            let position = event.position();
+            let x: f32 = position.x.into();
+            let y: f32 = position.y.into();
+            this.toggle_profile_at(member_name, x, y, cx);
             cx.notify();
         }))
         // 右键打开成员上下文菜单，菜单跟着光标位置展开。
