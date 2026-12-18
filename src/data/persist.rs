@@ -179,6 +179,8 @@ pub struct Preferences {
     #[serde(default)]
     pub push_to_talk_release_ms: Option<u32>,
     #[serde(default)]
+    pub voice_recent_invites: Option<Vec<String>>,
+    #[serde(default)]
     pub noise_suppression: Option<bool>,
     #[serde(default)]
     pub echo_cancellation: Option<bool>,
@@ -988,6 +990,7 @@ mod tests {
             input_sensitivity: Some(70),
             push_to_talk_key: Some("b".into()),
             push_to_talk_release_ms: Some(500),
+            voice_recent_invites: Some(vec!["Nova".into(), "小满".into()]),
             soundboard_muted: Some(true),
             soundboard_volume: Some(60),
             audio_input_device_id: Some("in-1".into()),
@@ -1001,6 +1004,10 @@ mod tests {
         assert_eq!(back.input_sensitivity, Some(70));
         assert_eq!(back.push_to_talk_key.as_deref(), Some("b"));
         assert_eq!(back.push_to_talk_release_ms, Some(500));
+        assert_eq!(
+            back.voice_recent_invites.as_deref(),
+            Some(&["Nova".to_string(), "小满".to_string()][..])
+        );
         assert_eq!(back.soundboard_muted, Some(true));
         assert_eq!(back.soundboard_volume, Some(60));
         assert_eq!(back.audio_input_device_id.as_deref(), Some("in-1"));

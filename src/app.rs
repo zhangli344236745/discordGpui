@@ -1561,6 +1561,8 @@ pub struct DiscordApp {
     pub(crate) voice_invite_sending: Option<String>,
     pub(crate) voice_invite_notice: Option<String>,
     pub(crate) voice_invite_search: Entity<InputState>,
+    /// 最近成功邀请的好友（最新在前，最多 8 位）。
+    pub(crate) voice_invite_recent: Vec<String>,
     pub(crate) voice_recorder: Option<crate::voice::MicCaptureSession>,
     /// 设置页麦克风测试：独立录音、电平与回放。
     pub(crate) mic_test_session: Option<crate::voice::MicCaptureSession>,
@@ -2553,6 +2555,17 @@ pub(crate) fn ptt_key_label(key: &str) -> &'static str {
         "t" => "T",
         _ => "V",
     }
+}
+
+/// 记录最近邀请好友：去重后插入首位，最多保留 8 位。
+pub(crate) fn remember_recent_invite(recent: &mut Vec<String>, name: &str) {
+    let name = name.trim();
+    if name.is_empty() {
+        return;
+    }
+    recent.retain(|item| item != name);
+    recent.insert(0, name.to_string());
+    recent.truncate(8);
 }
 
 /// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
@@ -4470,6 +4483,7 @@ impl DiscordApp {
             voice_invite_sending: None,
             voice_invite_notice: None,
             voice_invite_search,
+            voice_invite_recent: Vec::new(),
             voice_recorder: None,
             mic_test_session: None,
             mic_test_started: None,
@@ -7804,6 +7818,14 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.push_to_talk_release_ms {
             self.push_to_talk_release_ms = normalize_ptt_release_ms(value);
+            applied += 1;
+        }
+        if let Some(value) = prefs.voice_recent_invites.as_deref() {
+            let mut recent = Vec::new();
+            for name in value.iter().rev() {
+                remember_recent_invite(&mut recent, name);
+            }
+            self.voice_invite_recent = recent;
             applied += 1;
         }
         if let Some(value) = prefs.noise_suppression {
@@ -19709,7 +19731,10 @@ impl DiscordApp {
             let _ = this.update(cx, |app, cx| {
                 app.voice_invite_sending = None;
                 app.voice_invite_notice = Some(match outcome {
-                    Ok(_) => format!("已向 {friend} 发送语音频道邀请"),
+                    Ok(_) => {
+                        remember_recent_invite(&mut app.voice_invite_recent, &friend);
+                        format!("已向 {friend} 发送语音频道邀请")
+                    }
                     Err(error) => format!("发送邀请失败：{error}"),
                 });
                 cx.notify();
@@ -32598,6 +32623,7 @@ impl DiscordApp {
         self.automod_notice = None;
         self.events = seed_events();
         self.local_event_notified.clear();
+        self.voice_invite_recent.clear();
         self.show_events = false;
         self.event_filter = EventFilter::All;
         self.selected_event = None;
@@ -32686,6 +32712,7 @@ impl DiscordApp {
             push_to_talk: Some(self.push_to_talk),
             push_to_talk_key: Some(self.push_to_talk_key.clone()),
             push_to_talk_release_ms: Some(self.push_to_talk_release_ms),
+            voice_recent_invites: Some(self.voice_invite_recent.clone()),
             noise_suppression: Some(self.noise_suppression),
             echo_cancellation: Some(self.echo_cancellation),
             auto_gain_control: Some(self.auto_gain_control),
@@ -35160,6 +35187,23 @@ mod tests {
         assert_eq!(next_ptt_release_ms(500), 1000);
         assert_eq!(next_ptt_release_ms(1000), 0);
         assert_eq!(ptt_release_label(500), "500 ms");
+    }
+
+    #[test]
+    fn recent_invites_dedupe_and_cap_at_eight() {
+        use super::remember_recent_invite;
+        let mut recent = Vec::new();
+        for index in 0..10 {
+            remember_recent_invite(&mut recent, &format!("f{index}"));
+        }
+        assert_eq!(recent.len(), 8);
+        assert_eq!(recent[0], "f9");
+        assert_eq!(recent[7], "f2");
+        remember_recent_invite(&mut recent, "f5");
+        assert_eq!(recent[0], "f5");
+        assert_eq!(recent.iter().filter(|name| *name == "f5").count(), 1);
+        remember_recent_invite(&mut recent, "  ");
+        assert_eq!(recent.len(), 8);
     }
 
     #[test]

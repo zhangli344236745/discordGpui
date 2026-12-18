@@ -938,6 +938,43 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .w_full(),
                             ),
                     )
+                    .when(!app.voice_invite_recent.is_empty(), |el| {
+                        let mut chips = h_flex().flex_wrap().gap_1();
+                        for (index, name) in app.voice_invite_recent.iter().take(5).enumerate() {
+                            let target = name.clone();
+                            chips = chips.child(
+                                div()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .hover(|el| {
+                                        el.bg(rgb(palette::bg_channel_hover()))
+                                            .text_color(rgb(palette::text_primary()))
+                                    })
+                                    .child(name.clone())
+                                    .id(format!("voice-invite-recent-{index}"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.invite_friend_to_voice(target.clone(), cx);
+                                    })),
+                            );
+                        }
+                        el.child(
+                            h_flex()
+                                .w_full()
+                                .gap_1()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(crate::i18n::t("最近邀请")),
+                                )
+                                .child(chips),
+                        )
+                    })
                     .when(app.voice_invite_notice.is_some(), |el| {
                         el.child(
                             div()
