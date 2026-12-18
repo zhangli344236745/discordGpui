@@ -201,6 +201,10 @@ pub struct Preferences {
     #[serde(default)]
     pub soundboard_volume: Option<u8>,
     #[serde(default)]
+    pub soundboard_favorites: Option<Vec<String>>,
+    #[serde(default)]
+    pub soundboard_recent: Option<Vec<String>>,
+    #[serde(default)]
     pub audio_input_device_id: Option<String>,
     #[serde(default)]
     pub audio_input_device_name: Option<String>,
@@ -993,6 +997,8 @@ mod tests {
             voice_recent_invites: Some(vec!["Nova".into(), "小满".into()]),
             soundboard_muted: Some(true),
             soundboard_volume: Some(60),
+            soundboard_favorites: Some(vec!["s1".into()]),
+            soundboard_recent: Some(vec!["s2".into(), "s1".into()]),
             audio_input_device_id: Some("in-1".into()),
             audio_input_device_name: Some("内置麦克风".into()),
             audio_output_device_id: Some("out-1".into()),
@@ -1010,6 +1016,14 @@ mod tests {
         );
         assert_eq!(back.soundboard_muted, Some(true));
         assert_eq!(back.soundboard_volume, Some(60));
+        assert_eq!(
+            back.soundboard_favorites.as_deref(),
+            Some(&["s1".to_string()][..])
+        );
+        assert_eq!(
+            back.soundboard_recent.as_deref(),
+            Some(&["s2".to_string(), "s1".to_string()][..])
+        );
         assert_eq!(back.audio_input_device_id.as_deref(), Some("in-1"));
         assert_eq!(back.audio_input_device_name.as_deref(), Some("内置麦克风"));
         assert_eq!(back.audio_output_device_id.as_deref(), Some("out-1"));

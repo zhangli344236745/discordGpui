@@ -738,6 +738,33 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             let soundboard_has_match = app.soundboard_sounds.iter().any(|sound| {
                 crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
             });
+            let favorite_items: Vec<(usize, String)> = app
+                .soundboard_sounds
+                .iter()
+                .enumerate()
+                .filter(|(_, sound)| {
+                    app.soundboard_favorites.contains(&sound.id)
+                        && crate::app::soundboard_sound_matches(
+                            &sound.name,
+                            &soundboard_query,
+                        )
+                })
+                .map(|(index, sound)| (index, sound.name.clone()))
+                .collect();
+            let recent_items: Vec<(usize, String)> = app
+                .soundboard_recent
+                .iter()
+                .filter_map(|id| {
+                    app.soundboard_sounds
+                        .iter()
+                        .position(|sound| &sound.id == id)
+                })
+                .filter_map(|index| {
+                    let sound = &app.soundboard_sounds[index];
+                    crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
+                        .then(|| (index, sound.name.clone()))
+                })
+                .collect();
             let mut grid = h_flex().flex_wrap().gap_1();
             for (index, sound) in app
                 .soundboard_sounds
@@ -747,23 +774,51 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
                 })
             {
+                let sound_id = sound.id.clone();
+                let favorite = app.soundboard_favorites.contains(&sound.id);
                 grid = grid.child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(4.))
-                        .bg(rgb(palette::bg_rail()))
-                        .text_size(px(10.5))
-                        .text_color(rgb(palette::text_secondary()))
-                        .hover(|el| {
-                            el.bg(rgb(palette::bg_channel_hover()))
-                                .text_color(rgb(palette::text_primary()))
-                        })
-                        .id(format!("voice-soundboard-{index}"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.play_soundboard(index, cx);
-                        }))
-                        .child(format!("♪ {}", sound.name)),
+                    h_flex()
+                        .gap_0p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_rail()))
+                                .text_size(px(10.5))
+                                .text_color(rgb(palette::text_secondary()))
+                                .hover(|el| {
+                                    el.bg(rgb(palette::bg_channel_hover()))
+                                        .text_color(rgb(palette::text_primary()))
+                                })
+                                .id(format!("voice-soundboard-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.play_soundboard(index, cx);
+                                }))
+                                .child(format!("♪ {}", sound.name)),
+                        )
+                        .child(
+                            div()
+                                .w(px(20.))
+                                .h(px(24.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(4.))
+                                .text_size(px(11.))
+                                .text_color(rgb(if favorite {
+                                    palette::accent()
+                                } else {
+                                    palette::text_dim()
+                                }))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .child(if favorite { "★" } else { "☆" })
+                                .id(format!("voice-soundboard-fav-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.toggle_soundboard_favorite(sound_id.clone(), cx);
+                                })),
+                        ),
                 );
             }
             if app.soundboard_sounds.is_empty() {
@@ -860,6 +915,78 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 .w_full(),
                             ),
                     )
+                    .when(!favorite_items.is_empty(), |el| {
+                        let mut row = h_flex().flex_wrap().gap_1();
+                        for (index, name) in favorite_items {
+                            row = row.child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .hover(|el| {
+                                        el.bg(rgb(palette::bg_channel_hover()))
+                                            .text_color(rgb(palette::text_primary()))
+                                    })
+                                    .child(format!("★ {name}"))
+                                    .id(format!("voice-soundboard-favorite-{index}"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.play_soundboard(index, cx);
+                                    })),
+                            );
+                        }
+                        el.child(
+                            h_flex()
+                                .w_full()
+                                .gap_1()
+                                .items_start()
+                                .child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(crate::i18n::t("收藏")),
+                                )
+                                .child(row),
+                        )
+                    })
+                    .when(!recent_items.is_empty(), |el| {
+                        let mut row = h_flex().flex_wrap().gap_1();
+                        for (index, name) in recent_items {
+                            row = row.child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(10.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .hover(|el| {
+                                        el.bg(rgb(palette::bg_channel_hover()))
+                                            .text_color(rgb(palette::text_primary()))
+                                    })
+                                    .child(format!("♪ {name}"))
+                                    .id(format!("voice-soundboard-recent-{index}"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.play_soundboard(index, cx);
+                                    })),
+                            );
+                        }
+                        el.child(
+                            h_flex()
+                                .w_full()
+                                .gap_1()
+                                .items_start()
+                                .child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(crate::i18n::t("最近播放")),
+                                )
+                                .child(row),
+                        )
+                    })
                     .child(grid)
                     .when(app.soundboard_notice.is_some(), |el| {
                         el.child(

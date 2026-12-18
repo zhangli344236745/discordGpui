@@ -180,6 +180,7 @@
 | M162 | 活动提醒自定义分钟数 | Event Reminder Custom | `event-reminder-custom` | ✅ 已完成 |
 | M163 | 语音邀请一键邀请全部在线好友 | Voice Invite Batch | `voice-invite-batch` | ✅ 已完成 |
 | M164 | 音板面板音效搜索 | Soundboard Search | `voice-soundboard-search` | ✅ 已完成 |
+| M165 | 音板收藏与最近播放 | Soundboard Favorites & Recent | `voice-soundboard-favorites` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1096,6 +1097,11 @@
 
 - 语音房间音板面板新增「搜索音效」输入框，按音效名称不区分大小写过滤并即时刷新，播放仍对应原音效索引。
 - 无匹配时显示「没有匹配的音效」，无音效时保留上传提示。
+
+### M165 音板收藏与最近播放（完成）
+
+- 音效 chip 新增 ☆/★ 收藏切换并持久化 `soundboard_favorites`；播放成功启动时记录最近播放（去重、最多 5 个）并持久化 `soundboard_recent`。
+- 音板面板新增「收藏」「最近播放」快捷区，受搜索词过滤，点击播放对应原音效；无字段旧偏好默认空列表。
 
 
 

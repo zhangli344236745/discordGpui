@@ -1560,6 +1560,8 @@ pub struct DiscordApp {
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
     pub(crate) soundboard_search: Entity<InputState>,
+    pub(crate) soundboard_favorites: Vec<String>,
+    pub(crate) soundboard_recent: Vec<String>,
     pub(crate) voice_invite_open: bool,
     pub(crate) voice_invite_sending: Option<String>,
     pub(crate) voice_invite_notice: Option<String>,
@@ -2699,6 +2701,30 @@ pub(crate) fn voice_invite_batch_message(sent: usize, failed: usize, english: bo
     } else {
         format!("已向 {sent} 位好友发送邀请，{failed} 位失败")
     }
+}
+
+/// 切换音板收藏：存在则移除，否则追加；空 ID 忽略。
+pub(crate) fn toggle_soundboard_favorite(favorites: &mut Vec<String>, id: &str) {
+    let id = id.trim();
+    if id.is_empty() {
+        return;
+    }
+    if let Some(index) = favorites.iter().position(|item| item == id) {
+        favorites.remove(index);
+    } else {
+        favorites.push(id.to_string());
+    }
+}
+
+/// 记录最近播放音效：去重后插入首位，最多 5 个。
+pub(crate) fn remember_recent_sound(recent: &mut Vec<String>, id: &str) {
+    let id = id.trim();
+    if id.is_empty() {
+        return;
+    }
+    recent.retain(|item| item != id);
+    recent.insert(0, id.to_string());
+    recent.truncate(5);
 }
 
 /// 音板搜索匹配（不区分大小写，空查询匹配全部）。
@@ -4644,6 +4670,8 @@ impl DiscordApp {
             soundboard_open: false,
             soundboard_notice: None,
             soundboard_search,
+            soundboard_favorites: Vec::new(),
+            soundboard_recent: Vec::new(),
             voice_invite_open: false,
             voice_invite_sending: None,
             voice_invite_notice: None,
@@ -8033,6 +8061,25 @@ impl DiscordApp {
         }
         if let Some(value) = prefs.soundboard_volume {
             self.soundboard_volume = Self::clamp_volume(value as i16);
+            applied += 1;
+        }
+        if let Some(value) = prefs.soundboard_favorites.as_deref() {
+            let mut favorites = Vec::new();
+            for id in value {
+                let id = id.trim();
+                if !id.is_empty() && !favorites.iter().any(|item| item == id) {
+                    favorites.push(id.to_string());
+                }
+            }
+            self.soundboard_favorites = favorites;
+            applied += 1;
+        }
+        if let Some(value) = prefs.soundboard_recent.as_deref() {
+            let mut recent = Vec::new();
+            for id in value.iter().rev() {
+                remember_recent_sound(&mut recent, id);
+            }
+            self.soundboard_recent = recent;
             applied += 1;
         }
         if let Some(value) = prefs.audio_input_device_id.as_deref()
@@ -19862,6 +19909,15 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn toggle_soundboard_favorite(
+        &mut self,
+        id: String,
+        cx: &mut Context<Self>,
+    ) {
+        toggle_soundboard_favorite(&mut self.soundboard_favorites, &id);
+        cx.notify();
+    }
+
     /// 好友是否已经连接在当前语音频道。
     pub(crate) fn voice_friend_in_channel(&self, name: &str) -> bool {
         if self.voice_channel.is_none() {
@@ -20156,6 +20212,7 @@ impl DiscordApp {
         sound: &crate::net::dto::SoundboardSoundDto,
         cx: &mut Context<Self>,
     ) {
+        remember_recent_sound(&mut self.soundboard_recent, &sound.id);
         if let Some(handle) = &self.voice_handle {
             let _ = handle
                 .commands
@@ -33097,6 +33154,8 @@ impl DiscordApp {
             output_volume: Some(self.output_volume),
             soundboard_muted: Some(self.soundboard_muted),
             soundboard_volume: Some(self.soundboard_volume),
+            soundboard_favorites: Some(self.soundboard_favorites.clone()),
+            soundboard_recent: Some(self.soundboard_recent.clone()),
             audio_input_device_id: self.voice_input_device.as_ref().map(|(id, _)| id.clone()),
             audio_input_device_name: self
                 .voice_input_device
@@ -35619,6 +35678,31 @@ mod tests {
         assert!(friend_in_voice_members(&members, "小满"));
         assert!(!friend_in_voice_members(&members, "Lin"));
         assert!(!friend_in_voice_members(&[], "Nova"));
+    }
+
+    #[test]
+    fn soundboard_favorites_and_recent_helpers() {
+        use super::{remember_recent_sound, toggle_soundboard_favorite};
+        let mut favorites = Vec::new();
+        toggle_soundboard_favorite(&mut favorites, "s1");
+        toggle_soundboard_favorite(&mut favorites, "s2");
+        toggle_soundboard_favorite(&mut favorites, "s1");
+        assert_eq!(favorites, vec!["s2".to_string()]);
+        toggle_soundboard_favorite(&mut favorites, "  ");
+        assert_eq!(favorites.len(), 1);
+
+        let mut recent = Vec::new();
+        for id in ["s1", "s2", "s3", "s4", "s5", "s6"] {
+            remember_recent_sound(&mut recent, id);
+        }
+        assert_eq!(recent.len(), 5);
+        assert_eq!(recent[0], "s6");
+        assert_eq!(recent[4], "s2");
+        remember_recent_sound(&mut recent, "s4");
+        assert_eq!(recent[0], "s4");
+        assert_eq!(recent.iter().filter(|item| *item == "s4").count(), 1);
+        remember_recent_sound(&mut recent, "");
+        assert_eq!(recent.len(), 5);
     }
 
     #[test]
