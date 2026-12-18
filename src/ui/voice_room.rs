@@ -734,8 +734,19 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             )
         })
         .when(app.soundboard_open && app.voice_can_soundboard, |el| {
+            let soundboard_query = app.soundboard_search.read(cx).value().trim().to_string();
+            let soundboard_has_match = app.soundboard_sounds.iter().any(|sound| {
+                crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
+            });
             let mut grid = h_flex().flex_wrap().gap_1();
-            for (index, sound) in app.soundboard_sounds.iter().enumerate() {
+            for (index, sound) in app
+                .soundboard_sounds
+                .iter()
+                .enumerate()
+                .filter(|(_, sound)| {
+                    crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
+                })
+            {
                 grid = grid.child(
                     div()
                         .px_2()
@@ -761,6 +772,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .text_size(px(10.))
                         .text_color(rgb(palette::text_dim()))
                         .child(crate::i18n::t("暂无音效，可在服务器设置 → 音板上传")),
+                );
+            } else if !soundboard_has_match {
+                grid = grid.child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("没有匹配的音效")),
                 );
             }
             el.child(
@@ -825,6 +843,21 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                         }),
                                         cx,
                                     )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_composer()))
+                            .border_1()
+                            .border_color(rgb(palette::border_default()))
+                            .child(
+                                <Input as Sizable>::with_size(
+                                    Input::new(&app.soundboard_search),
+                                    Size::Small,
+                                )
+                                .w_full(),
                             ),
                     )
                     .child(grid)

@@ -1559,6 +1559,7 @@ pub struct DiscordApp {
     pub(crate) soundboard_sounds: Vec<crate::net::dto::SoundboardSoundDto>,
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
+    pub(crate) soundboard_search: Entity<InputState>,
     pub(crate) voice_invite_open: bool,
     pub(crate) voice_invite_sending: Option<String>,
     pub(crate) voice_invite_notice: Option<String>,
@@ -2700,6 +2701,12 @@ pub(crate) fn voice_invite_batch_message(sent: usize, failed: usize, english: bo
     }
 }
 
+/// 音板搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn soundboard_sound_matches(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
 /// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn invite_friend_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -3437,6 +3444,8 @@ impl DiscordApp {
         let event_search_input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索活动…"));
         let voice_invite_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
+        let soundboard_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索音效"));
         let event_title_edit = cx.new(|cx| InputState::new(window, cx).placeholder("活动标题"));
         let event_desc_edit = cx.new(|cx| InputState::new(window, cx).placeholder("简单介绍一下这个活动…"));
         // 论坛：搜索 / 发帖标题正文标签 / 回帖输入。
@@ -3989,6 +3998,12 @@ impl DiscordApp {
         })
         .detach();
         cx.subscribe_in(&voice_invite_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&soundboard_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -4628,6 +4643,7 @@ impl DiscordApp {
             soundboard_sounds: Vec::new(),
             soundboard_open: false,
             soundboard_notice: None,
+            soundboard_search,
             voice_invite_open: false,
             voice_invite_sending: None,
             voice_invite_notice: None,
@@ -35603,6 +35619,15 @@ mod tests {
         assert!(friend_in_voice_members(&members, "小满"));
         assert!(!friend_in_voice_members(&members, "Lin"));
         assert!(!friend_in_voice_members(&[], "Nova"));
+    }
+
+    #[test]
+    fn soundboard_search_matches_names() {
+        use super::soundboard_sound_matches;
+        assert!(soundboard_sound_matches("Ding", ""));
+        assert!(soundboard_sound_matches("Ding", "  din "));
+        assert!(soundboard_sound_matches("掌声", "掌"));
+        assert!(!soundboard_sound_matches("Ding", "boom"));
     }
 
     #[test]

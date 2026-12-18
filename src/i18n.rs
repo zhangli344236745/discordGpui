@@ -1146,6 +1146,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "暂无好友可邀请" => "No friends to invite",
         "搜索好友" => "Search friends",
         "没有匹配的好友" => "No matching friends",
+        "搜索音效" => "Search sounds",
+        "没有匹配的音效" => "No matching sounds",
         "最近邀请" => "Recent invites",
         "提前 5 分钟" => "5 minutes before",
         "提前 2 小时" => "2 hours before",
