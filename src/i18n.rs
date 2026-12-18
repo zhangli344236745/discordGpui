@@ -685,6 +685,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "明天" => "Tomorrow",
         "3 天" => "3 days",
         "请输入 1–10080 分钟" => "Enter 1–10080 minutes",
+        "清空最近" => "Clear recent",
         "全部取消" => "Cancel all",
         "已取消全部提醒" => "All reminders canceled",
         "离线状态无法取消提醒" => "Reminders cannot be canceled while offline",

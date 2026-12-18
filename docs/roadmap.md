@@ -185,6 +185,7 @@
 | M167 | 消息提醒预设扩展与自定义分钟 | Message Reminder Presets | `message-reminder-presets` | ✅ 已完成 |
 | M168 | 语音邀请仅看在线筛选 | Voice Invite Online Filter | `voice-invite-online-filter` | ✅ 已完成 |
 | M169 | 消息提醒回车提交与全部取消 | Message Reminder UX | `message-reminder-ux` | ✅ 已完成 |
+| M170 | 语音邀请汇总与最近记录清空 | Voice Invite Summary | `voice-invite-summary` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1126,6 +1127,11 @@
 
 - 自定义提醒分钟输入支持回车创建，输入变化时清除旧错误提示。
 - 提醒浮层「待处理提醒」标题旁新增「全部取消」，逐个调用取消接口后刷新列表；离线时提示无法取消。
+
+### M170 语音邀请汇总与最近记录清空（完成）
+
+- 邀请面板标题旁显示本次会话成功邀请人数「已邀请 N 位」（英文 `Invited N`）。
+- 「最近邀请」快捷区新增「清空最近」，清空并持久化最近邀请记录；本次会话已邀请状态保持不变。
 
 
 

@@ -1133,12 +1133,30 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .w_full()
                             .items_center()
                             .justify_between()
+                            .gap_2()
                             .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(palette::text_primary()))
-                                    .child(crate::i18n::t("邀请好友到语音频道")),
+                                h_flex()
+                                    .gap_1()
+                                    .items_center()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(palette::text_primary()))
+                                            .child(crate::i18n::t("邀请好友到语音频道")),
+                                    )
+                                    .when(!app.voice_invite_sent.is_empty(), |el| {
+                                        el.child(
+                                            div()
+                                                .text_size(px(9.))
+                                                .text_color(rgb(palette::success()))
+                                                .child(crate::app::voice_invite_sent_label(
+                                                    app.voice_invite_sent.len(),
+                                                    crate::i18n::is_en(),
+                                                )),
+                                        )
+                                    }),
                             )
                             .child(
                                 div()
@@ -1255,6 +1273,19 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                         .text_size(px(9.5))
                                         .text_color(rgb(palette::text_dim()))
                                         .child(crate::i18n::t("最近邀请")),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(9.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .hover(|el| {
+                                            el.text_color(rgb(palette::text_primary()))
+                                        })
+                                        .child(crate::i18n::t("清空最近"))
+                                        .id("voice-invite-recent-clear")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.clear_recent_invites(cx);
+                                        })),
                                 )
                                 .child(chips),
                         )

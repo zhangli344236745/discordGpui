@@ -2670,6 +2670,15 @@ pub(crate) fn friend_in_voice_members(members: &[String], name: &str) -> bool {
     members.iter().any(|member| member == name)
 }
 
+/// 语音邀请已邀请人数汇总文案（中英文）。
+pub(crate) fn voice_invite_sent_label(invited: usize, english: bool) -> String {
+    if english {
+        format!("Invited {invited}")
+    } else {
+        format!("已邀请 {invited} 位")
+    }
+}
+
 /// 邀请面板好友行动作文案键（按状态优先级）。
 pub(crate) fn voice_invite_action_label(
     in_channel: bool,
@@ -20054,6 +20063,11 @@ impl DiscordApp {
         friend_in_voice_members(&members, name)
     }
 
+    pub(crate) fn clear_recent_invites(&mut self, cx: &mut Context<Self>) {
+        self.voice_invite_recent.clear();
+        cx.notify();
+    }
+
     pub(crate) fn toggle_voice_invite_online_only(&mut self, cx: &mut Context<Self>) {
         self.voice_invite_online_only = !self.voice_invite_online_only;
         cx.notify();
@@ -35790,6 +35804,14 @@ mod tests {
             voice_invite_batch_message(3, 0, true),
             "Sent voice channel invites to 3 online friends"
         );
+    }
+
+    #[test]
+    fn voice_invite_sent_label_summarizes_count() {
+        use super::voice_invite_sent_label;
+        assert_eq!(voice_invite_sent_label(0, false), "已邀请 0 位");
+        assert_eq!(voice_invite_sent_label(3, false), "已邀请 3 位");
+        assert_eq!(voice_invite_sent_label(3, true), "Invited 3");
     }
 
     #[test]
