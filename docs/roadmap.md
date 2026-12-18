@@ -187,6 +187,7 @@
 | M169 | 消息提醒回车提交与全部取消 | Message Reminder UX | `message-reminder-ux` | ✅ 已完成 |
 | M170 | 语音邀请汇总与最近记录清空 | Voice Invite Summary | `voice-invite-summary` | ✅ 已完成 |
 | M171 | 图片附件自动预览开关 | Attachment Auto Preview | `attachment-auto-preview-toggle` | ✅ 已完成 |
+| M172 | 消息提醒通知直达原消息 | Reminder Message Jump | `reminder-message-jump` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1138,6 +1139,11 @@
 
 - 偏好新增 `auto_preview_attachments`（默认开启），设置页「文字与图片」新增「自动预览图片附件」开关并替换过时说明。
 - 关闭后消息图片附件不自动请求缩略图、仅显示占位图标；点击附件卡片仍按需打开预览；开启保持自动加载与缓存。
+
+### M172 消息提醒通知直达原消息（完成）
+
+- 到期提醒通知改为 `target_kind=reminder`、`target_id=kind:scope_id:message_id`，服务端测试验证编码。
+- 客户端水合与实时通知解析提醒目标并保留原消息 ID；点击后打开频道/私信/群组，已加载直接滚动高亮，未加载设置待定位并继续向上分页，旧通知保持兼容。
 
 
 

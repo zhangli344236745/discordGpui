@@ -189,8 +189,8 @@ async def deliver_due(db: AsyncSession, now: datetime | None = None) -> int:
             db,
             row.user_id,
             "reminder",
-            row.kind,
-            row.scope_id,
+            "reminder",
+            f"{row.kind}:{row.scope_id}:{row.message_id}",
             title=f"提醒：{row.title}",
             body=row.body,
         )

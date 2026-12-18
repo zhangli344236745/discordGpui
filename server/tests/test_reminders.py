@@ -63,7 +63,11 @@ async def test_reminder_create_cancel_and_deliver(client: AsyncClient) -> None:
 
     notifications = await client.get("/api/v1/notifications", headers=headers)
     assert notifications.status_code == 200, notifications.text
-    assert any(item["kind"] == "reminder" for item in notifications.json()["items"])
+    reminder_item = next(
+        item for item in notifications.json()["items"] if item["kind"] == "reminder"
+    )
+    assert reminder_item["target_kind"] == "reminder"
+    assert reminder_item["target_id"] == f"channel:{channel['id']}:{message_id}"
     listed = await client.get(
         f"/api/v1/reminders?message_id={message_id}", headers=headers
     )

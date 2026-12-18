@@ -2487,6 +2487,7 @@ pub(crate) fn local_event_notifications(
             created_at: String::new(),
             color: server_color,
             read: false,
+            message_id: None,
             target: NotificationTarget::Event {
                 server: server_index,
                 channel: event.channel.clone(),
@@ -5573,8 +5574,19 @@ impl DiscordApp {
 
     /// 单条服务端通知 → 本地通知（含目标解析与时间展示）。
     fn notification_from_dto(&self, item: &crate::net::dto::NotificationDto) -> Notification {
-        let target =
-            self.backend_notification_target(&item.target_kind, &item.target_id, &item.title);
+        let (target_kind, target_id, message_id) = if item.target_kind == "reminder" {
+            let mut parts = item.target_id.splitn(3, ':');
+            let kind = parts.next().unwrap_or("channel").to_string();
+            let scope = parts.next().unwrap_or("").to_string();
+            let message_id = parts
+                .next()
+                .filter(|value| !value.is_empty())
+                .map(|value| value.to_string());
+            (kind, scope, message_id)
+        } else {
+            (item.target_kind.clone(), item.target_id.clone(), None)
+        };
+        let target = self.backend_notification_target(&target_kind, &target_id, &item.title);
         Notification {
             id: item.id.clone(),
             kind: Self::backend_notification_kind(&item.kind),
@@ -5584,6 +5596,7 @@ impl DiscordApp {
             created_at: item.created_at.clone(),
             color: 0x5865f2,
             read: item.read,
+            message_id,
             target,
         }
     }
@@ -5710,6 +5723,7 @@ impl DiscordApp {
                                 created_at: String::new(),
                                 color: fallback_color,
                                 read: false,
+                                message_id: None,
                                 target: target.clone(),
                             });
                             break;
@@ -5742,6 +5756,7 @@ impl DiscordApp {
                             created_at: String::new(),
                             color: server.color,
                             read: false,
+                            message_id: None,
                             target: NotificationTarget::Channel {
                                 server: server_index,
                                 channel: channel.name.clone(),
@@ -5777,6 +5792,7 @@ impl DiscordApp {
                     created_at: String::new(),
                     color: conversation.color,
                     read: false,
+                    message_id: None,
                     target: NotificationTarget::Dm(conversation.friend.to_string()),
                 });
             }
@@ -5792,6 +5808,7 @@ impl DiscordApp {
                 created_at: String::new(),
                 color: request.color,
                 read: false,
+                message_id: None,
                 target: NotificationTarget::Friends,
             });
         }
@@ -5995,6 +6012,32 @@ impl DiscordApp {
         }
     }
 
+    /// 定位到指定消息：已加载则滚动高亮，否则设置待定位并按需加载更早消息。
+    pub(crate) fn jump_to_message_id(
+        &mut self,
+        message_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if message_id.is_empty() {
+            return;
+        }
+        let found = self
+            .current_messages_slice()
+            .iter()
+            .position(|message| message.id == message_id);
+        if let Some(index) = found {
+            self.reveal_message(index);
+            self.pending_jump = None;
+            self.automod_notice = Some("已定位到提醒消息".into());
+        } else {
+            self.pending_jump = Some((self.session_key(), message_id.to_string()));
+            self.automod_notice = Some("正在定位提醒消息…".into());
+            if self.has_more_messages() {
+                self.load_older_messages(cx);
+            }
+        }
+    }
+
     /// 点击通知：按目标跳转会话并标记已读。
     pub(crate) fn open_notification(
         &mut self,
@@ -6004,6 +6047,7 @@ impl DiscordApp {
     ) {        let Some(notification) = self.notifications().get(index).cloned() else {
             return;
         };
+        let message_id = notification.message_id.clone();
         self.mark_notification_read(&notification);
         self.sync_notification_read(&notification, cx);
         self.show_inbox = false;
@@ -6011,6 +6055,13 @@ impl DiscordApp {
             NotificationTarget::Channel { server, channel } => {
                 if notification.kind == NotificationKind::Event {
                     self.open_event_notification(server, channel, None, window, cx);
+                } else if message_id.is_some() && server < self.servers.len() {
+                    if self.active_server != server {
+                        self.select_server(server, window, cx);
+                    }
+                    if self.view_mode != ViewMode::Server || self.active_channel != channel {
+                        self.select_channel(channel, window, cx);
+                    }
                 } else {
                     self.view_mode = ViewMode::Server;
                     self.active_server = server;
@@ -6048,6 +6099,9 @@ impl DiscordApp {
                     cx,
                 );
             }
+        }
+        if let Some(message_id) = message_id {
+            self.jump_to_message_id(&message_id, cx);
         }
         cx.notify();
     }
@@ -36113,6 +36167,7 @@ mod tests {
             created_at: String::new(),
             color: 0,
             read: false,
+            message_id: None,
             target: NotificationTarget::Channel {
                 server: 1,
                 channel: "语音".into(),

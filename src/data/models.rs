@@ -2301,6 +2301,8 @@ pub struct Notification {
     pub color: u32,
     /// 服务端已读状态；本地聚合通知恒为 false，改由已读集合判定。
     pub read: bool,
+    /// 提醒通知关联的原消息 ID；用于点击后定位高亮。
+    pub message_id: Option<String>,
     pub target: NotificationTarget,
 }
 

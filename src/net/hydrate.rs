@@ -1302,24 +1302,38 @@ pub fn hydrate(data: BootData) -> Hydrated {
             "report" | "system" => NotificationKind::System,
             _ => NotificationKind::UnreadChannel,
         };
-        let target = if notification.target_kind == "dm"
+        let (target_kind, target_id, message_id) = if notification.target_kind == "reminder" {
+            let mut parts = notification.target_id.splitn(3, ':');
+            let kind = parts.next().unwrap_or("channel").to_string();
+            let scope = parts.next().unwrap_or("").to_string();
+            let message_id = parts
+                .next()
+                .filter(|value| !value.is_empty())
+                .map(|value| value.to_string());
+            (kind, scope, message_id)
+        } else {
+            (
+                notification.target_kind.clone(),
+                notification.target_id.clone(),
+                None,
+            )
+        };
+        let target = if target_kind == "dm"
             && let Some(friend) = index
                 .dms
                 .iter()
-                .find(|(_, id)| id.as_str() == notification.target_id)
+                .find(|(_, id)| id.as_str() == target_id)
                 .map(|(name, _)| (*name).to_string())
         {
             NotificationTarget::Dm(friend)
-        } else if notification.target_kind == "group" {
-            NotificationTarget::Group {
-                id: notification.target_id.clone(),
-            }
-        } else if notification.target_kind == "channel" {
+        } else if target_kind == "group" {
+            NotificationTarget::Group { id: target_id }
+        } else if target_kind == "channel" {
             let channel = data
                 .trees
                 .iter()
                 .flat_map(|tree| tree.channels.iter())
-                .find(|channel| channel.id == notification.target_id);
+                .find(|channel| channel.id == target_id);
             if let Some(channel) = channel
                 && let Some(server) = data
                     .servers
@@ -1333,15 +1347,13 @@ pub fn hydrate(data: BootData) -> Hydrated {
             } else {
                 NotificationTarget::Friends
             }
-        } else if notification.target_kind == "join_request"
-            || notification.target_kind == "server"
-        {
+        } else if target_kind == "join_request" || target_kind == "server" {
             if let Some(server) = data
                 .servers
                 .iter()
-                .position(|server| server.id == notification.target_id)
+                .position(|server| server.id == target_id)
             {
-                if notification.target_kind == "join_request" {
+                if target_kind == "join_request" {
                     NotificationTarget::ServerJoinRequests(server)
                 } else {
                     NotificationTarget::Server(server)
@@ -1361,6 +1373,7 @@ pub fn hydrate(data: BootData) -> Hydrated {
             created_at: notification.created_at.clone(),
             color: 0x5865f2,
             read: notification.read,
+            message_id,
             target,
         });
     }
@@ -1616,7 +1629,11 @@ mod tests {
             }))],
             boosts: vec![],
             welcomes: vec![],
-            notifications: vec![],
+            notifications: vec![dto(json!({
+                "id":"n1","kind":"reminder","target_kind":"reminder",
+                "target_id":"channel:ch1:m1","title":"提醒：一般","body":"hello",
+                "read":false,"created_at":"2026-11-24T10:30:00Z"
+            }))],
             bookmarks: vec![],
             automod_rules: vec![],
             audit: vec![],
@@ -1648,6 +1665,16 @@ mod tests {
         assert_eq!(hydrated.events.len(), 1);
         assert_eq!(hydrated.events[0].channel, "大厅");
         assert_eq!(hydrated.events[0].channel_id.as_deref(), Some("ch2"));
+        assert_eq!(hydrated.notifications.len(), 1);
+        assert_eq!(
+            hydrated.notifications[0].kind,
+            crate::data::NotificationKind::Reminder
+        );
+        assert_eq!(hydrated.notifications[0].message_id.as_deref(), Some("m1"));
+        assert!(matches!(
+            hydrated.notifications[0].target,
+            crate::data::NotificationTarget::Channel { server: 0, .. }
+        ));
     }
 
     /// P6 性能预算（可自动化部分）：会话重建 1000 条消息 ≤ 300ms。
