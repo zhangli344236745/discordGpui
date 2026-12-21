@@ -209,6 +209,7 @@
 | M191 | 语音房间参与者搜索 | Voice Participant Search | `voice-participant-search` | ✅ 已完成 |
 | M192 | 编辑待发送定时消息正文 | Scheduled Edit Content | `scheduled-edit-content` | ✅ 已完成 |
 | M193 | 调整待发送定时消息发送时间 | Scheduled Reschedule | `scheduled-reschedule` | ✅ 已完成 |
+| M194 | 搜索清除全部过滤条件 | Search Clear Filters | `search-clear-filters` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1267,6 +1268,11 @@
 
 - 服务端 PATCH 支持可选 `send_at` 并沿用 10 秒–30 天校验；新增成功与越界测试。
 - 客户端编辑面板新增「提前 10 分钟 / 延后 10 分钟」，PATCH 后刷新列表并提示中英文结果；过早由客户端拦截，服务端失败保留编辑态。
+
+### M194 搜索清除全部过滤条件（完成）
+
+- 搜索中心已应用过滤条件行新增「清除全部」，移除 from/has/before/after/in/mentions/pinned 操作符并保留普通关键词，立即重跑搜索。
+- 补充 `strip_search_filters` 纯函数测试与英文文案。
 
 
 

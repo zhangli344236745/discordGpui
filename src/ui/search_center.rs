@@ -92,6 +92,24 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     })),
             );
         }
+        row = row.child(
+            div()
+                .px_2()
+                .py_0p5()
+                .rounded(px(4.))
+                .bg(rgb(palette::bg_rail()))
+                .text_size(px(10.5))
+                .text_color(rgb(palette::text_secondary()))
+                .hover(|el| {
+                    el.bg(rgb(palette::bg_channel_hover()))
+                        .text_color(rgb(palette::text_primary()))
+                })
+                .child(crate::i18n::t("清除全部"))
+                .id("search-filters-clear")
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.clear_search_filters(window, cx);
+                })),
+        );
         filter_row = row;
     }
 

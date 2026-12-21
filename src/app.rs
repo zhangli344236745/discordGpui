@@ -2903,6 +2903,23 @@ pub(crate) fn soundboard_sound_matches(name: &str, query: &str) -> bool {
     query.is_empty() || name.to_lowercase().contains(&query)
 }
 
+/// 移除搜索词中的高级过滤操作符，仅保留普通关键词。
+pub(crate) fn strip_search_filters(query: &str) -> String {
+    query
+        .split_whitespace()
+        .filter(|token| {
+            !["from:", "has:", "before:", "after:", "in:", "mentions:", "pinned:"]
+                .iter()
+                .any(|prefix| {
+                    token
+                        .strip_prefix(prefix)
+                        .is_some_and(|value| !value.is_empty())
+                })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// 向搜索词追加过滤 token；已存在时不重复，首尾自动保留空格分隔。
 pub(crate) fn append_search_token(query: &str, token: &str) -> String {
     let token = token.trim();
@@ -23042,6 +23059,19 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn clear_search_filters(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let next = strip_search_filters(&self.search_center_query);
+        self.search_center_input
+            .update(cx, |input, cx| input.set_value(next.clone(), window, cx));
+        self.search_center_query = next;
+        self.run_search(cx);
+        cx.notify();
+    }
+
     pub(crate) fn apply_search_token(
         &mut self,
         token: &str,
@@ -36775,6 +36805,22 @@ mod tests {
         assert!(soundboard_sound_matches("Ding", "  din "));
         assert!(soundboard_sound_matches("掌声", "掌"));
         assert!(!soundboard_sound_matches("Ding", "boom"));
+    }
+
+    #[test]
+    fn search_filters_strip_keeps_plain_keywords() {
+        use super::strip_search_filters;
+        assert_eq!(
+            strip_search_filters("部署 from:me has:image pinned:true"),
+            "部署"
+        );
+        assert_eq!(
+            strip_search_filters("  after:today   发布   before:2026-12-01  "),
+            "发布"
+        );
+        assert_eq!(strip_search_filters("has:image pinned:true"), "");
+        assert_eq!(strip_search_filters("普通 关键词"), "普通 关键词");
+        assert_eq!(strip_search_filters("from: has:"), "from: has:");
     }
 
     #[test]

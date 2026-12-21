@@ -1200,6 +1200,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "最近邀请" => "Recent invites",
         "最近搜索" => "Recent searches",
         "快捷筛选" => "Quick filters",
+        "清除全部" => "Clear all",
         "有图片" => "With image",
         "有附件" => "With attachment",
         "有链接" => "With link",
