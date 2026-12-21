@@ -5882,6 +5882,15 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn clear_muted_notification_targets(&mut self, cx: &mut Context<Self>) {
+        if self.muted_notification_targets.is_empty() {
+            return;
+        }
+        self.muted_notification_targets.clear();
+        self.persist_notification_mutes();
+        cx.notify();
+    }
+
     /// 服务端通知类型字符串 → 本地来源类型。
     fn backend_notification_kind(kind: &str) -> NotificationKind {
         match kind {

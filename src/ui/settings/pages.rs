@@ -1595,6 +1595,74 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(note_row(
             "开始与结束相同表示全天免打扰；未选任何日期时不会生效。仅抑制消息提示音，未读、收件箱、角标与来电铃声不受影响。",
         ));
+    let muted_sources: Vec<(String, String)> = app
+        .muted_notification_targets
+        .iter()
+        .map(|key| (key.clone(), app.muted_target_label(key)))
+        .collect();
+    page = page.child(group("已静音的通知来源")).child(
+        v_flex()
+            .gap(px(8.))
+            .when(muted_sources.is_empty(), |el| {
+                el.child(note_row("没有被静音的通知来源"))
+            })
+            .when(!muted_sources.is_empty(), |_el| {
+                let mut rows = v_flex().gap(px(8.));
+                for (index, (key, label)) in muted_sources.iter().enumerate() {
+                    let target = key.clone();
+                    rows = rows.child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .px(px(16.))
+                            .py(px(10.))
+                            .rounded(px(8.))
+                            .bg(rgb(palette::bg_sidebar()))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(rgb(palette::text_primary()))
+                                    .child(label.clone()),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_composer()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                    .child(crate::i18n::t("取消静音"))
+                                    .id(format!("settings-unmute-notify-{index}"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.unmute_notification_target(target.clone(), cx);
+                                    })),
+                            ),
+                    );
+                }
+                rows.child(
+                    div()
+                        .px(px(16.))
+                        .child(
+                            div()
+                                .px_3()
+                                .py(px(6.))
+                                .rounded(px(4.))
+                                .bg(rgb(palette::bg_composer()))
+                                .text_size(px(12.))
+                                .text_color(rgb(palette::text_secondary()))
+                                .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                .child(crate::i18n::t("全部取消静音"))
+                                .id("settings-clear-muted-notify")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.clear_muted_notification_targets(cx);
+                                })),
+                        ),
+                )
+            }),
+    );
     page
 }
 

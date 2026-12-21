@@ -205,6 +205,7 @@
 | M187 | 音板收藏清空 | Soundboard Clear Favorites | `soundboard-favorites-clear` | ✅ 已完成 |
 | M188 | 音板最近播放清空 | Soundboard Clear Recent | `soundboard-recent-clear` | ✅ 已完成 |
 | M189 | 搜索中心快捷筛选 | Search Quick Filters | `search-quick-filters` | ✅ 已完成 |
+| M190 | 设置页管理已静音通知来源 | Notification Mute Settings | `notification-mute-settings` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1244,6 +1245,10 @@
 
 - 搜索中心空查询时显示「快捷筛选」chips（有图片/有附件/有链接/有回应/已编辑/置顶/今天），点击追加对应操作符并立即搜索，已存在不重复。
 - 补充 token 追加纯函数测试与英文文案。
+
+### M190 设置页管理已静音通知来源（完成）
+
+- 设置页「通知」新增「已静音的通知来源」分区，列出各来源并支持逐条「取消静音」与「全部取消静音」，持久化生效。
 
 
 
