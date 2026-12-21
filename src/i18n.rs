@@ -1186,6 +1186,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "仅看收藏" => "Favorites only",
         "暂无收藏音效，点击 ☆ 收藏" => "No favorite sounds yet; tap ☆ to add",
         "最近邀请" => "Recent invites",
+        "最近搜索" => "Recent searches",
         "提前 5 分钟" => "5 minutes before",
         "提前 2 小时" => "2 hours before",
         "已在频道" => "Already in channel",

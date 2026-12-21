@@ -139,6 +139,62 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .py_2();
 
     if query.is_empty() {
+        if !app.recent_searches.is_empty() {
+            let mut recent_row = h_flex().gap_1().flex_wrap();
+            for (index, entry) in app.recent_searches.iter().enumerate() {
+                let value = entry.clone();
+                recent_row = recent_row.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_rail()))
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| {
+                            el.bg(rgb(palette::bg_channel_hover()))
+                                .text_color(rgb(palette::text_primary()))
+                        })
+                        .child(entry.clone())
+                        .id(format!("search-recent-{index}"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.apply_recent_search(value.clone(), window, cx);
+                        })),
+                );
+            }
+            body = body.child(
+                v_flex()
+                    .mx_3()
+                    .mb_2()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_muted()))
+                                    .child(crate::i18n::t("最近搜索")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(palette::text_dim()))
+                                    .hover(|el| {
+                                        el.text_color(rgb(palette::text_primary()))
+                                    })
+                                    .child(crate::i18n::t("清空"))
+                                    .id("search-recent-clear")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.clear_recent_searches(cx);
+                                    })),
+                            ),
+                    )
+                    .child(recent_row),
+            );
+        }
         body = body.child(
             v_flex()
                 .h_full()

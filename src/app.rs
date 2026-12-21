@@ -1877,6 +1877,7 @@ pub struct DiscordApp {
     pub(crate) show_search_center: bool,
     pub(crate) search_center_input: Entity<InputState>,
     pub(crate) search_center_query: String,
+    pub(crate) recent_searches: Vec<String>,
     pub(crate) search_scope: SearchScope,
     pub(crate) search_results: Vec<SearchHit>,
     /// 搜索结果是否还有下一页（服务端 has_more）。
@@ -2897,6 +2898,17 @@ pub(crate) fn invite_friend_visible(
 pub(crate) fn soundboard_sound_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
     query.is_empty() || name.to_lowercase().contains(&query)
+}
+
+/// 记录最近搜索词：去空白、大小写不敏感去重、最新在前，最多 8 条。
+pub(crate) fn remember_recent_search(recent: &mut Vec<String>, query: &str) {
+    let query = query.trim();
+    if query.is_empty() {
+        return;
+    }
+    recent.retain(|item| !item.eq_ignore_ascii_case(query));
+    recent.insert(0, query.to_string());
+    recent.truncate(8);
 }
 
 /// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
@@ -4067,10 +4079,17 @@ impl DiscordApp {
         .detach();
 
         cx.subscribe_in(&search_center_input, window, |this, _, event: &InputEvent, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                this.search_center_query = this.search_center_input.read(cx).value().to_string();
-                this.run_search(cx);
-                cx.notify();
+            match event {
+                InputEvent::Change => {
+                    this.search_center_query =
+                        this.search_center_input.read(cx).value().to_string();
+                    this.run_search(cx);
+                    cx.notify();
+                }
+                InputEvent::PressEnter { secondary: false, .. } => {
+                    this.remember_current_search(cx);
+                }
+                _ => {}
             }
         })
         .detach();
@@ -5148,6 +5167,7 @@ impl DiscordApp {
             show_search_center: false,
             search_center_input,
             search_center_query: String::new(),
+            recent_searches: Vec::new(),
             search_scope: SearchScope::CurrentServer,
             search_results: Vec::new(),
             search_has_more: false,
@@ -8427,6 +8447,14 @@ impl DiscordApp {
                 remember_recent_invite(&mut recent, name);
             }
             self.voice_invite_recent = recent;
+            applied += 1;
+        }
+        if let Some(value) = prefs.recent_searches.as_deref() {
+            let mut recent = Vec::new();
+            for query in value.iter().rev() {
+                remember_recent_search(&mut recent, query);
+            }
+            self.recent_searches = recent;
             applied += 1;
         }
         if let Some(value) = prefs.noise_suppression {
@@ -22686,6 +22714,30 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn remember_current_search(&mut self, cx: &mut Context<Self>) {
+        remember_recent_search(&mut self.recent_searches, &self.search_center_query);
+        cx.notify();
+    }
+
+    pub(crate) fn clear_recent_searches(&mut self, cx: &mut Context<Self>) {
+        self.recent_searches.clear();
+        cx.notify();
+    }
+
+    pub(crate) fn apply_recent_search(
+        &mut self,
+        query: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search_center_input
+            .update(cx, |input, cx| input.set_value(query.clone(), window, cx));
+        self.search_center_query = query;
+        remember_recent_search(&mut self.recent_searches, &self.search_center_query);
+        self.run_search(cx);
+        cx.notify();
+    }
+
     /// 打开帮助中心：清空搜索、回到「全部」分类列表。
     pub(crate) fn open_help_center(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.help_input
@@ -22986,6 +23038,7 @@ impl DiscordApp {
         let Some(hit) = self.search_results.get(index).cloned() else {
             return;
         };
+        remember_recent_search(&mut self.recent_searches, &self.search_center_query);
         self.show_search_center = false;
         if hit.is_dm {
             self.open_dm(hit.channel, window, cx);
@@ -33668,6 +33721,7 @@ impl DiscordApp {
         self.voice_invite_recent.clear();
         self.voice_invite_sent.clear();
         self.voice_invite_online_only = false;
+        self.recent_searches.clear();
         self.soundboard_favorites_only = false;
         self.show_events = false;
         self.event_filter = EventFilter::All;
@@ -33760,6 +33814,7 @@ impl DiscordApp {
             push_to_talk_key: Some(self.push_to_talk_key.clone()),
             push_to_talk_release_ms: Some(self.push_to_talk_release_ms),
             voice_recent_invites: Some(self.voice_invite_recent.clone()),
+            recent_searches: Some(self.recent_searches.clone()),
             noise_suppression: Some(self.noise_suppression),
             echo_cancellation: Some(self.echo_cancellation),
             auto_gain_control: Some(self.auto_gain_control),
@@ -34485,6 +34540,7 @@ impl DiscordApp {
         self.push_to_talk_key = "v".into();
         self.push_to_talk_release_ms = 0;
         self.ptt_key_capture = false;
+        self.recent_searches.clear();
         self.notifications_on = true;
     }
 
@@ -36365,6 +36421,23 @@ mod tests {
         assert!(soundboard_sound_matches("Ding", "  din "));
         assert!(soundboard_sound_matches("掌声", "掌"));
         assert!(!soundboard_sound_matches("Ding", "boom"));
+    }
+
+    #[test]
+    fn recent_searches_dedupe_and_cap_at_eight() {
+        use super::remember_recent_search;
+        let mut recent = Vec::new();
+        remember_recent_search(&mut recent, "  ");
+        assert!(recent.is_empty());
+        remember_recent_search(&mut recent, "has:image");
+        remember_recent_search(&mut recent, " from:Nova ");
+        remember_recent_search(&mut recent, "FROM:nova");
+        assert_eq!(recent, vec!["FROM:nova".to_string(), "has:image".to_string()]);
+        for index in 0..10 {
+            remember_recent_search(&mut recent, &format!("q{index}"));
+        }
+        assert_eq!(recent.len(), 8);
+        assert_eq!(recent[0], "q9");
     }
 
     #[test]

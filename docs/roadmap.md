@@ -198,6 +198,7 @@
 | M180 | 图片缓存统计与清空 | Image Cache Settings | `image-cache-settings` | ✅ 已完成 |
 | M181 | 定时消息全部取消 | Scheduled Cancel All | `scheduled-cancel-all` | ✅ 已完成 |
 | M182 | 收件箱提醒筛选 | Notification Reminder Filter | `notification-reminder-filter` | ✅ 已完成 |
+| M183 | 搜索中心最近搜索 | Recent Searches | `search-recent` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1204,6 +1205,11 @@
 
 - 收件箱来源筛选新增「提醒」，仅显示提醒类型通知并按当前未读/来源范围计数。
 - 补充提醒筛选匹配测试。
+
+### M183 搜索中心最近搜索（完成）
+
+- 新增持久化偏好 `recent_searches`（最多 8 条、大小写不敏感去重、最新在前）；回车搜索或点击搜索结果时记录。
+- 搜索中心空查询时显示「最近搜索」chips 与清空操作，点击即回填并立即搜索；重置设置/演示重置清空。
 
 
 

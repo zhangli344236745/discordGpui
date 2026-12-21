@@ -183,6 +183,8 @@ pub struct Preferences {
     #[serde(default)]
     pub voice_recent_invites: Option<Vec<String>>,
     #[serde(default)]
+    pub recent_searches: Option<Vec<String>>,
+    #[serde(default)]
     pub noise_suppression: Option<bool>,
     #[serde(default)]
     pub echo_cancellation: Option<bool>,
@@ -998,6 +1000,7 @@ mod tests {
             push_to_talk_key: Some("b".into()),
             push_to_talk_release_ms: Some(500),
             voice_recent_invites: Some(vec!["Nova".into(), "小满".into()]),
+            recent_searches: Some(vec!["has:image".into(), "from:nova".into()]),
             soundboard_muted: Some(true),
             soundboard_volume: Some(60),
             soundboard_favorites: Some(vec!["s1".into()]),
@@ -1017,6 +1020,10 @@ mod tests {
         assert_eq!(
             back.voice_recent_invites.as_deref(),
             Some(&["Nova".to_string(), "小满".to_string()][..])
+        );
+        assert_eq!(
+            back.recent_searches.as_deref(),
+            Some(&["has:image".to_string(), "from:nova".to_string()][..])
         );
         assert_eq!(back.soundboard_muted, Some(true));
         assert_eq!(back.soundboard_volume, Some(60));
