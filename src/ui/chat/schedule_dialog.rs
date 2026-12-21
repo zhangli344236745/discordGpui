@@ -260,6 +260,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         )
         .child(pending)
         .when(app.schedule_editing_id.is_some(), |el| {
+            let editing_id = app.schedule_editing_id.clone().unwrap_or_default();
+            let earlier_id = editing_id.clone();
+            let later_id = editing_id;
             el.child(
                 v_flex()
                     .gap_1()
@@ -284,6 +287,48 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                     Size::Small,
                                 )
                                 .w_full(),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                    .child(crate::i18n::t("提前 10 分钟"))
+                                    .id("schedule-shift-earlier")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.reschedule_scheduled_message(
+                                            earlier_id.clone(),
+                                            -10,
+                                            cx,
+                                        );
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                                    .child(crate::i18n::t("延后 10 分钟"))
+                                    .id("schedule-shift-later")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.reschedule_scheduled_message(
+                                            later_id.clone(),
+                                            10,
+                                            cx,
+                                        );
+                                    })),
                             ),
                     )
                     .child(

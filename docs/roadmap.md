@@ -208,6 +208,7 @@
 | M190 | 设置页管理已静音通知来源 | Notification Mute Settings | `notification-mute-settings` | ✅ 已完成 |
 | M191 | 语音房间参与者搜索 | Voice Participant Search | `voice-participant-search` | ✅ 已完成 |
 | M192 | 编辑待发送定时消息正文 | Scheduled Edit Content | `scheduled-edit-content` | ✅ 已完成 |
+| M193 | 调整待发送定时消息发送时间 | Scheduled Reschedule | `scheduled-reschedule` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1261,6 +1262,11 @@
 
 - 服务端新增 `PATCH /scheduled-messages/{id}`：仅作者可修改 pending 消息正文，空正文且无附件返回 400，非本人/不存在 404，非 pending 409；补充测试。
 - 客户端待发送项新增「编辑」，展开编辑输入框支持保存/取消；保存成功刷新列表并提示，空正文无附件提示消息不能为空。
+
+### M193 调整待发送定时消息发送时间（完成）
+
+- 服务端 PATCH 支持可选 `send_at` 并沿用 10 秒–30 天校验；新增成功与越界测试。
+- 客户端编辑面板新增「提前 10 分钟 / 延后 10 分钟」，PATCH 后刷新列表并提示中英文结果；过早由客户端拦截，服务端失败保留编辑态。
 
 
 

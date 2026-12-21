@@ -275,7 +275,7 @@ GET /channels/{id}/messages?before=<msg_id>&limit=50
 | GET | `/channels/{id}/read-states` | 各成员已读位置（回执） | `read_receipts.rs` |
 | POST | `/channels/{id}/typing` | 「正在输入」（也走 Gateway，HTTP 兜底） | 预留 |
 
-定时消息：`POST /scheduled-messages` 创建、`GET /scheduled-messages?kind=&target_id=` 列待发送、`PATCH /scheduled-messages/{id}` 修改正文（仅作者且 pending）、`DELETE /scheduled-messages/{id}` 取消。
+定时消息：`POST /scheduled-messages` 创建、`GET /scheduled-messages?kind=&target_id=` 列待发送、`PATCH /scheduled-messages/{id}` 修改正文或发送时间（仅作者且 pending，发送时间需在 10 秒–30 天内）、`DELETE /scheduled-messages/{id}` 取消。
 
 ### 3.8 附件与上传（4）
 

@@ -3102,6 +3102,22 @@ pub(crate) fn event_duplicate_title(title: &str, english: bool) -> String {
     }
 }
 
+/// 定时消息时间调整结果文案。
+pub(crate) fn scheduled_reschedule_notice(delta_minutes: i64, english: bool) -> String {
+    if delta_minutes < 0 {
+        let minutes = -delta_minutes;
+        if english {
+            format!("Moved {minutes} min earlier")
+        } else {
+            format!("已提前 {minutes} 分钟")
+        }
+    } else if english {
+        format!("Delayed {delta_minutes} min")
+    } else {
+        format!("已延后 {delta_minutes} 分钟")
+    }
+}
+
 /// 定时消息待发送摘要（含附件数量与空文本回退）。
 pub(crate) fn scheduled_pending_preview(
     content: &str,
@@ -14107,6 +14123,56 @@ impl DiscordApp {
     pub(crate) fn cancel_schedule_edit(&mut self, cx: &mut Context<Self>) {
         self.schedule_editing_id = None;
         self.schedule_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn reschedule_scheduled_message(
+        &mut self,
+        id: String,
+        delta_minutes: i64,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(item) = self
+            .schedule_pending
+            .iter()
+            .find(|item| item.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs() as i64)
+            .unwrap_or_default();
+        let target = item.send_at + delta_minutes * 60;
+        if target < now + 10 {
+            self.schedule_notice =
+                Some(crate::i18n::t("发送时间至少需在 10 秒后").into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.schedule_notice = Some(crate::i18n::t("离线状态无法修改定时消息").into());
+            cx.notify();
+            return;
+        };
+        let english = crate::i18n::is_en();
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::reschedule_scheduled_message(&id, target), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.schedule_notice = Some(match result {
+                    Ok(_) => {
+                        app.load_scheduled_messages(cx);
+                        scheduled_reschedule_notice(delta_minutes, english)
+                    }
+                    Err(error) => format!("调整定时消息失败：{}", error.user_message()),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -36818,6 +36884,18 @@ mod tests {
         use super::event_duplicate_title;
         assert_eq!(event_duplicate_title("分享会", false), "分享会（副本）");
         assert_eq!(event_duplicate_title("Sharing", true), "Sharing (copy)");
+    }
+
+    #[test]
+    fn scheduled_reschedule_notice_is_localized() {
+        use super::scheduled_reschedule_notice;
+        assert_eq!(scheduled_reschedule_notice(10, false), "已延后 10 分钟");
+        assert_eq!(scheduled_reschedule_notice(-10, false), "已提前 10 分钟");
+        assert_eq!(scheduled_reschedule_notice(10, true), "Delayed 10 min");
+        assert_eq!(
+            scheduled_reschedule_notice(-10, true),
+            "Moved 10 min earlier"
+        );
     }
 
     #[test]

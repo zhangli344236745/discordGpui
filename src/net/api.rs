@@ -2413,6 +2413,15 @@ pub fn update_scheduled_message(message_id: &str, content: &str) -> ApiRequest {
     .with_body(json!({ "content": content }))
 }
 
+/// 调整待发送定时消息发送时间。
+pub fn reschedule_scheduled_message(message_id: &str, send_at: i64) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/scheduled-messages/{message_id}"),
+    )
+    .with_body(json!({ "send_at": send_at }))
+}
+
 /// 取消定时消息。
 pub fn cancel_scheduled_message(message_id: &str) -> ApiRequest {
     ApiRequest::new(

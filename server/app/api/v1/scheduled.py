@@ -33,6 +33,7 @@ class ScheduledCreate(BaseModel):
 
 class ScheduledPatch(BaseModel):
     content: str | None = Field(default=None, max_length=4000)
+    send_at: int | None = None
 
 
 def _epoch(value: datetime) -> int:
@@ -158,6 +159,14 @@ async def patch_scheduled_message(
     content = (row.content if body.content is None else body.content).strip()
     if not content and not (row.attachment_ids or []):
         raise ApiError(400, ErrorCode.VALIDATION_ERROR, "消息不能为空", "content")
+    if body.send_at is not None:
+        now = utcnow()
+        moment = datetime.fromtimestamp(body.send_at, UTC)
+        if moment < now + timedelta(seconds=MIN_DELAY_SECONDS):
+            raise ApiError(400, ErrorCode.VALIDATION_ERROR, "发送时间至少需在 10 秒后", "send_at")
+        if moment > now + timedelta(days=MAX_DELAY_DAYS):
+            raise ApiError(400, ErrorCode.VALIDATION_ERROR, "发送时间不能超过 30 天", "send_at")
+        row.send_at = moment
     row.content = content
     await db.commit()
     return _out(row)

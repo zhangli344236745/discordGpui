@@ -258,3 +258,37 @@ async def test_schedule_patch_content_and_permissions(
         json={"content": "取消后修改"},
     )
     assert after_cancel.status_code == 409
+
+
+async def test_schedule_patch_reschedule_bounds(client: AsyncClient, world: dict) -> None:
+    alice = world["alice"]
+    channel_id = world["channel"]["id"]
+    created = await _create(client, alice, channel_id, "改期测试")
+    later = int(time.time()) + 1200
+    moved = await client.patch(
+        f"/api/v1/scheduled-messages/{created['id']}",
+        headers=alice,
+        json={"send_at": later},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["send_at"] == later
+    assert moved.json()["content"] == "改期测试"
+
+    too_soon = await client.patch(
+        f"/api/v1/scheduled-messages/{created['id']}",
+        headers=alice,
+        json={"send_at": int(time.time()) + 2},
+    )
+    assert too_soon.status_code == 400
+    too_far = await client.patch(
+        f"/api/v1/scheduled-messages/{created['id']}",
+        headers=alice,
+        json={"send_at": int(time.time()) + 31 * 24 * 3600},
+    )
+    assert too_far.status_code == 400
+    listed = await client.get(
+        "/api/v1/scheduled-messages",
+        headers=alice,
+        params={"kind": "channel", "target_id": channel_id},
+    )
+    assert listed.json()["items"][0]["send_at"] == later
