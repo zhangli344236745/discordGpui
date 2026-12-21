@@ -204,6 +204,7 @@
 | M186 | 设置页本地静音成员管理 | Local Mute Settings | `voice-local-mute-settings` | ✅ 已完成 |
 | M187 | 音板收藏清空 | Soundboard Clear Favorites | `soundboard-favorites-clear` | ✅ 已完成 |
 | M188 | 音板最近播放清空 | Soundboard Clear Recent | `soundboard-recent-clear` | ✅ 已完成 |
+| M189 | 搜索中心快捷筛选 | Search Quick Filters | `search-quick-filters` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1238,6 +1239,11 @@
 ### M188 音板最近播放清空（完成）
 
 - 音板面板「最近播放」区新增「清空」，清空并持久化最近播放记录并隐藏快捷区；再次播放后重新记录。
+
+### M189 搜索中心快捷筛选（完成）
+
+- 搜索中心空查询时显示「快捷筛选」chips（有图片/有附件/有链接/有回应/已编辑/置顶/今天），点击追加对应操作符并立即搜索，已存在不重复。
+- 补充 token 追加纯函数测试与英文文案。
 
 
 

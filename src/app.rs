@@ -2900,6 +2900,23 @@ pub(crate) fn soundboard_sound_matches(name: &str, query: &str) -> bool {
     query.is_empty() || name.to_lowercase().contains(&query)
 }
 
+/// 向搜索词追加过滤 token；已存在时不重复，首尾自动保留空格分隔。
+pub(crate) fn append_search_token(query: &str, token: &str) -> String {
+    let token = token.trim();
+    let query = query.trim();
+    if token.is_empty() {
+        return query.to_string();
+    }
+    if query.split_whitespace().any(|part| part == token) {
+        return query.to_string();
+    }
+    if query.is_empty() {
+        token.to_string()
+    } else {
+        format!("{query} {token}")
+    }
+}
+
 /// 记录最近搜索词：去空白、大小写不敏感去重、最新在前，最多 8 条。
 pub(crate) fn remember_recent_search(recent: &mut Vec<String>, query: &str) {
     let query = query.trim();
@@ -22854,6 +22871,20 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn apply_search_token(
+        &mut self,
+        token: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let next = append_search_token(&self.search_center_query, token);
+        self.search_center_input
+            .update(cx, |input, cx| input.set_value(next.clone(), window, cx));
+        self.search_center_query = next;
+        self.run_search(cx);
+        cx.notify();
+    }
+
     pub(crate) fn apply_recent_search(
         &mut self,
         query: String,
@@ -36564,6 +36595,22 @@ mod tests {
         assert!(soundboard_sound_matches("Ding", "  din "));
         assert!(soundboard_sound_matches("掌声", "掌"));
         assert!(!soundboard_sound_matches("Ding", "boom"));
+    }
+
+    #[test]
+    fn search_tokens_append_without_duplicates() {
+        use super::append_search_token;
+        assert_eq!(append_search_token("", "has:image"), "has:image");
+        assert_eq!(append_search_token(" hi ", "has:image"), "hi has:image");
+        assert_eq!(
+            append_search_token("hi has:image", "has:image"),
+            "hi has:image"
+        );
+        assert_eq!(
+            append_search_token("has:image", "pinned:true"),
+            "has:image pinned:true"
+        );
+        assert_eq!(append_search_token("hi", "  "), "hi");
     }
 
     #[test]

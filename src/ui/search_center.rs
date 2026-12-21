@@ -139,6 +139,49 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .py_2();
 
     if query.is_empty() {
+        let quick_filters = [
+            ("有图片", "has:image"),
+            ("有附件", "has:attachment"),
+            ("有链接", "has:link"),
+            ("有回应", "has:reaction"),
+            ("已编辑", "has:edited"),
+            ("置顶", "pinned:true"),
+            ("今天", "after:today"),
+        ];
+        let mut quick_row = h_flex().gap_1().flex_wrap();
+        for (label, token) in quick_filters {
+            quick_row = quick_row.child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .bg(rgb(palette::bg_rail()))
+                    .text_size(px(11.))
+                    .text_color(rgb(palette::text_secondary()))
+                    .hover(|el| {
+                        el.bg(rgb(palette::bg_channel_hover()))
+                            .text_color(rgb(palette::text_primary()))
+                    })
+                    .child(crate::i18n::t(label))
+                    .id(format!("search-quick-{token}"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_search_token(token, window, cx);
+                    })),
+            );
+        }
+        body = body.child(
+            v_flex()
+                .mx_3()
+                .mb_3()
+                .gap_2()
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette::text_muted()))
+                        .child(crate::i18n::t("快捷筛选")),
+                )
+                .child(quick_row),
+        );
         if !app.recent_searches.is_empty() {
             let mut recent_row = h_flex().gap_1().flex_wrap();
             for (index, entry) in app.recent_searches.iter().enumerate() {
