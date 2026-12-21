@@ -219,10 +219,29 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         )
         .child(div().h(px(1.)).bg(rgb(palette::bg_divider())))
         .child(
-            div()
-                .text_size(px(10.5))
-                .text_color(rgb(palette::text_dim()))
-                .child(crate::i18n::t("待发送")),
+            h_flex()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("待发送")),
+                )
+                .when(!app.schedule_pending.is_empty() && !app.schedule_loading, |el| {
+                    el.child(
+                        div()
+                            .text_size(px(10.5))
+                            .text_color(rgb(palette::danger()))
+                            .hover(|el| el.underline())
+                            .child(crate::i18n::t("全部取消"))
+                            .id("schedule-cancel-all")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.cancel_all_scheduled_messages(cx);
+                            })),
+                    )
+                }),
         )
         .child(pending)
         .when(app.schedule_notice.is_some(), |el| {

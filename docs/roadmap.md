@@ -196,6 +196,7 @@
 | M178 | 语音记录排序切换 | Voice History Sort | `voice-history-sort` | ✅ 已完成 |
 | M179 | 通话记录排序切换 | Call History Sort | `call-history-sort` | ✅ 已完成 |
 | M180 | 图片缓存统计与清空 | Image Cache Settings | `image-cache-settings` | ✅ 已完成 |
+| M181 | 定时消息全部取消 | Scheduled Cancel All | `scheduled-cancel-all` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1192,6 +1193,11 @@
 
 - 设置页「数据与存储」新增「图片缓存」分区，显示已缓存图片数量/上限 256 与「清空图片缓存」按钮。
 - 清空同时移除渲染图缓存与加载中去重集合，更新最近操作提示；补充缓存 len/clear 测试与英文文案。
+
+### M181 定时消息全部取消（完成）
+
+- 定时消息浮层「待发送」标题行新增「全部取消」，逐个调用取消接口后刷新列表，并汇总成功/失败结果。
+- 离线时提示无法取消；补充中英文结果文案纯函数测试。
 
 
 

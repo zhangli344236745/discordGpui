@@ -710,6 +710,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "全部取消" => "Cancel all",
         "已取消全部提醒" => "All reminders canceled",
         "离线状态无法取消提醒" => "Reminders cannot be canceled while offline",
+        "离线状态无法取消定时消息" => "Scheduled messages cannot be canceled while offline",
         "4 小时" => "4 hours",
         "永不" => "Never",
         "不选择则保留当前过期时间；选择「永不」取消自动清除。" => "Leave unselected to keep the current expiry; choose Never to disable auto-clear.",

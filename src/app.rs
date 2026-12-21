@@ -3043,6 +3043,37 @@ pub(crate) fn event_share_text(event: &ServerEvent, english: bool) -> String {
     text
 }
 
+/// 定时消息批量取消结果文案。
+pub(crate) fn scheduled_cancel_summary(
+    canceled: usize,
+    error: Option<&str>,
+    english: bool,
+) -> String {
+    match error {
+        None => {
+            if english {
+                format!("Canceled {canceled} scheduled messages")
+            } else {
+                format!("已取消 {canceled} 条定时消息")
+            }
+        }
+        Some(error) if canceled > 0 => {
+            if english {
+                format!("Canceled {canceled}, some failed: {error}")
+            } else {
+                format!("已取消 {canceled} 条，部分失败：{error}")
+            }
+        }
+        Some(error) => {
+            if english {
+                format!("Failed to cancel: {error}")
+            } else {
+                format!("取消失败：{error}")
+            }
+        }
+    }
+}
+
 /// 活动报名摘要（中英文）。
 pub(crate) fn event_attendance_summary(
     count: usize,
@@ -13920,6 +13951,50 @@ impl DiscordApp {
     }
 
     /// 取消一条待发送定时消息。
+    pub(crate) fn cancel_all_scheduled_messages(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<String> = self
+            .schedule_pending
+            .iter()
+            .map(|item| item.id.clone())
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.schedule_notice = Some(
+                crate::i18n::t("离线状态无法取消定时消息").into(),
+            );
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let mut canceled = 0usize;
+            let mut first_error: Option<String> = None;
+            for id in &ids {
+                match net.execute(api::cancel_scheduled_message(id), true).await {
+                    Ok(_) => canceled += 1,
+                    Err(error) => {
+                        if first_error.is_none() {
+                            first_error = Some(error.user_message());
+                        }
+                    }
+                }
+            }
+            let english = crate::i18n::is_en();
+            let _ = this.update(cx, |app, cx| {
+                app.schedule_notice = Some(scheduled_cancel_summary(
+                    canceled,
+                    first_error.as_deref(),
+                    english,
+                ));
+                app.load_scheduled_messages(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn cancel_scheduled_message(
         &mut self,
         message_id: String,
@@ -36355,6 +36430,31 @@ mod tests {
         assert_eq!(records[0].channel, "mid");
         assert_eq!(records[1].channel, "old-long");
         assert_eq!(records[2].channel, "new-short");
+    }
+
+    #[test]
+    fn scheduled_cancel_summary_reports_results() {
+        use super::scheduled_cancel_summary;
+        assert_eq!(
+            scheduled_cancel_summary(3, None, false),
+            "已取消 3 条定时消息"
+        );
+        assert_eq!(
+            scheduled_cancel_summary(2, Some("网络错误"), false),
+            "已取消 2 条，部分失败：网络错误"
+        );
+        assert_eq!(
+            scheduled_cancel_summary(0, Some("超时"), false),
+            "取消失败：超时"
+        );
+        assert_eq!(
+            scheduled_cancel_summary(2, None, true),
+            "Canceled 2 scheduled messages"
+        );
+        assert_eq!(
+            scheduled_cancel_summary(1, Some("x"), true),
+            "Canceled 1, some failed: x"
+        );
     }
 
     #[test]
