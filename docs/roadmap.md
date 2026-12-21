@@ -206,6 +206,7 @@
 | M188 | 音板最近播放清空 | Soundboard Clear Recent | `soundboard-recent-clear` | ✅ 已完成 |
 | M189 | 搜索中心快捷筛选 | Search Quick Filters | `search-quick-filters` | ✅ 已完成 |
 | M190 | 设置页管理已静音通知来源 | Notification Mute Settings | `notification-mute-settings` | ✅ 已完成 |
+| M191 | 语音房间参与者搜索 | Voice Participant Search | `voice-participant-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1249,6 +1250,11 @@
 ### M190 设置页管理已静音通知来源（完成）
 
 - 设置页「通知」新增「已静音的通知来源」分区，列出各来源并支持逐条「取消静音」与「全部取消静音」，持久化生效。
+
+### M191 语音房间参与者搜索（完成）
+
+- 语音房间面板新增「搜索参与者」输入框，按参与者名称不区分大小写过滤（含本人行），无匹配显示「没有匹配的参与者」。
+- 补充匹配纯函数测试与英文文案。
 
 
 

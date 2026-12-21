@@ -302,59 +302,88 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     }
 
     let mut rows = v_flex().gap_1();
+    let participant_query = app.voice_room_search.read(cx).value().trim().to_string();
+    let show_self = participant_query.is_empty()
+        || crate::app::participant_matches_query("你", &participant_query)
+        || crate::app::participant_matches_query(&app.me.display_name, &participant_query);
+    rows = rows.child(
+        div()
+            .w_full()
+            .rounded(px(4.))
+            .bg(rgb(palette::bg_composer()))
+            .border_1()
+            .border_color(rgb(palette::border_default()))
+            .child(
+                <Input as Sizable>::with_size(
+                    Input::new(&app.voice_room_search),
+                    Size::Small,
+                )
+                .w_full(),
+            ),
+    );
 
     // 自己：状态取自底部用户栏的麦克风开关。
     let self_speaking = app
         .active_speakers
         .iter()
         .any(|name| name == "你" || name == &app.me.display_name);
-    rows = rows.child(
-        h_flex()
-            .gap_2()
-            .px_2()
-            .py_1()
-            .rounded(px(4.))
-            .when(self_speaking, |el| el.bg(rgb(palette::bg_channel_hover())))
-            .child(avatar('你', palette::accent(), px(26.), false))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(rgb(if self_speaking {
-                        palette::accent()
+    let self_row = h_flex()
+        .gap_2()
+        .px_2()
+        .py_1()
+        .rounded(px(4.))
+        .when(self_speaking, |el| el.bg(rgb(palette::bg_channel_hover())))
+        .child(avatar('你', palette::accent(), px(26.), false))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(12.))
+                .text_color(rgb(if self_speaking {
+                    palette::accent()
+                } else {
+                    palette::text_primary()
+                }))
+                .child(crate::i18n::t("你")),
+        )
+        .child(
+            div()
+                .text_color(rgb(if app.voice_mic_enabled() {
+                    palette::success()
+                } else {
+                    palette::danger()
+                }))
+                .child(ico(
+                    if app.voice_mic_enabled() {
+                        IconName::Mic
                     } else {
-                        palette::text_primary()
-                    }))
-                    .child(crate::i18n::t("你")),
-            )
-            .child(
+                        IconName::MicOff
+                    },
+                    Size::XSmall,
+                )),
+        )
+        .when(app.voice_deafened(), |el| {
+            el.child(
                 div()
-                    .text_color(rgb(if app.voice_mic_enabled() {
-                        palette::success()
-                    } else {
-                        palette::danger()
-                    }))
-                    .child(ico(
-                        if app.voice_mic_enabled() {
-                            IconName::Mic
-                        } else {
-                            IconName::MicOff
-                        },
-                        Size::XSmall,
-                    )),
+                    .text_color(rgb(palette::danger()))
+                    .child(ico(IconName::HeadphoneOff, Size::XSmall)),
             )
-            .when(app.voice_deafened(), |el| {
-                el.child(
-                    div()
-                        .text_color(rgb(palette::danger()))
-                        .child(ico(IconName::HeadphoneOff, Size::XSmall)),
-                )
-            }),
-    );
+        });
+    if show_self {
+        rows = rows.child(self_row);
+    }
+    let mut matched_any = show_self;
 
-    for (index, participant) in app.voice_participants.iter().enumerate() {
+    for (index, participant) in app
+        .voice_participants
+        .iter()
+        .enumerate()
+        .filter(|(_, participant)| {
+            crate::app::participant_matches_query(participant.name, &participant_query)
+        })
+    {
+        matched_any = true;
         let muted = participant.muted;
         let server_muted = participant.server_muted;
         let camera = participant.camera;
@@ -615,6 +644,16 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             .child(crate::i18n::t("本地静音")),
                     )
                 }),
+        );
+    }
+    if !matched_any {
+        rows = rows.child(
+            div()
+                .px_2()
+                .py_2()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的参与者")),
         );
     }
 

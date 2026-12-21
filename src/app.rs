@@ -1776,6 +1776,7 @@ pub struct DiscordApp {
     pub(crate) voice_joined_at: Option<std::time::Instant>,
     /// 本地静音的远端参与者显示名。
     pub(crate) voice_local_muted: std::collections::HashSet<String>,
+    pub(crate) voice_room_search: Entity<InputState>,
     pub(crate) voice_cameras: Option<Vec<(String, String)>>,
     pub(crate) voice_camera_device: Option<String>,
     pub(crate) voice_camera_quality: crate::voice::CameraQuality,
@@ -2936,6 +2937,12 @@ pub(crate) fn unmute_voice_local_member(
     muted.remove(name)
 }
 
+/// 语音房间参与者搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn participant_matches_query(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
 /// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn invite_friend_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -3866,6 +3873,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
         let soundboard_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索音效"));
+        let voice_room_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索参与者"));
         let event_title_edit = cx.new(|cx| InputState::new(window, cx).placeholder("活动标题"));
         let event_desc_edit = cx.new(|cx| InputState::new(window, cx).placeholder("简单介绍一下这个活动…"));
         // 论坛：搜索 / 发帖标题正文标签 / 回帖输入。
@@ -4449,6 +4458,12 @@ impl DiscordApp {
         })
         .detach();
         cx.subscribe_in(&soundboard_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&voice_room_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -5170,6 +5185,7 @@ impl DiscordApp {
             show_voice_history: false,
             voice_joined_at: None,
             voice_local_muted: std::collections::HashSet::new(),
+            voice_room_search,
             voice_cameras: None,
             voice_camera_device: None,
             voice_camera_quality: crate::voice::CameraQuality::Standard,
@@ -36595,6 +36611,15 @@ mod tests {
         assert_eq!(recent.iter().filter(|item| *item == "s4").count(), 1);
         remember_recent_sound(&mut recent, "");
         assert_eq!(recent.len(), 5);
+    }
+
+    #[test]
+    fn participant_search_matches_names() {
+        use super::participant_matches_query;
+        assert!(participant_matches_query("Nova", ""));
+        assert!(participant_matches_query("Nova", " nov "));
+        assert!(participant_matches_query("小满", "小"));
+        assert!(!participant_matches_query("Nova", "lin"));
     }
 
     #[test]

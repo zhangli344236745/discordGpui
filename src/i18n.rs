@@ -1181,6 +1181,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "暂无好友可邀请" => "No friends to invite",
         "搜索好友" => "Search friends",
         "没有匹配的好友" => "No matching friends",
+        "搜索参与者" => "Search participants",
+        "没有匹配的参与者" => "No matching participants",
         "仅看在线" => "Online only",
         "暂无在线好友" => "No online friends",
         "搜索音效" => "Search sounds",
