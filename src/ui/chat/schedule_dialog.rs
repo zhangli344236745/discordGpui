@@ -88,11 +88,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         for item in &app.schedule_pending {
             let id = item.id.clone();
             let label = crate::data::schedule::relative_label(item.send_at, now);
-            let content = if item.content.chars().count() > 28 {
-                format!("{}…", item.content.chars().take(28).collect::<String>())
-            } else {
-                item.content.clone()
-            };
+            let content = crate::app::scheduled_pending_preview(
+                &item.content,
+                item.attachment_ids.len(),
+                crate::i18n::is_en(),
+            );
             pending = pending.child(
                 h_flex()
                     .h(px(34.))

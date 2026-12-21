@@ -200,6 +200,7 @@
 | M182 | 收件箱提醒筛选 | Notification Reminder Filter | `notification-reminder-filter` | ✅ 已完成 |
 | M183 | 搜索中心最近搜索 | Recent Searches | `search-recent` | ✅ 已完成 |
 | M184 | 活动复制为草稿 | Event Duplicate | `event-duplicate` | ✅ 已完成 |
+| M185 | 定时消息待发送摘要 | Scheduled Preview | `scheduled-preview` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1216,6 +1217,11 @@
 
 - 活动卡片新增「副本」按钮：展开创建表单并预填副本标题、描述、分类、真实落地频道、开始时间与时长（已结束活动默认 60 分钟后），不改动原活动。
 - 补充副本标题中英文纯函数测试与提示文案。
+
+### M185 定时消息待发送摘要（完成）
+
+- 待发送列表显示文本截断摘要与附件数量；仅附件显示 `N 个附件`，空文本无附件显示「（空消息）」，中英文生效。
+- 补充摘要纯函数测试。
 
 
 

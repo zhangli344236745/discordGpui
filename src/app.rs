@@ -3068,6 +3068,38 @@ pub(crate) fn event_duplicate_title(title: &str, english: bool) -> String {
     }
 }
 
+/// 定时消息待发送摘要（含附件数量与空文本回退）。
+pub(crate) fn scheduled_pending_preview(
+    content: &str,
+    attachments: usize,
+    english: bool,
+) -> String {
+    let text = content.trim();
+    if text.is_empty() {
+        return if attachments > 0 {
+            if english {
+                format!("{attachments} attachments")
+            } else {
+                format!("{attachments} 个附件")
+            }
+        } else if english {
+            "(empty message)".into()
+        } else {
+            "（空消息）".into()
+        };
+    }
+    let short = if text.chars().count() > 28 {
+        format!("{}…", text.chars().take(28).collect::<String>())
+    } else {
+        text.to_string()
+    };
+    if attachments > 0 {
+        format!("{short} · +{attachments}")
+    } else {
+        short
+    }
+}
+
 /// 定时消息批量取消结果文案。
 pub(crate) fn scheduled_cancel_summary(
     canceled: usize,
@@ -36557,6 +36589,21 @@ mod tests {
         use super::event_duplicate_title;
         assert_eq!(event_duplicate_title("分享会", false), "分享会（副本）");
         assert_eq!(event_duplicate_title("Sharing", true), "Sharing (copy)");
+    }
+
+    #[test]
+    fn scheduled_pending_preview_handles_text_and_attachments() {
+        use super::scheduled_pending_preview;
+        assert_eq!(scheduled_pending_preview("", 2, false), "2 个附件");
+        assert_eq!(scheduled_pending_preview("  ", 2, true), "2 attachments");
+        assert_eq!(scheduled_pending_preview("", 0, false), "（空消息）");
+        assert_eq!(scheduled_pending_preview("", 0, true), "(empty message)");
+        assert_eq!(scheduled_pending_preview("hello", 1, false), "hello · +1");
+        let long = "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十";
+        let preview = scheduled_pending_preview(long, 0, true);
+        assert_eq!(preview.chars().count(), 29);
+        assert!(preview.ends_with('…'));
+        assert_eq!(scheduled_pending_preview("hi", 2, true), "hi · +2");
     }
 
     #[test]
