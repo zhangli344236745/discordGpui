@@ -1305,6 +1305,21 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                 this.invite_all_online_friends(cx);
                             }))
                     })
+                    .child(
+                        div()
+                            .w_full()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_composer()))
+                            .border_1()
+                            .border_color(rgb(palette::border_default()))
+                            .child(
+                                <Input as Sizable>::with_size(
+                                    Input::new(&app.voice_invite_note),
+                                    Size::Small,
+                                )
+                                .w_full(),
+                            ),
+                    )
                     .when(!recent_invites.is_empty(), |el| {
                         let mut chips = h_flex().flex_wrap().gap_1();
                         for (index, name) in recent_invites.iter().take(5).enumerate() {

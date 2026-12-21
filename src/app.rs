@@ -1701,6 +1701,7 @@ pub struct DiscordApp {
     pub(crate) voice_invite_sending: Option<String>,
     pub(crate) voice_invite_notice: Option<String>,
     pub(crate) voice_invite_search: Entity<InputState>,
+    pub(crate) voice_invite_note: Entity<InputState>,
     /// 最近成功邀请的好友（最新在前，最多 8 位）。
     pub(crate) voice_invite_recent: Vec<String>,
     /// 当前语音会话中已成功邀请的好友。
@@ -2983,6 +2984,26 @@ pub(crate) fn voice_invite_message(channel: &str, code: &str) -> String {
     format!("来语音频道「{channel}」一起聊：discord.gg/{code}")
 }
 
+/// 规范化邀请附言：去首尾空白，最多 200 字。
+pub(crate) fn voice_invite_note(note: &str) -> String {
+    note.trim().chars().take(200).collect()
+}
+
+/// 带可选附言的语音邀请私信文案。
+pub(crate) fn voice_invite_message_with_note(
+    channel: &str,
+    code: &str,
+    note: &str,
+) -> String {
+    let base = voice_invite_message(channel, code);
+    let note = voice_invite_note(note);
+    if note.is_empty() {
+        base
+    } else {
+        format!("{base}\n{note}")
+    }
+}
+
 /// 按键说话松手延迟可选档位（毫秒）。
 pub(crate) const PTT_RELEASE_OPTIONS: [u32; 4] = [0, 200, 500, 1000];
 
@@ -3920,6 +3941,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
         let voice_invite_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
+        let voice_invite_note =
+            cx.new(|cx| InputState::new(window, cx).placeholder("邀请附言（可选）"));
         let soundboard_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索音效"));
         let voice_room_search =
@@ -4508,6 +4531,12 @@ impl DiscordApp {
         })
         .detach();
         cx.subscribe_in(&voice_invite_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&voice_invite_note, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -5176,6 +5205,7 @@ impl DiscordApp {
             voice_invite_sending: None,
             voice_invite_notice: None,
             voice_invite_search,
+            voice_invite_note,
             voice_invite_recent: Vec::new(),
             voice_invite_sent: HashSet::new(),
             voice_invite_online_only: false,
@@ -20900,6 +20930,8 @@ impl DiscordApp {
             .as_ref()
             .map(|(_, name)| name.clone())
             .unwrap_or_else(|| self.active_channel.clone());
+        let raw_note = self.voice_invite_note.read(cx).value().to_string();
+        let note = voice_invite_note(&raw_note);
         let max_uses = targets.len().min(1000) as u32;
         let nonce_base = next_nonce("vib", targets.len());
         self.voice_invite_sending = Some(VOICE_INVITE_BATCH_TARGET.to_string());
@@ -20918,7 +20950,7 @@ impl DiscordApp {
                     .and_then(|value| value.as_str())
                     .map(|value| value.to_string())
                     .ok_or_else(|| crate::i18n::t("服务端未返回邀请码").to_string())?;
-                let content = voice_invite_message(&channel_name, &code);
+                let content = voice_invite_message_with_note(&channel_name, &code, &note);
                 let mut sent = Vec::new();
                 let mut failed = 0usize;
                 for (index, (friend, existing_dm, user_id)) in
@@ -21024,6 +21056,8 @@ impl DiscordApp {
             .as_ref()
             .map(|(_, name)| name.clone())
             .unwrap_or_else(|| self.active_channel.clone());
+        let raw_note = self.voice_invite_note.read(cx).value().to_string();
+        let note = voice_invite_note(&raw_note);
         let nonce = next_nonce("vi", self.current_messages().len());
         self.voice_invite_sending = Some(friend.clone());
         self.voice_invite_notice = Some("正在发送邀请…".into());
@@ -21052,7 +21086,7 @@ impl DiscordApp {
                         .map_err(|error| error.user_message())?;
                     dm.id
                 };
-                let content = voice_invite_message(&channel_name, &code);
+                let content = voice_invite_message_with_note(&channel_name, &code, &note);
                 net.execute(api::send_dm_message(&dm_id, &content, Some(&nonce)), true)
                     .await
                     .map_err(|error| error.user_message())?;
@@ -36907,6 +36941,16 @@ mod tests {
             super::voice_invite_message("技术闲聊", "abc123"),
             "来语音频道「技术闲聊」一起聊：discord.gg/abc123"
         );
+        assert_eq!(
+            super::voice_invite_message_with_note("技术闲聊", "abc123", "  开黑缺一  "),
+            "来语音频道「技术闲聊」一起聊：discord.gg/abc123\n开黑缺一"
+        );
+        assert_eq!(
+            super::voice_invite_message_with_note("技术闲聊", "abc123", "   "),
+            "来语音频道「技术闲聊」一起聊：discord.gg/abc123"
+        );
+        let long = "字".repeat(240);
+        assert_eq!(super::voice_invite_note(&long).chars().count(), 200);
     }
 
     #[test]

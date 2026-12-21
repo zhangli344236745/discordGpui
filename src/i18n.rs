@@ -1184,6 +1184,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "请按下新按键…（Esc 取消）" => "Press a new key… (Esc to cancel)",
         "点击切换后按下需要的键录制，可带 Ctrl/Alt/Shift/Cmd 修饰键（Esc 取消）；松手延迟为松开后保持开麦的时长。" => "Click Switch then press a key to record, optionally with Ctrl/Alt/Shift/Cmd (Esc cancels); release delay keeps the mic open briefly after release.",
         "邀请好友到语音频道" => "Invite friends to voice channel",
+        "邀请附言（可选）" => "Invite note (optional)",
         "发送邀请" => "Send invite",
         "暂无好友可邀请" => "No friends to invite",
         "搜索好友" => "Search friends",
