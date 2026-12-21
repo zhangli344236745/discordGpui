@@ -207,6 +207,7 @@
 | M189 | 搜索中心快捷筛选 | Search Quick Filters | `search-quick-filters` | ✅ 已完成 |
 | M190 | 设置页管理已静音通知来源 | Notification Mute Settings | `notification-mute-settings` | ✅ 已完成 |
 | M191 | 语音房间参与者搜索 | Voice Participant Search | `voice-participant-search` | ✅ 已完成 |
+| M192 | 编辑待发送定时消息正文 | Scheduled Edit Content | `scheduled-edit-content` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1255,6 +1256,11 @@
 
 - 语音房间面板新增「搜索参与者」输入框，按参与者名称不区分大小写过滤（含本人行），无匹配显示「没有匹配的参与者」。
 - 补充匹配纯函数测试与英文文案。
+
+### M192 编辑待发送定时消息正文（完成）
+
+- 服务端新增 `PATCH /scheduled-messages/{id}`：仅作者可修改 pending 消息正文，空正文且无附件返回 400，非本人/不存在 404，非 pending 409；补充测试。
+- 客户端待发送项新增「编辑」，展开编辑输入框支持保存/取消；保存成功刷新列表并提示，空正文无附件提示消息不能为空。
 
 
 

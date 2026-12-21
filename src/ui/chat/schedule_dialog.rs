@@ -120,6 +120,21 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         div()
                             .px_1()
                             .text_size(px(10.5))
+                            .text_color(rgb(palette::text_secondary()))
+                            .hover(|el| el.text_color(rgb(palette::text_primary())))
+                            .id(format!("scheduled-edit-{id}"))
+                            .on_click(cx.listener({
+                                let edit_id = id.clone();
+                                move |this, _, window, cx| {
+                                    this.start_schedule_edit(edit_id.clone(), window, cx);
+                                }
+                            }))
+                            .child(crate::i18n::t("编辑")),
+                    )
+                    .child(
+                        div()
+                            .px_1()
+                            .text_size(px(10.5))
                             .text_color(rgb(palette::danger()))
                             .hover(|el| el.text_color(rgb(palette::text_primary())))
                             .id(format!("scheduled-cancel-{id}"))
@@ -244,6 +259,68 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 }),
         )
         .child(pending)
+        .when(app.schedule_editing_id.is_some(), |el| {
+            el.child(
+                v_flex()
+                    .gap_1()
+                    .p_2()
+                    .rounded(px(6.))
+                    .bg(rgb(palette::bg_chat()))
+                    .child(
+                        div()
+                            .text_size(px(10.5))
+                            .text_color(rgb(palette::text_dim()))
+                            .child(crate::i18n::t("编辑定时消息")),
+                    )
+                    .child(
+                        div()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_composer()))
+                            .border_1()
+                            .border_color(rgb(palette::border_default()))
+                            .child(
+                                <Input as Sizable>::with_size(
+                                    Input::new(&app.schedule_edit_input),
+                                    Size::Small,
+                                )
+                                .w_full(),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .justify_end()
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::bg_rail()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::text_secondary()))
+                                    .id("schedule-edit-cancel")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.cancel_schedule_edit(cx);
+                                    }))
+                                    .child(crate::i18n::t("取消")),
+                            )
+                            .child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.))
+                                    .bg(rgb(palette::accent()))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(palette::WHITE))
+                                    .id("schedule-edit-save")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.save_schedule_edit(cx);
+                                    }))
+                                    .child(crate::i18n::t("保存")),
+                            ),
+                    ),
+            )
+        })
         .when(app.schedule_notice.is_some(), |el| {
             el.child(
                 div()

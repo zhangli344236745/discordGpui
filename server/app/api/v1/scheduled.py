@@ -31,6 +31,10 @@ class ScheduledCreate(BaseModel):
     send_at: int
 
 
+class ScheduledPatch(BaseModel):
+    content: str | None = Field(default=None, max_length=4000)
+
+
 def _epoch(value: datetime) -> int:
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
@@ -135,6 +139,26 @@ async def create_scheduled_message(
         status="pending",
     )
     db.add(row)
+    await db.commit()
+    return _out(row)
+
+
+@router.patch("/scheduled-messages/{message_id}")
+async def patch_scheduled_message(
+    message_id: str,
+    body: ScheduledPatch,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+) -> dict:
+    row = await db.get(ScheduledMessage, message_id)
+    if row is None or row.author_id != user.id:
+        raise not_found("定时消息")
+    if row.status != "pending":
+        raise ApiError(409, ErrorCode.CONFLICT, "定时消息已处理", "status")
+    content = (row.content if body.content is None else body.content).strip()
+    if not content and not (row.attachment_ids or []):
+        raise ApiError(400, ErrorCode.VALIDATION_ERROR, "消息不能为空", "content")
+    row.content = content
     await db.commit()
     return _out(row)
 

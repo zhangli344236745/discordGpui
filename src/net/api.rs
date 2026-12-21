@@ -2404,6 +2404,15 @@ pub fn scheduled_messages(kind: &str, target_id: &str) -> ApiRequest {
     )
 }
 
+/// 修改待发送定时消息正文。
+pub fn update_scheduled_message(message_id: &str, content: &str) -> ApiRequest {
+    ApiRequest::new(
+        Method::Patch,
+        format!("/api/v1/scheduled-messages/{message_id}"),
+    )
+    .with_body(json!({ "content": content }))
+}
+
 /// 取消定时消息。
 pub fn cancel_scheduled_message(message_id: &str) -> ApiRequest {
     ApiRequest::new(

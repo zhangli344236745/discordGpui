@@ -204,3 +204,57 @@ async def test_schedule_with_attachment(client: AsyncClient, world: dict) -> Non
     messages = await client.get(f"/api/v1/channels/{channel_id}/messages", headers=alice)
     sent = next(item for item in messages.json()["items"] if item["content"] == "带附件")
     assert [item["filename"] for item in sent["attachments"]] == ["scheduled.txt"]
+
+
+async def test_schedule_patch_content_and_permissions(
+    client: AsyncClient, world: dict
+) -> None:
+    alice = world["alice"]
+    channel_id = world["channel"]["id"]
+    outsider = await auth_headers(client, "schedule-patcher@example.com")
+    created = await _create(client, alice, channel_id, "原始定时内容")
+
+    patched = await client.patch(
+        f"/api/v1/scheduled-messages/{created['id']}",
+        headers=alice,
+        json={"content": "  修改后的定时内容  "},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["content"] == "修改后的定时内容"
+
+    listed = await client.get(
+        "/api/v1/scheduled-messages",
+        headers=alice,
+        params={"kind": "channel", "target_id": channel_id},
+    )
+    assert listed.json()["items"][0]["content"] == "修改后的定时内容"
+
+    empty = await client.patch(
+        f"/api/v1/scheduled-messages/{created['id']}",
+        headers=alice,
+        json={"content": "   "},
+    )
+    assert empty.status_code == 400
+
+    denied = await client.patch(
+        f"/api/v1/scheduled-messages/{created['id']}",
+        headers=outsider,
+        json={"content": "越权修改"},
+    )
+    assert denied.status_code == 404
+
+    missing = await client.patch(
+        "/api/v1/scheduled-messages/missing", headers=alice, json={"content": "x"}
+    )
+    assert missing.status_code == 404
+
+    canceled = await client.delete(
+        f"/api/v1/scheduled-messages/{created['id']}", headers=alice
+    )
+    assert canceled.status_code == 204
+    after_cancel = await client.patch(
+        f"/api/v1/scheduled-messages/{created['id']}",
+        headers=alice,
+        json={"content": "取消后修改"},
+    )
+    assert after_cancel.status_code == 409

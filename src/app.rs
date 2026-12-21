@@ -1466,6 +1466,8 @@ pub struct DiscordApp {
     pub(crate) schedule_loading: bool,
     pub(crate) schedule_backup: Option<String>,
     pub(crate) schedule_custom_input: Entity<InputState>,
+    pub(crate) schedule_edit_input: Entity<InputState>,
+    pub(crate) schedule_editing_id: Option<String>,
     pub(crate) poll_question_edit: Entity<InputState>,
     pub(crate) poll_option_edit: Entity<InputState>,
     pub(crate) poll_options_draft: Vec<String>,
@@ -3709,6 +3711,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("说明情况（至少 10 个字）"));
         let schedule_custom_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟数，例如 120"));
+        let schedule_edit_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("编辑定时消息内容"));
         let reminder_custom_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟（1–10080）"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
@@ -4897,6 +4901,8 @@ impl DiscordApp {
             schedule_loading: false,
             schedule_backup: None,
             schedule_custom_input,
+            schedule_edit_input,
+            schedule_editing_id: None,
             poll_question_edit,
             poll_option_edit,
             poll_options_draft: Vec::new(),
@@ -7892,6 +7898,7 @@ impl DiscordApp {
         self.schedule_notice = None;
         self.schedule_loading = false;
         self.schedule_backup = None;
+        self.schedule_editing_id = None;
         self.show_events = false;
         self.show_event_create = false;
         self.event_editing_id = None;
@@ -13896,6 +13903,7 @@ impl DiscordApp {
         self.schedule_notice = None;
         self.schedule_pending.clear();
         self.schedule_loading = false;
+        self.schedule_editing_id = None;
         self.show_attachment_picker = false;
         self.show_sticker_picker = false;
         self.show_gif_picker = false;
@@ -13916,6 +13924,7 @@ impl DiscordApp {
     pub(crate) fn close_schedule_dialog(&mut self, cx: &mut Context<Self>) {
         self.show_schedule = false;
         self.schedule_loading = false;
+        self.schedule_editing_id = None;
         cx.notify();
     }
 
@@ -14074,6 +14083,77 @@ impl DiscordApp {
     }
 
     /// 取消一条待发送定时消息。
+    pub(crate) fn start_schedule_edit(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(item) = self
+            .schedule_pending
+            .iter()
+            .find(|item| item.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        self.schedule_editing_id = Some(id);
+        self.schedule_notice = None;
+        self.schedule_edit_input
+            .update(cx, |input, cx| input.set_value(item.content, window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_schedule_edit(&mut self, cx: &mut Context<Self>) {
+        self.schedule_editing_id = None;
+        self.schedule_notice = None;
+        cx.notify();
+    }
+
+    pub(crate) fn save_schedule_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.schedule_editing_id.clone() else {
+            return;
+        };
+        let content = self.schedule_edit_input.read(cx).value().trim().to_string();
+        let attachment_count = self
+            .schedule_pending
+            .iter()
+            .find(|item| item.id == id)
+            .map(|item| item.attachment_ids.len())
+            .unwrap_or(0);
+        if content.is_empty() && attachment_count == 0 {
+            self.schedule_notice = Some(crate::i18n::t("消息不能为空").into());
+            cx.notify();
+            return;
+        }
+        let Some(net) = self.net.clone() else {
+            self.schedule_notice = Some(crate::i18n::t("离线状态无法修改定时消息").into());
+            cx.notify();
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = net
+                .execute(api::update_scheduled_message(&id, &content), true)
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match result {
+                    Ok(_) => {
+                        app.schedule_editing_id = None;
+                        app.schedule_notice = Some(crate::i18n::t("已更新定时消息").into());
+                        app.load_scheduled_messages(cx);
+                    }
+                    Err(error) => {
+                        app.schedule_notice =
+                            Some(format!("更新定时消息失败：{}", error.user_message()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn cancel_all_scheduled_messages(&mut self, cx: &mut Context<Self>) {
         let ids: Vec<String> = self
             .schedule_pending
