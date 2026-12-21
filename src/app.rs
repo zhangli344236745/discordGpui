@@ -872,6 +872,46 @@ impl CallOutcomeFilter {
     }
 }
 
+/// 通话记录排序：最新在前 / 最长通话。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallHistorySort {
+    Recent,
+    Longest,
+}
+
+impl CallHistorySort {
+    pub(crate) const ALL: [CallHistorySort; 2] = [
+        CallHistorySort::Recent,
+        CallHistorySort::Longest,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            CallHistorySort::Recent => "最新在前",
+            CallHistorySort::Longest => "最长通话",
+        }
+    }
+}
+
+/// 按选定顺序排序通话记录（最长通话时相同时长按发起时间倒序）。
+pub(crate) fn sort_call_history(
+    records: &mut [crate::data::CallRecord],
+    sort: CallHistorySort,
+) {
+    match sort {
+        CallHistorySort::Recent => {
+            records.sort_by(|a, b| b.at.cmp(&a.at));
+        }
+        CallHistorySort::Longest => {
+            records.sort_by(|a, b| {
+                b.duration_secs
+                    .cmp(&a.duration_secs)
+                    .then_with(|| b.at.cmp(&a.at))
+            });
+        }
+    }
+}
+
 /// 审计时间范围：全部 / 近 24 小时 / 近 7 天 / 近 30 天。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AuditRange {
@@ -1793,6 +1833,7 @@ pub struct DiscordApp {
     pub(crate) confirm_clear_call_history: bool,
     pub(crate) call_history_range: CallRange,
     pub(crate) call_history_outcome: CallOutcomeFilter,
+    pub(crate) call_history_sort: CallHistorySort,
     pub(crate) call_history_search: Entity<InputState>,
     pub(crate) call_history_query: String,
     pub(crate) show_call_history: bool,
@@ -5022,6 +5063,7 @@ impl DiscordApp {
             confirm_clear_call_history: false,
             call_history_range: CallRange::All,
             call_history_outcome: CallOutcomeFilter::All,
+            call_history_sort: CallHistorySort::Recent,
             call_history_query: String::new(),
             show_call_history: false,
             commands_by_server: HashMap::new(),
@@ -21257,12 +21299,13 @@ impl DiscordApp {
         cx.notify();
     }
 
-    pub(crate) fn call_history_visible(&self) -> Vec<&crate::data::CallRecord> {
+    pub(crate) fn call_history_visible(&self) -> Vec<crate::data::CallRecord> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.as_secs())
             .unwrap_or(0);
-        self.call_history
+        let mut records: Vec<crate::data::CallRecord> = self
+            .call_history
             .iter()
             .filter(|record| {
                 self.call_history_range
@@ -21272,7 +21315,19 @@ impl DiscordApp {
                     && (self.call_history_query.is_empty()
                         || record.friend.to_lowercase().contains(&self.call_history_query))
             })
-            .collect()
+            .cloned()
+            .collect();
+        sort_call_history(&mut records, self.call_history_sort);
+        records
+    }
+
+    pub(crate) fn set_call_history_sort(
+        &mut self,
+        sort: CallHistorySort,
+        cx: &mut Context<Self>,
+    ) {
+        self.call_history_sort = sort;
+        cx.notify();
     }
 
     pub(crate) fn set_call_history_outcome(
@@ -21294,11 +21349,7 @@ impl DiscordApp {
     }
 
     pub(crate) fn export_call_history_csv(&mut self, cx: &mut Context<Self>) {
-        let records: Vec<crate::data::CallRecord> = self
-            .call_history_visible()
-            .into_iter()
-            .cloned()
-            .collect();
+        let records = self.call_history_visible();
         if records.is_empty() {
             self.call_history_notice = Some("还没有可导出的通话记录".into());
             cx.notify();
@@ -36271,6 +36322,34 @@ mod tests {
         assert_eq!(records[0].channel, "mid");
         assert_eq!(records[1].channel, "old-long");
         assert_eq!(records[2].channel, "new-short");
+    }
+
+    #[test]
+    fn call_history_sort_orders_recent_or_longest() {
+        use super::{CallHistorySort, sort_call_history};
+        let make = |friend: &str, at: u64, duration_secs: u64| crate::data::CallRecord {
+            friend: friend.into(),
+            color: 0,
+            video: false,
+            incoming: false,
+            outcome: "connected".into(),
+            at,
+            kind: "dm".into(),
+            duration_secs,
+            group_id: None,
+        };
+        let mut records = vec![
+            make("old-long", 10, 300),
+            make("new-short", 30, 60),
+            make("mid", 20, 300),
+        ];
+        sort_call_history(&mut records, CallHistorySort::Recent);
+        assert_eq!(records[0].friend, "new-short");
+        assert_eq!(records[2].friend, "old-long");
+        sort_call_history(&mut records, CallHistorySort::Longest);
+        assert_eq!(records[0].friend, "mid");
+        assert_eq!(records[1].friend, "old-long");
+        assert_eq!(records[2].friend, "new-short");
     }
 
     #[test]

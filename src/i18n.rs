@@ -691,6 +691,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "确认清空" => "Confirm clear",
         "最新在前" => "Newest first",
         "停留最长" => "Longest stay",
+        "最长通话" => "Longest call",
         "全部分类" => "All categories",
         "社区" => "Community",
         "已复制活动信息" => "Event info copied",

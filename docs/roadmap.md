@@ -194,6 +194,7 @@
 | M176 | 通话记录结果筛选 | Call History Outcome Filter | `call-history-outcome-filter` | ✅ 已完成 |
 | M177 | 历史记录清空二次确认 | History Clear Confirm | `history-clear-confirm` | ✅ 已完成 |
 | M178 | 语音记录排序切换 | Voice History Sort | `voice-history-sort` | ✅ 已完成 |
+| M179 | 通话记录排序切换 | Call History Sort | `call-history-sort` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1180,6 +1181,11 @@
 
 - 语音记录面板新增「最新在前 / 停留最长」排序 chips；停留最长按秒数降序、相同按加入时间倒序。
 - 列表与 CSV 导出复用当前排序和筛选结果；补充排序纯函数测试与英文文案。
+
+### M179 通话记录排序切换（完成）
+
+- 通话记录面板新增「最新在前 / 最长通话」排序 chips；最长通话按秒数降序、相同时长按发起时间倒序。
+- 列表与 CSV 导出复用当前排序和结果/时间/搜索筛选；补充排序纯函数测试与英文文案。
 
 
 
