@@ -3059,6 +3059,15 @@ pub(crate) fn event_share_text(event: &ServerEvent, english: bool) -> String {
     text
 }
 
+/// 副本活动标题。
+pub(crate) fn event_duplicate_title(title: &str, english: bool) -> String {
+    if english {
+        format!("{title} (copy)")
+    } else {
+        format!("{title}（副本）")
+    }
+}
+
 /// 定时消息批量取消结果文案。
 pub(crate) fn scheduled_cancel_summary(
     canceled: usize,
@@ -14596,6 +14605,40 @@ impl DiscordApp {
         cx: &mut Context<Self>,
     ) {
         self.event_category_filter = category;
+        cx.notify();
+    }
+
+    pub(crate) fn duplicate_event(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(event) = self.events.iter().find(|event| event.id == id).cloned() else {
+            return;
+        };
+        self.event_editing_id = None;
+        self.event_delete_confirm = None;
+        self.event_batch_confirm = false;
+        self.show_event_create = true;
+        self.show_events = true;
+        self.event_notice = None;
+        self.event_category = event.category;
+        self.event_channel = event.channel.clone();
+        self.ensure_event_channel();
+        self.event_starts_in = if event.status() == crate::data::ServerEventStatus::Ended {
+            60
+        } else {
+            event.starts_in_minutes.max(15).clamp(-240, 10080)
+        };
+        self.event_duration = event.duration_minutes.clamp(15, 480);
+        let title = event_duplicate_title(&event.title, crate::i18n::is_en());
+        self.event_title_edit
+            .update(cx, |input, cx| input.set_value(title, window, cx));
+        self.event_desc_edit
+            .update(cx, |input, cx| input.set_value(event.description, window, cx));
+        self.event_notice =
+            Some(crate::i18n::t("已复制活动草稿，可调整后创建").into());
         cx.notify();
     }
 
@@ -36507,6 +36550,13 @@ mod tests {
         assert_eq!(records[0].channel, "mid");
         assert_eq!(records[1].channel, "old-long");
         assert_eq!(records[2].channel, "new-short");
+    }
+
+    #[test]
+    fn event_duplicate_title_suffixes_by_language() {
+        use super::event_duplicate_title;
+        assert_eq!(event_duplicate_title("分享会", false), "分享会（副本）");
+        assert_eq!(event_duplicate_title("Sharing", true), "Sharing (copy)");
     }
 
     #[test]

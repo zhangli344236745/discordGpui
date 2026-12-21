@@ -440,6 +440,7 @@ fn event_card(
     let id_for_confirm = id.clone();
     let id_for_reminder = id.clone();
     let id_for_copy = id.clone();
+    let id_for_duplicate = id.clone();
     let id_for_export = id.clone();
     let status = event.status();
     let attending = event.is_attending("你");
@@ -588,6 +589,21 @@ fn event_card(
                     )
                 })
                 .child(div().flex_1())
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_composer()))
+                        .text_color(rgb(palette::text_secondary()))
+                        .text_size(px(11.))
+                        .hover(|el| el.text_color(rgb(palette::text_primary())))
+                        .child(crate::i18n::t("副本"))
+                        .id(format!("event-duplicate-{}", event.id))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.duplicate_event(id_for_duplicate.clone(), window, cx);
+                        })),
+                )
                 .child(
                     div()
                         .w(px(24.))

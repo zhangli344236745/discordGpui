@@ -698,6 +698,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "停留最长" => "Longest stay",
         "最长通话" => "Longest call",
         "全部分类" => "All categories",
+        "副本" => "Duplicate",
+        "已复制活动草稿，可调整后创建" => "Event copied to a draft; adjust and create",
         "社区" => "Community",
         "已复制活动信息" => "Event info copied",
         "报名" => "Going",
