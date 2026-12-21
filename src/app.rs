@@ -2417,6 +2417,15 @@ impl<V> BoundedCache<V> {
             }
         }
     }
+
+    pub(crate) fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+        self.order.clear();
+    }
 }
 
 /// UI 用的视频平铺项。
@@ -34172,6 +34181,22 @@ impl DiscordApp {
     }
 
     /// 清除浏览位置：内存与磁盘文件一起删除。
+    pub(crate) fn image_cache_len(&self) -> usize {
+        self.emoji_images.len()
+    }
+
+    pub(crate) fn clear_image_cache(&mut self, cx: &mut Context<Self>) {
+        let cached = self.emoji_images.len();
+        self.emoji_images.clear();
+        self.image_loading.borrow_mut().clear();
+        self.persist_note = Some(if cached > 0 {
+            "已清空图片缓存"
+        } else {
+            "图片缓存已为空"
+        });
+        cx.notify();
+    }
+
     pub(crate) fn clear_scroll_memory(&mut self, cx: &mut Context<Self>) {
         self.scroll_memory.clear();
         let removed = self
@@ -35792,6 +35817,14 @@ mod tests {
         cache.insert("b".into(), 2);
         assert_eq!(cache.get("a").copied(), Some(9));
         assert_eq!(cache.get("b").copied(), Some(2));
+        assert_eq!(cache.len(), 2);
+        cache.clear();
+        assert_eq!(cache.len(), 0);
+        assert!(cache.get("a").is_none());
+        assert!(cache.get("b").is_none());
+        cache.insert("c".into(), 5);
+        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.get("c").copied(), Some(5));
     }
 
     #[test]

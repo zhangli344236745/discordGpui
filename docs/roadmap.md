@@ -195,6 +195,7 @@
 | M177 | 历史记录清空二次确认 | History Clear Confirm | `history-clear-confirm` | ✅ 已完成 |
 | M178 | 语音记录排序切换 | Voice History Sort | `voice-history-sort` | ✅ 已完成 |
 | M179 | 通话记录排序切换 | Call History Sort | `call-history-sort` | ✅ 已完成 |
+| M180 | 图片缓存统计与清空 | Image Cache Settings | `image-cache-settings` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1186,6 +1187,11 @@
 
 - 通话记录面板新增「最新在前 / 最长通话」排序 chips；最长通话按秒数降序、相同时长按发起时间倒序。
 - 列表与 CSV 导出复用当前排序和结果/时间/搜索筛选；补充排序纯函数测试与英文文案。
+
+### M180 图片缓存统计与清空（完成）
+
+- 设置页「数据与存储」新增「图片缓存」分区，显示已缓存图片数量/上限 256 与「清空图片缓存」按钮。
+- 清空同时移除渲染图缓存与加载中去重集合，更新最近操作提示；补充缓存 len/clear 测试与英文文案。
 
 
 

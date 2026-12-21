@@ -2281,6 +2281,29 @@ fn data(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             )),
     );
 
+    page = page.child(group("图片缓存")).child(
+        v_flex()
+            .w_full()
+            .gap(px(12.))
+            .child(info_row(
+                "已缓存图片",
+                if crate::i18n::is_en() {
+                    format!("{} / 256", app.image_cache_len())
+                } else {
+                    format!("{} 张 / 上限 256", app.image_cache_len())
+                },
+            ))
+            .child(
+                h_flex().w_full().child(action_button(
+                    "清空图片缓存",
+                    false,
+                    "settings-data-clear-images",
+                    Box::new(|this, _, cx| this.clear_image_cache(cx)),
+                    cx,
+                )),
+            ),
+    );
+
     page = page.child(group("浏览位置"))
         .child(info_row("位置文件", app.scroll_memory_path_display()))
         .child(info_row(
