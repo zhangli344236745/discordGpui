@@ -212,6 +212,7 @@
 | M194 | 搜索清除全部过滤条件 | Search Clear Filters | `search-clear-filters` | ✅ 已完成 |
 | M195 | 好友页搜索 | Friends Search | `friends-search` | ✅ 已完成 |
 | M196 | 语音邀请附言 | Voice Invite Note | `voice-invite-note` | ✅ 已完成 |
+| M197 | 最近邀请单条移除 | Recent Invite Remove | `voice-invite-recent-remove` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1285,6 +1286,11 @@
 
 - 邀请面板新增「邀请附言（可选）」输入框；单人/批量邀请将去空白且最多 200 字的附言换行追加到邀请私信正文。
 - 补充附言规范化与消息拼接纯函数测试。
+
+### M197 最近邀请单条移除（完成）
+
+- 最近邀请 chips 增加 × 移除按钮，只移除该好友记录并持久化，不触发邀请、不影响其他最近邀请与本次已邀请状态。
+- 补充单条移除纯函数测试。
 
 
 

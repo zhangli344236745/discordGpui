@@ -1324,23 +1324,45 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         let mut chips = h_flex().flex_wrap().gap_1();
                         for (index, name) in recent_invites.iter().take(5).enumerate() {
                             let target = name.clone();
+                            let remove_target = name.clone();
                             chips = chips.child(
-                                div()
-                                    .px_2()
-                                    .py_0p5()
+                                h_flex()
+                                    .items_center()
                                     .rounded(px(4.))
                                     .bg(rgb(palette::bg_rail()))
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::text_secondary()))
-                                    .hover(|el| {
-                                        el.bg(rgb(palette::bg_channel_hover()))
-                                            .text_color(rgb(palette::text_primary()))
-                                    })
-                                    .child(name.clone())
-                                    .id(format!("voice-invite-recent-{index}"))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.invite_friend_to_voice(target.clone(), cx);
-                                    })),
+                                    .child(
+                                        div()
+                                            .px_2()
+                                            .py_0p5()
+                                            .hover(|el| {
+                                                el.bg(rgb(palette::bg_channel_hover()))
+                                                    .text_color(rgb(palette::text_primary()))
+                                            })
+                                            .child(name.clone())
+                                            .id(format!("voice-invite-recent-{index}"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.invite_friend_to_voice(target.clone(), cx);
+                                            })),
+                                    )
+                                    .child(
+                                        div()
+                                            .px_1()
+                                            .py_0p5()
+                                            .text_color(rgb(palette::text_dim()))
+                                            .hover(|el| {
+                                                el.text_color(rgb(palette::danger()))
+                                            })
+                                            .child("×")
+                                            .id(format!("voice-invite-recent-remove-{index}"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.remove_recent_invite(
+                                                    remove_target.clone(),
+                                                    cx,
+                                                );
+                                            })),
+                                    ),
                             );
                         }
                         el.child(

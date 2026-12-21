@@ -2802,6 +2802,15 @@ pub(crate) fn ptt_binding_matches(
         && cmd == bound_cmd
 }
 
+/// 移除单个最近邀请好友，返回是否确实移除。
+pub(crate) fn remove_recent_invite(recent: &mut Vec<String>, name: &str) -> bool {
+    let Some(index) = recent.iter().position(|item| item == name) else {
+        return false;
+    };
+    recent.remove(index);
+    true
+}
+
 /// 记录最近邀请好友：去重后插入首位，最多保留 8 位。
 pub(crate) fn remember_recent_invite(recent: &mut Vec<String>, name: &str) {
     let name = name.trim();
@@ -20863,6 +20872,12 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn remove_recent_invite(&mut self, name: String, cx: &mut Context<Self>) {
+        if remove_recent_invite(&mut self.voice_invite_recent, &name) {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn toggle_voice_invite_online_only(&mut self, cx: &mut Context<Self>) {
         self.voice_invite_online_only = !self.voice_invite_online_only;
         cx.notify();
@@ -36739,6 +36754,15 @@ mod tests {
         assert_eq!(next_ptt_release_ms(500), 1000);
         assert_eq!(next_ptt_release_ms(1000), 0);
         assert_eq!(ptt_release_label(500), "500 ms");
+    }
+
+    #[test]
+    fn recent_invite_can_be_removed_individually() {
+        use super::remove_recent_invite;
+        let mut recent = vec!["Nova".to_string(), "小满".to_string()];
+        assert!(remove_recent_invite(&mut recent, "Nova"));
+        assert_eq!(recent, vec!["小满".to_string()]);
+        assert!(!remove_recent_invite(&mut recent, "Nova"));
     }
 
     #[test]
