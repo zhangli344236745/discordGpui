@@ -2911,6 +2911,14 @@ pub(crate) fn remember_recent_search(recent: &mut Vec<String>, query: &str) {
     recent.truncate(8);
 }
 
+/// 从本地静音集合移除指定成员，返回是否确实移除。
+pub(crate) fn unmute_voice_local_member(
+    muted: &mut std::collections::HashSet<String>,
+    name: &str,
+) -> bool {
+    muted.remove(name)
+}
+
 /// 邀请面板好友搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn invite_friend_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -21470,6 +21478,42 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn unmute_voice_local_member(
+        &mut self,
+        name: String,
+        cx: &mut Context<Self>,
+    ) {
+        if unmute_voice_local_member(&mut self.voice_local_muted, &name) {
+            if let Some(handle) = &self.voice_handle {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetRemoteMuted {
+                        identity: name,
+                        muted: false,
+                    });
+            }
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn clear_voice_local_muted(&mut self, cx: &mut Context<Self>) {
+        let members: Vec<String> = self.voice_local_muted.drain().collect();
+        if members.is_empty() {
+            return;
+        }
+        if let Some(handle) = &self.voice_handle {
+            for identity in members {
+                let _ = handle
+                    .commands
+                    .send_blocking(crate::voice::VoiceCommand::SetRemoteMuted {
+                        identity,
+                        muted: false,
+                    });
+            }
+        }
+        cx.notify();
+    }
+
     /// 本地静音/取消静音某个远端参与者：只影响本机播放。
     pub(crate) fn toggle_voice_local_mute(&mut self, identity: &str, cx: &mut Context<Self>) {
         let muted = if self.voice_local_muted.contains(identity) {
@@ -36452,6 +36496,19 @@ mod tests {
         assert_eq!(voice_invite_action_label(false, true, true), "正在发送邀请…");
         assert_eq!(voice_invite_action_label(false, false, true), "已邀请");
         assert_eq!(voice_invite_action_label(false, false, false), "发送邀请");
+    }
+
+    #[test]
+    fn unmute_voice_local_member_removes_only_present_name() {
+        use super::unmute_voice_local_member;
+        let mut muted = std::collections::HashSet::new();
+        muted.insert("Nova".to_string());
+        muted.insert("小满".to_string());
+        assert!(unmute_voice_local_member(&mut muted, "Nova"));
+        assert!(!muted.contains("Nova"));
+        assert!(muted.contains("小满"));
+        assert!(!unmute_voice_local_member(&mut muted, "Nova"));
+        assert_eq!(muted.len(), 1);
     }
 
     #[test]

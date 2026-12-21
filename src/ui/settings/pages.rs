@@ -1387,6 +1387,70 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             }),
     );
 
+    let mut muted_members: Vec<String> = app.voice_local_muted.iter().cloned().collect();
+    muted_members.sort();
+    let mut muted_section = v_flex().gap(px(8.));
+    if muted_members.is_empty() {
+        muted_section = muted_section.child(note_row("没有本地静音的成员"));
+    } else {
+        for (index, name) in muted_members.iter().enumerate() {
+            let target = name.clone();
+            muted_section = muted_section.child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .px(px(16.))
+                    .py(px(10.))
+                    .rounded(px(8.))
+                    .bg(rgb(palette::bg_sidebar()))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(rgb(palette::text_primary()))
+                            .child(name.clone()),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.))
+                            .bg(rgb(palette::bg_composer()))
+                            .text_size(px(11.))
+                            .text_color(rgb(palette::text_secondary()))
+                            .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                            .child(crate::i18n::t("取消静音"))
+                            .id(format!("settings-voice-unmute-{index}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.unmute_voice_local_member(target.clone(), cx);
+                            })),
+                    ),
+            );
+        }
+        muted_section = muted_section.child(
+            div()
+                .px(px(16.))
+                .child(
+                    div()
+                        .px_3()
+                        .py(px(6.))
+                        .rounded(px(4.))
+                        .bg(rgb(palette::bg_composer()))
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_secondary()))
+                        .hover(|el| el.bg(rgb(palette::bg_toolbar_hover())))
+                        .child(crate::i18n::t("全部取消本地静音"))
+                        .id("settings-voice-unmute-all")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.clear_voice_local_muted(cx);
+                        })),
+                ),
+        );
+    }
+    page = page
+        .child(group("本地静音的成员"))
+        .child(muted_section);
+
     page = page.child(group("通知")).child(toggle_row(
         "通知音效",
         "收到消息或来电时播放提示音。",
