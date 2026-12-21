@@ -203,6 +203,7 @@
 | M185 | 定时消息待发送摘要 | Scheduled Preview | `scheduled-preview` | ✅ 已完成 |
 | M186 | 设置页本地静音成员管理 | Local Mute Settings | `voice-local-mute-settings` | ✅ 已完成 |
 | M187 | 音板收藏清空 | Soundboard Clear Favorites | `soundboard-favorites-clear` | ✅ 已完成 |
+| M188 | 音板最近播放清空 | Soundboard Clear Recent | `soundboard-recent-clear` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1233,6 +1234,10 @@
 ### M187 音板收藏清空（完成）
 
 - 音板面板「收藏」区新增「清空收藏」，清空并持久化收藏列表，同时自动关闭「仅看收藏」筛选恢复全部音效。
+
+### M188 音板最近播放清空（完成）
+
+- 音板面板「最近播放」区新增「清空」，清空并持久化最近播放记录并隐藏快捷区；再次播放后重新记录。
 
 
 
