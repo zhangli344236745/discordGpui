@@ -197,6 +197,7 @@
 | M179 | 通话记录排序切换 | Call History Sort | `call-history-sort` | ✅ 已完成 |
 | M180 | 图片缓存统计与清空 | Image Cache Settings | `image-cache-settings` | ✅ 已完成 |
 | M181 | 定时消息全部取消 | Scheduled Cancel All | `scheduled-cancel-all` | ✅ 已完成 |
+| M182 | 收件箱提醒筛选 | Notification Reminder Filter | `notification-reminder-filter` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1198,6 +1199,11 @@
 
 - 定时消息浮层「待发送」标题行新增「全部取消」，逐个调用取消接口后刷新列表，并汇总成功/失败结果。
 - 离线时提示无法取消；补充中英文结果文案纯函数测试。
+
+### M182 收件箱提醒筛选（完成）
+
+- 收件箱来源筛选新增「提醒」，仅显示提醒类型通知并按当前未读/来源范围计数。
+- 补充提醒筛选匹配测试。
 
 
 

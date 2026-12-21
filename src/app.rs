@@ -117,10 +117,11 @@ pub(crate) enum NotificationFilter {
     FriendRequest,
     System,
     Event,
+    Reminder,
 }
 
 impl NotificationFilter {
-    pub(crate) const ALL: [NotificationFilter; 8] = [
+    pub(crate) const ALL: [NotificationFilter; 9] = [
         NotificationFilter::All,
         NotificationFilter::Unread,
         NotificationFilter::Mention,
@@ -129,6 +130,7 @@ impl NotificationFilter {
         NotificationFilter::FriendRequest,
         NotificationFilter::System,
         NotificationFilter::Event,
+        NotificationFilter::Reminder,
     ];
 
     pub(crate) fn label(self) -> &'static str {
@@ -141,6 +143,7 @@ impl NotificationFilter {
             NotificationFilter::FriendRequest => "好友请求",
             NotificationFilter::System => "系统",
             NotificationFilter::Event => "活动",
+            NotificationFilter::Reminder => "提醒",
         }
     }
 
@@ -156,6 +159,7 @@ impl NotificationFilter {
                 matches!(kind, NotificationKind::System | NotificationKind::JoinRequest)
             }
             NotificationFilter::Event => kind == NotificationKind::Event,
+            NotificationFilter::Reminder => kind == NotificationKind::Reminder,
         }
     }
 }
@@ -36899,6 +36903,9 @@ mod tests {
         assert!(NotificationFilter::UnreadChannel.matches_kind(NotificationKind::UnreadChannel));
         assert!(NotificationFilter::System.matches_kind(NotificationKind::System));
         assert!(NotificationFilter::Event.matches_kind(NotificationKind::Event));
+        assert!(NotificationFilter::Reminder.matches_kind(NotificationKind::Reminder));
+        assert!(!NotificationFilter::Reminder.matches_kind(NotificationKind::Event));
+        assert!(!NotificationFilter::Event.matches_kind(NotificationKind::Reminder));
         assert!(!NotificationFilter::Mention.matches_kind(NotificationKind::FriendRequest));
 
         assert_eq!(
