@@ -999,7 +999,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                                         .text_color(rgb(palette::text_dim()))
                                         .child(crate::i18n::t("收藏")),
                                 )
-                                .child(row),
+                                .child(row)
+                                .child(
+                                    div()
+                                        .text_size(px(9.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .hover(|el| {
+                                            el.text_color(rgb(palette::text_primary()))
+                                        })
+                                        .child(crate::i18n::t("清空收藏"))
+                                        .id("voice-soundboard-favorites-clear")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.clear_soundboard_favorites(cx);
+                                        })),
+                                ),
                         )
                     })
                     .when(!recent_items.is_empty(), |el| {

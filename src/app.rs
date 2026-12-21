@@ -20575,6 +20575,12 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn clear_soundboard_favorites(&mut self, cx: &mut Context<Self>) {
+        self.soundboard_favorites.clear();
+        self.soundboard_favorites_only = false;
+        cx.notify();
+    }
+
     /// 好友是否已经连接在当前语音频道。
     pub(crate) fn voice_friend_in_channel(&self, name: &str) -> bool {
         if self.voice_channel.is_none() {

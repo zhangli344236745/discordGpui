@@ -202,6 +202,7 @@
 | M184 | 活动复制为草稿 | Event Duplicate | `event-duplicate` | ✅ 已完成 |
 | M185 | 定时消息待发送摘要 | Scheduled Preview | `scheduled-preview` | ✅ 已完成 |
 | M186 | 设置页本地静音成员管理 | Local Mute Settings | `voice-local-mute-settings` | ✅ 已完成 |
+| M187 | 音板收藏清空 | Soundboard Clear Favorites | `soundboard-favorites-clear` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1228,6 +1229,10 @@
 
 - 设置页「声音与视频」新增「本地静音的成员」分区，按名称排序列出成员，支持逐条「取消静音」与「全部取消本地静音」。
 - 解除时更新持久化集合并向语音引擎下发远端解除静音；无成员时显示空态说明。
+
+### M187 音板收藏清空（完成）
+
+- 音板面板「收藏」区新增「清空收藏」，清空并持久化收藏列表，同时自动关闭「仅看收藏」筛选恢复全部音效。
 
 
 

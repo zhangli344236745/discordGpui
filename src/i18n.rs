@@ -694,6 +694,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "清空图片缓存" => "Clear image cache",
         "已清空图片缓存" => "Image cache cleared",
         "图片缓存已为空" => "Image cache is already empty",
+        "清空收藏" => "Clear favorites",
         "最新在前" => "Newest first",
         "停留最长" => "Longest stay",
         "最长通话" => "Longest call",
