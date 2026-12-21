@@ -210,6 +210,7 @@
 | M192 | 编辑待发送定时消息正文 | Scheduled Edit Content | `scheduled-edit-content` | ✅ 已完成 |
 | M193 | 调整待发送定时消息发送时间 | Scheduled Reschedule | `scheduled-reschedule` | ✅ 已完成 |
 | M194 | 搜索清除全部过滤条件 | Search Clear Filters | `search-clear-filters` | ✅ 已完成 |
+| M195 | 好友页搜索 | Friends Search | `friends-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1273,6 +1274,11 @@
 
 - 搜索中心已应用过滤条件行新增「清除全部」，移除 from/has/before/after/in/mentions/pinned 操作符并保留普通关键词，立即重跑搜索。
 - 补充 `strip_search_filters` 纯函数测试与英文文案。
+
+### M195 好友页搜索（完成）
+
+- 好友页顶部新增「搜索好友」输入框，按好友名称或活动状态不区分大小写过滤在线/离线、全部好友分组、收到/发出请求与屏蔽名单，并同步分组计数。
+- 无匹配显示「没有匹配的好友」，操作行沿用原索引；补充匹配纯函数测试。
 
 
 

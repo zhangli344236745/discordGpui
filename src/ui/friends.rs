@@ -57,6 +57,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         online.len()
                     )
                 }),
+        )
+        .child(div().flex_1())
+        .child(
+            div()
+                .w(px(220.))
+                .child(
+                    <Input as Sizable>::with_size(
+                        Input::new(&app.friend_search_input),
+                        Size::Small,
+                    )
+                    .w_full(),
+                ),
         );
 
     // 标签栏。
@@ -135,7 +147,21 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
 
     match app.friend_tab {
         FriendTab::Online => {
-            let offline: Vec<_> = app.friends.iter().filter(|f| !f.online).collect();
+            let query = &app.friend_query;
+            let online: Vec<_> = app
+                .friends
+                .iter()
+                .filter(|f| {
+                    f.online && crate::app::friend_matches_query(f.name, f.activity, query)
+                })
+                .collect();
+            let offline: Vec<_> = app
+                .friends
+                .iter()
+                .filter(|f| {
+                    !f.online && crate::app::friend_matches_query(f.name, f.activity, query)
+                })
+                .collect();
             content = content.child(section_label(if crate::i18n::is_en() {
                 format!("Online — {}", online.len())
             } else {
@@ -166,52 +192,77 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     cx,
                 ));
             }
+            if !query.is_empty() && online.is_empty() && offline.is_empty() {
+                content = content.child(empty_hint("没有匹配的好友"));
+            }
         }
         FriendTab::Pending => {
             content = content.child(request_section(app, cx));
         }
         FriendTab::All => {
+            let query = &app.friend_query;
+            let all_filtered = app
+                .friends
+                .iter()
+                .filter(|friend| {
+                    crate::app::friend_matches_query(friend.name, friend.activity, query)
+                })
+                .count();
             content = content.child(
                 h_flex()
                     .w_full()
                     .items_center()
                     .justify_between()
                     .child(section_label(if crate::i18n::is_en() {
-                        format!("All friends — {}", app.friends.len())
+                        format!("All friends — {all_filtered}")
                     } else {
-                        format!("全部好友 — {}", app.friends.len())
+                        format!("全部好友 — {all_filtered}")
                     }))
                     .child(new_group_button(cx)),
             );
-            for group in app.friend_group_names() {
-                let members = app.friends_in_group(&group);
-                let total = members.len();
-                let online_count = app.group_online_count(&group);
-                let collapsed = app.is_group_collapsed(&group);
+            if !query.is_empty() && all_filtered == 0 {
+                content = content.child(empty_hint("没有匹配的好友"));
+            } else {
+                for group in app.friend_group_names() {
+                    let members: Vec<_> = app
+                        .friends_in_group(&group)
+                        .into_iter()
+                        .filter(|friend| {
+                            crate::app::friend_matches_query(friend.name, friend.activity, query)
+                        })
+                        .collect();
+                    let total = members.len();
+                    if !query.is_empty() && total == 0 {
+                        continue;
+                    }
+                    let online_count =
+                        members.iter().filter(|friend| friend.online).count();
+                    let collapsed = app.is_group_collapsed(&group);
 
-                content = content.child(group_header(
-                    group.clone(),
-                    total,
-                    online_count,
-                    collapsed,
-                    cx,
-                ));
-                if collapsed {
-                    continue;
-                }
-                if total == 0 {
-                    content = content.child(empty_hint("这个分组还没有好友"));
-                    continue;
-                }
-                // 好友行整体缩进，视觉上从属于分组标题。
-                for friend in members {
-                    content = content.child(div().pl(px(20.)).child(friend_row(
-                        friend.name,
-                        friend.color,
-                        friend.activity,
-                        friend.online,
+                    content = content.child(group_header(
+                        group.clone(),
+                        total,
+                        online_count,
+                        collapsed,
                         cx,
-                    )));
+                    ));
+                    if collapsed {
+                        continue;
+                    }
+                    if total == 0 {
+                        content = content.child(empty_hint("这个分组还没有好友"));
+                        continue;
+                    }
+                    // 好友行整体缩进，视觉上从属于分组标题。
+                    for friend in members {
+                        content = content.child(div().pl(px(20.)).child(friend_row(
+                            friend.name,
+                            friend.color,
+                            friend.activity,
+                            friend.online,
+                            cx,
+                        )));
+                    }
                 }
             }
         }
@@ -247,17 +298,32 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
 
 /// 待处理请求区：收到的可 接受/拒绝，发出的显示等待中。
 fn request_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let query = &app.friend_query;
     let incoming: Vec<_> = app
         .friend_requests
         .iter()
         .enumerate()
-        .filter(|(_, request)| request.incoming)
+        .filter(|(_, request)| {
+            request.incoming
+                && crate::app::friend_matches_query(
+                    request.name.as_str(),
+                    "",
+                    query.as_str(),
+                )
+        })
         .collect();
     let outgoing: Vec<_> = app
         .friend_requests
         .iter()
         .enumerate()
-        .filter(|(_, request)| !request.incoming)
+        .filter(|(_, request)| {
+            !request.incoming
+                && crate::app::friend_matches_query(
+                    request.name.as_str(),
+                    "",
+                    query.as_str(),
+                )
+        })
         .collect();
 
     let mut section = v_flex().w_full().gap_2();
@@ -372,18 +438,30 @@ fn request_row(
 
 /// 已屏蔽列表：每行可取消屏蔽。
 fn blocked_section(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let query = &app.friend_query;
+    let blocked: Vec<_> = app
+        .blocked_users
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| {
+            query.is_empty() || name.to_lowercase().contains(query.as_str())
+        })
+        .collect();
     let mut section = v_flex()
         .w_full()
         .gap_2()
         .child(section_label(if crate::i18n::is_en() {
-            format!("Blocked — {}", app.blocked_users.len())
+            format!("Blocked — {}", blocked.len())
         } else {
-            format!("已屏蔽 — {}", app.blocked_users.len())
+            format!("已屏蔽 — {}", blocked.len())
         }));
     if app.blocked_users.is_empty() {
         return section.child(empty_hint("没有屏蔽任何用户"));
     }
-    for (index, name) in app.blocked_users.iter().enumerate() {
+    if blocked.is_empty() {
+        return section.child(empty_hint("没有匹配的好友"));
+    }
+    for (index, name) in blocked {
         let short = name.chars().next().unwrap_or('?');
         let value = name.clone();
         section = section.child(

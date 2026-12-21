@@ -1330,6 +1330,8 @@ pub struct DiscordApp {
 
     // 好友页：标签 + 请求 + 屏蔽列表 + 添加好友输入。
     pub(crate) friend_tab: FriendTab,
+    pub(crate) friend_search_input: Entity<InputState>,
+    pub(crate) friend_query: String,
     pub(crate) friend_requests: Vec<FriendRequest>,
     pub(crate) friend_notice: Option<String>,
     pub(crate) blocked_users: Vec<String>,
@@ -2956,6 +2958,14 @@ pub(crate) fn unmute_voice_local_member(
     muted.remove(name)
 }
 
+/// 好友搜索匹配：名称或活动状态包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn friend_matches_query(name: &str, activity: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || name.to_lowercase().contains(&query)
+        || activity.to_lowercase().contains(&query)
+}
+
 /// 语音房间参与者搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn participant_matches_query(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -3906,6 +3916,8 @@ impl DiscordApp {
         let poll_question_edit = cx.new(|cx| InputState::new(window, cx).placeholder("投票问题…"));
         let poll_option_edit = cx.new(|cx| InputState::new(window, cx).placeholder("添加一个选项"));
         let event_search_input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索活动…"));
+        let friend_search_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
         let voice_invite_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
         let soundboard_search =
@@ -4488,6 +4500,13 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&friend_search_input, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.friend_query = this.friend_search_input.read(cx).value().trim().to_lowercase();
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(&voice_invite_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -4831,6 +4850,8 @@ impl DiscordApp {
             channel_name_input,
             create_channel_kind: "text".into(),
             friend_tab: FriendTab::Online,
+            friend_search_input,
+            friend_query: String::new(),
             friend_requests: seed_friend_requests(),
             friend_notice: None,
             blocked_users: Vec::new(),
@@ -36787,6 +36808,16 @@ mod tests {
         assert_eq!(recent.iter().filter(|item| *item == "s4").count(), 1);
         remember_recent_sound(&mut recent, "");
         assert_eq!(recent.len(), 5);
+    }
+
+    #[test]
+    fn friend_search_matches_name_or_activity() {
+        use super::friend_matches_query;
+        assert!(friend_matches_query("Nova", "在线", ""));
+        assert!(friend_matches_query("Nova", "在线", " nov "));
+        assert!(friend_matches_query("Nova", "在写 Rust", "rust"));
+        assert!(!friend_matches_query("Nova", "在写 Rust", "音乐"));
+        assert!(friend_matches_query("小满", "在线", "小"));
     }
 
     #[test]
