@@ -219,6 +219,7 @@
 | M201 | 待发送定时消息搜索 | Scheduled Messages Search | `scheduled-messages-search` | ✅ 已完成 |
 | M202 | 置顶消息搜索 | Pinned Messages Search | `pinned-messages-search` | ✅ 已完成 |
 | M203 | 语音与通话历史单条移除 | History Item Remove | `history-item-remove` | ✅ 已完成 |
+| M204 | 开发者应用搜索 | Dev Apps Search | `dev-apps-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1326,6 +1327,11 @@
 
 - 语音记录与通话记录面板每条记录增加 × 删除按钮，只移除该条本地记录并持久化；通话记录将发起通话区域与删除按钮分离，避免误触发起通话。
 - 补充两个单条移除纯函数测试。
+
+### M204 开发者应用搜索（完成）
+
+- 开发者页「我的应用」新增「搜索我的应用」输入框（名称/描述），应用审核页「待审队列」新增「搜索待审应用」输入框（名称/描述/开发者），无匹配显示对应空状态，操作仍按原索引命中应用。
+- 补充应用匹配纯函数测试。
 
 
 

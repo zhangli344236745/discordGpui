@@ -1592,6 +1592,7 @@ pub struct DiscordApp {
     pub(crate) dev_app_name_input: Entity<InputState>,
     pub(crate) dev_app_description_input: Entity<InputState>,
     pub(crate) dev_app_website_input: Entity<InputState>,
+    pub(crate) dev_apps_search: Entity<InputState>,
     pub(crate) dev_app_category: String,
     pub(crate) dev_app_permissions: Vec<String>,
     pub(crate) dev_app_notice: Option<String>,
@@ -1602,6 +1603,7 @@ pub struct DiscordApp {
     pub(crate) dev_analytics_notice: Option<String>,
     /// 用户设置「应用审核」：平台管理员待审队列。
     pub(crate) app_review_queue: Vec<crate::net::dto::BotAppDto>,
+    pub(crate) app_review_search: Entity<InputState>,
     pub(crate) app_review_note: Entity<InputState>,
     pub(crate) app_review_notice: Option<String>,
     /// 服务器自定义表情（Demo：可移除与恢复，不做上传）。
@@ -3030,6 +3032,20 @@ pub(crate) fn unmute_voice_local_member(
     muted.remove(name)
 }
 
+/// 开发者/待审应用搜索匹配：名称、描述或开发者名称包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn bot_app_matches_query(
+    name: &str,
+    description: &str,
+    owner: &str,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || name.to_lowercase().contains(&query)
+        || description.to_lowercase().contains(&query)
+        || owner.to_lowercase().contains(&query)
+}
+
 /// 置顶消息搜索匹配：作者或正文包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn pinned_message_matches_query(author: &str, text: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -3873,6 +3889,10 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("应用用途（至少 20 字）"));
         let dev_app_website_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("官网或文档（可选）"));
+        let dev_apps_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索我的应用"));
+        let app_review_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索待审应用"));
         let app_review_note =
             cx.new(|cx| InputState::new(window, cx).placeholder("审核意见（拒绝时必填）"));
         let appeal_reason_input =
@@ -4645,6 +4665,18 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&dev_apps_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&app_review_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5213,6 +5245,7 @@ impl DiscordApp {
             dev_app_name_input,
             dev_app_description_input,
             dev_app_website_input,
+            dev_apps_search,
             dev_app_category: "utility".into(),
             dev_app_permissions: vec![
                 "SEND_MESSAGES".into(),
@@ -5226,6 +5259,7 @@ impl DiscordApp {
             dev_analytics_days: 7,
             dev_analytics_notice: None,
             app_review_queue: Vec::new(),
+            app_review_search,
             app_review_note,
             app_review_notice: None,
             security_sessions: Vec::new(),
@@ -37054,6 +37088,16 @@ mod tests {
         assert!(message_request_matches_query(&request, " nova "));
         assert!(message_request_matches_query(&request, "游戏"));
         assert!(!message_request_matches_query(&request, "music"));
+    }
+
+    #[test]
+    fn bot_app_matches_name_description_or_owner() {
+        use super::bot_app_matches_query;
+        assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", ""));
+        assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", " helper "));
+        assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
+        assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
+        assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
     }
 
     #[test]

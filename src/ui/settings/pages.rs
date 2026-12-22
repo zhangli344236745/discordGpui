@@ -3515,11 +3515,27 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
+    let dev_query = app.dev_apps_search.read(cx).value().trim().to_lowercase();
+    let visible_dev_apps: Vec<(usize, &crate::net::dto::BotAppDto)> = app
+        .developer_apps
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| {
+            crate::app::bot_app_matches_query(
+                &item.name,
+                &item.description,
+                &item.owner_name,
+                &dev_query,
+            )
+        })
+        .collect();
     let mut apps = v_flex().gap_1();
     if app.developer_apps.is_empty() {
         apps = apps.child(note_row("还没有创建应用。"));
+    } else if visible_dev_apps.is_empty() {
+        apps = apps.child(note_row("没有匹配的应用。"));
     }
-    for (index, item) in app.developer_apps.iter().enumerate() {
+    for (index, item) in visible_dev_apps {
         let submit_id = item.id.clone();
         let withdraw_id = item.id.clone();
         let analytics_id = item.id.clone();
@@ -3660,6 +3676,10 @@ fn developer(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .rounded(px(8.))
             .bg(rgb(palette::bg_sidebar()))
             .child(group("我的应用"))
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.dev_apps_search), Size::Small)
+                    .w_full(),
+            )
             .child(apps),
     );
 
@@ -3912,11 +3932,27 @@ fn app_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         <Input as Sizable>::with_size(Input::new(&app.app_review_note), Size::Small).w_full(),
     ));
 
+    let review_query = app.app_review_search.read(cx).value().trim().to_lowercase();
+    let visible_review_apps: Vec<(usize, &crate::net::dto::BotAppDto)> = app
+        .app_review_queue
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| {
+            crate::app::bot_app_matches_query(
+                &item.name,
+                &item.description,
+                &item.owner_name,
+                &review_query,
+            )
+        })
+        .collect();
     let mut rows = v_flex().gap_1();
     if app.app_review_queue.is_empty() {
         rows = rows.child(note_row("当前没有待审应用。"));
+    } else if visible_review_apps.is_empty() {
+        rows = rows.child(note_row("没有匹配的待审应用。"));
     }
-    for (index, item) in app.app_review_queue.iter().enumerate() {
+    for (index, item) in visible_review_apps {
         let reject_id = item.id.clone();
         let approve_id = item.id.clone();
         rows = rows.child(
@@ -4036,6 +4072,10 @@ fn app_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .rounded(px(8.))
             .bg(rgb(palette::bg_sidebar()))
             .child(group("待审队列"))
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.app_review_search), Size::Small)
+                    .w_full(),
+            )
             .child(rows),
     )
 }
