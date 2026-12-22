@@ -912,6 +912,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索表情" => "Search emoji",
         "没有匹配的表情" => "No matching emoji",
         "搜索命令" => "Search commands",
+        "搜索举报" => "Search reports",
+        "没有匹配的举报" => "No matching reports",
         "没有匹配的命令" => "No matching commands",
         "没有匹配的邀请链接" => "No matching invite links",
         "没有匹配的待审服务器。" => "No matching pending servers.",
@@ -1491,6 +1493,8 @@ mod tests {
         assert_eq!(super::en_ui("搜索表情"), Some("Search emoji"));
         assert_eq!(super::en_ui("没有匹配的表情"), Some("No matching emoji"));
         assert_eq!(super::en_ui("搜索命令"), Some("Search commands"));
+        assert_eq!(super::en_ui("搜索举报"), Some("Search reports"));
+        assert_eq!(super::en_ui("没有匹配的举报"), Some("No matching reports"));
         assert_eq!(super::en_ui("没有匹配的命令"), Some("No matching commands"));
         assert_eq!(
             super::en_ui("没有匹配的邀请链接"),

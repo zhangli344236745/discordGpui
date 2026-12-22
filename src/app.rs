@@ -1297,6 +1297,7 @@ pub struct DiscordApp {
     /// 服务器举报队列与筛选。
     pub(crate) server_reports: Vec<crate::net::dto::ReportDto>,
     pub(crate) reports_filter: String,
+    pub(crate) reports_search: Entity<InputState>,
     pub(crate) reports_notice: Option<String>,
     /// 数据保留与法务持有。
     pub(crate) retention_message_days: u32,
@@ -3050,6 +3051,20 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 举报搜索匹配：举报人、原因或补充说明包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn report_matches_query(
+    reporter: &str,
+    reason: &str,
+    detail: &str,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || reporter.to_lowercase().contains(&query)
+        || reason.to_lowercase().contains(&query)
+        || detail.to_lowercase().contains(&query)
+}
+
 /// 服务器自定义表情搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn server_emoji_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4083,6 +4098,8 @@ impl DiscordApp {
         });
         let server_review_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索待审服务器"));
+        let reports_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索举报"));
         let server_review_note =
             cx.new(|cx| InputState::new(window, cx).placeholder("审核意见（拒绝时必填）"));
         let automod_holiday_date_edit =
@@ -4760,6 +4777,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&reports_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5084,6 +5107,7 @@ impl DiscordApp {
             report_notice: None,
             server_reports: Vec::new(),
             reports_filter: "pending".into(),
+            reports_search,
             reports_notice: None,
             retention_message_days: 0,
             retention_attachment_days: 0,
@@ -37185,6 +37209,16 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn report_matches_reporter_reason_or_detail() {
+        use super::report_matches_query;
+        assert!(report_matches_query("Nova", "垃圾广告", "重复刷屏", ""));
+        assert!(report_matches_query("Nova", "垃圾广告", "重复刷屏", " nova "));
+        assert!(report_matches_query("Nova", "垃圾广告", "重复刷屏", "广告"));
+        assert!(report_matches_query("Nova", "垃圾广告", "重复刷屏", "刷屏"));
+        assert!(!report_matches_query("Nova", "垃圾广告", "重复刷屏", "music"));
     }
 
     #[test]

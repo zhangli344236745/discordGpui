@@ -7848,6 +7848,7 @@ fn reports(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         h_flex()
             .w_full()
             .gap_2()
+            .items_center()
             .child(filter_chip(
                 "待处理",
                 app.reports_filter == "pending",
@@ -7861,7 +7862,11 @@ fn reports(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 "reports-filter-all",
                 Box::new(|this, _, cx| this.set_reports_filter("all", cx)),
                 cx,
-            )),
+            ))
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.reports_search), Size::Small)
+                    .w(px(200.)),
+            ),
     );
     if let Some(notice) = &app.reports_notice {
         page = page.child(
@@ -7876,11 +7881,29 @@ fn reports(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .child(notice.clone()),
         );
     }
+    let report_query = app.reports_search.read(cx).value().trim().to_lowercase();
+    let visible_reports: Vec<(usize, &crate::net::dto::ReportDto)> = app
+        .server_reports
+        .iter()
+        .enumerate()
+        .filter(|(_, report)| {
+            crate::app::report_matches_query(
+                &report.reporter,
+                &report.reason,
+                &report.detail,
+                &report_query,
+            )
+        })
+        .collect();
     if app.server_reports.is_empty() {
         page = page.child(card().child(hint("没有符合条件的举报")));
         return page;
     }
-    for (index, report) in app.server_reports.iter().enumerate() {
+    if visible_reports.is_empty() {
+        page = page.child(card().child(hint("没有匹配的举报")));
+        return page;
+    }
+    for (index, report) in visible_reports {
         let id = report.id.clone();
         let pending = report.status == "pending";
         let is_message = report.target_kind == "message";
