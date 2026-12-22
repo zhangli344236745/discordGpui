@@ -903,6 +903,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "新建活动" => "New event",
         "暂无待发送消息" => "No scheduled messages",
         "搜索定时消息" => "Search scheduled messages",
+        "搜索置顶消息" => "Search pinned messages",
+        "没有匹配的置顶消息" => "No matching pinned messages",
         "没有匹配的定时消息" => "No matching scheduled messages",
         "暂无角色" => "No roles",
         "最终权限（已叠加频道覆盖）" => "Effective permissions (channel overrides applied)",
@@ -1451,6 +1453,14 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索定时消息"),
             Some("Search scheduled messages")
+        );
+        assert_eq!(
+            super::en_ui("搜索置顶消息"),
+            Some("Search pinned messages")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的置顶消息"),
+            Some("No matching pinned messages")
         );
         assert_eq!(
             super::en_ui("没有匹配的定时消息"),

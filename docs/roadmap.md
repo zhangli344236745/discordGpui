@@ -217,6 +217,7 @@
 | M199 | 消息请求搜索 | Message Requests Search | `message-requests-search` | ✅ 已完成 |
 | M200 | 音板收藏与最近播放单条移除 | Soundboard Item Remove | `soundboard-item-remove` | ✅ 已完成 |
 | M201 | 待发送定时消息搜索 | Scheduled Messages Search | `scheduled-messages-search` | ✅ 已完成 |
+| M202 | 置顶消息搜索 | Pinned Messages Search | `pinned-messages-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1314,6 +1315,11 @@
 
 - 定时消息弹层待发送列表新增「搜索定时消息」输入框，按正文或附件预览不区分大小写过滤，并区分「暂无待发送消息」与「没有匹配的定时消息」空状态。
 - 补充待发送消息匹配纯函数测试。
+
+### M202 置顶消息搜索（完成）
+
+- 置顶消息面板新增「搜索置顶消息」输入框，按作者或正文不区分大小写过滤，保留原序号以确保取消置顶命中正确消息；无匹配显示「没有匹配的置顶消息」。
+- 补充置顶消息匹配纯函数测试。
 
 
 

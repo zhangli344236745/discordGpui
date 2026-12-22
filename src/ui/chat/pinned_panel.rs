@@ -5,11 +5,20 @@ use crate::ui::theme::palette;
 use crate::ui::{avatar, ico};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 
 /// 置顶消息面板：覆盖在聊天区右侧，列出当前会话所有置顶消息，可取消置顶。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
     let pinned = app.pinned_messages();
+    let query = app.pins_search.read(cx).value().trim().to_lowercase();
+    let visible: Vec<(usize, &crate::data::Message)> = pinned
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| {
+            crate::app::pinned_message_matches_query(&message.author, &message.text, &query)
+        })
+        .collect();
 
     let header = h_flex()
         .h(px(48.))
@@ -51,6 +60,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 })),
         );
 
+    let search_row = h_flex().px_2().pt_2().child(
+        <Input as Sizable>::with_size(Input::new(&app.pins_search), Size::XSmall).w_full(),
+    );
     let mut body = v_flex().flex_1().min_h_0().id("pins-scroll").overflow_y_scroll();
 
     if pinned.is_empty() {
@@ -68,9 +80,24 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .child(crate::i18n::t("当前会话还没有置顶消息")),
                 ),
         );
+    } else if visible.is_empty() {
+        body = body.child(
+            v_flex()
+                .h_full()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .text_color(rgb(palette::text_muted()))
+                .child(ico(IconName::Pin, Size::Large))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .child(crate::i18n::t("没有匹配的置顶消息")),
+                ),
+        );
     }
 
-    for (index, message) in pinned.iter().enumerate() {
+    for (index, message) in visible {
         body = body.child(
             div()
                 .m_2()
@@ -147,5 +174,6 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         .border_color(rgb(palette::border_default()))
         .shadow_lg()
         .child(header)
+        .child(search_row)
         .child(body)
 }

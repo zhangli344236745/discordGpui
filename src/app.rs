@@ -1060,6 +1060,7 @@ pub struct DiscordApp {
     /// 消息菜单的光标锚点：Some 表示根级浮层（右键），None 表示挂在消息行内（省略号入口）。
     pub(crate) menu_message_point: Option<(f32, f32)>,
     pub(crate) show_pins: bool,
+    pub(crate) pins_search: Entity<InputState>,
 
     // 服务器日程：活动表（含归属服务器）+ 面板显隐 + 状态筛选 + 选中项 + 操作提示。
     pub(crate) events: Vec<ServerEvent>,
@@ -3005,6 +3006,14 @@ pub(crate) fn unmute_voice_local_member(
     muted.remove(name)
 }
 
+/// 置顶消息搜索匹配：作者或正文包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn pinned_message_matches_query(author: &str, text: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || author.to_lowercase().contains(&query)
+        || text.to_lowercase().contains(&query)
+}
+
 /// 好友搜索匹配：名称或活动状态包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn friend_matches_query(name: &str, activity: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4032,6 +4041,8 @@ impl DiscordApp {
         let forum_reply_edit = cx.new(|cx| InputState::new(window, cx).placeholder("写下你的回复…"));
         // 书签面板：跨会话搜索。
         let bookmark_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索书签"));
+        let pins_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索置顶消息"));
         let thread_input = cx.new(|cx| InputState::new(window, cx).placeholder("回复话题…"));
         let root_focus = cx.focus_handle();
 
@@ -4354,6 +4365,12 @@ impl DiscordApp {
         })
         .detach();
 
+        cx.subscribe_in(&pins_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(&bookmark_search, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.bookmark_query = this.bookmark_search.read(cx).value().trim().to_string();
@@ -4829,6 +4846,7 @@ impl DiscordApp {
             bookmark_filter: BookmarkFilter::All,
             bookmark_author: None,
             bookmark_search,
+            pins_search,
             bookmark_notice: None,
             welcome_screens: seed_welcome_screens(),
             welcome_target: None,
@@ -8009,6 +8027,8 @@ impl DiscordApp {
         self.reminder_target = None;
         self.reminder_items.clear();
         self.show_pins = false;
+        self.pins_search
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.show_bookmarks = false;
         self.show_voice_history = false;
         self.confirm_clear_voice_history = false;
@@ -36990,6 +37010,15 @@ mod tests {
         assert!(message_request_matches_query(&request, " nova "));
         assert!(message_request_matches_query(&request, "游戏"));
         assert!(!message_request_matches_query(&request, "music"));
+    }
+
+    #[test]
+    fn pinned_message_matches_author_or_text() {
+        use super::pinned_message_matches_query;
+        assert!(pinned_message_matches_query("Nova", "今晚发布计划", ""));
+        assert!(pinned_message_matches_query("Nova", "今晚发布计划", " nova "));
+        assert!(pinned_message_matches_query("Nova", "今晚发布计划", "发布"));
+        assert!(!pinned_message_matches_query("Nova", "今晚发布计划", "music"));
     }
 
     #[test]
