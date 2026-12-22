@@ -218,6 +218,7 @@
 | M200 | 音板收藏与最近播放单条移除 | Soundboard Item Remove | `soundboard-item-remove` | ✅ 已完成 |
 | M201 | 待发送定时消息搜索 | Scheduled Messages Search | `scheduled-messages-search` | ✅ 已完成 |
 | M202 | 置顶消息搜索 | Pinned Messages Search | `pinned-messages-search` | ✅ 已完成 |
+| M203 | 语音与通话历史单条移除 | History Item Remove | `history-item-remove` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1320,6 +1321,11 @@
 
 - 置顶消息面板新增「搜索置顶消息」输入框，按作者或正文不区分大小写过滤，保留原序号以确保取消置顶命中正确消息；无匹配显示「没有匹配的置顶消息」。
 - 补充置顶消息匹配纯函数测试。
+
+### M203 语音与通话历史单条移除（完成）
+
+- 语音记录与通话记录面板每条记录增加 × 删除按钮，只移除该条本地记录并持久化；通话记录将发起通话区域与删除按钮分离，避免误触发起通话。
+- 补充两个单条移除纯函数测试。
 
 
 

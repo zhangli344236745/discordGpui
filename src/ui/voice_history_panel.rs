@@ -74,7 +74,8 @@ mod tests {
     }
 }
 
-fn row(record: &VoiceHistoryRecord) -> impl IntoElement {
+fn row(record: &VoiceHistoryRecord, index: usize, cx: &mut Context<DiscordApp>) -> impl IntoElement {
+    let target = record.clone();
     h_flex()
         .gap_2()
         .px_2()
@@ -114,6 +115,18 @@ fn row(record: &VoiceHistoryRecord) -> impl IntoElement {
                             duration_label(record.duration_secs)
                         )),
                 ),
+        )
+        .child(
+            div()
+                .px_1()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_dim()))
+                .hover(|el| el.text_color(rgb(palette::danger())))
+                .child("×")
+                .id(format!("voice-history-remove-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.remove_voice_history(target.clone(), cx);
+                })),
         )
 }
 
@@ -198,8 +211,8 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .child(crate::i18n::t("还没有语音记录；加入语音频道后会自动记录。")),
         );
     }
-    for record in &records {
-        list = list.child(row(record));
+    for (index, record) in records.iter().enumerate() {
+        list = list.child(row(record, index, cx));
     }
     if let Some(note) = &app.voice_history_notice {
         list = list.child(

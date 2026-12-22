@@ -916,6 +916,30 @@ pub(crate) fn sort_call_history(
     }
 }
 
+/// 移除单条语音频道会话记录，返回是否确实移除。
+pub(crate) fn remove_voice_history_record(
+    records: &mut Vec<crate::data::VoiceHistoryRecord>,
+    target: &crate::data::VoiceHistoryRecord,
+) -> bool {
+    let Some(index) = records.iter().position(|record| record == target) else {
+        return false;
+    };
+    records.remove(index);
+    true
+}
+
+/// 移除单条通话记录，返回是否确实移除。
+pub(crate) fn remove_call_history_record(
+    records: &mut Vec<crate::data::CallRecord>,
+    target: &crate::data::CallRecord,
+) -> bool {
+    let Some(index) = records.iter().position(|record| record == target) else {
+        return false;
+    };
+    records.remove(index);
+    true
+}
+
 /// 审计时间范围：全部 / 近 24 小时 / 近 7 天 / 近 30 天。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AuditRange {
@@ -21890,6 +21914,16 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn remove_voice_history(
+        &mut self,
+        record: crate::data::VoiceHistoryRecord,
+        cx: &mut Context<Self>,
+    ) {
+        if remove_voice_history_record(&mut self.voice_history, &record) {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn unmute_voice_local_member(
         &mut self,
         name: String,
@@ -22072,6 +22106,16 @@ impl DiscordApp {
         self.call_history.clear();
         self.confirm_clear_call_history = false;
         cx.notify();
+    }
+
+    pub(crate) fn remove_call_history(
+        &mut self,
+        record: crate::data::CallRecord,
+        cx: &mut Context<Self>,
+    ) {
+        if remove_call_history_record(&mut self.call_history, &record) {
+            cx.notify();
+        }
     }
 
     /// 拒接来电：调服务端拒绝并关闭面板。
@@ -37173,6 +37217,45 @@ mod tests {
         assert!(!ptt_binding_matches("ctrl+shift+v", "v", true, true, true, false));
         assert!(ptt_binding_matches("x", "X", false, false, false, false));
         assert!(!ptt_binding_matches("x", "x", true, false, false, false));
+    }
+
+    #[test]
+    fn history_records_can_be_removed_individually() {
+        use super::{remove_call_history_record, remove_voice_history_record};
+        let first = crate::data::VoiceHistoryRecord {
+            server: "Arcade".into(),
+            channel: "大厅".into(),
+            joined_at: 100,
+            duration_secs: 60,
+        };
+        let second = crate::data::VoiceHistoryRecord {
+            server: "Arcade".into(),
+            channel: "大厅".into(),
+            joined_at: 200,
+            duration_secs: 120,
+        };
+        let mut voice = vec![first.clone(), second.clone()];
+        assert!(remove_voice_history_record(&mut voice, &first));
+        assert_eq!(voice, vec![second.clone()]);
+        assert!(!remove_voice_history_record(&mut voice, &first));
+
+        let call = crate::data::CallRecord {
+            friend: "Nova".into(),
+            color: 0,
+            video: false,
+            incoming: true,
+            outcome: "connected".into(),
+            at: 100,
+            kind: "dm".into(),
+            duration_secs: 30,
+            group_id: None,
+        };
+        let mut calls = vec![call.clone(), call.clone()];
+        assert!(remove_call_history_record(&mut calls, &call));
+        assert_eq!(calls.len(), 1);
+        assert!(remove_call_history_record(&mut calls, &call));
+        assert!(calls.is_empty());
+        assert!(!remove_call_history_record(&mut calls, &call));
     }
 
     #[test]

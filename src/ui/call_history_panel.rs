@@ -92,21 +92,38 @@ fn row(record: &CallRecord, index: usize, cx: &mut Context<DiscordApp>) -> impl 
     let time = relative_time(record.at);
     let incoming = record.incoming;
     let group_id = record.group_id.clone();
+    let remove_target = record.clone();
 
     h_flex()
-        .gap_2()
+        .gap_1()
         .px_2()
         .py_2()
         .rounded(px(6.))
         .bg(rgb(palette::bg_sidebar()))
         .hover(|el| el.bg(rgb(palette::bg_channel_hover())))
-        .child(avatar(
-            record.friend.chars().next().unwrap_or('?'),
-            record.color,
-            px(28.),
-            false,
-        ))
         .child(
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_2()
+                .items_center()
+                .id(format!("call-history-{index}"))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Some(group_id) = group_id.clone() {
+                        this.open_group(group_id, window, cx);
+                    } else {
+                        this.start_dm_call(friend.clone(), mode, cx);
+                    }
+                    this.show_call_history = false;
+                    cx.notify();
+                }))
+                .child(avatar(
+                    record.friend.chars().next().unwrap_or('?'),
+                    record.color,
+                    px(28.),
+                    false,
+                ))
+                .child(
             v_flex()
                 .flex_1()
                 .min_w_0()
@@ -145,17 +162,20 @@ fn row(record: &CallRecord, index: usize, cx: &mut Context<DiscordApp>) -> impl 
                                 .child(time),
                         ),
                 ),
+        ),
         )
-        .id(format!("call-history-{index}"))
-        .on_click(cx.listener(move |this, _, window, cx| {
-            if let Some(group_id) = group_id.clone() {
-                this.open_group(group_id, window, cx);
-            } else {
-                this.start_dm_call(friend.clone(), mode, cx);
-            }
-            this.show_call_history = false;
-            cx.notify();
-        }))
+        .child(
+            div()
+                .px_1()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_dim()))
+                .hover(|el| el.text_color(rgb(palette::danger())))
+                .child("×")
+                .id(format!("call-history-remove-{index}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.remove_call_history(remove_target.clone(), cx);
+                })),
+        )
 }
 
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
