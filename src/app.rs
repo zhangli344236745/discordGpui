@@ -1260,6 +1260,7 @@ pub struct DiscordApp {
     pub(crate) discovery_by_server: HashMap<String, (String, String)>,
     pub(crate) preview_channel_by_server: HashMap<String, Option<String>>,
     pub(crate) server_review_queue: Vec<crate::net::dto::ServerReviewDto>,
+    pub(crate) server_review_search: Entity<InputState>,
     pub(crate) server_review_note: Entity<InputState>,
     pub(crate) server_review_notice: Option<String>,
     pub(crate) ops_overview: Option<crate::net::dto::AdminOverviewDto>,
@@ -3046,6 +3047,20 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 待审服务器搜索匹配：名称、描述或所有者名称包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn server_review_matches_query(
+    name: &str,
+    description: &str,
+    owner: &str,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || name.to_lowercase().contains(&query)
+        || description.to_lowercase().contains(&query)
+        || owner.to_lowercase().contains(&query)
+}
+
 /// 置顶消息搜索匹配：作者或正文包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn pinned_message_matches_query(author: &str, text: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4024,6 +4039,8 @@ impl DiscordApp {
         let permission_template_name_edit = cx.new(|cx| {
             InputState::new(window, cx).placeholder("模板名称，例如：标准版")
         });
+        let server_review_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索待审服务器"));
         let server_review_note =
             cx.new(|cx| InputState::new(window, cx).placeholder("审核意见（拒绝时必填）"));
         let automod_holiday_date_edit =
@@ -4677,6 +4694,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&server_review_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -4966,6 +4989,7 @@ impl DiscordApp {
             discovery_by_server: HashMap::new(),
             preview_channel_by_server: HashMap::new(),
             server_review_queue: Vec::new(),
+            server_review_search,
             server_review_note,
             server_review_notice: None,
             ops_overview: None,
@@ -37098,6 +37122,16 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn server_review_matches_name_description_or_owner() {
+        use super::server_review_matches_query;
+        assert!(server_review_matches_query("Rust 社区", "讨论与分享", "Nova", ""));
+        assert!(server_review_matches_query("Rust 社区", "讨论与分享", "Nova", " rust "));
+        assert!(server_review_matches_query("Rust 社区", "讨论与分享", "Nova", "分享"));
+        assert!(server_review_matches_query("Rust 社区", "讨论与分享", "Nova", "nova"));
+        assert!(!server_review_matches_query("Rust 社区", "讨论与分享", "Nova", "music"));
     }
 
     #[test]

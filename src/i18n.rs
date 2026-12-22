@@ -907,6 +907,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索我的应用" => "Search my apps",
         "没有匹配的应用。" => "No matching apps.",
         "搜索待审应用" => "Search pending apps",
+        "搜索待审服务器" => "Search pending servers",
+        "没有匹配的待审服务器。" => "No matching pending servers.",
         "没有匹配的待审应用。" => "No matching pending apps.",
         "没有匹配的置顶消息" => "No matching pinned messages",
         "没有匹配的定时消息" => "No matching scheduled messages",
@@ -1472,6 +1474,14 @@ mod tests {
             Some("No matching apps.")
         );
         assert_eq!(super::en_ui("搜索待审应用"), Some("Search pending apps"));
+        assert_eq!(
+            super::en_ui("搜索待审服务器"),
+            Some("Search pending servers")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的待审服务器。"),
+            Some("No matching pending servers.")
+        );
         assert_eq!(
             super::en_ui("没有匹配的待审应用。"),
             Some("No matching pending apps.")

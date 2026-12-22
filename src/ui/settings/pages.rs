@@ -4106,11 +4106,27 @@ fn server_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         <Input as Sizable>::with_size(Input::new(&app.server_review_note), Size::Small).w_full(),
     ));
 
+    let review_query = app.server_review_search.read(cx).value().trim().to_lowercase();
+    let visible_review_servers: Vec<(usize, &crate::net::dto::ServerReviewDto)> = app
+        .server_review_queue
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| {
+            crate::app::server_review_matches_query(
+                &item.name,
+                &item.description,
+                &item.owner_name,
+                &review_query,
+            )
+        })
+        .collect();
     let mut rows = v_flex().gap_1();
     if app.server_review_queue.is_empty() {
         rows = rows.child(note_row("当前没有待审服务器。"));
+    } else if visible_review_servers.is_empty() {
+        rows = rows.child(note_row("没有匹配的待审服务器。"));
     }
-    for (index, item) in app.server_review_queue.iter().enumerate() {
+    for (index, item) in visible_review_servers {
         let reject_id = item.id.clone();
         let approve_id = item.id.clone();
         rows = rows.child(
@@ -4197,6 +4213,10 @@ fn server_review(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .rounded(px(8.))
             .bg(rgb(palette::bg_sidebar()))
             .child(group("待审队列"))
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.server_review_search), Size::Small)
+                    .w_full(),
+            )
             .child(rows),
     )
 }
