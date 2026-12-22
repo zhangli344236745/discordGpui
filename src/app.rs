@@ -1134,6 +1134,7 @@ pub struct DiscordApp {
 
     pub(crate) show_message_requests: bool,
     pub(crate) message_request_filter: MessageRequestFilter,
+    pub(crate) message_request_search: Entity<InputState>,
     pub(crate) message_request_notice: Option<String>,
 
     // 论坛频道：帖子表 + 当前打开的帖子 + 搜索/排序 + 发帖/回帖草稿。
@@ -2985,6 +2986,17 @@ pub(crate) fn friend_matches_query(name: &str, activity: &str, query: &str) -> b
         || activity.to_lowercase().contains(&query)
 }
 
+/// 消息请求搜索匹配：按发送者或消息预览不区分大小写匹配，空查询匹配全部。
+pub(crate) fn message_request_matches_query(
+    request: &crate::data::MessageRequest,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || request.sender.to_lowercase().contains(&query)
+        || request.preview.to_lowercase().contains(&query)
+}
+
 /// 语音房间参与者搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn participant_matches_query(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -3955,6 +3967,8 @@ impl DiscordApp {
         let poll_question_edit = cx.new(|cx| InputState::new(window, cx).placeholder("投票问题…"));
         let poll_option_edit = cx.new(|cx| InputState::new(window, cx).placeholder("添加一个选项"));
         let event_search_input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索活动…"));
+        let message_request_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索消息请求"));
         let friend_search_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
         let voice_invite_search =
@@ -4541,6 +4555,16 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(
+            &message_request_search,
+            window,
+            |_, _, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
         cx.subscribe_in(&friend_search_input, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.friend_query = this.friend_search_input.read(cx).value().trim().to_lowercase();
@@ -4735,6 +4759,7 @@ impl DiscordApp {
             message_requests: seed_message_requests(),
             show_message_requests: false,
             message_request_filter: MessageRequestFilter::Pending,
+            message_request_search,
             message_request_notice: None,
             forum_posts: seed_forum_posts(),
             forum_open: None,
@@ -15785,20 +15810,28 @@ impl DiscordApp {
         self.message_requests.iter().filter(|r| r.is_pending()).count()
     }
 
-    /// 某个筛选下的请求数（chip 计数用）。
-    pub(crate) fn request_count_for(&self, filter: MessageRequestFilter) -> usize {
+    /// 某个筛选与关键词下的请求数（chip 计数用）。
+    pub(crate) fn request_count_for(&self, filter: MessageRequestFilter, query: &str) -> usize {
         self.message_requests
             .iter()
-            .filter(|r| r.visible && state_matches_filter(r.state, filter))
+            .filter(|r| {
+                r.visible
+                    && state_matches_filter(r.state, filter)
+                    && message_request_matches_query(r, query)
+            })
             .count()
     }
 
-    /// 当前筛选下可见的请求（按收到时间升序，越早越靠前）。
-    pub(crate) fn visible_message_requests(&self) -> Vec<&MessageRequest> {
+    /// 当前筛选与关键词下可见的请求（按收到时间升序，越早越靠前）。
+    pub(crate) fn visible_message_requests(&self, query: &str) -> Vec<&MessageRequest> {
         let mut items: Vec<&MessageRequest> = self
             .message_requests
             .iter()
-            .filter(|r| r.visible && state_matches_filter(r.state, self.message_request_filter))
+            .filter(|r| {
+                r.visible
+                    && state_matches_filter(r.state, self.message_request_filter)
+                    && message_request_matches_query(r, query)
+            })
             .collect();
         items.sort_by_key(|r| r.minutes_ago);
         items
@@ -34184,6 +34217,8 @@ impl DiscordApp {
         self.message_requests = seed_message_requests();
         self.show_message_requests = false;
         self.message_request_filter = MessageRequestFilter::Pending;
+        self.message_request_search
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.message_request_notice = None;
         self.forum_posts = seed_forum_posts();
         self.forum_open = None;
@@ -36881,6 +36916,16 @@ mod tests {
         assert_eq!(recent.iter().filter(|item| *item == "s4").count(), 1);
         remember_recent_sound(&mut recent, "");
         assert_eq!(recent.len(), 5);
+    }
+
+    #[test]
+    fn message_request_matches_sender_or_preview() {
+        use super::message_request_matches_query;
+        let request = crate::data::MessageRequest::new("Nova", 0, "周末一起打游戏吗", 5);
+        assert!(message_request_matches_query(&request, ""));
+        assert!(message_request_matches_query(&request, " nova "));
+        assert!(message_request_matches_query(&request, "游戏"));
+        assert!(!message_request_matches_query(&request, "music"));
     }
 
     #[test]

@@ -782,6 +782,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "我报名的" => "Going",
         "我签到的" => "Checked in",
         "搜索活动…" => "Search events…",
+        "搜索消息请求" => "Search message requests",
         "没有匹配的活动" => "No matching events",
         "可配置" => "Configurable",
         "新建规则并添加关键词后即可生效；变更写入审核日志。" => "New rules take effect once keywords are added; changes are written to the audit log.",
@@ -962,6 +963,7 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "还没有邀请链接，先在上面生成一条吧" => "No invite links yet; generate one above",
         "这个 Stage 还没有开始活动" => "This Stage has not started yet",
         "这个筛选下没有请求" => "No requests in this filter",
+        "没有匹配的请求" => "No matching requests",
         "这个筛选下还没有活动" => "No events in this filter",
         "这条消息还没有待处理提醒" => "This message has no pending reminders",
         "选择共享区域" => "Select sharing region",
@@ -1439,6 +1441,11 @@ mod tests {
         );
         assert_eq!(super::en_ui("我报名的"), Some("Going"));
         assert_eq!(super::en_ui("搜索活动…"), Some("Search events…"));
+        assert_eq!(
+            super::en_ui("搜索消息请求"),
+            Some("Search message requests")
+        );
+        assert_eq!(super::en_ui("没有匹配的请求"), Some("No matching requests"));
         assert_eq!(super::en_ui("入群欢迎消息"), Some("Welcome message"));
         assert_eq!(
             super::en_ui("欢迎语模板，支持 {user} 与 {server}"),

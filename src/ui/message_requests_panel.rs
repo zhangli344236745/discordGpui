@@ -10,7 +10,8 @@ use crate::ui::theme::palette;
 use crate::ui::{avatar, filter_chip, ico};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 /// 状态徽标配色。
@@ -155,9 +156,15 @@ fn request_card(
 
 /// 消息请求面板主体；由 render_main 决定是否挂载。
 pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElement {
-    let pending = app.pending_request_count();
-    let accepted = app.request_count_for(MessageRequestFilter::Accepted);
-    let ignored = app.request_count_for(MessageRequestFilter::Ignored);
+    let query = app
+        .message_request_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let pending = app.request_count_for(MessageRequestFilter::Pending, &query);
+    let accepted = app.request_count_for(MessageRequestFilter::Accepted, &query);
+    let ignored = app.request_count_for(MessageRequestFilter::Ignored, &query);
 
     let mut filters = h_flex().gap_1().flex_wrap();
     for filter in [
@@ -182,7 +189,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
         ));
     }
 
-    let visible = app.visible_message_requests();
+    filters = filters.child(
+        <Input as Sizable>::with_size(Input::new(&app.message_request_search), Size::Small)
+            .w(px(150.)),
+    );
+    let visible = app.visible_message_requests(&query);
     let mut body = v_flex()
         .flex_1()
         .min_h_0()
@@ -233,7 +244,11 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 .child(
                     div()
                         .text_size(px(13.))
-                        .child(crate::i18n::t("这个筛选下没有请求")),
+                        .child(if query.is_empty() {
+                            crate::i18n::t("这个筛选下没有请求").to_string()
+                        } else {
+                            crate::i18n::t("没有匹配的请求").to_string()
+                        }),
                 ),
         );
     }

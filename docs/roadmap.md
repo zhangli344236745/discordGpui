@@ -214,6 +214,7 @@
 | M196 | 语音邀请附言 | Voice Invite Note | `voice-invite-note` | ✅ 已完成 |
 | M197 | 最近邀请单条移除 | Recent Invite Remove | `voice-invite-recent-remove` | ✅ 已完成 |
 | M198 | 最近搜索单条移除 | Recent Search Remove | `search-recent-remove` | ✅ 已完成 |
+| M199 | 消息请求搜索 | Message Requests Search | `message-requests-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1296,6 +1297,11 @@
 ### M198 最近搜索单条移除（完成）
 
 - 搜索中心「最近搜索」chips 增加 × 移除按钮，只移除该条并持久化，不触发搜索、不影响其他记录。
+
+### M199 消息请求搜索（完成）
+
+- 消息请求面板新增「搜索消息请求」输入框，按发送者或消息预览不区分大小写过滤当前状态筛选下的请求，并同步状态 chip 计数；无匹配显示「没有匹配的请求」。
+- 补充请求匹配纯函数测试。
 
 
 
