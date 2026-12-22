@@ -67,6 +67,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         );
     }
 
+    let schedule_query = app.schedule_search.read(cx).value().trim().to_lowercase();
+    let english = crate::i18n::is_en();
+    let visible_pending: Vec<_> = app
+        .schedule_pending
+        .iter()
+        .filter(|item| {
+            crate::app::scheduled_pending_matches(
+                &item.content,
+                item.attachment_ids.len(),
+                &schedule_query,
+                english,
+            )
+        })
+        .collect();
     let mut pending = v_flex().gap_1();
     if app.schedule_loading {
         pending = pending.child(
@@ -84,14 +98,23 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .text_color(rgb(palette::text_dim()))
                 .child(crate::i18n::t("暂无待发送消息")),
         );
+    } else if visible_pending.is_empty() {
+        pending = pending.child(
+            div()
+                .px_2()
+                .py_1()
+                .text_size(px(11.5))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的定时消息")),
+        );
     } else {
-        for item in &app.schedule_pending {
+        for item in visible_pending {
             let id = item.id.clone();
             let label = crate::data::schedule::relative_label(item.send_at, now);
             let content = crate::app::scheduled_pending_preview(
                 &item.content,
                 item.attachment_ids.len(),
-                crate::i18n::is_en(),
+                english,
             );
             pending = pending.child(
                 h_flex()
@@ -257,6 +280,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             })),
                     )
                 }),
+        )
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.schedule_search), Size::XSmall)
+                .w_full(),
         )
         .child(pending)
         .when(app.schedule_editing_id.is_some(), |el| {

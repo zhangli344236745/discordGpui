@@ -902,6 +902,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "新建分组" => "New group",
         "新建活动" => "New event",
         "暂无待发送消息" => "No scheduled messages",
+        "搜索定时消息" => "Search scheduled messages",
+        "没有匹配的定时消息" => "No matching scheduled messages",
         "暂无角色" => "No roles",
         "最终权限（已叠加频道覆盖）" => "Effective permissions (channel overrides applied)",
         "最近投递" => "Recent deliveries",
@@ -1446,6 +1448,14 @@ mod tests {
             Some("Search message requests")
         );
         assert_eq!(super::en_ui("没有匹配的请求"), Some("No matching requests"));
+        assert_eq!(
+            super::en_ui("搜索定时消息"),
+            Some("Search scheduled messages")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的定时消息"),
+            Some("No matching scheduled messages")
+        );
         assert_eq!(super::en_ui("入群欢迎消息"), Some("Welcome message"));
         assert_eq!(
             super::en_ui("欢迎语模板，支持 {user} 与 {server}"),

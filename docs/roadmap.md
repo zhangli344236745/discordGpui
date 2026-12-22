@@ -216,6 +216,7 @@
 | M198 | 最近搜索单条移除 | Recent Search Remove | `search-recent-remove` | ✅ 已完成 |
 | M199 | 消息请求搜索 | Message Requests Search | `message-requests-search` | ✅ 已完成 |
 | M200 | 音板收藏与最近播放单条移除 | Soundboard Item Remove | `soundboard-item-remove` | ✅ 已完成 |
+| M201 | 待发送定时消息搜索 | Scheduled Messages Search | `scheduled-messages-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1308,6 +1309,11 @@
 
 - 音板「收藏」与「最近播放」快捷项各增加 × 移除按钮，只移除该音效记录并持久化，不触发播放、不影响其他记录与网格列表。
 - 补充两个单条移除纯函数测试。
+
+### M201 待发送定时消息搜索（完成）
+
+- 定时消息弹层待发送列表新增「搜索定时消息」输入框，按正文或附件预览不区分大小写过滤，并区分「暂无待发送消息」与「没有匹配的定时消息」空状态。
+- 补充待发送消息匹配纯函数测试。
 
 
 

@@ -1470,6 +1470,7 @@ pub struct DiscordApp {
     pub(crate) schedule_backup: Option<String>,
     pub(crate) schedule_custom_input: Entity<InputState>,
     pub(crate) schedule_edit_input: Entity<InputState>,
+    pub(crate) schedule_search: Entity<InputState>,
     pub(crate) schedule_editing_id: Option<String>,
     pub(crate) poll_question_edit: Entity<InputState>,
     pub(crate) poll_option_edit: Entity<InputState>,
@@ -3222,6 +3223,20 @@ pub(crate) fn scheduled_reschedule_notice(delta_minutes: i64, english: bool) -> 
     }
 }
 
+/// 待发送定时消息搜索匹配：按展示预览不区分大小写匹配，空查询匹配全部。
+pub(crate) fn scheduled_pending_matches(
+    content: &str,
+    attachment_count: usize,
+    query: &str,
+    english: bool,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || scheduled_pending_preview(content, attachment_count, english)
+            .to_lowercase()
+            .contains(&query)
+}
+
 /// 定时消息待发送摘要（含附件数量与空文本回退）。
 pub(crate) fn scheduled_pending_preview(
     content: &str,
@@ -3833,6 +3848,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟数，例如 120"));
         let schedule_edit_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("编辑定时消息内容"));
+        let schedule_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索定时消息"));
         let reminder_custom_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟（1–10080）"));
         let editor = cx.new(|cx| InputState::new(window, cx).placeholder("编辑消息"));
@@ -4581,6 +4598,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&schedule_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5054,6 +5077,7 @@ impl DiscordApp {
             schedule_backup: None,
             schedule_custom_input,
             schedule_edit_input,
+            schedule_search,
             schedule_editing_id: None,
             poll_question_edit,
             poll_option_edit,
@@ -8052,6 +8076,8 @@ impl DiscordApp {
         self.schedule_loading = false;
         self.schedule_backup = None;
         self.schedule_editing_id = None;
+        self.schedule_search
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.show_events = false;
         self.show_event_create = false;
         self.event_editing_id = None;
@@ -37177,6 +37203,16 @@ mod tests {
         assert_eq!(preview.chars().count(), 29);
         assert!(preview.ends_with('…'));
         assert_eq!(scheduled_pending_preview("hi", 2, true), "hi · +2");
+    }
+
+    #[test]
+    fn scheduled_pending_matches_content_or_attachment_preview() {
+        use super::scheduled_pending_matches;
+        assert!(scheduled_pending_matches("今晚八点开黑", 0, "", false));
+        assert!(scheduled_pending_matches("今晚八点开黑", 0, " 开黑 ", false));
+        assert!(scheduled_pending_matches("", 2, "附件", false));
+        assert!(scheduled_pending_matches("", 2, "ATTACH", true));
+        assert!(!scheduled_pending_matches("hello", 0, "附件", false));
     }
 
     #[test]
