@@ -2949,6 +2949,15 @@ pub(crate) fn append_search_token(query: &str, token: &str) -> String {
     }
 }
 
+/// 移除单条最近搜索记录，返回是否确实移除。
+pub(crate) fn remove_recent_search(recent: &mut Vec<String>, query: &str) -> bool {
+    let Some(index) = recent.iter().position(|item| item == query) else {
+        return false;
+    };
+    recent.remove(index);
+    true
+}
+
 /// 记录最近搜索词：去空白、大小写不敏感去重、最新在前，最多 8 条。
 pub(crate) fn remember_recent_search(recent: &mut Vec<String>, query: &str) {
     let query = query.trim();
@@ -23129,6 +23138,12 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn remove_recent_search(&mut self, query: String, cx: &mut Context<Self>) {
+        if remove_recent_search(&mut self.recent_searches, &query) {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn clear_search_filters(
         &mut self,
         window: &mut Window,
@@ -36910,6 +36925,15 @@ mod tests {
         assert_eq!(strip_search_filters("has:image pinned:true"), "");
         assert_eq!(strip_search_filters("普通 关键词"), "普通 关键词");
         assert_eq!(strip_search_filters("from: has:"), "from: has:");
+    }
+
+    #[test]
+    fn recent_search_can_be_removed_individually() {
+        use super::remove_recent_search;
+        let mut recent = vec!["has:image".to_string(), "from:nova".to_string()];
+        assert!(remove_recent_search(&mut recent, "has:image"));
+        assert_eq!(recent, vec!["from:nova".to_string()]);
+        assert!(!remove_recent_search(&mut recent, "has:image"));
     }
 
     #[test]

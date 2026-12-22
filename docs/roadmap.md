@@ -213,6 +213,7 @@
 | M195 | 好友页搜索 | Friends Search | `friends-search` | ✅ 已完成 |
 | M196 | 语音邀请附言 | Voice Invite Note | `voice-invite-note` | ✅ 已完成 |
 | M197 | 最近邀请单条移除 | Recent Invite Remove | `voice-invite-recent-remove` | ✅ 已完成 |
+| M198 | 最近搜索单条移除 | Recent Search Remove | `search-recent-remove` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1291,6 +1292,10 @@
 
 - 最近邀请 chips 增加 × 移除按钮，只移除该好友记录并持久化，不触发邀请、不影响其他最近邀请与本次已邀请状态。
 - 补充单条移除纯函数测试。
+
+### M198 最近搜索单条移除（完成）
+
+- 搜索中心「最近搜索」chips 增加 × 移除按钮，只移除该条并持久化，不触发搜索、不影响其他记录。
 
 
 

@@ -204,23 +204,40 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             let mut recent_row = h_flex().gap_1().flex_wrap();
             for (index, entry) in app.recent_searches.iter().enumerate() {
                 let value = entry.clone();
+                let remove_value = entry.clone();
                 recent_row = recent_row.child(
-                    div()
-                        .px_2()
-                        .py_1()
+                    h_flex()
+                        .items_center()
                         .rounded(px(4.))
                         .bg(rgb(palette::bg_rail()))
                         .text_size(px(11.))
                         .text_color(rgb(palette::text_secondary()))
-                        .hover(|el| {
-                            el.bg(rgb(palette::bg_channel_hover()))
-                                .text_color(rgb(palette::text_primary()))
-                        })
-                        .child(entry.clone())
-                        .id(format!("search-recent-{index}"))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.apply_recent_search(value.clone(), window, cx);
-                        })),
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .hover(|el| {
+                                    el.bg(rgb(palette::bg_channel_hover()))
+                                        .text_color(rgb(palette::text_primary()))
+                                })
+                                .child(entry.clone())
+                                .id(format!("search-recent-{index}"))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.apply_recent_search(value.clone(), window, cx);
+                                })),
+                        )
+                        .child(
+                            div()
+                                .px_1()
+                                .py_1()
+                                .text_color(rgb(palette::text_dim()))
+                                .hover(|el| el.text_color(rgb(palette::danger())))
+                                .child("×")
+                                .id(format!("search-recent-remove-{index}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.remove_recent_search(remove_value.clone(), cx);
+                                })),
+                        ),
                 );
             }
             body = body.child(
