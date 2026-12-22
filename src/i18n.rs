@@ -908,6 +908,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "没有匹配的应用。" => "No matching apps.",
         "搜索待审应用" => "Search pending apps",
         "搜索待审服务器" => "Search pending servers",
+        "搜索邀请链接" => "Search invite links",
+        "没有匹配的邀请链接" => "No matching invite links",
         "没有匹配的待审服务器。" => "No matching pending servers.",
         "没有匹配的待审应用。" => "No matching pending apps.",
         "没有匹配的置顶消息" => "No matching pinned messages",
@@ -1477,6 +1479,14 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索待审服务器"),
             Some("Search pending servers")
+        );
+        assert_eq!(
+            super::en_ui("搜索邀请链接"),
+            Some("Search invite links")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的邀请链接"),
+            Some("No matching invite links")
         );
         assert_eq!(
             super::en_ui("没有匹配的待审服务器。"),

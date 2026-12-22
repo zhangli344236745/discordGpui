@@ -5968,6 +5968,19 @@ fn invite_analytics_card(app: &DiscordApp) -> Div {
 fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let list = app.server_invites();
     let copied_code = app.invite_copied_code.clone();
+    let invite_query = app.invite_list_search.read(cx).value().trim().to_lowercase();
+    let visible_invites: Vec<(usize, &crate::data::Invite)> = list
+        .iter()
+        .enumerate()
+        .filter(|(_, invite)| {
+            crate::app::invite_matches_query(
+                &invite.code,
+                invite.inviter,
+                &invite.channel,
+                &invite_query,
+            )
+        })
+        .collect();
 
     // 邀请频道：链接的落地页，只列文字频道。
     let mut channels = h_flex().flex_wrap().gap_2();
@@ -6051,8 +6064,18 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .text_color(rgb(palette::text_dim()))
                 .child(crate::i18n::t("还没有邀请链接，先在上面生成一条吧")),
         );
+    } else if visible_invites.is_empty() {
+        rows = rows.child(
+            h_flex()
+                .w_full()
+                .py(px(20.))
+                .justify_center()
+                .text_size(px(12.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的邀请链接")),
+        );
     }
-    for (index, invite) in list.iter().enumerate() {
+    for (index, invite) in visible_invites {
         let code = invite.code.clone();
         let copied = copied_code.as_deref() == Some(code.as_str());
         let copy_code = code.clone();
@@ -6249,6 +6272,10 @@ fn invites(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                     this.open_invite(window, cx);
                                 })),
                         ),
+                )
+                .child(
+                    <Input as Sizable>::with_size(Input::new(&app.invite_list_search), Size::Small)
+                        .w_full(),
                 )
                 .child(rows)
                 .child(hint("撤销后链接立即失效；已过期 / 已用完的记录只作为留档")),

@@ -1442,6 +1442,7 @@ pub struct DiscordApp {
     pub(crate) server_notify_page: bool,
     pub(crate) show_invite: bool,
     pub(crate) invite_input: Entity<InputState>,
+    pub(crate) invite_list_search: Entity<InputState>,
 
     // 分类操作菜单（右键分类标题）、分类重命名与新建分类弹层。
     pub(crate) category_menu: Option<CategoryMenuState>,
@@ -3047,6 +3048,20 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 邀请链接搜索匹配：邀请码、创建者或频道名包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn invite_matches_query(
+    code: &str,
+    inviter: &str,
+    channel: &str,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || code.to_lowercase().contains(&query)
+        || inviter.to_lowercase().contains(&query)
+        || channel.to_lowercase().contains(&query)
+}
+
 /// 待审服务器搜索匹配：名称、描述或所有者名称包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn server_review_matches_query(
     name: &str,
@@ -3961,6 +3976,8 @@ impl DiscordApp {
         let voice_status_input = cx
             .new(|cx| InputState::new(window, cx).placeholder("输入语音频道状态（最多 100 字）"));
         let invite_input = cx.new(|cx| InputState::new(window, cx).placeholder("邀请链接"));
+        let invite_list_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索邀请链接"));
         let category_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入分类名称"));
         let account_name_input =
@@ -4700,6 +4717,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&invite_list_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5139,6 +5162,7 @@ impl DiscordApp {
             server_notify_page: false,
             show_invite: false,
             invite_input,
+            invite_list_search,
             category_menu: None,
             show_rename_category: false,
             show_create_category: false,
@@ -37122,6 +37146,16 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn invite_matches_code_inviter_or_channel() {
+        use super::invite_matches_query;
+        assert!(invite_matches_query("abc123", "Nova", "一般", ""));
+        assert!(invite_matches_query("abc123", "Nova", "一般", " ABC "));
+        assert!(invite_matches_query("abc123", "Nova", "一般", "nova"));
+        assert!(invite_matches_query("abc123", "Nova", "一般", "一般"));
+        assert!(!invite_matches_query("abc123", "Nova", "一般", "music"));
     }
 
     #[test]
