@@ -909,6 +909,10 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索待审应用" => "Search pending apps",
         "搜索待审服务器" => "Search pending servers",
         "搜索邀请链接" => "Search invite links",
+        "搜索表情" => "Search emoji",
+        "没有匹配的表情" => "No matching emoji",
+        "搜索命令" => "Search commands",
+        "没有匹配的命令" => "No matching commands",
         "没有匹配的邀请链接" => "No matching invite links",
         "没有匹配的待审服务器。" => "No matching pending servers.",
         "没有匹配的待审应用。" => "No matching pending apps.",
@@ -1484,6 +1488,10 @@ mod tests {
             super::en_ui("搜索邀请链接"),
             Some("Search invite links")
         );
+        assert_eq!(super::en_ui("搜索表情"), Some("Search emoji"));
+        assert_eq!(super::en_ui("没有匹配的表情"), Some("No matching emoji"));
+        assert_eq!(super::en_ui("搜索命令"), Some("Search commands"));
+        assert_eq!(super::en_ui("没有匹配的命令"), Some("No matching commands"));
         assert_eq!(
             super::en_ui("没有匹配的邀请链接"),
             Some("No matching invite links")

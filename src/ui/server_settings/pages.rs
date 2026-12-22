@@ -4213,11 +4213,30 @@ fn commands(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         )
         .child(hint("回复模板可用 {args} 插入参数，例如：开始部署 {args}"));
 
-    let mut list = card().child(field_label("现有命令"));
+    let command_query = app.command_search.read(cx).value().trim().to_lowercase();
+    let visible_commands: Vec<(usize, &crate::net::dto::SlashCommandDto)> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            crate::app::server_command_matches(
+                &row.name,
+                &row.description,
+                &row.response,
+                &command_query,
+            )
+        })
+        .collect();
+    let mut list = card()
+        .child(field_label("现有命令"))
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.command_search), Size::Small).w_full(),
+        );
     if rows.is_empty() {
         list = list.child(hint("还没有命令，或正在加载…"));
+    } else if visible_commands.is_empty() {
+        list = list.child(hint("没有匹配的命令"));
     }
-    for (index, row) in rows.into_iter().enumerate() {
+    for (index, row) in visible_commands {
         let kind_label = if row.kind == "builtin" { "内置" } else { "自定义" };
         let detail = if !row.description.is_empty() {
             row.description.clone()
@@ -5111,11 +5130,19 @@ fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     if app.is_online() {
         let rows = app.active_server_emojis();
+        let emoji_query = app.emoji_search.read(cx).value().trim().to_lowercase();
+        let visible_emojis: Vec<(usize, &crate::net::dto::ServerEmojiDto)> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| crate::app::server_emoji_matches(&item.name, &emoji_query))
+            .collect();
         let mut grid = h_flex().flex_wrap().gap_2();
         if rows.is_empty() {
             grid = grid.child(hint("还没有自定义表情，上传一张图片后可在消息里用 :name: 引用。"));
+        } else if visible_emojis.is_empty() {
+            grid = grid.child(hint("没有匹配的表情"));
         }
-        for (index, item) in rows.iter().enumerate() {
+        for (index, item) in visible_emojis {
             let id = item.id.clone();
             let name = item.name.clone();
             let preview: AnyElement = if let Some(render) = app.emoji_images.get(&item.url) {
@@ -5197,6 +5224,10 @@ fn emoji(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             }),
                             cx,
                         )),
+                )
+                .child(
+                    <Input as Sizable>::with_size(Input::new(&app.emoji_search), Size::Small)
+                        .w_full(),
                 )
                 .child(grid),
         );

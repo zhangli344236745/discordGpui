@@ -1575,6 +1575,7 @@ pub struct DiscordApp {
     /// 服务器设置「斜杠命令」：名称/回复输入与操作提示。
     pub(crate) command_name_edit: Entity<InputState>,
     pub(crate) command_response_edit: Entity<InputState>,
+    pub(crate) command_search: Entity<InputState>,
     pub(crate) commands_notice: Option<String>,
     /// 服务器设置「机器人 / Webhook」：缓存、输入、新建后的一次性凭证与提示。
     pub(crate) bots_by_server: HashMap<String, Vec<crate::net::dto::BotDto>>,
@@ -1616,6 +1617,7 @@ pub struct DiscordApp {
     pub(crate) emoji_images: BoundedCache<std::sync::Arc<gpui_kit::RenderImage>>,
     /// 正在下载的图片 URL，避免每帧重复发起请求。
     image_loading: RefCell<std::collections::HashSet<String>>,
+    pub(crate) emoji_search: Entity<InputState>,
     pub(crate) emoji_notice: Option<String>,
     /// 贴纸 / GIF 目录是否已从服务端加载。
     pub(crate) catalog_loaded: bool,
@@ -3048,6 +3050,26 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 服务器自定义表情搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn server_emoji_matches(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
+/// 斜杠命令搜索匹配：名称、描述或回复模板包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn server_command_matches(
+    name: &str,
+    description: &str,
+    response: &str,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || name.to_lowercase().contains(&query)
+        || description.to_lowercase().contains(&query)
+        || response.to_lowercase().contains(&query)
+}
+
 /// 邀请链接搜索匹配：邀请码、创建者或频道名包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn invite_matches_query(
     code: &str,
@@ -4019,6 +4041,9 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("命令名（小写，如 deploy）"));
         let command_response_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("回复模板，可含 {args}"));
+        let command_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索命令"));
+        let emoji_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索表情"));
         let bot_name_edit = cx.new(|cx| InputState::new(window, cx).placeholder("机器人名称"));
         let bot_app_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索应用名称或用途"));
@@ -4214,6 +4239,18 @@ impl DiscordApp {
         .detach();
 
         cx.subscribe_in(&bot_app_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&emoji_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&command_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -5276,6 +5313,7 @@ impl DiscordApp {
             welcome_template_edit,
             command_name_edit,
             command_response_edit,
+            command_search,
             commands_notice: None,
             bots_by_server: HashMap::new(),
             webhooks_by_server: HashMap::new(),
@@ -5326,6 +5364,7 @@ impl DiscordApp {
             server_emoji_cache: HashMap::new(),
             emoji_images: BoundedCache::new(256),
             image_loading: RefCell::new(std::collections::HashSet::new()),
+            emoji_search,
             emoji_notice: None,
             catalog_loaded: false,
             roles: seed_roles(),
@@ -37146,6 +37185,19 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn server_content_matches_emoji_and_commands() {
+        use super::{server_command_matches, server_emoji_matches};
+        assert!(server_emoji_matches("Party", ""));
+        assert!(server_emoji_matches("Party", " par "));
+        assert!(server_emoji_matches("掌声", "掌"));
+        assert!(!server_emoji_matches("Party", "boom"));
+        assert!(server_command_matches("deploy", "开始部署", "开始部署 {args}", ""));
+        assert!(server_command_matches("deploy", "开始部署", "开始部署 {args}", " DEP "));
+        assert!(server_command_matches("deploy", "开始部署", "开始部署 {args}", "部署"));
+        assert!(!server_command_matches("deploy", "开始部署", "开始部署 {args}", "music"));
     }
 
     #[test]
