@@ -1636,6 +1636,7 @@ pub struct DiscordApp {
     // 自动审核：规则表 + 选中规则 + 新建名/关键词输入 + 拦截提示。
     pub(crate) automod_rules: Vec<AutoModRule>,
     pub(crate) selected_automod: Option<String>,
+    pub(crate) automod_search: Entity<InputState>,
     pub(crate) automod_name_edit: Entity<InputState>,
     pub(crate) automod_keyword_edit: Entity<InputState>,
     pub(crate) automod_domains_edit: Entity<InputState>,
@@ -3051,6 +3052,22 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 自动审核规则搜索匹配：名称、描述或关键词包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn automod_rule_matches(
+    name: &str,
+    description: &str,
+    keywords: &[String],
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || name.to_lowercase().contains(&query)
+        || description.to_lowercase().contains(&query)
+        || keywords
+            .iter()
+            .any(|keyword| keyword.to_lowercase().contains(&query))
+}
+
 /// 举报搜索匹配：举报人、原因或补充说明包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn report_matches_query(
     reporter: &str,
@@ -4083,6 +4100,7 @@ impl DiscordApp {
         let role_icon_edit = cx.new(|cx| InputState::new(window, cx).placeholder("角色图标（emoji 或短文本）"));
         let automod_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("规则名称，例如 广告拦截"));
+        let automod_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索规则"));
         let automod_keyword_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入关键词后回车添加"));
         let automod_domains_edit = cx.new(|cx| {
@@ -4792,6 +4810,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&automod_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5409,6 +5433,7 @@ impl DiscordApp {
             permission_notice: None,
             automod_rules: seed_automod_rules(),
             selected_automod: None,
+            automod_search,
             automod_name_edit,
             automod_keyword_edit,
             automod_domains_edit,
@@ -37218,6 +37243,17 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn automod_rule_matches_name_description_or_keywords() {
+        use super::automod_rule_matches;
+        let keywords = vec!["free nitro".to_string(), "加微信".to_string()];
+        assert!(automod_rule_matches("广告拦截", "拦截垃圾广告", &keywords, ""));
+        assert!(automod_rule_matches("广告拦截", "拦截垃圾广告", &keywords, " 广告 "));
+        assert!(automod_rule_matches("广告拦截", "拦截垃圾广告", &keywords, "NITRO"));
+        assert!(automod_rule_matches("广告拦截", "拦截垃圾广告", &keywords, "微信"));
+        assert!(!automod_rule_matches("广告拦截", "拦截垃圾广告", &keywords, "music"));
     }
 
     #[test]

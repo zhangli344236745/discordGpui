@@ -1736,8 +1736,25 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     let focus = app.automod_rule_focus();
 
     // 左栏：规则列表 + 新建输入。
+    let rule_query = app.automod_search.read(cx).value().trim().to_lowercase();
+    let visible_rules: Vec<(usize, &crate::data::AutoModRule)> = app
+        .automod_rules
+        .iter()
+        .enumerate()
+        .filter(|(_, rule)| {
+            crate::app::automod_rule_matches(
+                &rule.name,
+                &rule.description,
+                &rule.keywords,
+                &rule_query,
+            )
+        })
+        .collect();
     let mut list = v_flex().w_full().gap(px(2.));
-    for (index, rule) in app.automod_rules.iter().enumerate() {
+    if !app.automod_rules.is_empty() && visible_rules.is_empty() {
+        list = list.child(hint("没有匹配的规则"));
+    }
+    for (index, rule) in visible_rules {
         let active = focus.as_deref() == Some(rule.name.as_str());
         let name = rule.name.clone();
         let enabled = rule.enabled;
@@ -1826,6 +1843,9 @@ fn automod(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette::text_primary()))
                 .child(crate::i18n::t("规则")),
+        )
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.automod_search), Size::Small).w_full(),
         )
         .child(list)
         .child(
