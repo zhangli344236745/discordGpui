@@ -2692,9 +2692,14 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     let scroll_handle = cx.entity().downgrade();
     app.chat_list.set_scroll_handler(move |event, _window, cx| {
         let start = event.visible_range.start;
+        let at_bottom = crate::app::scroll_event_at_bottom(
+            event.visible_range.end,
+            event.count,
+            event.is_following_tail,
+        );
         let _ = scroll_handle.update(cx, |app, cx| {
             app.last_chat_scroll_item = start;
-            app.on_message_scroll(cx);
+            app.on_message_scroll(at_bottom, cx);
         });
     });
 

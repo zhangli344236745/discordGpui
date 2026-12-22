@@ -3113,6 +3113,15 @@ pub(crate) fn server_review_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 滚动事件是否位于聊天列表底部：可见范围到达末尾或处于跟随尾部状态。
+pub(crate) fn scroll_event_at_bottom(
+    visible_end: usize,
+    count: usize,
+    is_following_tail: bool,
+) -> bool {
+    is_following_tail || (count > 0 && visible_end >= count)
+}
+
 /// 置顶消息搜索匹配：作者或正文包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn pinned_message_matches_query(author: &str, text: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -9183,12 +9192,12 @@ impl DiscordApp {
     }
 
     /// 用户滚动到消息底部时，把当前会话标记为已读并同步服务端。
-    pub(crate) fn on_message_scroll(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn on_message_scroll(&mut self, at_bottom: bool, cx: &mut Context<Self>) {
         // 打开会话/跳转定位尚未应用时，避免把未读误标为已读。
         if self.pending_chat_reveal.borrow().is_some() {
             return;
         }
-        if !self.is_at_bottom() {
+        if !at_bottom {
             return;
         }
         let key = self.session_key();
@@ -37252,6 +37261,16 @@ mod tests {
         assert!(server_review_matches_query("Rust 社区", "讨论与分享", "Nova", "分享"));
         assert!(server_review_matches_query("Rust 社区", "讨论与分享", "Nova", "nova"));
         assert!(!server_review_matches_query("Rust 社区", "讨论与分享", "Nova", "music"));
+    }
+
+    #[test]
+    fn scroll_event_at_bottom_uses_visible_end_or_following_tail() {
+        use super::scroll_event_at_bottom;
+        assert!(scroll_event_at_bottom(10, 10, false));
+        assert!(scroll_event_at_bottom(11, 10, false));
+        assert!(scroll_event_at_bottom(3, 10, true));
+        assert!(!scroll_event_at_bottom(3, 10, false));
+        assert!(!scroll_event_at_bottom(1, 0, false));
     }
 
     #[test]

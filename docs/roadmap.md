@@ -224,6 +224,7 @@
 | M206 | 邀请链接列表搜索 | Invite List Search | `invite-list-search` | ✅ 已完成 |
 | M207 | 服务器表情与命令搜索 | Server Content Search | `server-content-search` | ✅ 已完成 |
 | M208 | 举报列表搜索 | Reports Search | `reports-search` | ✅ 已完成 |
+| M209 | 修复聊天滚动回调列表借用崩溃 | Fix Chat Scroll Borrow | `fix-chat-scroll-borrow` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1356,6 +1357,11 @@
 
 - 服务器举报页筛选栏新增「搜索举报」输入框，按举报人、原因或补充说明不区分大小写过滤当前状态筛选下的举报；无匹配显示「没有匹配的举报」。
 - 补充举报匹配纯函数测试。
+
+### M209 修复聊天滚动回调列表借用崩溃（完成）
+
+- 修复聊天虚拟列表滚动回调内调用 `is_scrolled_to_end()` 导致 `RefCell already mutably borrowed` panic：改为使用 `ListScrollEvent` 的可见范围、总数与跟随状态判断底部，并传布尔值给 `on_message_scroll`。
+- 补充滚动事件底部判断纯函数测试。
 
 
 
