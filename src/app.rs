@@ -2889,6 +2889,32 @@ pub(crate) fn toggle_soundboard_favorite(favorites: &mut Vec<String>, id: &str) 
     }
 }
 
+/// 移除单个收藏音效，返回是否确实移除。
+pub(crate) fn remove_soundboard_favorite(favorites: &mut Vec<String>, id: &str) -> bool {
+    let id = id.trim();
+    if id.is_empty() {
+        return false;
+    }
+    let Some(index) = favorites.iter().position(|item| item == id) else {
+        return false;
+    };
+    favorites.remove(index);
+    true
+}
+
+/// 移除单条最近播放音效，返回是否确实移除。
+pub(crate) fn remove_recent_sound(recent: &mut Vec<String>, id: &str) -> bool {
+    let id = id.trim();
+    if id.is_empty() {
+        return false;
+    }
+    let Some(index) = recent.iter().position(|item| item == id) else {
+        return false;
+    };
+    recent.remove(index);
+    true
+}
+
 /// 记录最近播放音效：去重后插入首位，最多 5 个。
 pub(crate) fn remember_recent_sound(recent: &mut Vec<String>, id: &str) {
     let id = id.trim();
@@ -20888,6 +20914,18 @@ impl DiscordApp {
         cx.notify();
     }
 
+    pub(crate) fn remove_soundboard_favorite(&mut self, id: String, cx: &mut Context<Self>) {
+        if remove_soundboard_favorite(&mut self.soundboard_favorites, &id) {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn remove_recent_sound(&mut self, id: String, cx: &mut Context<Self>) {
+        if remove_recent_sound(&mut self.soundboard_recent, &id) {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn clear_soundboard_recent(&mut self, cx: &mut Context<Self>) {
         self.soundboard_recent.clear();
         cx.notify();
@@ -36945,6 +36983,20 @@ mod tests {
         assert!(participant_matches_query("Nova", " nov "));
         assert!(participant_matches_query("小满", "小"));
         assert!(!participant_matches_query("Nova", "lin"));
+    }
+
+    #[test]
+    fn soundboard_favorites_and_recent_can_be_removed_individually() {
+        use super::{remove_recent_sound, remove_soundboard_favorite};
+        let mut favorites = vec!["s1".to_string(), "s2".to_string()];
+        assert!(remove_soundboard_favorite(&mut favorites, "s1"));
+        assert_eq!(favorites, vec!["s2".to_string()]);
+        assert!(!remove_soundboard_favorite(&mut favorites, "s1"));
+        assert!(!remove_soundboard_favorite(&mut favorites, "  "));
+        let mut recent = vec!["s3".to_string(), "s4".to_string()];
+        assert!(remove_recent_sound(&mut recent, "s4"));
+        assert_eq!(recent, vec!["s3".to_string()]);
+        assert!(!remove_recent_sound(&mut recent, "s4"));
     }
 
     #[test]

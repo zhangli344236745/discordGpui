@@ -215,6 +215,7 @@
 | M197 | 最近邀请单条移除 | Recent Invite Remove | `voice-invite-recent-remove` | ✅ 已完成 |
 | M198 | 最近搜索单条移除 | Recent Search Remove | `search-recent-remove` | ✅ 已完成 |
 | M199 | 消息请求搜索 | Message Requests Search | `message-requests-search` | ✅ 已完成 |
+| M200 | 音板收藏与最近播放单条移除 | Soundboard Item Remove | `soundboard-item-remove` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1302,6 +1303,11 @@
 
 - 消息请求面板新增「搜索消息请求」输入框，按发送者或消息预览不区分大小写过滤当前状态筛选下的请求，并同步状态 chip 计数；无匹配显示「没有匹配的请求」。
 - 补充请求匹配纯函数测试。
+
+### M200 音板收藏与最近播放单条移除（完成）
+
+- 音板「收藏」与「最近播放」快捷项各增加 × 移除按钮，只移除该音效记录并持久化，不触发播放、不影响其他记录与网格列表。
+- 补充两个单条移除纯函数测试。
 
 
 

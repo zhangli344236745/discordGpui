@@ -803,7 +803,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                 crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
                     && (!favorites_only || app.soundboard_favorites.contains(&sound.id))
             });
-            let favorite_items: Vec<(usize, String)> = app
+            let favorite_items: Vec<(usize, String, String)> = app
                 .soundboard_sounds
                 .iter()
                 .enumerate()
@@ -814,9 +814,9 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                             &soundboard_query,
                         )
                 })
-                .map(|(index, sound)| (index, sound.name.clone()))
+                .map(|(index, sound)| (index, sound.id.clone(), sound.name.clone()))
                 .collect();
-            let recent_items: Vec<(usize, String)> = app
+            let recent_items: Vec<(usize, String, String)> = app
                 .soundboard_recent
                 .iter()
                 .filter_map(|id| {
@@ -829,7 +829,7 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     (crate::app::soundboard_sound_matches(&sound.name, &soundboard_query)
                         && (!favorites_only
                             || app.soundboard_favorites.contains(&sound.id)))
-                    .then(|| (index, sound.name.clone()))
+                    .then(|| (index, sound.id.clone(), sound.name.clone()))
                 })
                 .collect();
             let mut grid = h_flex().flex_wrap().gap_1();
@@ -1007,24 +1007,46 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     )
                     .when(!favorites_only && !favorite_items.is_empty(), |el| {
                         let mut row = h_flex().flex_wrap().gap_1();
-                        for (index, name) in favorite_items {
+                        for (index, sound_id, name) in favorite_items {
+                            let remove_id = sound_id.clone();
                             row = row.child(
-                                div()
-                                    .px_2()
-                                    .py_1()
+                                h_flex()
+                                    .items_center()
                                     .rounded(px(4.))
                                     .bg(rgb(palette::bg_rail()))
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::text_secondary()))
-                                    .hover(|el| {
-                                        el.bg(rgb(palette::bg_channel_hover()))
-                                            .text_color(rgb(palette::text_primary()))
-                                    })
-                                    .child(format!("★ {name}"))
-                                    .id(format!("voice-soundboard-favorite-{index}"))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.play_soundboard(index, cx);
-                                    })),
+                                    .child(
+                                        div()
+                                            .px_2()
+                                            .py_1()
+                                            .hover(|el| {
+                                                el.bg(rgb(palette::bg_channel_hover()))
+                                                    .text_color(rgb(palette::text_primary()))
+                                            })
+                                            .child(format!("★ {name}"))
+                                            .id(format!("voice-soundboard-favorite-{index}"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.play_soundboard(index, cx);
+                                            })),
+                                    )
+                                    .child(
+                                        div()
+                                            .px_1()
+                                            .py_1()
+                                            .text_color(rgb(palette::text_dim()))
+                                            .hover(|el| {
+                                                el.text_color(rgb(palette::danger()))
+                                            })
+                                            .child("×")
+                                            .id(format!("voice-soundboard-favorite-remove-{index}"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.remove_soundboard_favorite(
+                                                    remove_id.clone(),
+                                                    cx,
+                                                );
+                                            })),
+                                    ),
                             );
                         }
                         el.child(
@@ -1056,24 +1078,43 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                     })
                     .when(!recent_items.is_empty(), |el| {
                         let mut row = h_flex().flex_wrap().gap_1();
-                        for (index, name) in recent_items {
+                        for (index, sound_id, name) in recent_items {
+                            let remove_id = sound_id.clone();
                             row = row.child(
-                                div()
-                                    .px_2()
-                                    .py_1()
+                                h_flex()
+                                    .items_center()
                                     .rounded(px(4.))
                                     .bg(rgb(palette::bg_rail()))
                                     .text_size(px(10.))
                                     .text_color(rgb(palette::text_secondary()))
-                                    .hover(|el| {
-                                        el.bg(rgb(palette::bg_channel_hover()))
-                                            .text_color(rgb(palette::text_primary()))
-                                    })
-                                    .child(format!("♪ {name}"))
-                                    .id(format!("voice-soundboard-recent-{index}"))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.play_soundboard(index, cx);
-                                    })),
+                                    .child(
+                                        div()
+                                            .px_2()
+                                            .py_1()
+                                            .hover(|el| {
+                                                el.bg(rgb(palette::bg_channel_hover()))
+                                                    .text_color(rgb(palette::text_primary()))
+                                            })
+                                            .child(format!("♪ {name}"))
+                                            .id(format!("voice-soundboard-recent-{index}"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.play_soundboard(index, cx);
+                                            })),
+                                    )
+                                    .child(
+                                        div()
+                                            .px_1()
+                                            .py_1()
+                                            .text_color(rgb(palette::text_dim()))
+                                            .hover(|el| {
+                                                el.text_color(rgb(palette::danger()))
+                                            })
+                                            .child("×")
+                                            .id(format!("voice-soundboard-recent-remove-{index}"))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.remove_recent_sound(remove_id.clone(), cx);
+                                            })),
+                                    ),
                             );
                         }
                         el.child(
