@@ -1635,6 +1635,7 @@ pub struct DiscordApp {
     pub(crate) selected_role: Option<String>,
     pub(crate) role_name_edit: Entity<InputState>,
     pub(crate) role_icon_edit: Entity<InputState>,
+    pub(crate) role_search: Entity<InputState>,
     pub(crate) role_notice: Option<&'static str>,
 
     // 权限管理：角色 × 权限的三态设置（只存非默认项）+ 操作提示。
@@ -3063,6 +3064,12 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 角色搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn role_matches_query(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
 /// 法务持有搜索匹配：目标类型、目标 ID 或备注包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn legal_hold_matches(
     kind: &str,
@@ -4222,6 +4229,7 @@ impl DiscordApp {
         let webhook_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("Webhook 名称"));
         let role_name_edit = cx.new(|cx| InputState::new(window, cx).placeholder("角色名称"));
+        let role_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索角色"));
         let role_icon_edit = cx.new(|cx| InputState::new(window, cx).placeholder("角色图标（emoji 或短文本）"));
         let automod_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("规则名称，例如 广告拦截"));
@@ -4759,6 +4767,13 @@ impl DiscordApp {
         cx.subscribe_in(&member_nick_input, window, |this, _, event: &InputEvent, window, cx| {
             if matches!(event, InputEvent::PressEnter { secondary: false, .. }) {
                 this.save_member_nick(window, cx);
+            }
+        })
+        .detach();
+
+        cx.subscribe_in(&role_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
             }
         })
         .detach();
@@ -5632,6 +5647,7 @@ impl DiscordApp {
             selected_role: None,
             role_name_edit,
             role_icon_edit,
+            role_search,
             role_notice: None,
             role_permissions: seed_permissions(),
             permission_notice: None,
@@ -37449,6 +37465,15 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn role_search_matches_name() {
+        use super::role_matches_query;
+        assert!(role_matches_query("版主", ""));
+        assert!(role_matches_query("版主", " 版 "));
+        assert!(role_matches_query("Moderator", "MOD"));
+        assert!(!role_matches_query("版主", "music"));
     }
 
     #[test]

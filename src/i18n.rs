@@ -925,6 +925,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索事件订阅" => "Search event subscriptions",
         "搜索申诉" => "Search appeals",
         "搜索法务持有" => "Search legal holds",
+        "搜索角色" => "Search roles",
+        "没有匹配的角色。" => "No matching roles.",
         "没有匹配的法务持有。" => "No matching legal holds.",
         "没有匹配的申诉。" => "No matching appeals.",
         "没有匹配的事件订阅。" => "No matching event subscriptions.",
@@ -1542,6 +1544,11 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索法务持有"),
             Some("Search legal holds")
+        );
+        assert_eq!(super::en_ui("搜索角色"), Some("Search roles"));
+        assert_eq!(
+            super::en_ui("没有匹配的角色。"),
+            Some("No matching roles.")
         );
         assert_eq!(
             super::en_ui("没有匹配的法务持有。"),

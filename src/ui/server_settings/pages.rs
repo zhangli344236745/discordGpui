@@ -815,8 +815,19 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 
     // 左栏：角色列表（顺序即成员栏分组顺序）+ 新建。
     let total = app.roles.len();
+    let role_query = app.role_search.read(cx).value().trim().to_lowercase();
+    let visible_roles: Vec<(usize, &crate::data::Role)> = app
+        .roles
+        .iter()
+        .enumerate()
+        .filter(|(_, role)| crate::app::role_matches_query(&role.name, &role_query))
+        .collect();
+    let no_role_match = !app.roles.is_empty() && visible_roles.is_empty();
     let mut list = v_flex().w_full().gap(px(2.));
-    for (index, role) in app.roles.iter().enumerate() {
+    if no_role_match {
+        list = list.child(hint("没有匹配的角色。"));
+    }
+    for (index, role) in visible_roles {
         let name = role.name.clone();
         let is_selected = selected.as_deref() == Some(role.name.as_str());
         let count = app.role_member_count(&role.name);
@@ -969,6 +980,9 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             this.create_role(window, cx);
                         })),
                 ),
+        )
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.role_search), Size::Small).w_full(),
         )
         .child(list);
 
