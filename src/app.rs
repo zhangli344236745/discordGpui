@@ -1708,6 +1708,7 @@ pub struct DiscordApp {
     pub(crate) permission_template_notice: Option<String>,
     pub(crate) permission_templates: Vec<crate::net::dto::PermissionTemplateSummaryDto>,
     pub(crate) permission_template_name_edit: Entity<InputState>,
+    pub(crate) permission_template_search: Entity<InputState>,
     pub(crate) permission_template_diff: Option<crate::net::dto::PermissionTemplateDiffDto>,
 
     // 语音房间面板：连接语音时展示参与者与本地设备状态。
@@ -3057,6 +3058,14 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 权限模板搜索匹配：名称或创建者包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn permission_template_matches(name: &str, created_by: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || name.to_lowercase().contains(&query)
+        || created_by.to_lowercase().contains(&query)
+}
+
 /// 服务器模板搜索匹配：名称、说明或模板码包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn server_template_matches(
     name: &str,
@@ -4182,6 +4191,8 @@ impl DiscordApp {
         let permission_template_name_edit = cx.new(|cx| {
             InputState::new(window, cx).placeholder("模板名称，例如：标准版")
         });
+        let permission_template_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索权限模板"));
         let server_review_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索待审服务器"));
         let reports_search =
@@ -4901,6 +4912,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&permission_template_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5588,6 +5605,7 @@ impl DiscordApp {
             permission_template_notice: None,
             permission_templates: Vec::new(),
             permission_template_name_edit,
+            permission_template_search,
             permission_template_diff: None,
             show_voice_room: false,
             voice_participants: Vec::new(),
@@ -37339,6 +37357,15 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn permission_template_matches_name_or_creator() {
+        use super::permission_template_matches;
+        assert!(permission_template_matches("标准版", "Nova", ""));
+        assert!(permission_template_matches("标准版", "Nova", " 标准 "));
+        assert!(permission_template_matches("标准版", "Nova", "nova"));
+        assert!(!permission_template_matches("标准版", "Nova", "music"));
     }
 
     #[test]

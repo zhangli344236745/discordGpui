@@ -918,6 +918,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索工单" => "Search tickets",
         "搜索已登录设备" => "Search active sessions",
         "搜索模板" => "Search templates",
+        "搜索权限模板" => "Search permission templates",
+        "没有匹配的权限模板。" => "No matching permission templates.",
         "没有匹配的模板。" => "No matching templates.",
         "没有匹配的已登录设备。" => "No matching active sessions.",
         "没有匹配的工单。" => "No matching tickets.",
@@ -1515,6 +1517,14 @@ mod tests {
             Some("Search active sessions")
         );
         assert_eq!(super::en_ui("搜索模板"), Some("Search templates"));
+        assert_eq!(
+            super::en_ui("搜索权限模板"),
+            Some("Search permission templates")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的权限模板。"),
+            Some("No matching permission templates.")
+        );
         assert_eq!(
             super::en_ui("没有匹配的模板。"),
             Some("No matching templates.")

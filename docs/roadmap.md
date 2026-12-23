@@ -231,6 +231,7 @@
 | M213 | 已登录设备搜索 | Security Sessions Search | `security-sessions-search` | ✅ 已完成 |
 | M214 | 服务器音板管理搜索 | Server Soundboard Search | `server-soundboard-search` | ✅ 已完成 |
 | M215 | 服务器模板搜索 | Server Templates Search | `server-templates-search` | ✅ 已完成 |
+| M216 | 权限模板搜索 | Permission Templates Search | `permission-templates-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1397,6 +1398,11 @@
 
 - 服务器模板页「已保存模板」新增「搜索模板」输入框，按模板名称、说明或模板码不区分大小写过滤，保留原索引以确保复制/删除命中正确模板；无匹配显示「没有匹配的模板。」。
 - 补充模板匹配纯函数测试。
+
+### M216 权限模板搜索（完成）
+
+- 服务器权限页已保存权限模板列表新增「搜索权限模板」输入框，按模板名称或创建者不区分大小写过滤，保留原索引以确保对比/应用/删除命中正确模板；无匹配显示「没有匹配的权限模板。」。
+- 补充权限模板匹配纯函数测试。
 
 
 

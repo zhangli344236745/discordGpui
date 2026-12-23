@@ -1452,8 +1452,28 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         body = body.child(card().child(hint("当前服务器没有角色，请先在「角色」分类创建")));
     }
 
+    let permission_template_query = app
+        .permission_template_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_permission_templates: Vec<(usize, &crate::net::dto::PermissionTemplateSummaryDto)> = app
+        .permission_templates
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| {
+            crate::app::permission_template_matches(
+                &item.name,
+                &item.created_by,
+                &permission_template_query,
+            )
+        })
+        .collect();
+    let no_permission_template_match =
+        !app.permission_templates.is_empty() && visible_permission_templates.is_empty();
     let mut template_rows = v_flex().gap_1();
-    for (index, item) in app.permission_templates.iter().enumerate() {
+    for (index, item) in visible_permission_templates {
         let apply_id = item.id.clone();
         let delete_id = item.id.clone();
         template_rows = template_rows.child(
@@ -1537,6 +1557,8 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
     if app.permission_templates.is_empty() {
         template_rows = template_rows.child(hint("还没有保存的模板。"));
+    } else if no_permission_template_match {
+        template_rows = template_rows.child(hint("没有匹配的权限模板。"));
     }
     let mut diff_box = v_flex().gap_1();
     if let Some(diff) = &app.permission_template_diff {
@@ -1708,6 +1730,13 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         }))
                         .child(crate::i18n::t("保存当前为新版本")),
                 ),
+        )
+        .child(
+            <Input as Sizable>::with_size(
+                Input::new(&app.permission_template_search),
+                Size::Small,
+            )
+            .w_full(),
         )
         .child(template_rows)
         .when(app.permission_template_diff.is_some(), |el| el.child(diff_box));
