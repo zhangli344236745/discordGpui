@@ -1864,6 +1864,7 @@ pub struct DiscordApp {
     pub(crate) video_fullscreen: bool,
     /// 账号安全：会话、2FA、审计与输入。
     pub(crate) security_sessions: Vec<crate::net::dto::SessionInfoDto>,
+    pub(crate) security_sessions_search: Entity<InputState>,
     pub(crate) security_audit: Vec<crate::net::dto::SecurityAuditDto>,
     pub(crate) security_notice: Option<String>,
     pub(crate) twofa_enabled: bool,
@@ -3054,6 +3055,14 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 已登录设备搜索匹配：设备名称或 IP 包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn security_session_matches_query(device: &str, ip: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || device.to_lowercase().contains(&query)
+        || ip.to_lowercase().contains(&query)
+}
+
 /// 我的工单搜索匹配：主题或正文包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn support_ticket_matches_query(subject: &str, body: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4121,6 +4130,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索应用名称或用途"));
         let twofa_code_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("6 位验证码或恢复码"));
+        let security_sessions_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索已登录设备"));
         let old_password_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("当前密码"));
         let new_password_edit =
@@ -4859,6 +4870,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&security_sessions_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5451,6 +5468,7 @@ impl DiscordApp {
             app_review_note,
             app_review_notice: None,
             security_sessions: Vec::new(),
+            security_sessions_search,
             security_audit: Vec::new(),
             security_notice: None,
             twofa_enabled: false,
@@ -37288,6 +37306,15 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn security_session_matches_device_or_ip() {
+        use super::security_session_matches_query;
+        assert!(security_session_matches_query("MacBook Pro", "10.0.0.8", ""));
+        assert!(security_session_matches_query("MacBook Pro", "10.0.0.8", " macbook "));
+        assert!(security_session_matches_query("MacBook Pro", "10.0.0.8", "10.0"));
+        assert!(!security_session_matches_query("MacBook Pro", "10.0.0.8", "iphone"));
     }
 
     #[test]

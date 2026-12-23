@@ -574,11 +574,31 @@ fn privacy(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
 
     // ---- 已登录设备 ----
+    let session_query = app
+        .security_sessions_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_sessions: Vec<(usize, &crate::net::dto::SessionInfoDto)> = app
+        .security_sessions
+        .iter()
+        .enumerate()
+        .filter(|(_, session)| {
+            crate::app::security_session_matches_query(
+                &session.device,
+                &session.ip,
+                &session_query,
+            )
+        })
+        .collect();
     let mut sessions = v_flex().gap(px(8.));
     if app.security_sessions.is_empty() {
         sessions = sessions.child(note_row(crate::i18n::t("正在加载，或当前没有其它会话。")));
+    } else if visible_sessions.is_empty() {
+        sessions = sessions.child(note_row("没有匹配的已登录设备。"));
     }
-    for (index, session) in app.security_sessions.iter().enumerate() {
+    for (index, session) in visible_sessions {
         let session_id = session.id.clone();
         let device = if session.device.trim().is_empty() {
             "未知设备".to_string()
@@ -619,7 +639,14 @@ fn privacy(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                 )),
         );
     }
-    page = page.child(group("已登录设备")).child(sessions).child(
+    page = page
+        .child(group("已登录设备"))
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.security_sessions_search), Size::Small)
+                .w_full(),
+        )
+        .child(sessions)
+        .child(
         h_flex().w_full().justify_end().child(small_button(
             "退出全部设备",
             "security-logout-all".into(),

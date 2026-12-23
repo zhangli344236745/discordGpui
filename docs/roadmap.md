@@ -228,6 +228,7 @@
 | M210 | 自动审核规则搜索 | AutoMod Search | `automod-search` | ✅ 已完成 |
 | M211 | 加入申请搜索 | Join Requests Search | `join-requests-search` | ✅ 已完成 |
 | M212 | 我的工单搜索 | Support Ticket Search | `support-ticket-search` | ✅ 已完成 |
+| M213 | 已登录设备搜索 | Security Sessions Search | `security-sessions-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1380,6 +1381,11 @@
 
 - 支持与状态页「我的工单」新增「搜索工单」输入框，按主题或正文不区分大小写过滤；无匹配显示「没有匹配的工单。」。
 - 补充工单匹配纯函数测试。
+
+### M213 已登录设备搜索（完成）
+
+- 隐私与安全页「已登录设备」新增「搜索已登录设备」输入框，按设备名称或 IP 不区分大小写过滤，保留原索引以确保撤销命中正确会话；无匹配显示「没有匹配的已登录设备。」。
+- 补充设备会话匹配纯函数测试。
 
 
 
