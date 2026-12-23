@@ -8355,11 +8355,27 @@ fn retention(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         ));
     }
 
+    let hold_query = app.legal_holds_search.read(cx).value().trim().to_lowercase();
+    let visible_holds: Vec<&crate::net::dto::LegalHoldDto> = app
+        .legal_holds
+        .iter()
+        .filter(|hold| {
+            crate::app::legal_hold_matches(
+                &hold.target_kind,
+                &hold.target_id,
+                &hold.note,
+                &hold_query,
+            )
+        })
+        .collect();
+    let no_hold_match = !app.legal_holds.is_empty() && visible_holds.is_empty();
     let mut holds = v_flex().gap_2();
     if app.legal_holds.is_empty() {
         holds = holds.child(hint("当前没有法务持有"));
+    } else if no_hold_match {
+        holds = holds.child(hint("没有匹配的法务持有。"));
     }
-    for hold in &app.legal_holds {
+    for hold in visible_holds {
         let id = hold.id.clone();
         holds = holds.child(
             h_flex()
@@ -8412,6 +8428,10 @@ fn retention(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                     .child(crate::i18n::t("法务持有")),
             )
             .child(hint("持有期间对应内容不会被删除；需要 MANAGE_SERVER。"))
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.legal_holds_search), Size::Small)
+                    .w_full(),
+            )
             .child(kind_row)
             .child(
                 h_flex()

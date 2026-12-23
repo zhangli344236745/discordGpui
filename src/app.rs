@@ -1307,6 +1307,7 @@ pub struct DiscordApp {
     pub(crate) retention_audit_days: u32,
     pub(crate) retention_notice: Option<String>,
     pub(crate) legal_holds: Vec<crate::net::dto::LegalHoldDto>,
+    pub(crate) legal_holds_search: Entity<InputState>,
     pub(crate) hold_kind: String,
     pub(crate) hold_target_input: Entity<InputState>,
     pub(crate) hold_note_input: Entity<InputState>,
@@ -3062,6 +3063,20 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 法务持有搜索匹配：目标类型、目标 ID 或备注包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn legal_hold_matches(
+    kind: &str,
+    target_id: &str,
+    note: &str,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || kind.to_lowercase().contains(&query)
+        || target_id.to_lowercase().contains(&query)
+        || note.to_lowercase().contains(&query)
+}
+
 /// 封禁申诉搜索匹配：用户名称、理由或审核意见包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn appeal_matches_query(
     name: &str,
@@ -4161,6 +4176,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("补充说明（可选）"));
         let hold_target_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("目标 id（消息/频道/用户）"));
+        let legal_holds_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索法务持有"));
         let hold_note_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("备注（可选）"));
         let login_email = cx.new(|cx| InputState::new(window, cx).placeholder("you@example.com"));
@@ -4982,6 +4999,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&legal_holds_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5321,6 +5344,7 @@ impl DiscordApp {
             retention_audit_days: 0,
             retention_notice: None,
             legal_holds: Vec::new(),
+            legal_holds_search,
             hold_kind: "message".into(),
             hold_target_input,
             hold_note_input,
@@ -37425,6 +37449,15 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn legal_hold_matches_kind_target_or_note() {
+        use super::legal_hold_matches;
+        assert!(legal_hold_matches("message", "msg123", "诉讼保全", ""));
+        assert!(legal_hold_matches("message", "msg123", "诉讼保全", " MSG "));
+        assert!(legal_hold_matches("message", "msg123", "诉讼保全", "诉讼"));
+        assert!(!legal_hold_matches("message", "msg123", "诉讼保全", "music"));
     }
 
     #[test]

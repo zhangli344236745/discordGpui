@@ -924,6 +924,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索 Webhook" => "Search webhooks",
         "搜索事件订阅" => "Search event subscriptions",
         "搜索申诉" => "Search appeals",
+        "搜索法务持有" => "Search legal holds",
+        "没有匹配的法务持有。" => "No matching legal holds.",
         "没有匹配的申诉。" => "No matching appeals.",
         "没有匹配的事件订阅。" => "No matching event subscriptions.",
         "没有匹配的 Webhook。" => "No matching webhooks.",
@@ -1537,6 +1539,14 @@ mod tests {
             Some("Search event subscriptions")
         );
         assert_eq!(super::en_ui("搜索申诉"), Some("Search appeals"));
+        assert_eq!(
+            super::en_ui("搜索法务持有"),
+            Some("Search legal holds")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的法务持有。"),
+            Some("No matching legal holds.")
+        );
         assert_eq!(
             super::en_ui("没有匹配的申诉。"),
             Some("No matching appeals.")
