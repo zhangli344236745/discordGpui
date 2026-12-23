@@ -1220,6 +1220,7 @@ pub struct DiscordApp {
     pub(crate) support_category: String,
     pub(crate) support_notice: Option<String>,
     pub(crate) support_tickets: Vec<crate::net::dto::SupportTicketDto>,
+    pub(crate) support_tickets_search: Entity<InputState>,
     pub(crate) service_status: Option<crate::net::dto::ServiceStatusDto>,
     pub(crate) service_sla: Option<crate::net::dto::SlaDto>,
     pub(crate) sla_days: u32,
@@ -3053,6 +3054,14 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 我的工单搜索匹配：主题或正文包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn support_ticket_matches_query(subject: &str, body: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || subject.to_lowercase().contains(&query)
+        || body.to_lowercase().contains(&query)
+}
+
 /// 加入申请搜索匹配：申请人、问题或回答包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn join_request_matches_query(
     request: &crate::net::dto::JoinRequestDto,
@@ -4096,6 +4105,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("一句话描述问题"));
         let support_body =
             cx.new(|cx| InputState::new(window, cx).placeholder("复现步骤、期望结果与截图说明"));
+        let support_tickets_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索工单"));
         let server_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("服务器名称"));
         let command_name_edit =
@@ -4842,6 +4853,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&support_tickets_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5093,6 +5110,7 @@ impl DiscordApp {
             support_category: "bug".into(),
             support_notice: None,
             support_tickets: Vec::new(),
+            support_tickets_search,
             service_status: None,
             service_sla: None,
             sla_days: 30,
@@ -37270,6 +37288,15 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn support_ticket_matches_subject_or_body() {
+        use super::support_ticket_matches_query;
+        assert!(support_ticket_matches_query("无法上传头像", "选择文件后无响应", ""));
+        assert!(support_ticket_matches_query("无法上传头像", "选择文件后无响应", " 头像 "));
+        assert!(support_ticket_matches_query("无法上传头像", "选择文件后无响应", "文件"));
+        assert!(!support_ticket_matches_query("无法上传头像", "选择文件后无响应", "music"));
     }
 
     #[test]

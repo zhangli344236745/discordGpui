@@ -915,6 +915,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索举报" => "Search reports",
         "搜索规则" => "Search rules",
         "搜索加入申请" => "Search join requests",
+        "搜索工单" => "Search tickets",
+        "没有匹配的工单。" => "No matching tickets.",
         "没有匹配的加入申请。" => "No matching join requests.",
         "没有匹配的规则" => "No matching rules",
         "没有匹配的举报" => "No matching reports",
@@ -1502,6 +1504,11 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索加入申请"),
             Some("Search join requests")
+        );
+        assert_eq!(super::en_ui("搜索工单"), Some("Search tickets"));
+        assert_eq!(
+            super::en_ui("没有匹配的工单。"),
+            Some("No matching tickets.")
         );
         assert_eq!(
             super::en_ui("没有匹配的加入申请。"),

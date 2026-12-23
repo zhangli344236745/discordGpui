@@ -3233,11 +3233,21 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
     page = page.child(form);
 
+    let ticket_query = app.support_tickets_search.read(cx).value().trim().to_lowercase();
+    let visible_tickets: Vec<&crate::net::dto::SupportTicketDto> = app
+        .support_tickets
+        .iter()
+        .filter(|ticket| {
+            crate::app::support_ticket_matches_query(&ticket.subject, &ticket.body, &ticket_query)
+        })
+        .collect();
     let mut tickets = v_flex().gap_1();
     if app.support_tickets.is_empty() {
         tickets = tickets.child(note_row("你还没有提交过工单。"));
+    } else if visible_tickets.is_empty() {
+        tickets = tickets.child(note_row("没有匹配的工单。"));
     }
-    for ticket in &app.support_tickets {
+    for ticket in visible_tickets {
         tickets = tickets.child(
             h_flex()
                 .h(px(30.))
@@ -3282,6 +3292,10 @@ fn support(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             .rounded(px(8.))
             .bg(rgb(palette::bg_sidebar()))
             .child(group("我的工单"))
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.support_tickets_search), Size::Small)
+                    .w_full(),
+            )
             .child(tickets),
     )
 }
