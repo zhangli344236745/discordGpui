@@ -1009,6 +1009,7 @@ pub struct DiscordApp {
     pub(crate) scroll_memory: HashMap<String, String>,
     /// 收件箱静音的来源（`channel:服务器:频道` / `dm:好友` / `friends`）。
     pub(crate) muted_notification_targets: Vec<String>,
+    pub(crate) muted_targets_search: Entity<InputState>,
     pub(crate) members: Vec<Member>,
 
     pub(crate) friends: Vec<Friend>,
@@ -3064,6 +3065,14 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 已静音通知来源搜索匹配：目标键或展示标签包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn muted_target_matches(key: &str, label: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || key.to_lowercase().contains(&query)
+        || label.to_lowercase().contains(&query)
+}
+
 /// 角色搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn role_matches_query(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4284,6 +4293,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索设置"));
         let settings_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索设置"));
+        let muted_targets_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索已静音来源"));
         let welcome_template_edit = cx.new(|cx| {
             InputState::new(window, cx).placeholder("欢迎语模板，支持 {user} 与 {server}")
         });
@@ -4742,6 +4753,12 @@ impl DiscordApp {
             if matches!(event, InputEvent::Change) {
                 this.settings_query =
                     this.settings_search.read(cx).value().trim().to_lowercase();
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&muted_targets_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
         })
@@ -5329,6 +5346,7 @@ impl DiscordApp {
             last_read_ids: HashMap::new(),
             scroll_memory: HashMap::new(),
             muted_notification_targets: Vec::new(),
+            muted_targets_search,
             loading_older: false,
             loaded_dms: std::collections::HashSet::new(),
             my_status: UserStatus::Online,
@@ -37465,6 +37483,15 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn muted_target_matches_key_or_label() {
+        use super::muted_target_matches;
+        assert!(muted_target_matches("channel:Arcade:一般", "#一般", ""));
+        assert!(muted_target_matches("channel:Arcade:一般", "#一般", " arcade "));
+        assert!(muted_target_matches("channel:Arcade:一般", "#一般", "一般"));
+        assert!(!muted_target_matches("channel:Arcade:一般", "#一般", "music"));
     }
 
     #[test]

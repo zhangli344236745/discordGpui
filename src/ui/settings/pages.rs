@@ -1622,20 +1622,33 @@ fn notifications(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         .child(note_row(
             "开始与结束相同表示全天免打扰；未选任何日期时不会生效。仅抑制消息提示音，未读、收件箱、角标与来电铃声不受影响。",
         ));
-    let muted_sources: Vec<(String, String)> = app
+    let muted_query = app.muted_targets_search.read(cx).value().trim().to_lowercase();
+    let muted_sources: Vec<(usize, String, String)> = app
         .muted_notification_targets
         .iter()
-        .map(|key| (key.clone(), app.muted_target_label(key)))
+        .enumerate()
+        .map(|(index, key)| (index, key.clone(), app.muted_target_label(key)))
+        .filter(|(_, key, label)| crate::app::muted_target_matches(key, label, &muted_query))
         .collect();
-    page = page.child(group("已静音的通知来源")).child(
+    let no_muted_match = !app.muted_notification_targets.is_empty() && muted_sources.is_empty();
+    page = page
+        .child(group("已静音的通知来源"))
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.muted_targets_search), Size::Small)
+                .w_full(),
+        )
+        .child(
         v_flex()
             .gap(px(8.))
-            .when(muted_sources.is_empty(), |el| {
+            .when(app.muted_notification_targets.is_empty(), |el| {
                 el.child(note_row("没有被静音的通知来源"))
+            })
+            .when(no_muted_match, |el| {
+                el.child(note_row("没有匹配的已静音来源。"))
             })
             .when(!muted_sources.is_empty(), |_el| {
                 let mut rows = v_flex().gap(px(8.));
-                for (index, (key, label)) in muted_sources.iter().enumerate() {
+                for (index, key, label) in &muted_sources {
                     let target = key.clone();
                     rows = rows.child(
                         h_flex()
