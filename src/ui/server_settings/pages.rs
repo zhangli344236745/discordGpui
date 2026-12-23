@@ -5075,11 +5075,20 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 }
 
 fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let sound_query = app.server_soundboard_search.read(cx).value().trim().to_lowercase();
+    let visible_sounds: Vec<(usize, &crate::net::dto::SoundboardSoundDto)> = app
+        .soundboard_sounds
+        .iter()
+        .enumerate()
+        .filter(|(_, sound)| crate::app::soundboard_sound_matches(&sound.name, &sound_query))
+        .collect();
     let mut rows = v_flex().gap_1();
     if app.soundboard_sounds.is_empty() {
         rows = rows.child(hint("还没有音效。上传 5 秒以内的 mp3/wav/m4a，成员可在语音房间播放。"));
+    } else if visible_sounds.is_empty() {
+        rows = rows.child(hint("没有匹配的音效"));
     }
-    for (index, sound) in app.soundboard_sounds.iter().enumerate() {
+    for (index, sound) in visible_sounds {
         let id = sound.id.clone();
         rows = rows.child(
             h_flex()
@@ -5147,6 +5156,13 @@ fn soundboard(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         Box::new(|this, _, cx| this.upload_soundboard(cx)),
                         cx,
                     )),
+            )
+            .child(
+                <Input as Sizable>::with_size(
+                    Input::new(&app.server_soundboard_search),
+                    Size::Small,
+                )
+                .w_full(),
             )
             .child(rows),
     );

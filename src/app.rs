@@ -1731,6 +1731,7 @@ pub struct DiscordApp {
     pub(crate) soundboard_open: bool,
     pub(crate) soundboard_notice: Option<String>,
     pub(crate) soundboard_search: Entity<InputState>,
+    pub(crate) server_soundboard_search: Entity<InputState>,
     pub(crate) soundboard_favorites: Vec<String>,
     pub(crate) soundboard_recent: Vec<String>,
     pub(crate) soundboard_favorites_only: bool,
@@ -4218,6 +4219,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("邀请附言（可选）"));
         let soundboard_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索音效"));
+        let server_soundboard_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索音效"));
         let voice_room_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索参与者"));
         let event_title_edit = cx.new(|cx| InputState::new(window, cx).placeholder("活动标题"));
@@ -4911,6 +4914,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&server_soundboard_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(&voice_room_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -5575,6 +5584,7 @@ impl DiscordApp {
             soundboard_open: false,
             soundboard_notice: None,
             soundboard_search,
+            server_soundboard_search,
             soundboard_favorites: Vec::new(),
             soundboard_recent: Vec::new(),
             soundboard_favorites_only: false,

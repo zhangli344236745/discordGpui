@@ -229,6 +229,7 @@
 | M211 | 加入申请搜索 | Join Requests Search | `join-requests-search` | ✅ 已完成 |
 | M212 | 我的工单搜索 | Support Ticket Search | `support-ticket-search` | ✅ 已完成 |
 | M213 | 已登录设备搜索 | Security Sessions Search | `security-sessions-search` | ✅ 已完成 |
+| M214 | 服务器音板管理搜索 | Server Soundboard Search | `server-soundboard-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1386,6 +1387,10 @@
 
 - 隐私与安全页「已登录设备」新增「搜索已登录设备」输入框，按设备名称或 IP 不区分大小写过滤，保留原索引以确保撤销命中正确会话；无匹配显示「没有匹配的已登录设备。」。
 - 补充设备会话匹配纯函数测试。
+
+### M214 服务器音板管理搜索（完成）
+
+- 服务器设置音板管理页新增「搜索音效」输入框，复用音效名称匹配规则，保留原索引以确保删除命中正确音效；无匹配显示「没有匹配的音效」。
 
 
 
