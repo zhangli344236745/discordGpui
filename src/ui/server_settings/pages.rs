@@ -7057,8 +7057,18 @@ fn appeals(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 // ---------------------------------------------------------------------------
 
 fn event_subscriptions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let eventsub_query = app.eventsub_search.read(cx).value().trim().to_lowercase();
+    let visible_subscriptions: Vec<&crate::net::dto::EventSubscriptionDto> = app
+        .event_subscriptions
+        .iter()
+        .filter(|item| {
+            crate::app::event_subscription_matches(&item.url, &item.events, &eventsub_query)
+        })
+        .collect();
+    let no_subscription_match =
+        !app.event_subscriptions.is_empty() && visible_subscriptions.is_empty();
     let mut rows = v_flex().gap_1();
-    for item in &app.event_subscriptions {
+    for item in visible_subscriptions {
         let id = item.id.clone();
         rows = rows.child(
             h_flex()
@@ -7124,6 +7134,8 @@ fn event_subscriptions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
     if app.event_subscriptions.is_empty() {
         rows = rows.child(hint("还没有事件订阅。"));
+    } else if no_subscription_match {
+        rows = rows.child(hint("没有匹配的事件订阅。"));
     }
     shell(
         "事件订阅",
@@ -7168,6 +7180,10 @@ fn event_subscriptions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                         .child(app.eventsub_notice.clone().unwrap_or_default()),
                 )
             })
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.eventsub_search), Size::Small)
+                    .w_full(),
+            )
             .child(rows),
     )
 }

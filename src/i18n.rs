@@ -922,6 +922,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索机器人" => "Search bots",
         "没有匹配的机器人。" => "No matching bots.",
         "搜索 Webhook" => "Search webhooks",
+        "搜索事件订阅" => "Search event subscriptions",
+        "没有匹配的事件订阅。" => "No matching event subscriptions.",
         "没有匹配的 Webhook。" => "No matching webhooks.",
         "没有匹配的权限模板。" => "No matching permission templates.",
         "没有匹配的模板。" => "No matching templates.",
@@ -1528,6 +1530,14 @@ mod tests {
         assert_eq!(super::en_ui("搜索机器人"), Some("Search bots"));
         assert_eq!(super::en_ui("没有匹配的机器人。"), Some("No matching bots."));
         assert_eq!(super::en_ui("搜索 Webhook"), Some("Search webhooks"));
+        assert_eq!(
+            super::en_ui("搜索事件订阅"),
+            Some("Search event subscriptions")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的事件订阅。"),
+            Some("No matching event subscriptions.")
+        );
         assert_eq!(
             super::en_ui("没有匹配的 Webhook。"),
             Some("No matching webhooks.")

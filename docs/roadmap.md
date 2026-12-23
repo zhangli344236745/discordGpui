@@ -233,6 +233,7 @@
 | M215 | 服务器模板搜索 | Server Templates Search | `server-templates-search` | ✅ 已完成 |
 | M216 | 权限模板搜索 | Permission Templates Search | `permission-templates-search` | ✅ 已完成 |
 | M217 | 机器人 / Webhook 列表搜索 | Integrations Search | `integrations-search` | ✅ 已完成 |
+| M218 | 事件订阅搜索 | EventSub Search | `eventsub-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1409,6 +1410,11 @@
 
 - 机器人 / Webhook 设置页分别为机器人与 Webhook 列表新增「搜索机器人」「搜索 Webhook」输入框，按名称不区分大小写过滤，保留原索引以确保撤销命中正确项；无匹配显示对应空状态。
 - 补充名称匹配纯函数测试。
+
+### M218 事件订阅搜索（完成）
+
+- 服务器事件订阅列表新增「搜索事件订阅」输入框，按 URL 或订阅事件名不区分大小写过滤；无匹配显示「没有匹配的事件订阅。」。
+- 补充事件订阅匹配纯函数测试。
 
 
 

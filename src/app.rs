@@ -1595,6 +1595,7 @@ pub struct DiscordApp {
     pub(crate) event_subscriptions: Vec<crate::net::dto::EventSubscriptionDto>,
     pub(crate) eventsub_url_input: Entity<InputState>,
     pub(crate) eventsub_secret_input: Entity<InputState>,
+    pub(crate) eventsub_search: Entity<InputState>,
     pub(crate) eventsub_notice: Option<String>,
     /// 用户设置「开发者」：我的应用、送审与一次性 client_secret。
     pub(crate) developer_apps: Vec<crate::net::dto::BotAppDto>,
@@ -3060,6 +3061,14 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 事件订阅搜索匹配：URL 或订阅事件名包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn event_subscription_matches(url: &str, events: &[String], query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || url.to_lowercase().contains(&query)
+        || events.iter().any(|event| event.to_lowercase().contains(&query))
+}
+
 /// 机器人 / Webhook 名称搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn integration_name_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4045,6 +4054,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com/hook"));
         let eventsub_secret_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("HMAC 密钥（至少 16 位）"));
+        let eventsub_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索事件订阅"));
         let dev_app_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("应用名称"));
         let dev_app_description_input =
@@ -4942,6 +4953,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&eventsub_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5520,6 +5537,7 @@ impl DiscordApp {
             event_subscriptions: Vec::new(),
             eventsub_url_input,
             eventsub_secret_input,
+            eventsub_search,
             eventsub_notice: None,
             developer_apps: Vec::new(),
             dev_app_name_input,
@@ -37383,6 +37401,16 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn event_subscription_matches_url_or_event_names() {
+        use super::event_subscription_matches;
+        let events = vec!["MESSAGE_CREATE".to_string(), "MEMBER_JOIN".to_string()];
+        assert!(event_subscription_matches("https://example.com/hook", &events, ""));
+        assert!(event_subscription_matches("https://example.com/hook", &events, " example "));
+        assert!(event_subscription_matches("https://example.com/hook", &events, "member"));
+        assert!(!event_subscription_matches("https://example.com/hook", &events, "music"));
     }
 
     #[test]
