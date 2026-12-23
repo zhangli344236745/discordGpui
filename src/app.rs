@@ -1546,6 +1546,7 @@ pub struct DiscordApp {
     pub(crate) template_review_loading: bool,
     pub(crate) template_review_notice: Option<&'static str>,
     pub(crate) server_join_requests: Vec<crate::net::dto::JoinRequestDto>,
+    pub(crate) join_requests_search: Entity<InputState>,
     pub(crate) join_requests_loading: bool,
     pub(crate) join_requests_pending: usize,
     pub(crate) join_requests_has_more: bool,
@@ -3052,6 +3053,23 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 加入申请搜索匹配：申请人、问题或回答包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn join_request_matches_query(
+    request: &crate::net::dto::JoinRequestDto,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return true;
+    }
+    let matches = |value: &str| value.to_lowercase().contains(&query);
+    matches(&request.user.name)
+        || matches(&request.question)
+        || matches(&request.answer)
+        || request.questions.iter().any(|item| matches(item))
+        || request.answers.iter().any(|item| matches(item))
+}
+
 /// 自动审核规则搜索匹配：名称、描述或关键词包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn automod_rule_matches(
     name: &str,
@@ -4015,6 +4033,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟（1–10080）"));
         let join_reject_reason_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("拒绝理由（可选）"));
+        let join_requests_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索加入申请"));
         let member_notes_prune_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("天数（1–3650）"));
         let join_question_input =
@@ -4816,6 +4836,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&join_requests_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5341,6 +5367,7 @@ impl DiscordApp {
             template_review_loading: false,
             template_review_notice: None,
             server_join_requests: Vec::new(),
+            join_requests_search,
             join_requests_loading: false,
             join_requests_pending: 0,
             join_requests_has_more: false,
@@ -37243,6 +37270,31 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn join_request_matches_applicant_questions_or_answers() {
+        use super::join_request_matches_query;
+        let request = crate::net::dto::JoinRequestDto {
+            id: "jr1".into(),
+            status: "pending".into(),
+            reject_reason: String::new(),
+            question: "为什么想加入？".into(),
+            answer: "喜欢 Rust 社区".into(),
+            questions: Vec::new(),
+            answers: Vec::new(),
+            created_at: String::new(),
+            user: crate::net::dto::JoinRequestUserDto {
+                id: "u1".into(),
+                name: "Nova".into(),
+                color: 0,
+            },
+        };
+        assert!(join_request_matches_query(&request, ""));
+        assert!(join_request_matches_query(&request, " nova "));
+        assert!(join_request_matches_query(&request, "为什么"));
+        assert!(join_request_matches_query(&request, "rust"));
+        assert!(!join_request_matches_query(&request, "music"));
     }
 
     #[test]

@@ -4864,7 +4864,10 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             cx,
         ));
     }
-    page = page.child(statuses);
+    page = page.child(statuses.child(
+        <Input as Sizable>::with_size(Input::new(&app.join_requests_search), Size::Small)
+            .w(px(220.)),
+    ));
     if app.join_requests_loading {
         page = page.child(card().child(hint("正在加载加入申请…")));
         return page;
@@ -4876,6 +4879,17 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
             _ => "当前没有待处理的加入申请。",
         };
         page = page.child(card().child(hint(empty)));
+        return page;
+    }
+    let join_query = app.join_requests_search.read(cx).value().trim().to_lowercase();
+    let visible_join_requests: Vec<(usize, &crate::net::dto::JoinRequestDto)> = app
+        .server_join_requests
+        .iter()
+        .enumerate()
+        .filter(|(_, request)| crate::app::join_request_matches_query(request, &join_query))
+        .collect();
+    if visible_join_requests.is_empty() {
+        page = page.child(card().child(hint("没有匹配的加入申请。")));
         return page;
     }
     if app.join_requests_status == "pending"
@@ -4893,7 +4907,7 @@ fn join_requests(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
     let mut rows = v_flex().gap_1();
-    for (index, request) in app.server_join_requests.iter().enumerate() {
+    for (index, request) in visible_join_requests {
         let approve_id = request.id.clone();
         let reject_id = request.id.clone();
         let source_questions: Vec<String> = if !request.questions.is_empty() {
