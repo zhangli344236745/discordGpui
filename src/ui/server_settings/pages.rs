@@ -3721,10 +3721,22 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
+    let bot_query = app.bot_list_search.read(cx).value().trim().to_lowercase();
+    let visible_bots: Vec<(usize, &crate::net::dto::BotDto)> = bots
+        .iter()
+        .enumerate()
+        .filter(|(_, bot)| crate::app::integration_name_matches(&bot.name, &bot_query))
+        .collect();
+    let no_bot_match = !bots.is_empty() && visible_bots.is_empty();
+    bot_card = bot_card.child(
+        <Input as Sizable>::with_size(Input::new(&app.bot_list_search), Size::Small).w_full(),
+    );
     if bots.is_empty() {
         bot_card = bot_card.child(hint("还没有机器人。"));
+    } else if no_bot_match {
+        bot_card = bot_card.child(hint("没有匹配的机器人。"));
     }
-    for (index, bot) in bots.into_iter().enumerate() {
+    for (index, bot) in visible_bots {
         let bot_id = bot.id.clone();
         let activity = if bot.message_count == 0 || bot.last_active_at.is_empty() {
             crate::i18n::t("尚未发消息").to_string()
@@ -3892,10 +3904,28 @@ fn integrations(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
+    let webhook_query = app
+        .webhook_list_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_webhooks: Vec<(usize, &crate::net::dto::WebhookDto)> = webhooks
+        .iter()
+        .enumerate()
+        .filter(|(_, hook)| crate::app::integration_name_matches(&hook.name, &webhook_query))
+        .collect();
+    let no_webhook_match = !webhooks.is_empty() && visible_webhooks.is_empty();
+    webhook_card = webhook_card.child(
+        <Input as Sizable>::with_size(Input::new(&app.webhook_list_search), Size::Small)
+            .w_full(),
+    );
     if webhooks.is_empty() {
         webhook_card = webhook_card.child(hint("还没有 Webhook。"));
+    } else if no_webhook_match {
+        webhook_card = webhook_card.child(hint("没有匹配的 Webhook。"));
     }
-    for (index, hook) in webhooks.into_iter().enumerate() {
+    for (index, hook) in visible_webhooks {
         let hook_id = hook.id.clone();
         let channel_name = app
             .remote

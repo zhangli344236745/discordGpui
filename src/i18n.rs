@@ -919,6 +919,10 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索已登录设备" => "Search active sessions",
         "搜索模板" => "Search templates",
         "搜索权限模板" => "Search permission templates",
+        "搜索机器人" => "Search bots",
+        "没有匹配的机器人。" => "No matching bots.",
+        "搜索 Webhook" => "Search webhooks",
+        "没有匹配的 Webhook。" => "No matching webhooks.",
         "没有匹配的权限模板。" => "No matching permission templates.",
         "没有匹配的模板。" => "No matching templates.",
         "没有匹配的已登录设备。" => "No matching active sessions.",
@@ -1520,6 +1524,13 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索权限模板"),
             Some("Search permission templates")
+        );
+        assert_eq!(super::en_ui("搜索机器人"), Some("Search bots"));
+        assert_eq!(super::en_ui("没有匹配的机器人。"), Some("No matching bots."));
+        assert_eq!(super::en_ui("搜索 Webhook"), Some("Search webhooks"));
+        assert_eq!(
+            super::en_ui("没有匹配的 Webhook。"),
+            Some("No matching webhooks.")
         );
         assert_eq!(
             super::en_ui("没有匹配的权限模板。"),

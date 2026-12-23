@@ -232,6 +232,7 @@
 | M214 | 服务器音板管理搜索 | Server Soundboard Search | `server-soundboard-search` | ✅ 已完成 |
 | M215 | 服务器模板搜索 | Server Templates Search | `server-templates-search` | ✅ 已完成 |
 | M216 | 权限模板搜索 | Permission Templates Search | `permission-templates-search` | ✅ 已完成 |
+| M217 | 机器人 / Webhook 列表搜索 | Integrations Search | `integrations-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1403,6 +1404,11 @@
 
 - 服务器权限页已保存权限模板列表新增「搜索权限模板」输入框，按模板名称或创建者不区分大小写过滤，保留原索引以确保对比/应用/删除命中正确模板；无匹配显示「没有匹配的权限模板。」。
 - 补充权限模板匹配纯函数测试。
+
+### M217 机器人 / Webhook 列表搜索（完成）
+
+- 机器人 / Webhook 设置页分别为机器人与 Webhook 列表新增「搜索机器人」「搜索 Webhook」输入框，按名称不区分大小写过滤，保留原索引以确保撤销命中正确项；无匹配显示对应空状态。
+- 补充名称匹配纯函数测试。
 
 
 

@@ -1586,6 +1586,8 @@ pub struct DiscordApp {
     pub(crate) webhooks_by_server: HashMap<String, Vec<crate::net::dto::WebhookDto>>,
     pub(crate) bot_name_edit: Entity<InputState>,
     pub(crate) webhook_name_edit: Entity<InputState>,
+    pub(crate) bot_list_search: Entity<InputState>,
+    pub(crate) webhook_list_search: Entity<InputState>,
     pub(crate) webhook_channel: Option<String>,
     pub(crate) bot_secret: Option<(String, String)>,
     pub(crate) webhook_secret: Option<(String, String)>,
@@ -3058,6 +3060,12 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 机器人 / Webhook 名称搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn integration_name_matches(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
 /// 权限模板搜索匹配：名称或创建者包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn permission_template_matches(name: &str, created_by: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4152,6 +4160,10 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索命令"));
         let emoji_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索表情"));
         let bot_name_edit = cx.new(|cx| InputState::new(window, cx).placeholder("机器人名称"));
+        let bot_list_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索机器人"));
+        let webhook_list_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索 Webhook"));
         let bot_app_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索应用名称或用途"));
         let twofa_code_edit =
@@ -4918,6 +4930,18 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&bot_list_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&webhook_list_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5487,6 +5511,8 @@ impl DiscordApp {
             webhooks_by_server: HashMap::new(),
             bot_name_edit,
             webhook_name_edit,
+            bot_list_search,
+            webhook_list_search,
             webhook_channel: None,
             bot_secret: None,
             webhook_secret: None,
@@ -37357,6 +37383,15 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn integration_name_matches_bot_or_webhook_name() {
+        use super::integration_name_matches;
+        assert!(integration_name_matches("BuildBot", ""));
+        assert!(integration_name_matches("BuildBot", " build "));
+        assert!(integration_name_matches("部署通知", "通知"));
+        assert!(!integration_name_matches("BuildBot", "deploy"));
     }
 
     #[test]
