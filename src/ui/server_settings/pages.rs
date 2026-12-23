@@ -6928,8 +6928,22 @@ fn audit(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 // ---------------------------------------------------------------------------
 
 fn appeals(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
+    let appeal_query = app.server_appeals_search.read(cx).value().trim().to_lowercase();
+    let visible_appeals: Vec<&crate::net::dto::AppealDto> = app
+        .server_appeals
+        .iter()
+        .filter(|item| {
+            crate::app::appeal_matches_query(
+                &item.name,
+                &item.reason,
+                &item.review_note,
+                &appeal_query,
+            )
+        })
+        .collect();
+    let no_appeal_match = !app.server_appeals.is_empty() && visible_appeals.is_empty();
     let mut rows = v_flex().gap_2();
-    for item in &app.server_appeals {
+    for item in visible_appeals {
         let id = item.id.clone();
         let approve_id = id.clone();
         let reject_id = id.clone();
@@ -7036,6 +7050,8 @@ fn appeals(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
     if app.server_appeals.is_empty() {
         rows = rows.child(hint("暂无申诉。被封禁用户可从发现页加入失败弹窗提交。"));
+    } else if no_appeal_match {
+        rows = rows.child(hint("没有匹配的申诉。"));
     }
     shell("申诉", "审核封禁申诉；通过后自动解除封禁并通知用户。")
         .child(
@@ -7048,6 +7064,10 @@ fn appeals(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             .child(app.server_appeals_notice.clone().unwrap_or_default()),
                     )
                 })
+                .child(
+                    <Input as Sizable>::with_size(Input::new(&app.server_appeals_search), Size::Small)
+                        .w_full(),
+                )
                 .child(rows),
         )
 }

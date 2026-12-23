@@ -234,6 +234,7 @@
 | M216 | 权限模板搜索 | Permission Templates Search | `permission-templates-search` | ✅ 已完成 |
 | M217 | 机器人 / Webhook 列表搜索 | Integrations Search | `integrations-search` | ✅ 已完成 |
 | M218 | 事件订阅搜索 | EventSub Search | `eventsub-search` | ✅ 已完成 |
+| M219 | 封禁申诉搜索 | Appeals Search | `appeals-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1415,6 +1416,11 @@
 
 - 服务器事件订阅列表新增「搜索事件订阅」输入框，按 URL 或订阅事件名不区分大小写过滤；无匹配显示「没有匹配的事件订阅。」。
 - 补充事件订阅匹配纯函数测试。
+
+### M219 封禁申诉搜索（完成）
+
+- 服务器申诉列表新增「搜索申诉」输入框，按用户名称、申诉理由或审核意见不区分大小写过滤；无匹配显示「没有匹配的申诉。」。
+- 补充申诉匹配纯函数测试。
 
 
 

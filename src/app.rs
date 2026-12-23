@@ -1134,6 +1134,7 @@ pub struct DiscordApp {
     pub(crate) appeal_reason_input: Entity<InputState>,
     pub(crate) appeal_notice: Option<String>,
     pub(crate) server_appeals: Vec<crate::net::dto::AppealDto>,
+    pub(crate) server_appeals_search: Entity<InputState>,
     pub(crate) server_appeals_notice: Option<String>,
     pub(crate) show_group_info: bool,
     pub(crate) group_rename_input: Entity<InputState>,
@@ -3061,6 +3062,20 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 封禁申诉搜索匹配：用户名称、理由或审核意见包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn appeal_matches_query(
+    name: &str,
+    reason: &str,
+    review_note: &str,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || name.to_lowercase().contains(&query)
+        || reason.to_lowercase().contains(&query)
+        || review_note.to_lowercase().contains(&query)
+}
+
 /// 事件订阅搜索匹配：URL 或订阅事件名包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn event_subscription_matches(url: &str, events: &[String], query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4070,6 +4085,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("审核意见（拒绝时必填）"));
         let appeal_reason_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("说明情况（至少 10 个字）"));
+        let server_appeals_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索申诉"));
         let schedule_custom_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义分钟数，例如 120"));
         let schedule_edit_input =
@@ -4959,6 +4976,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&server_appeals_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5147,6 +5170,7 @@ impl DiscordApp {
             appeal_reason_input,
             appeal_notice: None,
             server_appeals: Vec::new(),
+            server_appeals_search,
             server_appeals_notice: None,
             show_group_info: false,
             group_rename_input,
@@ -37401,6 +37425,16 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn appeal_matches_name_reason_or_review_note() {
+        use super::appeal_matches_query;
+        assert!(appeal_matches_query("Nova", "误封", "已核实", ""));
+        assert!(appeal_matches_query("Nova", "误封", "已核实", " nova "));
+        assert!(appeal_matches_query("Nova", "误封", "已核实", "误封"));
+        assert!(appeal_matches_query("Nova", "误封", "已核实", "核实"));
+        assert!(!appeal_matches_query("Nova", "误封", "已核实", "music"));
     }
 
     #[test]
