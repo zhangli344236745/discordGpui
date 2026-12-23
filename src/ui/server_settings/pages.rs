@@ -4585,11 +4585,27 @@ fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         );
     }
 
+    let template_query = app.template_search.read(cx).value().trim().to_lowercase();
+    let visible_templates: Vec<(usize, &crate::data::SavedServerTemplate)> = app
+        .server_templates
+        .iter()
+        .enumerate()
+        .filter(|(_, template)| {
+            crate::app::server_template_matches(
+                &template.name,
+                &template.description,
+                &template.code,
+                &template_query,
+            )
+        })
+        .collect();
     let mut rows = v_flex().gap_1();
     if app.server_templates.is_empty() {
         rows = rows.child(hint("还没有保存的模板。"));
+    } else if visible_templates.is_empty() {
+        rows = rows.child(hint("没有匹配的模板。"));
     }
-    for (index, template) in app.server_templates.iter().enumerate() {
+    for (index, template) in visible_templates {
         let code = template.code.clone();
         let delete_id = template.id.clone();
         rows = rows.child(
@@ -4824,6 +4840,10 @@ fn templates(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                             )
                         },
                     ),
+            )
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.template_search), Size::Small)
+                    .w_full(),
             )
             .child(rows),
     )

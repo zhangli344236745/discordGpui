@@ -230,6 +230,7 @@
 | M212 | 我的工单搜索 | Support Ticket Search | `support-ticket-search` | ✅ 已完成 |
 | M213 | 已登录设备搜索 | Security Sessions Search | `security-sessions-search` | ✅ 已完成 |
 | M214 | 服务器音板管理搜索 | Server Soundboard Search | `server-soundboard-search` | ✅ 已完成 |
+| M215 | 服务器模板搜索 | Server Templates Search | `server-templates-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1391,6 +1392,11 @@
 ### M214 服务器音板管理搜索（完成）
 
 - 服务器设置音板管理页新增「搜索音效」输入框，复用音效名称匹配规则，保留原索引以确保删除命中正确音效；无匹配显示「没有匹配的音效」。
+
+### M215 服务器模板搜索（完成）
+
+- 服务器模板页「已保存模板」新增「搜索模板」输入框，按模板名称、说明或模板码不区分大小写过滤，保留原索引以确保复制/删除命中正确模板；无匹配显示「没有匹配的模板。」。
+- 补充模板匹配纯函数测试。
 
 
 

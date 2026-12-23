@@ -1513,6 +1513,7 @@ pub struct DiscordApp {
     pub(crate) server_templates: Vec<SavedServerTemplate>,
     pub(crate) template_name_input: Entity<InputState>,
     pub(crate) template_desc_input: Entity<InputState>,
+    pub(crate) template_search: Entity<InputState>,
     pub(crate) template_code_input: Entity<InputState>,
     pub(crate) template_notice: Option<&'static str>,
     pub(crate) template_stats_total: u32,
@@ -3056,6 +3057,20 @@ pub(crate) fn bot_app_matches_query(
         || owner.to_lowercase().contains(&query)
 }
 
+/// 服务器模板搜索匹配：名称、说明或模板码包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn server_template_matches(
+    name: &str,
+    description: &str,
+    code: &str,
+    query: &str,
+) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || name.to_lowercase().contains(&query)
+        || description.to_lowercase().contains(&query)
+        || code.to_lowercase().contains(&query)
+}
+
 /// 已登录设备搜索匹配：设备名称或 IP 包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn security_session_matches_query(device: &str, ip: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4064,6 +4079,7 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("填写你的回答"));
         let discover_join_answer_input_3 =
             cx.new(|cx| InputState::new(window, cx).placeholder("填写你的回答"));
+        let template_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索模板"));
         let template_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("模板名称（留空使用服务器名称）"));
         let template_desc_input =
@@ -4879,6 +4895,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&template_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(
             &message_request_search,
             window,
@@ -5375,6 +5397,7 @@ impl DiscordApp {
             server_templates: Vec::new(),
             template_name_input,
             template_desc_input,
+            template_search,
             template_code_input,
             template_notice: None,
             template_stats_total: 0,
@@ -37316,6 +37339,16 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn server_template_matches_name_description_or_code() {
+        use super::server_template_matches;
+        assert!(server_template_matches("游戏社区", "频道结构模板", "GAME-123", ""));
+        assert!(server_template_matches("游戏社区", "频道结构模板", "GAME-123", " 社区 "));
+        assert!(server_template_matches("游戏社区", "频道结构模板", "GAME-123", "结构"));
+        assert!(server_template_matches("游戏社区", "频道结构模板", "GAME-123", "game"));
+        assert!(!server_template_matches("游戏社区", "频道结构模板", "GAME-123", "music"));
     }
 
     #[test]

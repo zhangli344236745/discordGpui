@@ -917,6 +917,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索加入申请" => "Search join requests",
         "搜索工单" => "Search tickets",
         "搜索已登录设备" => "Search active sessions",
+        "搜索模板" => "Search templates",
+        "没有匹配的模板。" => "No matching templates.",
         "没有匹配的已登录设备。" => "No matching active sessions.",
         "没有匹配的工单。" => "No matching tickets.",
         "没有匹配的加入申请。" => "No matching join requests.",
@@ -1511,6 +1513,11 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索已登录设备"),
             Some("Search active sessions")
+        );
+        assert_eq!(super::en_ui("搜索模板"), Some("Search templates"));
+        assert_eq!(
+            super::en_ui("没有匹配的模板。"),
+            Some("No matching templates.")
         );
         assert_eq!(
             super::en_ui("没有匹配的已登录设备。"),
