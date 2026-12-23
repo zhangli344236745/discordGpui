@@ -1416,11 +1416,25 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 
     let mut muted_members: Vec<String> = app.voice_local_muted.iter().cloned().collect();
     muted_members.sort();
+    let local_muted_query = app
+        .voice_local_muted_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_muted_members: Vec<String> = muted_members
+        .iter()
+        .filter(|name| crate::app::voice_local_muted_matches(name, &local_muted_query))
+        .cloned()
+        .collect();
+    let no_local_muted_match = !muted_members.is_empty() && visible_muted_members.is_empty();
     let mut muted_section = v_flex().gap(px(8.));
     if muted_members.is_empty() {
         muted_section = muted_section.child(note_row("没有本地静音的成员"));
+    } else if no_local_muted_match {
+        muted_section = muted_section.child(note_row("没有匹配的已静音成员。"));
     } else {
-        for (index, name) in muted_members.iter().enumerate() {
+        for (index, name) in visible_muted_members.iter().enumerate() {
             let target = name.clone();
             muted_section = muted_section.child(
                 h_flex()
@@ -1476,6 +1490,10 @@ fn voice_video(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     }
     page = page
         .child(group("本地静音的成员"))
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.voice_local_muted_search), Size::Small)
+                .w_full(),
+        )
         .child(muted_section);
 
     page = page.child(group("通知")).child(toggle_row(

@@ -1829,6 +1829,7 @@ pub struct DiscordApp {
     pub(crate) voice_joined_at: Option<std::time::Instant>,
     /// 本地静音的远端参与者显示名。
     pub(crate) voice_local_muted: std::collections::HashSet<String>,
+    pub(crate) voice_local_muted_search: Entity<InputState>,
     pub(crate) voice_room_search: Entity<InputState>,
     pub(crate) voice_cameras: Option<Vec<(String, String)>>,
     pub(crate) voice_camera_device: Option<String>,
@@ -3072,6 +3073,12 @@ pub(crate) fn muted_target_matches(key: &str, label: &str, query: &str) -> bool 
     query.is_empty()
         || key.to_lowercase().contains(&query)
         || label.to_lowercase().contains(&query)
+}
+
+/// 本地静音成员搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn voice_local_muted_matches(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
 }
 
 /// 角色成员归属搜索匹配（不区分大小写，空查询匹配全部）。
@@ -4335,6 +4342,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索音效"));
         let voice_room_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索参与者"));
+        let voice_local_muted_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索已静音成员"));
         let event_title_edit = cx.new(|cx| InputState::new(window, cx).placeholder("活动标题"));
         let event_desc_edit = cx.new(|cx| InputState::new(window, cx).placeholder("简单介绍一下这个活动…"));
         // 论坛：搜索 / 发帖标题正文标签 / 回帖输入。
@@ -5093,6 +5102,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&voice_local_muted_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(&voice_room_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -5845,6 +5860,7 @@ impl DiscordApp {
             show_voice_history: false,
             voice_joined_at: None,
             voice_local_muted: std::collections::HashSet::new(),
+            voice_local_muted_search,
             voice_room_search,
             voice_cameras: None,
             voice_camera_device: None,
@@ -37508,6 +37524,15 @@ mod tests {
         assert!(muted_target_matches("channel:Arcade:一般", "#一般", " arcade "));
         assert!(muted_target_matches("channel:Arcade:一般", "#一般", "一般"));
         assert!(!muted_target_matches("channel:Arcade:一般", "#一般", "music"));
+    }
+
+    #[test]
+    fn voice_local_muted_search_matches_name() {
+        use super::voice_local_muted_matches;
+        assert!(voice_local_muted_matches("Nova", ""));
+        assert!(voice_local_muted_matches("Nova", " nov "));
+        assert!(voice_local_muted_matches("小满", "小"));
+        assert!(!voice_local_muted_matches("Nova", "lin"));
     }
 
     #[test]

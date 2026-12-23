@@ -928,6 +928,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索角色" => "Search roles",
         "搜索已静音来源" => "Search muted sources",
         "搜索成员" => "Search members",
+        "搜索已静音成员" => "Search muted members",
+        "没有匹配的已静音成员。" => "No matching muted members.",
         "没有匹配的成员。" => "No matching members.",
         "没有匹配的已静音来源。" => "No matching muted sources.",
         "没有匹配的角色。" => "No matching roles.",
@@ -1555,6 +1557,14 @@ mod tests {
             Some("Search muted sources")
         );
         assert_eq!(super::en_ui("搜索成员"), Some("Search members"));
+        assert_eq!(
+            super::en_ui("搜索已静音成员"),
+            Some("Search muted members")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的已静音成员。"),
+            Some("No matching muted members.")
+        );
         assert_eq!(
             super::en_ui("没有匹配的成员。"),
             Some("No matching members.")
