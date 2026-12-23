@@ -927,6 +927,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索法务持有" => "Search legal holds",
         "搜索角色" => "Search roles",
         "搜索已静音来源" => "Search muted sources",
+        "搜索成员" => "Search members",
+        "没有匹配的成员。" => "No matching members.",
         "没有匹配的已静音来源。" => "No matching muted sources.",
         "没有匹配的角色。" => "No matching roles.",
         "没有匹配的法务持有。" => "No matching legal holds.",
@@ -1551,6 +1553,11 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索已静音来源"),
             Some("Search muted sources")
+        );
+        assert_eq!(super::en_ui("搜索成员"), Some("Search members"));
+        assert_eq!(
+            super::en_ui("没有匹配的成员。"),
+            Some("No matching members.")
         );
         assert_eq!(
             super::en_ui("没有匹配的已静音来源。"),

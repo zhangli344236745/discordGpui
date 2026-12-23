@@ -995,6 +995,22 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         Some(current) => {
             let color = app.role_color(current);
             let count = app.role_member_count(current);
+            let role_member_query = app
+                .role_member_search
+                .read(cx)
+                .value()
+                .trim()
+                .to_lowercase();
+            let visible_role_members: Vec<(usize, &crate::data::Member)> = app
+                .members
+                .iter()
+                .enumerate()
+                .filter(|(_, member)| {
+                    crate::app::role_member_matches(member.name, &role_member_query)
+                })
+                .collect();
+            let no_role_member_match =
+                !app.members.is_empty() && visible_role_members.is_empty();
 
             let mut swatches = h_flex().flex_wrap().gap_2();
             for (index, value) in ROLE_COLORS.iter().enumerate() {
@@ -1022,7 +1038,14 @@ fn roles(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
 
             // 成员归属：点一行即在「当前角色 / 无角色」之间切换。
             let mut members = v_flex().w_full().gap(px(2.));
-            for (index, member) in app.members.iter().enumerate() {
+            members = members.child(
+                <Input as Sizable>::with_size(Input::new(&app.role_member_search), Size::Small)
+                    .w_full(),
+            );
+            if no_role_member_match {
+                members = members.child(hint("没有匹配的成员。"));
+            }
+            for (index, member) in visible_role_members {
                 let member_name = member.name;
                 let assigned = member.role == Some(current);
                 let current_role = member.role.unwrap_or("无角色");
