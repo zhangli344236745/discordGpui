@@ -115,6 +115,20 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
     }
 
     let replies = thread.map(|thread| thread.replies).unwrap_or_default();
+    let reply_query = app
+        .thread_replies_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_replies: Vec<(usize, &crate::data::ThreadReply)> = replies
+        .iter()
+        .enumerate()
+        .filter(|(_, reply)| {
+            crate::app::thread_reply_matches_query(&reply.author, &reply.text, &reply_query)
+        })
+        .collect();
+    let no_reply_match = !replies.is_empty() && visible_replies.is_empty();
     body = body.child(
         h_flex()
             .gap_2()
@@ -134,6 +148,10 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
             .child(div().h(px(1.)).flex_1().bg(rgb(palette::bg_divider()))),
     );
 
+    body = body.child(
+        <Input as Sizable>::with_size(Input::new(&app.thread_replies_search), Size::Small)
+            .w_full(),
+    );
     if replies.is_empty() {
         body = body.child(
             v_flex()
@@ -149,9 +167,24 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> impl IntoElemen
                         .child(crate::i18n::t("还没有回复，来开个头吧")),
                 ),
         );
+    } else if no_reply_match {
+        body = body.child(
+            v_flex()
+                .h(px(120.))
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .text_color(rgb(palette::text_dim()))
+                .child(ico(IconName::MessageSquare, Size::Large))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .child(crate::i18n::t("没有匹配的回复。")),
+                ),
+        );
     }
 
-    for (index, reply) in replies.iter().enumerate() {
+    for (index, reply) in visible_replies {
         body = body.child(
             div()
                 .p_2()

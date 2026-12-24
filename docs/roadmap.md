@@ -242,6 +242,7 @@
 | M224 | 本地静音成员搜索 | Voice Local Muted Search | `voice-local-muted-search` | ✅ 已完成 |
 | M225 | 权限页角色标签搜索 | Permission Roles Search | `permission-roles-search` | ✅ 已完成 |
 | M226 | 通知中心单条移除 | Notification Dismiss | `notification-dismiss` | ✅ 已完成 |
+| M227 | 话题回复搜索 | Thread Replies Search | `thread-replies-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1462,6 +1463,11 @@
 
 - 通知卡片右侧操作列新增「移除」按钮，仅将对应通知 key 加入已移除集合；已移除集合内的通知不在收件箱展示，未读数同步减少，其他通知、已读状态与静音规则保持不变。
 - 补充通知 key 幂等移除纯函数测试。
+
+### M227 话题回复搜索（完成）
+
+- 话题面板回复列表上方新增「搜索话题回复」输入框，按回复人或正文不区分大小写过滤，保留原索引；空话题与无匹配分别显示空状态「没有匹配的回复。」。
+- 补充话题回复匹配纯函数测试。
 
 
 

@@ -904,6 +904,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "暂无待发送消息" => "No scheduled messages",
         "搜索定时消息" => "Search scheduled messages",
         "搜索置顶消息" => "Search pinned messages",
+        "搜索话题回复" => "Search thread replies",
+        "没有匹配的回复。" => "No matching replies.",
         "搜索我的应用" => "Search my apps",
         "没有匹配的应用。" => "No matching apps.",
         "搜索待审应用" => "Search pending apps",
@@ -1501,6 +1503,14 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索置顶消息"),
             Some("Search pinned messages")
+        );
+        assert_eq!(
+            super::en_ui("搜索话题回复"),
+            Some("Search thread replies")
+        );
+        assert_eq!(
+            super::en_ui("没有匹配的回复。"),
+            Some("No matching replies.")
         );
         assert_eq!(
             super::en_ui("没有匹配的置顶消息"),
