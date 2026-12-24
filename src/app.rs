@@ -3658,6 +3658,16 @@ fn event_delete_error_message(error: &NetError) -> String {
 }
 
 /// 通知搜索：空查询匹配全部；否则标题或正文包含关键词（不区分大小写）。
+/// 将通知 key 加入已移除集合，返回是否为新加入。
+pub(crate) fn dismiss_notification_key(cleared: &mut Vec<String>, key: &str) -> bool {
+    let key = key.trim();
+    if key.is_empty() || cleared.iter().any(|item| item == key) {
+        return false;
+    }
+    cleared.push(key.to_string());
+    true
+}
+
 pub(crate) fn notification_matches_query(title: &str, body: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
     query.is_empty()
@@ -6551,6 +6561,16 @@ impl DiscordApp {
     }
 
     /// 静音某条通知所属的来源（频道/私信/好友请求）。
+    pub(crate) fn dismiss_notification(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(notification) = self.notifications().get(index).cloned() else {
+            return;
+        };
+        let key = Self::notification_key(&notification);
+        if dismiss_notification_key(&mut self.cleared_notifications, &key) {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn mute_notification(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(notification) = self.notifications().get(index).cloned() else {
             return;
@@ -37525,6 +37545,16 @@ mod tests {
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "回复"));
         assert!(bot_app_matches_query("Helper", "自动回复工具", "Nova", "nova"));
         assert!(!bot_app_matches_query("Helper", "自动回复工具", "Nova", "music"));
+    }
+
+    #[test]
+    fn dismiss_notification_key_is_idempotent() {
+        use super::dismiss_notification_key;
+        let mut cleared = vec!["id:n1".to_string()];
+        assert!(!dismiss_notification_key(&mut cleared, "id:n1"));
+        assert!(dismiss_notification_key(&mut cleared, "id:n2"));
+        assert_eq!(cleared, vec!["id:n1".to_string(), "id:n2".to_string()]);
+        assert!(!dismiss_notification_key(&mut cleared, ""));
     }
 
     #[test]

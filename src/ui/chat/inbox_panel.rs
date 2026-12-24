@@ -172,6 +172,23 @@ fn notification_row(
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.mute_notification(index, cx);
                         })),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .py_1()
+                        .rounded(px(3.))
+                        .text_size(px(9.))
+                        .text_color(rgb(palette::text_dim()))
+                        .hover(|el| {
+                            el.bg(rgb(palette::bg_toolbar_hover()))
+                                .text_color(rgb(palette::danger()))
+                        })
+                        .child(crate::i18n::t("移除"))
+                        .id(format!("inbox-dismiss-{index}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.dismiss_notification(index, cx);
+                        })),
                 ),
         )
 }

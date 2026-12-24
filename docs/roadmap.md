@@ -241,6 +241,7 @@
 | M223 | 角色成员归属搜索 | Role Members Search | `role-members-search` | ✅ 已完成 |
 | M224 | 本地静音成员搜索 | Voice Local Muted Search | `voice-local-muted-search` | ✅ 已完成 |
 | M225 | 权限页角色标签搜索 | Permission Roles Search | `permission-roles-search` | ✅ 已完成 |
+| M226 | 通知中心单条移除 | Notification Dismiss | `notification-dismiss` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1456,6 +1457,11 @@
 ### M225 权限页角色标签搜索（完成）
 
 - 服务器权限页「选择角色」区新增「搜索角色」输入框，复用角色名称匹配规则，保留原索引以确保点击标签切换权限角色命中正确角色；无匹配显示「没有匹配的角色。」。
+
+### M226 通知中心单条移除（完成）
+
+- 通知卡片右侧操作列新增「移除」按钮，仅将对应通知 key 加入已移除集合；已移除集合内的通知不在收件箱展示，未读数同步减少，其他通知、已读状态与静音规则保持不变。
+- 补充通知 key 幂等移除纯函数测试。
 
 
 
