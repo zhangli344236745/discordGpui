@@ -906,6 +906,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索置顶消息" => "Search pinned messages",
         "搜索话题回复" => "Search thread replies",
         "搜索编辑历史" => "Search edit history",
+        "搜索已读读者" => "Search readers",
+        "没有匹配的读者。" => "No matching readers.",
         "没有匹配的版本。" => "No matching versions.",
         "没有匹配的回复。" => "No matching replies.",
         "搜索我的应用" => "Search my apps",
@@ -1513,6 +1515,11 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索编辑历史"),
             Some("Search edit history")
+        );
+        assert_eq!(super::en_ui("搜索已读读者"), Some("Search readers"));
+        assert_eq!(
+            super::en_ui("没有匹配的读者。"),
+            Some("No matching readers.")
         );
         assert_eq!(
             super::en_ui("没有匹配的版本。"),

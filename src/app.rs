@@ -1984,6 +1984,7 @@ pub struct DiscordApp {
     pub(crate) thread_input: Entity<InputState>,
     pub(crate) thread_replies_search: Entity<InputState>,
     pub(crate) edit_history_search: Entity<InputState>,
+    pub(crate) read_receipts_search: Entity<InputState>,
 
     // 快速切换器：Ctrl/⌘+K 打开，搜索频道/私信并回车跳转。
     pub(crate) show_quick_switcher: bool,
@@ -3280,6 +3281,12 @@ pub(crate) fn scroll_event_at_bottom(
     is_following_tail || (count > 0 && visible_end >= count)
 }
 
+/// 已读回执读者搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn read_receipt_matches_query(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
 /// 编辑历史搜索匹配：旧版本正文包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn edit_revision_matches_query(text: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4390,6 +4397,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索话题回复"));
         let edit_history_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索编辑历史"));
+        let read_receipts_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索已读读者"));
         let root_focus = cx.focus_handle();
 
         cx.subscribe_in(&composer, window, |this, _, event: &InputEvent, window, cx| {
@@ -4791,6 +4800,12 @@ impl DiscordApp {
         })
         .detach();
         cx.subscribe_in(&edit_history_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&read_receipts_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -6008,6 +6023,7 @@ impl DiscordApp {
             thread_input,
             thread_replies_search,
             edit_history_search,
+            read_receipts_search,
             show_quick_switcher: false,
             quick_search,
             quick_query: String::new(),
@@ -37789,6 +37805,15 @@ mod tests {
         assert!(scroll_event_at_bottom(3, 10, true));
         assert!(!scroll_event_at_bottom(3, 10, false));
         assert!(!scroll_event_at_bottom(1, 0, false));
+    }
+
+    #[test]
+    fn read_receipt_search_matches_reader_name() {
+        use super::read_receipt_matches_query;
+        assert!(read_receipt_matches_query("Nova", ""));
+        assert!(read_receipt_matches_query("Nova", " nov "));
+        assert!(read_receipt_matches_query("小满", "小"));
+        assert!(!read_receipt_matches_query("Nova", "lin"));
     }
 
     #[test]

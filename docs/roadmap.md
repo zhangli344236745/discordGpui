@@ -244,6 +244,7 @@
 | M226 | 通知中心单条移除 | Notification Dismiss | `notification-dismiss` | ✅ 已完成 |
 | M227 | 话题回复搜索 | Thread Replies Search | `thread-replies-search` | ✅ 已完成 |
 | M228 | 编辑历史搜索 | Edit History Search | `edit-history-search` | ✅ 已完成 |
+| M229 | 已读回执读者搜索 | Read Receipts Search | `read-receipts-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1474,6 +1475,11 @@
 
 - 编辑历史浮层新增「搜索编辑历史」输入框，按旧版本正文不区分大小写过滤，保留真实版本序号并保持最近版本在上；无匹配显示「没有匹配的版本。」。
 - 补充编辑历史匹配纯函数测试。
+
+### M229 已读回执读者搜索（完成）
+
+- 已读回执详情浮层新增「搜索已读读者」输入框，按读者名称不区分大小写过滤，保留原索引且头部仍显示总读者数；无匹配显示「没有匹配的读者。」。
+- 补充读者匹配纯函数测试。
 
 
 

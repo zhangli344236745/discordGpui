@@ -7,7 +7,8 @@ use crate::ui::theme::palette;
 use crate::ui::{avatar, close_button, ico};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 
 /// 光标锚点浮层：与消息右键菜单共用「全屏透明遮罩 + 绝对定位卡片」骨架。
 pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
@@ -57,6 +58,21 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
             cx,
         ));
 
+    let query = app
+        .read_receipts_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_readers: Vec<(usize, &crate::data::ReadReceipt)> = readers
+        .iter()
+        .enumerate()
+        .filter(|(_, reader)| crate::app::read_receipt_matches_query(reader.name, &query))
+        .collect();
+    let search_row = h_flex().px_2().pt_2().child(
+        <Input as Sizable>::with_size(Input::new(&app.read_receipts_search), Size::XSmall).w_full(),
+    );
+
     let mut body = v_flex()
         .gap_1()
         .p_2()
@@ -64,7 +80,22 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
         .id("read-receipts-scroll")
         .overflow_y_scroll();
 
-    for (index, reader) in readers.iter().enumerate() {
+    if visible_readers.is_empty() {
+        body = body.child(
+            v_flex()
+                .py_3()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("没有匹配的读者。")),
+                ),
+        );
+    }
+
+    for (index, reader) in visible_readers {
         body = body.child(
             h_flex()
                 .px_2()
@@ -125,6 +156,7 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
                 .border_color(rgb(palette::border_default()))
                 .shadow_lg()
                 .child(header)
+                .child(search_row)
                 .child(body),
         )
         .into_any_element()
