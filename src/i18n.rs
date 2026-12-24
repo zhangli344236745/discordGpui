@@ -937,6 +937,8 @@ fn en_ui(zh: &'static str) -> Option<&'static str> {
         "搜索已静音成员" => "Search muted members",
         "搜索语音消息" => "Search voice messages",
         "搜索群成员" => "Search group members",
+        "搜索频道" => "Search channels",
+        "没有匹配的频道。" => "No matching channels.",
         "没有匹配的参与者。" => "No matching participants.",
         "没有匹配的语音消息。" => "No matching voice messages.",
         "没有匹配的已静音成员。" => "No matching muted members.",
@@ -1599,6 +1601,11 @@ mod tests {
         assert_eq!(
             super::en_ui("搜索群成员"),
             Some("Search group members")
+        );
+        assert_eq!(super::en_ui("搜索频道"), Some("Search channels"));
+        assert_eq!(
+            super::en_ui("没有匹配的频道。"),
+            Some("No matching channels.")
         );
         assert_eq!(
             super::en_ui("没有匹配的参与者。"),

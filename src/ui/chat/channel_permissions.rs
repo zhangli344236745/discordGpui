@@ -112,9 +112,42 @@ fn batch_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     if !app.channel_perm_batch_open {
         return div().into_any_element();
     }
+    let batch_query = app
+        .channel_perm_batch_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let batch_channels: Vec<&crate::data::Channel> = app
+        .active_server_ref()
+        .categories
+        .iter()
+        .flat_map(|category| category.channels.iter())
+        .filter(|channel| {
+            crate::app::channel_perm_batch_matches(&channel.name, &batch_query)
+        })
+        .collect();
     let mut list = v_flex().gap_1();
-    for category in &app.active_server_ref().categories {
-        for channel in &category.channels {
+    if !batch_channels.is_empty() {
+        list = list.child(
+            <Input as Sizable>::with_size(Input::new(&app.channel_perm_batch_search), Size::Small)
+                .w_full(),
+        );
+    } else if !app.active_server_ref().categories.is_empty() {
+        list = list.child(
+            <Input as Sizable>::with_size(Input::new(&app.channel_perm_batch_search), Size::Small)
+                .w_full(),
+        )
+        .child(
+            div()
+                .px_2()
+                .py_1()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的频道。")),
+        );
+    }
+    for channel in batch_channels {
             let name = channel.name.clone();
             let selected = app.channel_perm_batch_selected.contains(&name);
             list = list.child(
@@ -154,7 +187,6 @@ fn batch_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                         this.toggle_channel_perm_batch_channel(name.clone(), cx);
                     })),
             );
-        }
     }
     v_flex()
         .gap_2()

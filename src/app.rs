@@ -1423,6 +1423,7 @@ pub struct DiscordApp {
     pub(crate) channel_perm_channel_id: String,
     pub(crate) channel_perm_role: Option<String>,
     pub(crate) channel_perm_role_search: Entity<InputState>,
+    pub(crate) channel_perm_batch_search: Entity<InputState>,
     pub(crate) channel_perm_states: HashMap<(String, String), PermissionState>,
     pub(crate) channel_perm_notice: Option<String>,
     pub(crate) channel_perm_preview: Option<crate::net::dto::OverridePreviewDto>,
@@ -3085,6 +3086,12 @@ pub(crate) fn muted_target_matches(key: &str, label: &str, query: &str) -> bool 
         || label.to_lowercase().contains(&query)
 }
 
+/// 频道批量权限频道搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn channel_perm_batch_matches(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
 /// 群组通话参与者搜索匹配（不区分大小写，空查询匹配全部）。
 pub(crate) fn group_call_participant_matches(name: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4323,6 +4330,8 @@ impl DiscordApp {
         let role_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索角色"));
         let channel_perm_role_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索角色"));
+        let channel_perm_batch_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索频道"));
         let role_member_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
         let permission_role_search =
@@ -4923,6 +4932,12 @@ impl DiscordApp {
         })
         .detach();
         cx.subscribe_in(&channel_perm_role_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&channel_perm_batch_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -5636,6 +5651,7 @@ impl DiscordApp {
             channel_perm_channel_id: String::new(),
             channel_perm_role: None,
             channel_perm_role_search,
+            channel_perm_batch_search,
             channel_perm_states: HashMap::new(),
             channel_perm_notice: None,
             channel_perm_preview: None,
@@ -37694,6 +37710,15 @@ mod tests {
         assert!(muted_target_matches("channel:Arcade:一般", "#一般", " arcade "));
         assert!(muted_target_matches("channel:Arcade:一般", "#一般", "一般"));
         assert!(!muted_target_matches("channel:Arcade:一般", "#一般", "music"));
+    }
+
+    #[test]
+    fn channel_perm_batch_search_matches_name() {
+        use super::channel_perm_batch_matches;
+        assert!(channel_perm_batch_matches("公告", ""));
+        assert!(channel_perm_batch_matches("公告", " 公告 "));
+        assert!(channel_perm_batch_matches("Announcements", "ANN"));
+        assert!(!channel_perm_batch_matches("公告", "music"));
     }
 
     #[test]

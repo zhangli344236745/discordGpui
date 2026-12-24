@@ -251,6 +251,7 @@
 | M233 | 群组自定义角色搜索 | Group Roles Search | `group-roles-search` | ✅ 已完成 |
 | M234 | 群组通话参与者搜索 | Group Call Participants Search | `group-call-participants-search` | ✅ 已完成 |
 | M235 | 频道权限覆盖角色搜索 | Channel Perm Roles Search | `channel-perm-roles-search` | ✅ 已完成 |
+| M236 | 频道批量权限频道搜索 | Channel Batch Search | `channel-batch-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1513,3 +1514,8 @@
 ### M235 频道权限覆盖角色搜索（完成）
 
 - 频道权限覆盖面板角色列表上方新增「搜索角色」输入框，复用角色名称匹配规则，点击角色仍切换到对应角色的频道覆盖；无匹配显示「没有匹配的角色。」。
+
+### M236 频道批量权限频道搜索（完成）
+
+- 频道权限覆盖面板批量应用频道列表上方新增「搜索频道」输入框，按频道名称不区分大小写过滤，勾选与批量应用仍按频道名生效；无匹配显示「没有匹配的频道。」。
+- 补充频道匹配纯函数测试。
