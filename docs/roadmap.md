@@ -247,6 +247,7 @@
 | M229 | 已读回执读者搜索 | Read Receipts Search | `read-receipts-search` | ✅ 已完成 |
 | M230 | 语音管理列表搜索 | Voice Manager Search | `voice-manager-search` | ✅ 已完成 |
 | M231 | 群组成员搜索 | Group Members Search | `group-members-search` | ✅ 已完成 |
+| M232 | 群组添加成员搜索 | Group Add Search | `group-add-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1492,6 +1493,10 @@
 
 - 群组信息面板成员列表上方新增「搜索群成员」输入框，按成员名称不区分大小写过滤，角色设置与移除仍按成员 ID 生效；无匹配显示「没有匹配的成员。」。
 - 补充群组成员匹配纯函数测试。
+
+### M232 群组添加成员搜索（完成）
+
+- 群组信息面板「添加成员」候选列表上方新增「搜索好友」输入框，复用好友匹配规则（名称或活动状态，不区分大小写），无匹配显示「没有匹配的好友」；点击添加仍按好友用户 ID 生效。
 
 
 

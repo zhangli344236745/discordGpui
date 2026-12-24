@@ -219,14 +219,46 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     }
 
     let member_ids: Vec<&str> = group.members.iter().map(|m| m.id.as_str()).collect();
+    let add_query = app
+        .group_add_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_candidates: Vec<(&crate::data::Friend, String)> = app
+        .friends
+        .iter()
+        .filter_map(|friend| {
+            let uid = app.remote.people.get(friend.name).cloned()?;
+            if member_ids.contains(&uid.as_str()) {
+                return None;
+            }
+            crate::app::friend_matches_query(friend.name, friend.activity, &add_query)
+                .then_some((friend, uid))
+        })
+        .collect();
+    let no_candidate_match =
+        !add_query.is_empty() && app.friends.iter().any(|friend| {
+            app.remote
+                .people
+                .get(friend.name)
+                .is_some_and(|uid| !member_ids.contains(&uid.as_str()))
+        }) && visible_candidates.is_empty();
     let mut candidates = v_flex().gap_1();
-    for friend in &app.friends {
-        let Some(uid) = app.remote.people.get(friend.name).cloned() else {
-            continue;
-        };
-        if member_ids.contains(&uid.as_str()) {
-            continue;
-        }
+    candidates = candidates.child(
+        <Input as Sizable>::with_size(Input::new(&app.group_add_search), Size::Small).w_full(),
+    );
+    if no_candidate_match {
+        candidates = candidates.child(
+            div()
+                .px_2()
+                .py_2()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的好友")),
+        );
+    }
+    for (friend, uid) in visible_candidates {
         let add_id = uid.clone();
         candidates = candidates.child(
             h_flex()

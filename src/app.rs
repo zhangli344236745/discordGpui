@@ -1142,6 +1142,7 @@ pub struct DiscordApp {
     pub(crate) group_announcement_input: Entity<InputState>,
     pub(crate) group_role_input: Entity<InputState>,
     pub(crate) group_members_search: Entity<InputState>,
+    pub(crate) group_add_search: Entity<InputState>,
     pub(crate) group_info_notice: Option<String>,
     pub(crate) group_call: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_call_connected: bool,
@@ -4162,6 +4163,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义角色名称"));
         let group_members_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索群成员"));
+        let group_add_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索好友"));
         let eventsub_url_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com/hook"));
         let eventsub_secret_input =
@@ -5206,6 +5209,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&group_add_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(&voice_room_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -5360,6 +5369,7 @@ impl DiscordApp {
             group_announcement_input,
             group_role_input,
             group_members_search,
+            group_add_search,
             group_info_notice: None,
             group_call: None,
             group_call_connected: false,
