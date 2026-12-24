@@ -493,8 +493,43 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                             )
                         })
                         .when(is_owner, |el| {
+                            let group_role_query = app
+                                .group_roles_search
+                                .read(cx)
+                                .value()
+                                .trim()
+                                .to_lowercase();
+                            let visible_group_roles: Vec<_> = group
+                                .roles
+                                .iter()
+                                .filter(|role| {
+                                    crate::app::role_matches_query(
+                                        &role.name,
+                                        &group_role_query,
+                                    )
+                                })
+                                .collect();
+                            let no_group_role_match =
+                                !group.roles.is_empty() && visible_group_roles.is_empty();
                             let mut role_rows = v_flex().gap_1();
-                            for role in &group.roles {
+                            role_rows = role_rows.child(
+                                <Input as Sizable>::with_size(
+                                    Input::new(&app.group_roles_search),
+                                    Size::Small,
+                                )
+                                .w_full(),
+                            );
+                            if no_group_role_match {
+                                role_rows = role_rows.child(
+                                    div()
+                                        .px_2()
+                                        .py_2()
+                                        .text_size(px(11.))
+                                        .text_color(rgb(palette::text_dim()))
+                                        .child(crate::i18n::t("没有匹配的角色。")),
+                                );
+                            }
+                            for role in visible_group_roles {
                                 let role_id = role.id.clone();
                                 role_rows = role_rows.child(
                                     h_flex()
