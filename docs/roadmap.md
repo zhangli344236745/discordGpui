@@ -243,6 +243,7 @@
 | M225 | 权限页角色标签搜索 | Permission Roles Search | `permission-roles-search` | ✅ 已完成 |
 | M226 | 通知中心单条移除 | Notification Dismiss | `notification-dismiss` | ✅ 已完成 |
 | M227 | 话题回复搜索 | Thread Replies Search | `thread-replies-search` | ✅ 已完成 |
+| M228 | 编辑历史搜索 | Edit History Search | `edit-history-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1468,6 +1469,11 @@
 
 - 话题面板回复列表上方新增「搜索话题回复」输入框，按回复人或正文不区分大小写过滤，保留原索引；空话题与无匹配分别显示空状态「没有匹配的回复。」。
 - 补充话题回复匹配纯函数测试。
+
+### M228 编辑历史搜索（完成）
+
+- 编辑历史浮层新增「搜索编辑历史」输入框，按旧版本正文不区分大小写过滤，保留真实版本序号并保持最近版本在上；无匹配显示「没有匹配的版本。」。
+- 补充编辑历史匹配纯函数测试。
 
 
 

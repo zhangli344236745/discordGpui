@@ -1983,6 +1983,7 @@ pub struct DiscordApp {
     pub(crate) thread_root: Option<usize>,
     pub(crate) thread_input: Entity<InputState>,
     pub(crate) thread_replies_search: Entity<InputState>,
+    pub(crate) edit_history_search: Entity<InputState>,
 
     // 快速切换器：Ctrl/⌘+K 打开，搜索频道/私信并回车跳转。
     pub(crate) show_quick_switcher: bool,
@@ -3279,6 +3280,12 @@ pub(crate) fn scroll_event_at_bottom(
     is_following_tail || (count > 0 && visible_end >= count)
 }
 
+/// 编辑历史搜索匹配：旧版本正文包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn edit_revision_matches_query(text: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || text.to_lowercase().contains(&query)
+}
+
 /// 话题回复搜索匹配：回复人或正文包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn thread_reply_matches_query(author: &str, text: &str, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4381,6 +4388,8 @@ impl DiscordApp {
         let thread_input = cx.new(|cx| InputState::new(window, cx).placeholder("回复话题…"));
         let thread_replies_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索话题回复"));
+        let edit_history_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索编辑历史"));
         let root_focus = cx.focus_handle();
 
         cx.subscribe_in(&composer, window, |this, _, event: &InputEvent, window, cx| {
@@ -4776,6 +4785,12 @@ impl DiscordApp {
         })
         .detach();
         cx.subscribe_in(&thread_replies_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&edit_history_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -5992,6 +6007,7 @@ impl DiscordApp {
             thread_root: None,
             thread_input,
             thread_replies_search,
+            edit_history_search,
             show_quick_switcher: false,
             quick_search,
             quick_query: String::new(),
@@ -37773,6 +37789,15 @@ mod tests {
         assert!(scroll_event_at_bottom(3, 10, true));
         assert!(!scroll_event_at_bottom(3, 10, false));
         assert!(!scroll_event_at_bottom(1, 0, false));
+    }
+
+    #[test]
+    fn edit_revision_matches_text() {
+        use super::edit_revision_matches_query;
+        assert!(edit_revision_matches_query("第一版内容", ""));
+        assert!(edit_revision_matches_query("第一版内容", " 第一版 "));
+        assert!(edit_revision_matches_query("Second draft", "DRAFT"));
+        assert!(!edit_revision_matches_query("第一版内容", "music"));
     }
 
     #[test]

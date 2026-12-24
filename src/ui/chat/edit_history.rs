@@ -7,7 +7,8 @@ use crate::ui::theme::palette;
 use crate::ui::{close_button, ico};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 
 /// 光标锚点浮层：与已读回执 / 消息菜单共用「全屏透明遮罩 + 绝对定位卡片」骨架。
 pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
@@ -57,6 +58,21 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
             cx,
         ));
 
+    let query = app
+        .edit_history_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_revisions: Vec<(usize, &crate::data::EditRevision)> = revisions
+        .iter()
+        .enumerate()
+        .filter(|(_, revision)| crate::app::edit_revision_matches_query(&revision.text, &query))
+        .collect();
+    let search_row = h_flex().px_2().pt_2().child(
+        <Input as Sizable>::with_size(Input::new(&app.edit_history_search), Size::XSmall).w_full(),
+    );
+
     // 历史按旧 → 新保存，展示时倒序让最近版本在最上。
     let mut body = v_flex()
         .gap_2()
@@ -65,7 +81,22 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
         .id("edit-history-scroll")
         .overflow_y_scroll();
 
-    for (index, revision) in revisions.iter().enumerate().rev() {
+    if visible_revisions.is_empty() {
+        body = body.child(
+            v_flex()
+                .py_3()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(palette::text_dim()))
+                        .child(crate::i18n::t("没有匹配的版本。")),
+                ),
+        );
+    }
+
+    for (index, revision) in visible_revisions.into_iter().rev() {
         body = body.child(
             v_flex()
                 .p_2()
@@ -135,6 +166,7 @@ pub fn render_floating(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyEle
                 .border_color(rgb(palette::border_default()))
                 .shadow_lg()
                 .child(header)
+                .child(search_row)
                 .child(body)
                 .child(
                     div()
