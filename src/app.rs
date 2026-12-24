@@ -1638,6 +1638,7 @@ pub struct DiscordApp {
     pub(crate) role_icon_edit: Entity<InputState>,
     pub(crate) role_search: Entity<InputState>,
     pub(crate) role_member_search: Entity<InputState>,
+    pub(crate) permission_role_search: Entity<InputState>,
     pub(crate) role_notice: Option<&'static str>,
 
     // 权限管理：角色 × 权限的三态设置（只存非默认项）+ 操作提示。
@@ -4255,6 +4256,8 @@ impl DiscordApp {
         let role_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索角色"));
         let role_member_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
+        let permission_role_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索角色"));
         let role_icon_edit = cx.new(|cx| InputState::new(window, cx).placeholder("角色图标（emoji 或短文本）"));
         let automod_name_edit =
             cx.new(|cx| InputState::new(window, cx).placeholder("规则名称，例如 广告拦截"));
@@ -4813,6 +4816,12 @@ impl DiscordApp {
         })
         .detach();
         cx.subscribe_in(&role_member_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&permission_role_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -5697,6 +5706,7 @@ impl DiscordApp {
             role_icon_edit,
             role_search,
             role_member_search,
+            permission_role_search,
             role_notice: None,
             role_permissions: seed_permissions(),
             permission_notice: None,

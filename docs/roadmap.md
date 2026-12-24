@@ -240,6 +240,7 @@
 | M222 | 已静音通知来源搜索 | Muted Sources Search | `muted-sources-search` | ✅ 已完成 |
 | M223 | 角色成员归属搜索 | Role Members Search | `role-members-search` | ✅ 已完成 |
 | M224 | 本地静音成员搜索 | Voice Local Muted Search | `voice-local-muted-search` | ✅ 已完成 |
+| M225 | 权限页角色标签搜索 | Permission Roles Search | `permission-roles-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1451,6 +1452,10 @@
 
 - 设置页「本地静音的成员」新增「搜索已静音成员」输入框，按成员名称不区分大小写过滤，取消静音仍按成员名生效；无匹配显示「没有匹配的已静音成员。」。
 - 补充本地静音成员匹配纯函数测试。
+
+### M225 权限页角色标签搜索（完成）
+
+- 服务器权限页「选择角色」区新增「搜索角色」输入框，复用角色名称匹配规则，保留原索引以确保点击标签切换权限角色命中正确角色；无匹配显示「没有匹配的角色。」。
 
 
 

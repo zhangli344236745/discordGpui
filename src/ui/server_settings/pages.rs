@@ -1349,7 +1349,26 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     // 顶部角色 tabs：复用 selected_role，点击只切聚焦角色。
     let mut tabs = h_flex().w_full().gap_2().flex_wrap();
     let current = app.permission_role();
-    for (index, role) in app.roles.iter().enumerate() {
+    let permission_role_query = app
+        .permission_role_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_permission_roles: Vec<(usize, &crate::data::Role)> = app
+        .roles
+        .iter()
+        .enumerate()
+        .filter(|(_, role)| {
+            crate::app::role_matches_query(&role.name, &permission_role_query)
+        })
+        .collect();
+    let no_permission_role_match =
+        !app.roles.is_empty() && visible_permission_roles.is_empty();
+    if no_permission_role_match {
+        tabs = tabs.child(hint("没有匹配的角色。"));
+    }
+    for (index, role) in visible_permission_roles {
         let active = current.as_deref() == Some(role.name.as_str());
         let name = role.name.clone();
         let count = app.role_member_count(&role.name);
@@ -1785,6 +1804,10 @@ fn permissions(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
     .child(
         card()
             .child(chip_label("选择角色"))
+            .child(
+                <Input as Sizable>::with_size(Input::new(&app.permission_role_search), Size::Small)
+                    .w_full(),
+            )
             .child(tabs)
             .child(hint(app.permission_notice.unwrap_or(
                 "点每行右侧按钮循环切换：继承 → 允许 → 拒绝；变更会写入审核日志。",
