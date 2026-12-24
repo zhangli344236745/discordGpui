@@ -1141,6 +1141,7 @@ pub struct DiscordApp {
     pub(crate) group_rename_input: Entity<InputState>,
     pub(crate) group_announcement_input: Entity<InputState>,
     pub(crate) group_role_input: Entity<InputState>,
+    pub(crate) group_members_search: Entity<InputState>,
     pub(crate) group_info_notice: Option<String>,
     pub(crate) group_call: Option<crate::net::dto::GroupCallDto>,
     pub(crate) group_call_connected: bool,
@@ -3080,6 +3081,12 @@ pub(crate) fn muted_target_matches(key: &str, label: &str, query: &str) -> bool 
         || label.to_lowercase().contains(&query)
 }
 
+/// 群组成员搜索匹配（不区分大小写，空查询匹配全部）。
+pub(crate) fn group_member_matches(name: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty() || name.to_lowercase().contains(&query)
+}
+
 /// 语音管理列表搜索匹配：发送者或标签包含关键字（不区分大小写，空查询匹配全部）。
 pub(crate) fn voice_manager_matches(author: &str, tags: &[String], query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -4153,6 +4160,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("群公告（留空即清除）"));
         let group_role_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("自定义角色名称"));
+        let group_members_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索群成员"));
         let eventsub_url_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("https://example.com/hook"));
         let eventsub_secret_input =
@@ -5191,6 +5200,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&group_members_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(&voice_room_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -5344,6 +5359,7 @@ impl DiscordApp {
             group_rename_input,
             group_announcement_input,
             group_role_input,
+            group_members_search,
             group_info_notice: None,
             group_call: None,
             group_call_connected: false,
@@ -37632,6 +37648,15 @@ mod tests {
         assert!(muted_target_matches("channel:Arcade:一般", "#一般", " arcade "));
         assert!(muted_target_matches("channel:Arcade:一般", "#一般", "一般"));
         assert!(!muted_target_matches("channel:Arcade:一般", "#一般", "music"));
+    }
+
+    #[test]
+    fn group_member_search_matches_name() {
+        use super::group_member_matches;
+        assert!(group_member_matches("Nova", ""));
+        assert!(group_member_matches("Nova", " nov "));
+        assert!(group_member_matches("小满", "小"));
+        assert!(!group_member_matches("Nova", "lin"));
     }
 
     #[test]

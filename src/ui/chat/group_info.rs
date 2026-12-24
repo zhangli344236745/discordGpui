@@ -63,8 +63,34 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
         .unwrap_or("member");
     let can_manage = is_owner || my_role == "admin";
 
+    let member_query = app
+        .group_members_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_members: Vec<&_> = group
+        .members
+        .iter()
+        .filter(|member| crate::app::group_member_matches(&member.name, &member_query))
+        .collect();
+    let no_member_match = !group.members.is_empty() && visible_members.is_empty();
     let mut members = v_flex().gap_1();
-    for member in &group.members {
+    members = members.child(
+        <Input as Sizable>::with_size(Input::new(&app.group_members_search), Size::Small)
+            .w_full(),
+    );
+    if no_member_match {
+        members = members.child(
+            div()
+                .px_2()
+                .py_2()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的成员。")),
+        );
+    }
+    for member in visible_members {
         let id = member.id.clone();
         let is_me = member.id == me_id;
         let is_admin = member.role == "admin";

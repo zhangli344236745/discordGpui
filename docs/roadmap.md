@@ -246,6 +246,7 @@
 | M228 | 编辑历史搜索 | Edit History Search | `edit-history-search` | ✅ 已完成 |
 | M229 | 已读回执读者搜索 | Read Receipts Search | `read-receipts-search` | ✅ 已完成 |
 | M230 | 语音管理列表搜索 | Voice Manager Search | `voice-manager-search` | ✅ 已完成 |
+| M231 | 群组成员搜索 | Group Members Search | `group-members-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1486,6 +1487,11 @@
 
 - 语音管理面板列表上方新增「搜索语音消息」输入框，按发送者或标签不区分大小写过滤，勾选与批量操作仍按消息 ID 生效；无匹配显示「没有匹配的语音消息。」。
 - 补充语音管理匹配纯函数测试。
+
+### M231 群组成员搜索（完成）
+
+- 群组信息面板成员列表上方新增「搜索群成员」输入框，按成员名称不区分大小写过滤，角色设置与移除仍按成员 ID 生效；无匹配显示「没有匹配的成员。」。
+- 补充群组成员匹配纯函数测试。
 
 
 
