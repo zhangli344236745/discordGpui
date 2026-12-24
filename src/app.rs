@@ -1422,6 +1422,7 @@ pub struct DiscordApp {
     pub(crate) channel_perm_channel: String,
     pub(crate) channel_perm_channel_id: String,
     pub(crate) channel_perm_role: Option<String>,
+    pub(crate) channel_perm_role_search: Entity<InputState>,
     pub(crate) channel_perm_states: HashMap<(String, String), PermissionState>,
     pub(crate) channel_perm_notice: Option<String>,
     pub(crate) channel_perm_preview: Option<crate::net::dto::OverridePreviewDto>,
@@ -4320,6 +4321,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("Webhook 名称"));
         let role_name_edit = cx.new(|cx| InputState::new(window, cx).placeholder("角色名称"));
         let role_search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索角色"));
+        let channel_perm_role_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索角色"));
         let role_member_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索成员"));
         let permission_role_search =
@@ -4914,6 +4917,12 @@ impl DiscordApp {
         })
         .detach();
         cx.subscribe_in(&permission_role_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.subscribe_in(&channel_perm_role_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
@@ -5626,6 +5635,7 @@ impl DiscordApp {
             channel_perm_channel: String::new(),
             channel_perm_channel_id: String::new(),
             channel_perm_role: None,
+            channel_perm_role_search,
             channel_perm_states: HashMap::new(),
             channel_perm_notice: None,
             channel_perm_preview: None,

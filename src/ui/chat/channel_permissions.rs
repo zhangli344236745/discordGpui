@@ -8,7 +8,8 @@ use crate::ui::theme::palette;
 use crate::ui::ico;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 fn state_button(
@@ -234,6 +235,18 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
     if !app.show_channel_perms {
         return div().into_any_element();
     }
+    let role_query = app
+        .channel_perm_role_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_roles: Vec<&crate::data::Role> = app
+        .roles
+        .iter()
+        .filter(|role| crate::app::role_matches_query(&role.name, &role_query))
+        .collect();
+    let no_role_match = !app.roles.is_empty() && visible_roles.is_empty();
     let mut roles = v_flex().gap_1();
     if app.roles.is_empty() {
         roles = roles.child(
@@ -244,8 +257,17 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                 .text_color(rgb(palette::text_dim()))
                 .child(crate::i18n::t("暂无角色")),
         );
+    } else if no_role_match {
+        roles = roles.child(
+            div()
+                .px_2()
+                .py_1()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的角色。")),
+        );
     }
-    for role in &app.roles {
+    for role in visible_roles {
         let name = role.name.clone();
         let selected = app.channel_perm_role.as_deref() == Some(name.as_str());
         let icon = role.icon.clone();
@@ -407,6 +429,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                                         .text_size(px(10.5))
                                         .text_color(rgb(palette::text_dim()))
                                         .child(crate::i18n::t("角色")),
+                                )
+                                .child(
+                                    <Input as Sizable>::with_size(
+                                        Input::new(&app.channel_perm_role_search),
+                                        Size::Small,
+                                    )
+                                    .w_full(),
                                 )
                                 .child(roles),
                         )
