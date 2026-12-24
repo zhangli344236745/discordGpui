@@ -7,7 +7,8 @@ use crate::ui::theme::palette;
 use crate::ui::{avatar, danger_icon_button, ico, icon_button};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex, Size};
+use gpui_kit::component::input::Input;
+use gpui_kit::component::{h_flex, v_flex, Size, Sizable};
 use gpui_kit::prelude::FluentBuilder as _;
 
 fn tile_label(tile: &crate::app::VideoTile) -> String {
@@ -462,8 +463,33 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
             }),
     );
     let me_id = app.remote.me_id.clone();
+    let participant_query = app
+        .group_call_participants_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let visible_participants: Vec<_> = call
+        .participants
+        .iter()
+        .filter(|participant| {
+            crate::app::group_call_participant_matches(&participant.name, &participant_query)
+        })
+        .collect();
+    let no_participant_match =
+        !call.participants.is_empty() && visible_participants.is_empty();
     let mut people = v_flex().gap_1();
-    for participant in &call.participants {
+    if no_participant_match {
+        people = people.child(
+            div()
+                .px_2()
+                .py_2()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的参与者。")),
+        );
+    }
+    for participant in visible_participants {
         let id = participant.id.clone();
         let muted = participant.muted;
         let mic_on = participant.mic_on && !participant.muted;
@@ -563,6 +589,13 @@ pub fn render(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> AnyElement {
                     .text_size(px(10.5))
                     .text_color(rgb(palette::text_dim()))
                     .child(crate::i18n::t("参与者")),
+            )
+            .child(
+                <Input as Sizable>::with_size(
+                    Input::new(&app.group_call_participants_search),
+                    Size::Small,
+                )
+                .w_full(),
             )
             .child(people),
     );

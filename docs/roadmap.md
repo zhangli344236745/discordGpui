@@ -249,6 +249,7 @@
 | M231 | 群组成员搜索 | Group Members Search | `group-members-search` | ✅ 已完成 |
 | M232 | 群组添加成员搜索 | Group Add Search | `group-add-search` | ✅ 已完成 |
 | M233 | 群组自定义角色搜索 | Group Roles Search | `group-roles-search` | ✅ 已完成 |
+| M234 | 群组通话参与者搜索 | Group Call Participants Search | `group-call-participants-search` | ✅ 已完成 |
 
 ## 里程碑说明
 
@@ -1502,6 +1503,11 @@
 ### M233 群组自定义角色搜索（完成）
 
 - 群组信息自定义角色列表上方新增「搜索角色」输入框，复用角色名称匹配规则，权限切换与删除仍按角色 ID 生效；无匹配显示「没有匹配的角色。」。
+
+### M234 群组通话参与者搜索（完成）
+
+- 群组通话面板参与者管理列表新增「搜索参与者」输入框，按参与者名称不区分大小写过滤，静音与移出仍按参与者 ID 生效；无匹配显示「没有匹配的参与者。」。
+- 补充群组通话参与者匹配纯函数测试。
 
 
 
