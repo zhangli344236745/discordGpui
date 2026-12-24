@@ -2287,8 +2287,32 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
         })
         .collect();
     let selected = app.voice_manager_selected.len();
+    let voice_query = app
+        .voice_manager_search
+        .read(cx)
+        .value()
+        .trim()
+        .to_lowercase();
+    let voice_count = voices.len();
+    let visible_voices: Vec<(String, String, u32, bool, Vec<String>)> = voices
+        .into_iter()
+        .filter(|(_, author, _, _, tags)| {
+            crate::app::voice_manager_matches(author, tags, &voice_query)
+        })
+        .collect();
+    let no_voice_match = voice_count > 0 && visible_voices.is_empty();
     let mut rows = v_flex().gap_1();
-    for (id, author, duration_ms, no_transcript, tags) in voices {
+    if no_voice_match {
+        rows = rows.child(
+            div()
+                .px_2()
+                .py_2()
+                .text_size(px(11.))
+                .text_color(rgb(palette::text_dim()))
+                .child(crate::i18n::t("没有匹配的语音消息。")),
+        );
+    }
+    for (id, author, duration_ms, no_transcript, tags) in visible_voices {
         let checked = app.voice_manager_selected.contains(&id);
         let toggle_id = id.clone();
         let seconds = duration_ms / 1000;
@@ -2495,6 +2519,10 @@ fn voice_manager_panel(app: &DiscordApp, cx: &mut Context<DiscordApp>) -> Div {
                                 .child(crate::i18n::t("关闭")),
                         ),
                 ),
+        )
+        .child(
+            <Input as Sizable>::with_size(Input::new(&app.voice_manager_search), Size::Small)
+                .w_full(),
         )
         .child(rows)
 }

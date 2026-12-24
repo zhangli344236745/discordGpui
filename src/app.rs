@@ -1777,6 +1777,7 @@ pub struct DiscordApp {
     pub(crate) voice_playlist: Vec<VoicePlaylistItem>,
     pub(crate) voice_manager_open: bool,
     pub(crate) voice_manager_selected: std::collections::HashSet<String>,
+    pub(crate) voice_manager_search: Entity<InputState>,
     pub(crate) voice_transcribing: Vec<String>,
     pub(crate) translating: Vec<String>,
     pub(crate) voice_keyboard_target: Option<String>,
@@ -3077,6 +3078,14 @@ pub(crate) fn muted_target_matches(key: &str, label: &str, query: &str) -> bool 
     query.is_empty()
         || key.to_lowercase().contains(&query)
         || label.to_lowercase().contains(&query)
+}
+
+/// 语音管理列表搜索匹配：发送者或标签包含关键字（不区分大小写，空查询匹配全部）。
+pub(crate) fn voice_manager_matches(author: &str, tags: &[String], query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || author.to_lowercase().contains(&query)
+        || tags.iter().any(|tag| tag.to_lowercase().contains(&query))
 }
 
 /// 本地静音成员搜索匹配（不区分大小写，空查询匹配全部）。
@@ -4380,6 +4389,8 @@ impl DiscordApp {
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索参与者"));
         let voice_local_muted_search =
             cx.new(|cx| InputState::new(window, cx).placeholder("搜索已静音成员"));
+        let voice_manager_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder("搜索语音消息"));
         let event_title_edit = cx.new(|cx| InputState::new(window, cx).placeholder("活动标题"));
         let event_desc_edit = cx.new(|cx| InputState::new(window, cx).placeholder("简单介绍一下这个活动…"));
         // 论坛：搜索 / 发帖标题正文标签 / 回帖输入。
@@ -5174,6 +5185,12 @@ impl DiscordApp {
             }
         })
         .detach();
+        cx.subscribe_in(&voice_manager_search, window, |_, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe_in(&voice_room_search, window, |_, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -5881,6 +5898,7 @@ impl DiscordApp {
             voice_playlist: Vec::new(),
             voice_manager_open: false,
             voice_manager_selected: std::collections::HashSet::new(),
+            voice_manager_search,
             voice_transcribing: Vec::new(),
             translating: Vec::new(),
             voice_keyboard_target: None,
@@ -37614,6 +37632,17 @@ mod tests {
         assert!(muted_target_matches("channel:Arcade:一般", "#一般", " arcade "));
         assert!(muted_target_matches("channel:Arcade:一般", "#一般", "一般"));
         assert!(!muted_target_matches("channel:Arcade:一般", "#一般", "music"));
+    }
+
+    #[test]
+    fn voice_manager_matches_author_or_tags() {
+        use super::voice_manager_matches;
+        let tags = vec!["重要".to_string(), "TODO".to_string()];
+        assert!(voice_manager_matches("Nova", &tags, ""));
+        assert!(voice_manager_matches("Nova", &tags, " nova "));
+        assert!(voice_manager_matches("Nova", &tags, "重要"));
+        assert!(voice_manager_matches("Nova", &tags, "todo"));
+        assert!(!voice_manager_matches("Nova", &tags, "music"));
     }
 
     #[test]
